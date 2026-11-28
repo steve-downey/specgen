@@ -8,7 +8,14 @@
 #include <beman/specgen/frontend/record_members.hpp>
 #include <beman/specgen/rsec.hpp>
 #include <beman/specgen/section_markers.hpp>
+#include <beman/specgen/split_inline/edits.hpp>
 
+// GCC reports -Wnonnull from inside LLVM's own headers when it inlines
+// RecursiveASTVisitor::TraverseCXXRecordHelper for ClassScopeMention below;
+// frontend/build_document.cpp explains the false positive. The suppression
+// is scoped to the statements these headers contribute.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wnonnull"
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclCXX.h>
@@ -28,6 +35,7 @@
 #include <llvm/ADT/StringRef.h>
 #include <llvm/Support/Casting.h>
 #include <llvm/Support/Error.h>
+#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <array>
@@ -1001,31 +1009,6 @@ class Planner {
 namespace beman::specgen::split_inline {
 
 Rewrite plan_rewrite(clang::ASTUnit& ast, const Options& options) { return Planner(ast, options).run(); }
-
-Applied apply_edits_tracked(std::string_view source, const std::vector<Edit>& edits) {
-    struct State {
-        Applied  applied;
-        unsigned cursor = 0;
-    };
-    const auto apply = [&](State s, const Edit& e) {
-        if (e.begin < s.cursor || e.end > source.size() || e.end < e.begin)
-            return s; // overlapping or out of range: the planner never emits one
-        s.applied.text += source.substr(s.cursor, e.begin - s.cursor);
-        const auto at = static_cast<unsigned>(s.applied.text.size());
-        s.applied.text += e.text;
-        if (e.begin == e.end)
-            s.applied.inserted.push_back({at, static_cast<unsigned>(s.applied.text.size())});
-        s.cursor = e.end;
-        return s;
-    };
-    State s = std::ranges::fold_left(edits, State{}, apply);
-    s.applied.text += source.substr(s.cursor);
-    return std::move(s.applied);
-}
-
-std::string apply_edits(std::string_view source, const std::vector<Edit>& edits) {
-    return apply_edits_tracked(source, edits).text;
-}
 
 std::string format_inserted(std::string_view header_path, std::string text, const std::vector<Span>& inserted) {
     if (inserted.empty())

@@ -1869,10 +1869,14 @@ The build assembles the tool from these components, each following the shared CM
   empty document when the revision lacks it, noted on stderr), is diffed after validation and
   before rendering, implies `--paper` and replaces its mechanism, and with `--emit-ir` makes
   the emitted IR the marked document. A run takes one kind of baseline.
-- **split_inline** — `include/beman/specgen/split_inline/rewrite.hpp`,
-  `src/beman/specgen/split_inline/rewrite.cpp` (its own library, on the front end),
+- **split_inline** — `include/beman/specgen/split_inline/{edits,rewrite}.hpp`,
+  `src/beman/specgen/split_inline/{edits,rewrite}.cpp` (its own library, on the front end),
   `tools/split_inline/main.cpp`, cases under `tests/split_inline/`
-  ([plans/split-inline.md](plans/split-inline.md)). A
+  ([plans/split-inline.md](plans/split-inline.md)). `rewrite` is the planner, which reads the
+  AST and answers with a list of byte-range edits; `edits` is that list and its application,
+  which reach no Clang. Each has its component tests under
+  `tests/beman/specgen/split_inline/`: the planner's parse a snippet and read the plan, one
+  case a rule. A
   second executable, not a driver command, that turns a header with in-class member
   definitions into the §1 shape: the class body left declaration-only by the §3.4 splice
   (`spliced_tail_begin`), each definition written after the class inside its own namespace

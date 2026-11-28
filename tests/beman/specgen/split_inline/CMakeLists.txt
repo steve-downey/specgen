@@ -1,10 +1,12 @@
 # tests/beman/specgen/split_inline/CMakeLists.txt                  -*-CMake-*-
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-# The split_inline rewrite's own tests: the Clang-free half, apply_edits. The
-# conversions themselves are the cases under tests/split_inline, which run
-# the executable.
-foreach(component rewrite)
+# The split_inline rewrite's own tests, one file a header: the edit list and
+# its application (edits), which need no Clang, and the planner (rewrite),
+# which parses each case's snippet and reads the plan it gets. Whole
+# conversions are the cases under tests/split_inline, which run the
+# executable.
+foreach(component edits rewrite)
     add_executable(beman.specgen.tests.split_inline.${component})
     target_sources(
         beman.specgen.tests.split_inline.${component}
