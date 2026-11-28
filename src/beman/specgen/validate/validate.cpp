@@ -449,6 +449,13 @@ struct IdentifierRun {
     bool        ordinary_text       = false;
 };
 
+// What this file calls an identifier character, for every scan below: the
+// ASCII letters, the digits and the underscore. Spelled out, not `isalnum`,
+// so the answer does not depend on the locale.
+constexpr bool is_identifier_char(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+}
+
 std::size_t ordinary_text_end(std::string_view text, std::size_t pos);
 
 // Recognize comments and quoted literals only to exclude their contents from
@@ -480,12 +487,9 @@ std::size_t ordinary_text_end(std::string_view text, std::size_t pos) {
     // Digit separators belong to numeric tokens, including hexadecimal ones.
     // A character-literal prefix such as u8 is not a numeric token.
     if (text[pos] == '\'') {
-        const auto token_char = [](char ch) {
-            return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_';
-        };
         auto begin = pos;
         // substrate generic algorithm: find the start of the token preceding an apostrophe.
-        while (begin > 0 && token_char(text[begin - 1]))
+        while (begin > 0 && is_identifier_char(text[begin - 1]))
             --begin;
         if (begin < pos && text[begin] >= '0' && text[begin] <= '9')
             return pos;
@@ -505,9 +509,6 @@ std::size_t ordinary_text_end(std::string_view text, std::size_t pos) {
 // Preserve each identifier occurrence's qualifier chain. A standard-qualified
 // name and an unrelated implementation name may share a terminal spelling.
 std::vector<IdentifierRun> identifier_runs(std::string_view text) {
-    const auto is_identifier_char = [](char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
-    };
     std::vector<IdentifierRun> runs;
     std::size_t                pos               = 0;
     std::size_t                ignored_end       = 0;
@@ -1042,9 +1043,6 @@ Bindings    description_bindings(const ir::ItemDescr& description);
 // is unrecognizable evidence, never a reason to invent an equivalence.
 std::optional<std::string>
 normalized_expression(std::string_view text, const Bindings& bindings, std::set<std::string> active) {
-    const auto identifier = [](char ch) {
-        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_';
-    };
     std::string out;
     std::size_t pos = 0;
     // substrate generic algorithm: identifier-aware normalization and variable-width binding substitution.
@@ -1057,18 +1055,19 @@ normalized_expression(std::string_view text, const Bindings& bindings, std::set<
         }
         if (text[pos] == ' ' || text[pos] == '\t' || text[pos] == '\r' || text[pos] == '\n') {
             const auto next = text.find_first_not_of(" \t\r\n", pos);
-            if (!out.empty() && identifier(out.back()) && next != std::string_view::npos && identifier(text[next]))
+            if (!out.empty() && is_identifier_char(out.back()) && next != std::string_view::npos &&
+                is_identifier_char(text[next]))
                 out.push_back(' ');
             pos = next == std::string_view::npos ? text.size() : next;
             continue;
         }
-        if (!identifier(text[pos])) {
+        if (!is_identifier_char(text[pos])) {
             out.push_back(text[pos++]);
             continue;
         }
         const auto begin = pos;
         // substrate generic algorithm: consume a complete identifier before substituting it.
-        while (pos < text.size() && identifier(text[pos]))
+        while (pos < text.size() && is_identifier_char(text[pos]))
             ++pos;
         const std::string name(text.substr(begin, pos - begin));
         const auto        after     = text.find_first_not_of(" \t\r\n", pos);
@@ -1519,13 +1518,8 @@ std::vector<int> bracket_depths(std::string_view text) {
 // `identifier_runs` (above) with the offsets kept, which this needs because a
 // `noexcept` token is only meaningful together with what follows it.
 std::vector<std::pair<std::size_t, std::string_view>> identifier_positions(std::string_view text) {
-    const auto is_identifier_char = [](char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
-    };
-    return text | std::views::chunk_by([is_identifier_char](char a, char b) {
-               return is_identifier_char(a) == is_identifier_char(b);
-           }) |
-           std::views::filter([is_identifier_char](const auto& run) { return is_identifier_char(run.front()); }) |
+    return text | std::views::chunk_by([](char a, char b) { return is_identifier_char(a) == is_identifier_char(b); }) |
+           std::views::filter([](const auto& run) { return is_identifier_char(run.front()); }) |
            std::views::transform([text](const auto& run) {
                return std::pair{static_cast<std::size_t>(run.begin() - text.begin()),
                                 std::string_view(run.begin(), run.end())};
