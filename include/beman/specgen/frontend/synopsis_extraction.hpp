@@ -33,6 +33,24 @@
 
 namespace beman::specgen::frontend {
 
+// What a class synopsis shows of the class it is extracted from: the marker
+// pre-passes' answers (directive_sets.hpp) and the two rendering options. A
+// view, like CodeContext, which says how the code it shows is spelled; a
+// synopsis rule that needs a new pre-pass result adds a member here, not a
+// parameter to extract_synopsis and to everything that calls it (issue #447).
+struct SynopsisRules {
+    // The canonical declarations of members to remove from the synopsis
+    // entirely: `\omit`ted decls and `\merge`d twins (design §4.3), keyed on
+    // getCanonicalDecl() so an out-of-line marker matches the in-class
+    // declaration extract_synopsis walks.
+    const std::set<const clang::Decl*>& omit_set;
+    const DeclarationMaskMap&           mask_map;
+    const FreestandingMap&              freestanding_map;
+    const ConstraintsStated&            constraints_stated;
+    bool                                keep_comments        = false;
+    bool                                drop_parameter_names = false;
+};
+
 // Subtractive synopsis extraction (design §3.4): lex the class's own text out
 // of the main file, then remove/splice exactly two things — nothing else —
 // and (design §3.6 step 2) reformat the result with the draft
@@ -47,24 +65,14 @@ namespace beman::specgen::frontend {
 // to the enclosing ClassTemplateDecl — pass that as `head_decl` so the
 // extraction range covers `template <...> ... class ... { ... };` whole.
 //
-// `omit_set` holds the canonical declarations of members to remove from
-// the synopsis entirely — `\omit`ted decls and `\merge`d twins (design §4.3) —
-// keyed on getCanonicalDecl() so an out-of-line marker matches the in-class
-// declaration walked here.
-//
 // `cc.expos_set` maps a member's canonical declaration to its
 // exposition-only display name (design §4.3, §3.5): such a member renders with
 // its declared name replaced by an `\exposid` span and a trailing
 // `// exposition only` comment.
-beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*         record,
-                                              const CodeContext&                  cc,
-                                              const std::set<const clang::Decl*>& omit_set,
-                                              const DeclarationMaskMap&           mask_map,
-                                              const FreestandingMap&              freestanding_map,
-                                              const ConstraintsStated&            constraints_stated,
-                                              bool                                keep_comments,
-                                              bool                                drop_parameter_names,
-                                              const clang::Decl*                  head_decl = nullptr);
+beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl* record,
+                                              const CodeContext&          cc,
+                                              const SynopsisRules&        rules,
+                                              const clang::Decl*          head_decl = nullptr);
 
 // The masks a marked declaration's own spelling takes, applied to one
 // extraction's edit list. Two of them, and they are the same idea told about

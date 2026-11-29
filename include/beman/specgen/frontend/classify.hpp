@@ -18,6 +18,7 @@
 #include <beman/specgen/frontend/directive_sets.hpp>
 #include <beman/specgen/frontend/document_files.hpp>
 #include <beman/specgen/frontend/file_views.hpp>
+#include <beman/specgen/frontend/synopsis_extraction.hpp>
 
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
@@ -55,24 +56,29 @@ struct RawItem {
 // produce a second node or report its findings twice (issues #4, #216).
 using AttachedCommentRanges = std::vector<std::pair<unsigned, unsigned>>;
 
+// What classify() knows about the translation unit an item is in: everything
+// build_document() worked out before the first item is classified. A view,
+// built once. A pre-pass result a new entity rule needs is a new member here,
+// and reaches the rule without widening classify() or anything between the
+// two (issue #447).
+struct UnitContext {
+    CodeContext          code;     // how written code is read and respelled
+    SynopsisRules        synopsis; // what a class synopsis shows
+    const DocumentFiles& doc;
+    // The nested namespaces that render as interface (design §3.5, issue #209).
+    const std::set<std::string>& specified_set;
+    const SkippedRanges&         skipped;
+    const AttachedCommentRanges& attached_comments;
+    // The items built in the source files' parses (issue #149).
+    const SourceMarkupMap& source_markup;
+};
+
 // The function `decl` declares at namespace scope, when it is a declaration
 // without a body: the shape whose definition may be in a source file (issue
 // #175). A member, a hidden friend and a definition are none of them it.
 const clang::FunctionDecl* declared_free_function(const clang::Decl* decl);
 
-beman::specgen::document_build::DocEvent classify(const RawItem&                      ev,
-                                                  const CodeContext&                  cc,
-                                                  const DocumentFiles&                doc,
-                                                  const std::set<const clang::Decl*>& omit_set,
-                                                  const DeclarationMaskMap&           mask_map,
-                                                  const FreestandingMap&              freestanding_map,
-                                                  const ConstraintsStated&            constraints_stated,
-                                                  bool                                keep_comments,
-                                                  bool                                drop_parameter_names,
-                                                  const std::set<std::string>&        specified_set,
-                                                  const SkippedRanges&                skipped,
-                                                  const AttachedCommentRanges&        attached_comments,
-                                                  const SourceMarkupMap&              source_markup);
+beman::specgen::document_build::DocEvent classify(const RawItem& ev, const UnitContext& unit);
 
 } // namespace beman::specgen::frontend
 

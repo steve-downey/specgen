@@ -48,7 +48,6 @@
 #include <map>
 #include <optional>
 #include <ranges>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -256,19 +255,7 @@ const clang::FunctionDecl* declared_free_function(const clang::Decl* decl) {
     return fn;
 }
 
-db::DocEvent classify(const RawItem&                      ev,
-                      const CodeContext&                  cc,
-                      const DocumentFiles&                doc,
-                      const std::set<const clang::Decl*>& omit_set,
-                      const DeclarationMaskMap&           mask_map,
-                      const FreestandingMap&              freestanding_map,
-                      const ConstraintsStated&            constraints_stated,
-                      bool                                keep_comments,
-                      bool                                drop_parameter_names,
-                      const std::set<std::string>&        specified_set,
-                      const SkippedRanges&                skipped,
-                      const AttachedCommentRanges&        attached_comments,
-                      const SourceMarkupMap&              source_markup) {
+db::DocEvent classify(const RawItem& ev, const UnitContext& unit) {
     namespace ir = beman::specgen::ir;
 
     if (ev.decl == nullptr) {
@@ -287,12 +274,12 @@ db::DocEvent classify(const RawItem&                      ev,
                 // exactly as it does for a detached block whose entity is
                 // never declared (spec_verbatim_record_merge.hpp).
                 const bool verbatim = parsed.block.verbatim_itemdecl || parsed.block.markers.verbatim_synopsis;
-                if (is_attached_comment(ev.offset, attached_comments) &&
+                if (is_attached_comment(ev.offset, unit.attached_comments) &&
                     (!verbatim || !suppresses_generated_entity(parsed.block.markers)))
                     return db::Ignored{};
-                const auto [file, local]          = doc.locate(ev.offset);
-                const std::string diagnostic_file = diagnostic_file_name(cc.sm, file);
-                const unsigned    first_line      = document_line(cc.sm, doc, ev.offset) +
+                const auto [file, local]          = unit.doc.locate(ev.offset);
+                const std::string diagnostic_file = diagnostic_file_name(unit.code.sm, file);
+                const unsigned    first_line      = document_line(unit.code.sm, unit.doc, ev.offset) +
                                                     static_cast<unsigned>(std::ranges::count(
                                                         std::string_view(ev.comment_text).substr(0, *start), '\n'));
                 std::vector<db::Diagnostic> diagnostics =
@@ -357,8 +344,9 @@ db::DocEvent classify(const RawItem&                      ev,
         if (const auto end = section_end_fence(ev.comment_text);
             end && !std::string_view(end->stable).ends_with(".syn")) {
             const unsigned fence_offset = ev.offset + static_cast<unsigned>(end->line_begin);
-            const auto [file, local]    = doc.locate(fence_offset);
-            return db::SectionClose{end->stable, cc.sm.getLineNumber(file, local), diagnostic_file_name(cc.sm, file)};
+            const auto [file, local]    = unit.doc.locate(fence_offset);
+            return db::SectionClose{
+                end->stable, unit.code.sm.getLineNumber(file, local), diagnostic_file_name(unit.code.sm, file)};
         }
 
         const parse::parse_result<SectionHeader> header = parse_rsec(ev.comment_text);
@@ -378,7 +366,7 @@ db::DocEvent classify(const RawItem&                      ev,
                 // byte offset (its place in the interleave), and the line is
                 // what the driver prints.
                 return db::Ignored{{db::Diagnostic{beman::specgen::Severity::Warning,
-                                                   document_line(cc.sm, doc, ev.offset),
+                                                   document_line(unit.code.sm, unit.doc, ev.offset),
                                                    std::format("malformed \\rSec marker: {} (comment offset {})",
                                                                failure.message,
                                                                failure.where.offset)}}};
@@ -386,7 +374,7 @@ db::DocEvent classify(const RawItem&                      ev,
             if (const auto candidate = unrecognized_section_header(ev.comment_text)) {
                 return db::Ignored{
                     {db::Diagnostic{beman::specgen::Severity::Warning,
-                                    document_line(cc.sm, doc, ev.offset) + candidate->line_offset,
+                                    document_line(unit.code.sm, unit.doc, ev.offset) + candidate->line_offset,
                                     std::format("unrecognized section header [{}]; use \\rSec<depth>[{}]{{title}}",
                                                 candidate->stable_name,
                                                 candidate->stable_name)}}};
@@ -412,13 +400,13 @@ db::DocEvent classify(const RawItem&                      ev,
     const clang::NamedDecl* namespace_expos = nullptr;
     if (is_namespace_expos_candidate(ev.decl) && !is_defined_record(ev.decl))
         namespace_expos = llvm::cast<clang::NamedDecl>(ev.decl);
-    if (namespace_expos != nullptr && cc.expos_set.contains(namespace_expos->getCanonicalDecl())) {
+    if (namespace_expos != nullptr && unit.code.expos_set.contains(namespace_expos->getCanonicalDecl())) {
         // The marker that brought it here is not the only one its docblock may
         // carry: bare `\seebelow` on a variable composes with `\expos` (issue
         // #38), and this arm used to read neither that nor the findings the
         // docblock's own parse produced.
         AttachedItem marked;
-        attach_docblock(marked, ev.decl, cc.sm);
+        attach_docblock(marked, ev.decl, unit.code.sm);
         const VariableMask mask = variable_seebelow_mask(ev.decl, marked.directives, marked.grouping_line);
         if (mask.diagnostic)
             marked.diagnostics.push_back(*mask.diagnostic);
@@ -429,13 +417,14 @@ db::DocEvent classify(const RawItem&                      ev,
         // said so for the kinds it speaks for.
         std::optional<clang::SourceRange> see_below;
         if (marked.directives.seebelow && !marked.directives.seebelow_target)
-            see_below = definition_mask_range(ev.decl, cc.sm, cc.lang_opts);
+            see_below = definition_mask_range(ev.decl, unit.code.sm, unit.code.lang_opts);
 
         db::SynopsisDecl out;
-        out.offset           = ev.offset;
-        out.synopsis.name    = namespace_expos->getNameAsString();
-        out.nested_namespace = rendered_namespace(namespace_expos, cc.ns_drop_set, specified_set).definition;
-        out.synopsis.code    = extract_namespace_expos_synopsis(namespace_expos, cc, mask.unspecified, see_below);
+        out.offset        = ev.offset;
+        out.synopsis.name = namespace_expos->getNameAsString();
+        out.nested_namespace =
+            rendered_namespace(namespace_expos, unit.code.ns_drop_set, unit.specified_set).definition;
+        out.synopsis.code = extract_namespace_expos_synopsis(namespace_expos, unit.code, mask.unspecified, see_below);
         // Its description renders beside that synopsis, the way a class's own
         // description does (design §4.3): the draft describes exposition-only
         // concepts and aliases in prose -- "the exposition-only concept ... is
@@ -461,13 +450,15 @@ db::DocEvent classify(const RawItem&                      ev,
     // rules (`\seebelow`/`\impdef`) and grouping apply at namespace scope
     // exactly as they do in a class body.
     if (const clang::NamedDecl* entity = as_namespace_entity(ev.decl);
-        entity != nullptr && has_docblock(ev.decl, cc.sm)) {
+        entity != nullptr && has_docblock(ev.decl, unit.code.sm)) {
         if (const auto* alias_tmpl = llvm::dyn_cast<clang::TypeAliasTemplateDecl>(entity))
-            return item_decl_event(attach_alias(alias_tmpl->getTemplatedDecl(), cc, alias_tmpl), doc);
+            return item_decl_event(attach_alias(alias_tmpl->getTemplatedDecl(), unit.code, alias_tmpl), unit.doc);
         if (const auto* alias = llvm::dyn_cast<clang::TypeAliasDecl>(entity))
-            return item_decl_event(attach_alias(alias, cc), doc);
+            return item_decl_event(attach_alias(alias, unit.code), unit.doc);
         return item_decl_event(
-            attach_namespace_entity(entity, cc, declarator_qualifier(entity, cc.ns_drop_set, specified_set)), doc);
+            attach_namespace_entity(
+                entity, unit.code, declarator_qualifier(entity, unit.code.ns_drop_set, unit.specified_set)),
+            unit.doc);
     }
 
     // A class/struct/union definition heads a synopsis; every other top-level
@@ -486,82 +477,74 @@ db::DocEvent classify(const RawItem&                      ev,
     // head so the synopsis starts at `template`, not at `class`.
     if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(ev.decl)) {
         if (!record->isThisDeclarationADefinition())
-            return classify_record_declaration(record, record, cc, doc);
-        if (auto diagnostics = record_suppression_diagnostics(record, cc.sm))
+            return classify_record_declaration(record, record, unit.code, unit.doc);
+        if (auto diagnostics = record_suppression_diagnostics(record, unit.code.sm))
             return db::Ignored{std::move(*diagnostics)};
         // An attached \verbatim-synopsis replaces the extracted synopsis text
         // (design §4.3, issue #4) — authored, span-free — while members,
         // roster, and derived class wording are collected exactly as for an
         // extracted one. The rest of the same docblock is the class's own
         // description, attached below.
-        RecordDocblock   block = record_docblock(record, cc.sm);
+        RecordDocblock   block = record_docblock(record, unit.code.sm);
         db::SynopsisDecl out;
         out.offset             = ev.offset;
         out.synopsis.name      = record->getNameAsString();
-        out.nested_namespace   = rendered_namespace(record, cc.ns_drop_set, specified_set).definition;
+        out.nested_namespace   = rendered_namespace(record, unit.code.ns_drop_set, unit.specified_set).definition;
         out.diagnostics        = std::move(block.diagnostics);
-        ir::CodeText extracted = extract_synopsis(
-            record, cc, omit_set, mask_map, freestanding_map, constraints_stated, keep_comments, drop_parameter_names);
-        out.synopsis.as_draft = block.synopsis_as_draft;
+        ir::CodeText extracted = extract_synopsis(record, unit.code, unit.synopsis);
+        out.synopsis.as_draft  = block.synopsis_as_draft;
         // An authored or inherited synopsis is text nothing ties to the
         // declarations, so the code's own is kept beside it for the check.
         if (block.synopsis || block.synopsis_as_draft) {
             out.synopsis.declared       = extracted;
-            out.synopsis.declared_bases = base_class_members(record, cc.lang_opts);
+            out.synopsis.declared_bases = base_class_members(record, unit.code.lang_opts);
         }
         out.synopsis.code = block.synopsis ? ir::CodeText{std::move(*block.synopsis), {}} : std::move(extracted);
-        collect_inclass_items(record, cc, skipped, source_markup, out.pending, out.diagnostics);
+        collect_inclass_items(record, unit.code, unit.skipped, unit.source_markup, out.pending, out.diagnostics);
         // After collection: the roster reads the routed sections
         // collect_inclass_items just decided.
         // Build the roster before core grouping so every declaration offset still
         // identifies its own routed declaration, including an \also follower.
-        out.synopsis.roster = build_roster(record, cc.sm, cc.expos_set, source_markup, out.pending);
-        attach_class_description(out, std::move(block), record, cc);
+        out.synopsis.roster = build_roster(record, unit.code.sm, unit.code.expos_set, unit.source_markup, out.pending);
+        attach_class_description(out, std::move(block), record, unit.code);
         // After the description exists, and after grouping, which has no
         // opinion about it: `\at` on the class's own docblock sends both
         // halves of that wording to the section it names (issue #98).
-        route_class_description(out, record, docblock_directives(ev.decl, cc.sm));
+        route_class_description(out, record, docblock_directives(ev.decl, unit.code.sm));
         return out;
     }
     if (const auto* tmpl = llvm::dyn_cast<clang::ClassTemplateDecl>(ev.decl)) {
         const clang::CXXRecordDecl* templated = tmpl->getTemplatedDecl();
         if (templated == nullptr || !templated->isThisDeclarationADefinition())
-            return classify_record_declaration(tmpl, templated, cc, doc);
-        if (auto diagnostics = record_suppression_diagnostics(tmpl, cc.sm))
+            return classify_record_declaration(tmpl, templated, unit.code, unit.doc);
+        if (auto diagnostics = record_suppression_diagnostics(tmpl, unit.code.sm))
             return db::Ignored{std::move(*diagnostics)};
         // Same attached-\verbatim-synopsis substitution, and the same class
         // description, as the plain-record arm above; the docblock is looked
         // up on the ClassTemplateDecl, the decl the arm's other docblock
         // reads use.
-        RecordDocblock   block = record_docblock(tmpl, cc.sm);
+        RecordDocblock   block = record_docblock(tmpl, unit.code.sm);
         db::SynopsisDecl out;
         out.offset             = ev.offset;
         out.synopsis.name      = templated->getNameAsString();
-        out.nested_namespace   = rendered_namespace(tmpl, cc.ns_drop_set, specified_set).definition;
+        out.nested_namespace   = rendered_namespace(tmpl, unit.code.ns_drop_set, unit.specified_set).definition;
         out.diagnostics        = std::move(block.diagnostics);
-        ir::CodeText extracted = extract_synopsis(templated,
-                                                  cc,
-                                                  omit_set,
-                                                  mask_map,
-                                                  freestanding_map,
-                                                  constraints_stated,
-                                                  keep_comments,
-                                                  drop_parameter_names,
-                                                  tmpl);
+        ir::CodeText extracted = extract_synopsis(templated, unit.code, unit.synopsis, tmpl);
         out.synopsis.as_draft  = block.synopsis_as_draft;
         if (block.synopsis || block.synopsis_as_draft) {
             out.synopsis.declared       = extracted;
-            out.synopsis.declared_bases = base_class_members(templated, cc.lang_opts);
+            out.synopsis.declared_bases = base_class_members(templated, unit.code.lang_opts);
         }
         out.synopsis.code = block.synopsis ? ir::CodeText{std::move(*block.synopsis), {}} : std::move(extracted);
-        collect_inclass_items(templated, cc, skipped, source_markup, out.pending, out.diagnostics);
+        collect_inclass_items(templated, unit.code, unit.skipped, unit.source_markup, out.pending, out.diagnostics);
         // Build the roster before core grouping so every declaration offset still
         // identifies its own routed declaration, including an \also follower.
-        out.synopsis.roster = build_roster(templated, cc.sm, cc.expos_set, source_markup, out.pending);
-        attach_class_description(out, std::move(block), templated, cc);
+        out.synopsis.roster =
+            build_roster(templated, unit.code.sm, unit.code.expos_set, unit.source_markup, out.pending);
+        attach_class_description(out, std::move(block), templated, unit.code);
         // Same `\at` routing as the plain-record arm above, read from the
         // ClassTemplateDecl the arm's other docblock reads use.
-        route_class_description(out, templated, docblock_directives(ev.decl, cc.sm));
+        route_class_description(out, templated, docblock_directives(ev.decl, unit.code.sm));
         return out;
     }
 
@@ -576,20 +559,22 @@ db::DocEvent classify(const RawItem&                      ev,
     // #175): its item was built in that file's parse and sits here, at the
     // position of its declaration in this document, as if defined here.
     if (const clang::FunctionDecl* declared = declared_free_function(ev.decl)) {
-        if (const auto sourced = source_markup.find(declared->getCanonicalDecl()); sourced != source_markup.end()) {
-            AttachedItem attached   = sourced->second->attached;
-            attached.inclass_offset = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(ev.decl->getBeginLoc())).second;
-            attached.file           = cc.sm.getFileID(cc.sm.getFileLoc(ev.decl->getBeginLoc()));
+        if (const auto sourced = unit.source_markup.find(declared->getCanonicalDecl());
+            sourced != unit.source_markup.end()) {
+            AttachedItem attached = sourced->second->attached;
+            attached.inclass_offset =
+                unit.code.sm.getDecomposedLoc(unit.code.sm.getFileLoc(ev.decl->getBeginLoc())).second;
+            attached.file = unit.code.sm.getFileID(unit.code.sm.getFileLoc(ev.decl->getBeginLoc()));
             if (suppresses_generated_entity(attached.directives))
                 return db::Ignored{std::move(attached.diagnostics)};
-            return item_decl_event(std::move(attached), doc);
+            return item_decl_event(std::move(attached), unit.doc);
         }
     }
 
-    if (member_of_omitted_class(ev.decl, cc.sm))
+    if (member_of_omitted_class(ev.decl, unit.code.sm))
         return db::Ignored{};
 
-    AttachedItem attached = build_spec_item(ev.decl, cc, skipped, specified_set);
+    AttachedItem attached = build_spec_item(ev.decl, unit.code, unit.skipped, unit.specified_set);
     if (!attached.is_function_def) {
         // A top-level decl no arm above turned into a node. Undocumented,
         // that is the ordinary fate of an unannotated entity (design §6),
@@ -600,10 +585,10 @@ db::DocEvent classify(const RawItem&                      ev,
         // is the author asking for no itemdescr; anything else is an Error
         // naming the kind, so an unsupported entity kind is loud the first
         // time someone documents one.
-        if (has_docblock(ev.decl, cc.sm)) {
-            const beman::specgen::lowering::ItemDirectives dirs = docblock_directives(ev.decl, cc.sm);
+        if (has_docblock(ev.decl, unit.code.sm)) {
+            const beman::specgen::lowering::ItemDirectives dirs = docblock_directives(ev.decl, unit.code.sm);
             if (!suppresses_generated_entity(dirs) && !dirs.expos) {
-                const unsigned line = document_line(cc.sm, doc, ev.offset);
+                const unsigned line = document_line(unit.code.sm, unit.doc, ev.offset);
                 // A documented function *declaration* is the one shape here
                 // with a better answer than "unsupported": the markup
                 // belongs at the definition, which is what places a
@@ -620,12 +605,13 @@ db::DocEvent classify(const RawItem&                      ev,
                     beman::specgen::Severity::Error,
                     line,
                     std::move(message),
-                    diagnostic_file_name(cc.sm, cc.sm.getFileID(cc.sm.getFileLoc(ev.decl->getBeginLoc())))}}};
+                    diagnostic_file_name(unit.code.sm,
+                                         unit.code.sm.getFileID(unit.code.sm.getFileLoc(ev.decl->getBeginLoc())))}}};
             }
         }
         return db::Ignored{};
     }
-    return item_decl_event(std::move(attached), doc);
+    return item_decl_event(std::move(attached), unit.doc);
 }
 
 } // namespace beman::specgen::frontend

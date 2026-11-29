@@ -327,22 +327,21 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     // is closed by an exact Doxygen `/// END [stable]` line. Fold that bounded
     // range into one ordinary SynopsisDecl before the pipeline goes clang-free;
     // no header-shaped IR node or backend path is needed.
+    // Everything classify() takes about this translation unit, as one value.
+    const UnitContext         unit{cc,
+                                   {omit_set,
+                                    mask_map,
+                                    freestanding_map,
+                                    constraints_stated,
+                                    options.keep_synopsis_comments,
+                                    options.drop_synopsis_parameter_names},
+                                   doc,
+                                   specified_set,
+                                   skipped,
+                                   attached_comments,
+                                   source_markup};
     std::vector<db::DocEvent> events;
-    const auto                classify_one = [&](const RawItem& item) {
-        return classify(item,
-                        cc,
-                        doc,
-                        omit_set,
-                        mask_map,
-                        freestanding_map,
-                        constraints_stated,
-                        options.keep_synopsis_comments,
-                        options.drop_synopsis_parameter_names,
-                        specified_set,
-                        skipped,
-                        attached_comments,
-                        source_markup);
-    };
+    const auto                classify_one = [&](const RawItem& item) { return classify(item, unit); };
     // The draft writes a class template's deduction guides in the class's
     // synopsis, after the class and inside the same namespace (issue #384):
     // the guides declared right after a class template, before the next

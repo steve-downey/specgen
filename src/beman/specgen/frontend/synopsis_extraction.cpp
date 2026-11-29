@@ -147,15 +147,10 @@ void add_initializer_edit(std::vector<SynopsisEdit>&  edits,
 
 } // namespace
 
-beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*         record,
-                                              const CodeContext&                  cc,
-                                              const std::set<const clang::Decl*>& omit_set,
-                                              const DeclarationMaskMap&           mask_map,
-                                              const FreestandingMap&              freestanding_map,
-                                              const ConstraintsStated&            constraints_stated,
-                                              bool                                keep_comments,
-                                              bool                                drop_parameter_names,
-                                              const clang::Decl*                  head_decl) {
+beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl* record,
+                                              const CodeContext&          cc,
+                                              const SynopsisRules&        rules,
+                                              const clang::Decl*          head_decl) {
     const clang::Decl*    head   = head_decl != nullptr ? head_decl : record;
     const llvm::StringRef buffer = file_buffer(cc.sm, cc.sm.getFileLoc(head->getBeginLoc()));
 
@@ -426,12 +421,12 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
             const clang::FunctionDecl* fn = member_function_or_template(member);
             if (fn == nullptr)
                 continue;
-            if (omit_set.count(fn->getCanonicalDecl()) != 0 || redeclared_friend(member, cc.sm) ||
+            if (rules.omit_set.count(fn->getCanonicalDecl()) != 0 || redeclared_friend(member, cc.sm) ||
                 suppresses_generated_entity(docblock_directives(member, cc.sm))) {
                 omit_line(member); // \omit / \merge / \elsewhere
                 continue;
             }
-            if (constraints_stated.contains(fn->getCanonicalDecl()))
+            if (rules.constraints_stated.contains(fn->getCanonicalDecl()))
                 seebelow_edits.append_range(requires_clause_removals(fn, cc.sm, cc.lang_opts));
             if (fn->isDefaulted() || fn->isDeleted() || !fn->doesThisDeclarationHaveABody()) {
                 if (const std::optional<DeletedTail> tail = deleted_tail(member, cc.sm, cc.lang_opts)) {
@@ -672,7 +667,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
             continue;
         }
 
-        if (omit_set.count(fn->getCanonicalDecl()) != 0) {
+        if (rules.omit_set.count(fn->getCanonicalDecl()) != 0) {
             omit_line(member); // \omit / \merge
             continue;
         }
@@ -689,7 +684,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
         // Otherwise the clause stays, and a survivor of `\merge`d twins says
         // only what the pair shares; a cut inside a clause that is going
         // whole would overlap its removal and suppress it.
-        if (constraints_stated.contains(fn->getCanonicalDecl()))
+        if (rules.constraints_stated.contains(fn->getCanonicalDecl()))
             seebelow_edits.append_range(requires_clause_removals(fn, cc.sm, cc.lang_opts));
         else
             seebelow_edits.append_range(twin_cut_edits(fn, cc.sm, cc.lang_opts));
@@ -699,16 +694,16 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
         // leaving the keyword and parentheses in authored source.
         // `--synopsis-parameter-names drop` (issue #385): the draft's synopses
         // mostly declare parameters unnamed, and the item declaration names them.
-        if (drop_parameter_names)
+        if (rules.drop_parameter_names)
             std::ranges::for_each(parameter_name_ranges(fn, cc.sm, cc.lang_opts), [&](const auto& name) {
                 edits.push_back(SynopsisEdit{name.first, name.second, ""});
             });
-        const auto marked = mask_map.find(fn->getCanonicalDecl());
+        const auto marked = rules.mask_map.find(fn->getCanonicalDecl());
         // A targeted `\omit` leaves its part of the declaration out (issue #385).
-        if (marked != mask_map.end() && marked->second.omit)
+        if (marked != rules.mask_map.end() && marked->second.omit)
             if (const auto omitted = omit_byte_range(fn, *marked->second.omit, cc.sm, cc.lang_opts))
                 seebelow_edits.push_back(SynopsisEdit{omitted->first, omitted->second, ""});
-        if (marked != mask_map.end() && marked->second.seebelow) {
+        if (marked != rules.mask_map.end() && marked->second.seebelow) {
             if (const auto range = seebelow_source_range(fn, *marked->second.seebelow)) {
                 const unsigned begin = cc.sm.getDecomposedLoc(range->getBegin()).second;
                 const unsigned end =
@@ -722,9 +717,9 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
             }
         }
 
-        const auto freestanding         = freestanding_map.find(fn->getCanonicalDecl());
+        const auto freestanding         = rules.freestanding_map.find(fn->getCanonicalDecl());
         const auto freestanding_comment = [&]() -> std::string_view {
-            if (freestanding == freestanding_map.end())
+            if (freestanding == rules.freestanding_map.end())
                 return {};
             return freestanding->second == FreestandingKind::Deleted ? " // freestanding-deleted" : " // freestanding";
         }();
@@ -859,7 +854,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
                 start + static_cast<unsigned>(marker->first), start + static_cast<unsigned>(marker->second), ""});
             return;
         }
-        if (keep_comments || (text.starts_with("//") && parse_ref(std::string_view(text.data(), text.size()))))
+        if (rules.keep_comments || (text.starts_with("//") && parse_ref(std::string_view(text.data(), text.size()))))
             return;
         unsigned          remove_begin = start;
         unsigned          remove_end   = raw_begin + static_cast<unsigned>(end);

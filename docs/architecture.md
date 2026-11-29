@@ -1780,7 +1780,11 @@ The build assembles the tool from these components, each following the shared CM
   `src/beman/specgen/frontend/build_document.cpp`. §3 end to end: `build_document` and
   `build_document_with_sources`, composing the components below.
 - **Classify** — `frontend/classify.hpp`/`.cpp`. Stage 1 of the document build (decision
-  `document-build-stages`): each raw declaration or comment into a `DocEvent`.
+  `document-build-stages`): each raw declaration or comment into a `DocEvent`. `classify`
+  takes the item and a `UnitContext`: everything `build_document` worked out about the
+  translation unit before the first item, as one value that contains the `CodeContext`,
+  the `SynopsisRules`, the document's files and the remaining pre-pass results. A
+  pre-pass result a new entity rule needs is a new member of it (issue #447).
 - **Header synopsis** — `frontend/header_synopsis.hpp`/`.cpp`. A gathered `.syn` region's
   declarations and structure comments, assembled into one synopsis in `namespace std`.
 - **Source files** — `frontend/source_files.hpp`/`.cpp`, with `frontend/source_file.hpp`.
@@ -1845,7 +1849,9 @@ The build assembles the tool from these components, each following the shared CM
 - **Synopsis extraction** — `frontend/synopsis_extraction.hpp`/`.cpp`. §3.4:
   `extract_synopsis` for a class, `extract_freestanding_declaration` and
   `extract_namespace_expos_synopsis` for namespace-scope declarations, and
-  `add_declaration_masks`.
+  `add_declaration_masks`. `SynopsisRules` is what a class synopsis shows of its class:
+  the omit set, the mask and freestanding maps, the stated constraints and the two
+  rendering options, beside the `CodeContext` that says how the code is spelled.
 - **Merged twins** — `frontend/merged_twins.hpp`/`.cpp`. §4.3: which of a survivor's
   trailing conjuncts its `\merge`d twins cut, and the edits that cut them.
 - **Requires-clauses** — `frontend/requires_clauses.hpp`/`.cpp`. A declaration's
