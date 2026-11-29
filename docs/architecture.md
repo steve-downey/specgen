@@ -1784,7 +1784,13 @@ The build assembles the tool from these components, each following the shared CM
   takes the item and a `UnitContext`: everything `build_document` worked out about the
   translation unit before the first item, as one value that contains the `CodeContext`,
   the `SynopsisRules`, the document's files and the remaining pre-pass results. A
-  pre-pass result a new entity rule needs is a new member of it (issue #447).
+  pre-pass result a new entity rule needs is a new member of it (issue #447). `classify`
+  itself is a comment's rule, or the first of an ordered table of declaration rules that
+  claims the declaration: an exposition-only namespace entity's synopsis, a documented
+  namespace entity's item, a class's or class template's synopsis, a function defined in
+  a source file, a member of an omitted class, and last a function definition's item.
+  Each rule is a function of the item and the unit; a new entity rule is a new function
+  and a line in the table.
 - **Header synopsis** — `frontend/header_synopsis.hpp`/`.cpp`. A gathered `.syn` region's
   declarations and structure comments, assembled into one synopsis in `namespace std`.
 - **Source files** — `frontend/source_files.hpp`/`.cpp`, with `frontend/source_file.hpp`.
