@@ -21,6 +21,7 @@
 #define BEMAN_SPECGEN_FRONTEND_CONSTRAINTS_HPP
 
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/span_sentinels.hpp>
 #include <beman/specgen/synopsis_edits.hpp>
@@ -30,9 +31,7 @@
 #include <clang/AST/DeclCXX.h>
 #include <clang/AST/Expr.h>
 #include <clang/AST/Stmt.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
-#include <clang/Basic/SourceManager.h>
 
 #include <map>
 #include <optional>
@@ -42,24 +41,18 @@
 
 namespace beman::specgen::frontend {
 
-beman::specgen::ir::CodeText expr_code_rewritten(const clang::Expr*                               e,
-                                                 const clang::SourceManager&                      sm,
-                                                 const clang::LangOptions&                        lang_opts,
-                                                 const std::set<std::string>&                     ns_drop_set,
-                                                 const std::map<const clang::Decl*, std::string>& expos_set,
-                                                 const std::map<std::string, std::string>&        expos_names = {});
+beman::specgen::ir::CodeText expr_code_rewritten(const clang::Expr*                        e,
+                                                 const CodeContext&                        cc,
+                                                 const std::map<std::string, std::string>& expos_names = {});
 
 // The written text of `range`, which lies inside `root`, rewritten as every
 // code fragment is: the drop set's qualifiers removed, exposition-only uses
 // replaced by their exposid spans, and the lines folded. The edits are found
 // by walking `root`; one outside the range is discarded.
-beman::specgen::ir::CodeText range_code_rewritten(const clang::Stmt*                               root,
-                                                  clang::CharSourceRange                           range,
-                                                  const clang::SourceManager&                      sm,
-                                                  const clang::LangOptions&                        lang_opts,
-                                                  const std::set<std::string>&                     ns_drop_set,
-                                                  const std::map<const clang::Decl*, std::string>& expos_set,
-                                                  const std::map<std::string, std::string>&        expos_names = {});
+beman::specgen::ir::CodeText range_code_rewritten(const clang::Stmt*                        root,
+                                                  clang::CharSourceRange                    range,
+                                                  const CodeContext&                        cc,
+                                                  const std::map<std::string, std::string>& expos_names = {});
 
 // Phrase one conjunct (design §5.1), peeled past parens/implicit casts:
 //   - a single-argument concept-id reads "`X` models \libconcept{C}" (the WG21
@@ -70,11 +63,7 @@ beman::specgen::ir::CodeText range_code_rewritten(const clang::Stmt*            
 //     (the single-subject "models" spelling does not apply cleanly), or an
 //     unrecognized/verbatim expression such as a parenthesized disjunction —
 //     reads "`X` is `true`" (or "is satisfied" for a many-arg concept).
-beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr*                               leaf,
-                                              const clang::SourceManager&                      sm,
-                                              const clang::LangOptions&                        lang_opts,
-                                              const std::set<std::string>&                     ns_drop_set,
-                                              const std::map<const clang::Decl*, std::string>& expos_set);
+beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr* leaf, const CodeContext& cc);
 
 // Derive a Constraints element from `fn`'s own requires-clauses -- the one on
 // its template parameter list first, then the trailing one, the order
@@ -82,12 +71,8 @@ beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr*                
 // they somehow split into no conjuncts at all). Rendering (sentence vs.
 // itemize) is conjuncts::render_into, shared with Mandates (design §5.3) — not
 // reimplemented here.
-std::optional<beman::specgen::ir::DescriptionElement>
-derive_constraints(const clang::FunctionDecl*                       fn,
-                   const clang::SourceManager&                      sm,
-                   const clang::LangOptions&                        lang_opts,
-                   const std::set<std::string>&                     ns_drop_set,
-                   const std::map<const clang::Decl*, std::string>& expos_set);
+std::optional<beman::specgen::ir::DescriptionElement> derive_constraints(const clang::FunctionDecl* fn,
+                                                                         const CodeContext&         cc);
 
 } // namespace beman::specgen::frontend
 

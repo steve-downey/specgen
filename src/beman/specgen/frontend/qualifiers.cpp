@@ -3,6 +3,14 @@
 
 #include <beman/specgen/frontend/qualifiers.hpp>
 
+#include <beman/specgen/frontend/code_context.hpp>
+
+// GCC reports -Wnonnull from inside LLVM's own headers when it inlines
+// RecursiveASTVisitor::TraverseCXXRecordHelper for the visitors below;
+// build_document.cpp explains the false positive. The suppression is scoped
+// to the statements these headers contribute.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wnonnull"
 #include <clang/AST/ASTConcept.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
@@ -20,6 +28,7 @@
 #include <clang/Basic/SourceManager.h>
 #include <clang/Lex/Lexer.h>
 #include <llvm/Support/Casting.h>
+#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <concepts>
@@ -420,48 +429,32 @@ bool imported_qualifier_is_droppable(const clang::NamedDecl*       decl,
     return written && owner && !drop.contains(*written) && drop.contains(*owner);
 }
 
-std::vector<ExposUse> expos_uses(clang::Decl*                                     root,
-                                 const std::map<const clang::Decl*, std::string>& expos,
-                                 const clang::SourceManager&                      sm,
-                                 const clang::LangOptions&                        lang_opts) {
-    return find_expos_uses(root, expos, sm, lang_opts);
+std::vector<ExposUse> expos_uses(clang::Decl* root, const CodeContext& cc) {
+    return find_expos_uses(root, cc.expos_set, cc.sm, cc.lang_opts);
 }
 
-std::vector<ExposUse> expos_uses(clang::Stmt*                                     root,
-                                 const std::map<const clang::Decl*, std::string>& expos,
-                                 const clang::SourceManager&                      sm,
-                                 const clang::LangOptions&                        lang_opts) {
-    return find_expos_uses(root, expos, sm, lang_opts);
+std::vector<ExposUse> expos_uses(clang::Stmt* root, const CodeContext& cc) {
+    return find_expos_uses(root, cc.expos_set, cc.sm, cc.lang_opts);
 }
 
-std::vector<std::pair<unsigned, unsigned>>
-namespace_qualifier_edits(clang::Stmt*                                     root,
-                          const std::set<std::string>&                     drop,
-                          const clang::SourceManager&                      sm,
-                          const clang::LangOptions&                        lang_opts,
-                          const std::map<const clang::Decl*, std::string>& expos) {
+std::vector<std::pair<unsigned, unsigned>> namespace_qualifier_edits(clang::Stmt* root, const CodeContext& cc) {
     std::vector<std::pair<unsigned, unsigned>> out;
-    if (root != nullptr && !drop.empty()) {
-        QualifierDropper dropper(drop, sm, lang_opts, out);
+    if (root != nullptr && !cc.ns_drop_set.empty()) {
+        QualifierDropper dropper(cc.ns_drop_set, cc.sm, cc.lang_opts, out);
         dropper.TraverseStmt(root);
         dropper.drop_kept();
-        drop_edits_inside_expos_qualifiers(out, expos_uses(root, expos, sm, lang_opts));
+        drop_edits_inside_expos_qualifiers(out, expos_uses(root, cc));
     }
     return out;
 }
 
-std::vector<std::pair<unsigned, unsigned>>
-namespace_qualifier_edits(clang::Decl*                                     root,
-                          const std::set<std::string>&                     drop,
-                          const clang::SourceManager&                      sm,
-                          const clang::LangOptions&                        lang_opts,
-                          const std::map<const clang::Decl*, std::string>& expos) {
+std::vector<std::pair<unsigned, unsigned>> namespace_qualifier_edits(clang::Decl* root, const CodeContext& cc) {
     std::vector<std::pair<unsigned, unsigned>> out;
-    if (root != nullptr && !drop.empty()) {
-        QualifierDropper dropper(drop, sm, lang_opts, out);
+    if (root != nullptr && !cc.ns_drop_set.empty()) {
+        QualifierDropper dropper(cc.ns_drop_set, cc.sm, cc.lang_opts, out);
         dropper.TraverseDecl(root);
         dropper.drop_kept();
-        drop_edits_inside_expos_qualifiers(out, expos_uses(root, expos, sm, lang_opts));
+        drop_edits_inside_expos_qualifiers(out, expos_uses(root, cc));
     }
     return out;
 }

@@ -60,6 +60,7 @@ target_sources(
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/body_uses.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/build_document.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/build_failure.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/code_context.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/class_head_mandates.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/classify.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/compile_args.hpp"

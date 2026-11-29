@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/synopsis_extraction.hpp>
 
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/frontend/decl_projections.hpp>
 #include <beman/specgen/frontend/declaration_masks.hpp>
 #include <beman/specgen/frontend/docblock_lookup.hpp>
@@ -146,25 +147,22 @@ void add_initializer_edit(std::vector<SynopsisEdit>&  edits,
 
 } // namespace
 
-beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*                      record,
-                                              const clang::SourceManager&                      sm,
-                                              const clang::LangOptions&                        lang_opts,
-                                              const std::set<const clang::Decl*>&              omit_set,
-                                              const std::map<const clang::Decl*, std::string>& expos_set,
-                                              const DeclarationMaskMap&                        mask_map,
-                                              const FreestandingMap&                           freestanding_map,
-                                              const ConstraintsStated&                         constraints_stated,
-                                              bool                                             keep_comments,
-                                              bool                                             drop_parameter_names,
-                                              const std::set<std::string>&                     ns_drop_set,
-                                              const clang::Decl*                               head_decl) {
+beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*         record,
+                                              const CodeContext&                  cc,
+                                              const std::set<const clang::Decl*>& omit_set,
+                                              const DeclarationMaskMap&           mask_map,
+                                              const FreestandingMap&              freestanding_map,
+                                              const ConstraintsStated&            constraints_stated,
+                                              bool                                keep_comments,
+                                              bool                                drop_parameter_names,
+                                              const clang::Decl*                  head_decl) {
     const clang::Decl*    head   = head_decl != nullptr ? head_decl : record;
-    const llvm::StringRef buffer = file_buffer(sm, sm.getFileLoc(head->getBeginLoc()));
+    const llvm::StringRef buffer = file_buffer(cc.sm, cc.sm.getFileLoc(head->getBeginLoc()));
 
-    const unsigned              class_begin = sm.getDecomposedLoc(sm.getFileLoc(head->getBeginLoc())).second;
+    const unsigned              class_begin = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(head->getBeginLoc())).second;
     const clang::SourceLocation end_of_brace =
-        clang::Lexer::getLocForEndOfToken(record->getEndLoc(), 0, sm, lang_opts);
-    const unsigned class_end = sm.getDecomposedLoc(end_of_brace).second;
+        clang::Lexer::getLocForEndOfToken(record->getEndLoc(), 0, cc.sm, cc.lang_opts);
+    const unsigned class_end = cc.sm.getDecomposedLoc(end_of_brace).second;
 
     std::vector<SynopsisEdit>       edits;
     std::vector<SynopsisEdit>       seebelow_edits;
@@ -178,15 +176,16 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
     // formatting, like every other semantic synopsis rewrite.
     // An exposition-only class is not a library entity, so neither it nor its
     // members take an index entry; it is named by its exposid below.
-    const auto expos_self        = expos_set.find(head->getCanonicalDecl());
+    const auto expos_self        = cc.expos_set.find(head->getCanonicalDecl());
     const auto add_library_index = [&](const clang::NamedDecl* named, std::string parent) {
-        if (expos_self != expos_set.end())
+        if (expos_self != cc.expos_set.end())
             return;
         if (named == nullptr || named->getName().empty() || named->getLocation().isInvalid())
             return;
-        const unsigned begin = sm.getDecomposedLoc(named->getLocation()).second;
+        const unsigned begin = cc.sm.getDecomposedLoc(named->getLocation()).second;
         const unsigned end =
-            sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(named->getLocation(), 0, sm, lang_opts)).second;
+            cc.sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(named->getLocation(), 0, cc.sm, cc.lang_opts))
+                .second;
         if (begin < class_begin || end > class_end || end <= begin)
             return;
         const std::string sentinel = span_sentinel(span_n++);
@@ -201,17 +200,19 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
     const auto add_exposid = [&](const clang::NamedDecl* member_decl, const std::string& name) {
         const std::string sentinel = span_sentinel(span_n++);
         sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::ExposId, name, name};
-        const unsigned name_begin  = sm.getDecomposedLoc(member_decl->getLocation()).second;
-        const unsigned name_end =
-            sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(member_decl->getLocation(), 0, sm, lang_opts))
-                .second;
+        const unsigned name_begin  = cc.sm.getDecomposedLoc(member_decl->getLocation()).second;
+        const unsigned name_end    = cc.sm
+                                         .getDecomposedLoc(clang::Lexer::getLocForEndOfToken(
+                                             member_decl->getLocation(), 0, cc.sm, cc.lang_opts))
+                                         .second;
         edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
         unsigned semi_end =
-            sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(member_decl->getEndLoc(), 0, sm, lang_opts)).second;
+            cc.sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(member_decl->getEndLoc(), 0, cc.sm, cc.lang_opts))
+                .second;
         if (const std::optional<clang::Token> semi =
-                clang::Lexer::findNextToken(member_decl->getEndLoc(), sm, lang_opts);
+                clang::Lexer::findNextToken(member_decl->getEndLoc(), cc.sm, cc.lang_opts);
             semi && semi->is(clang::tok::semi))
-            semi_end = sm.getDecomposedLoc(semi->getLocation()).second + 1;
+            semi_end = cc.sm.getDecomposedLoc(semi->getLocation()).second + 1;
         edits.push_back(SynopsisEdit{semi_end, semi_end, " // exposition only"});
     };
 
@@ -220,20 +221,23 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
     // class arm extracts from: the ClassTemplateDecl for a primary template,
     // the record itself for a specialization. The `// exposition only` tail
     // goes in before formatting, so clang-format wraps the line it ends.
-    if (expos_self != expos_set.end()) {
+    if (expos_self != cc.expos_set.end()) {
         const auto*       named    = llvm::cast<clang::NamedDecl>(head);
         const std::string sentinel = span_sentinel(span_n++);
         sentinels[sentinel] = SpanInfo{beman::specgen::ir::SpanKind::ExposId, expos_self->second, expos_self->second};
-        const unsigned name_begin = sm.getDecomposedLoc(named->getLocation()).second;
+        const unsigned name_begin = cc.sm.getDecomposedLoc(named->getLocation()).second;
         const unsigned name_end =
-            sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(named->getLocation(), 0, sm, lang_opts)).second;
+            cc.sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(named->getLocation(), 0, cc.sm, cc.lang_opts))
+                .second;
         edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
         const unsigned semi_end =
-            sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(record->getEndLoc(), 0, sm, lang_opts)).second;
+            cc.sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(record->getEndLoc(), 0, cc.sm, cc.lang_opts))
+                .second;
         unsigned tail = semi_end;
-        if (const std::optional<clang::Token> semi = clang::Lexer::findNextToken(record->getEndLoc(), sm, lang_opts);
+        if (const std::optional<clang::Token> semi =
+                clang::Lexer::findNextToken(record->getEndLoc(), cc.sm, cc.lang_opts);
             semi && semi->is(clang::tok::semi))
-            tail = sm.getDecomposedLoc(semi->getLocation()).second + 1;
+            tail = cc.sm.getDecomposedLoc(semi->getLocation()).second + 1;
         edits.push_back(SynopsisEdit{tail, tail, " // exposition only"});
     } else {
         add_library_index(record, {});
@@ -270,14 +274,15 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
     };
     std::vector<RefGroup>                         ref_groups;
     const std::map<unsigned, clang::RawComment*>* comments =
-        file_comments(record->getASTContext(), sm, sm.getFileLoc(record->getBeginLoc()));
+        file_comments(record->getASTContext(), cc.sm, cc.sm.getFileLoc(record->getBeginLoc()));
     const auto inside_direct_declaration = [&](unsigned pos) {
         return std::ranges::any_of(record->decls(), [&](const clang::Decl* member) {
             if (member->isImplicit() || member->getBeginLoc().isInvalid() || member->getEndLoc().isInvalid())
                 return false;
-            const unsigned begin = sm.getDecomposedLoc(sm.getFileLoc(member->getBeginLoc())).second;
+            const unsigned begin = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(member->getBeginLoc())).second;
             const unsigned end =
-                sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(member->getEndLoc(), 0, sm, lang_opts)).second;
+                cc.sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(member->getEndLoc(), 0, cc.sm, cc.lang_opts))
+                    .second;
             return begin < pos && pos < end;
         });
     };
@@ -290,8 +295,8 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
         for (const auto& [offset, comment] : *comments | std::views::filter([&](const auto& entry) {
                  return entry.first >= class_begin && entry.first < class_end;
              })) {
-            const llvm::StringRef raw           = comment->getRawText(sm);
-            const unsigned        comment_begin = sm.getDecomposedLoc(sm.getFileLoc(comment->getBeginLoc())).second;
+            const llvm::StringRef raw    = comment->getRawText(cc.sm);
+            const unsigned comment_begin = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(comment->getBeginLoc())).second;
             // substrate generic algorithm: a stateful physical-line scan over
             // StringRef preserves each line's source offset and handles a final
             // line without a newline, which no available line view provides.
@@ -337,8 +342,9 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
     // was spliced to `;` (issue #5).
     std::vector<std::pair<unsigned, unsigned>> removed_ranges;
     const auto                                 omit_line = [&](const clang::Decl* outer) {
-        const unsigned remove_begin = line_start(sm.getDecomposedLoc(sm.getFileLoc(outer->getBeginLoc())).second);
-        unsigned       remove_end   = member_declaration_end(outer, sm, lang_opts);
+        const unsigned remove_begin =
+            line_start(cc.sm.getDecomposedLoc(cc.sm.getFileLoc(outer->getBeginLoc())).second);
+        unsigned remove_end = member_declaration_end(outer, cc.sm, cc.lang_opts);
         if (remove_end < class_end && buffer[remove_end] == '\r')
             ++remove_end;
         if (remove_end < class_end && buffer[remove_end] == '\n')
@@ -420,15 +426,15 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
             const clang::FunctionDecl* fn = member_function_or_template(member);
             if (fn == nullptr)
                 continue;
-            if (omit_set.count(fn->getCanonicalDecl()) != 0 || redeclared_friend(member, sm) ||
-                suppresses_generated_entity(docblock_directives(member, sm))) {
+            if (omit_set.count(fn->getCanonicalDecl()) != 0 || redeclared_friend(member, cc.sm) ||
+                suppresses_generated_entity(docblock_directives(member, cc.sm))) {
                 omit_line(member); // \omit / \merge / \elsewhere
                 continue;
             }
             if (constraints_stated.contains(fn->getCanonicalDecl()))
-                seebelow_edits.append_range(requires_clause_removals(fn, sm, lang_opts));
+                seebelow_edits.append_range(requires_clause_removals(fn, cc.sm, cc.lang_opts));
             if (fn->isDefaulted() || fn->isDeleted() || !fn->doesThisDeclarationHaveABody()) {
-                if (const std::optional<DeletedTail> tail = deleted_tail(member, sm, lang_opts)) {
+                if (const std::optional<DeletedTail> tail = deleted_tail(member, cc.sm, cc.lang_opts)) {
                     edits.push_back(SynopsisEdit{tail->begin, tail->end, std::string(kDeletedTail)});
                     removed_ranges.emplace_back(tail->begin, tail->end);
                 }
@@ -437,9 +443,10 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
             const clang::Stmt* body = fn->getBody();
             if (body == nullptr)
                 continue;
-            const unsigned body_begin = spliced_tail_begin(fn, body, sm);
+            const unsigned body_begin = spliced_tail_begin(fn, body, cc.sm);
             const unsigned body_end =
-                sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(body->getEndLoc(), 0, sm, lang_opts)).second;
+                cc.sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(body->getEndLoc(), 0, cc.sm, cc.lang_opts))
+                    .second;
             edits.push_back(SynopsisEdit{body_begin, body_end, ";"});
             removed_ranges.emplace_back(body_begin, body_end);
         }
@@ -464,7 +471,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
     // logic wrapped in more machinery.
     for (const clang::Decl* member : record->decls()) {
         if (!member->isImplicit() && member->getBeginLoc().isValid())
-            open_groups_before(sm.getDecomposedLoc(sm.getFileLoc(member->getBeginLoc())).second);
+            open_groups_before(cc.sm.getDecomposedLoc(cc.sm.getFileLoc(member->getBeginLoc())).second);
         if (const auto* access = llvm::dyn_cast<clang::AccessSpecDecl>(member)) {
             labels.push_back(AccessLabel{member, access->getAccess(), false, member_shown});
             current_label = static_cast<long>(labels.size()) - 1;
@@ -485,7 +492,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
 
         // A friend declaration of a function declared at namespace scope only
         // grants access; the function's line is its own (issue #441).
-        if (redeclared_friend(member, sm)) {
+        if (redeclared_friend(member, cc.sm)) {
             omit_line(member);
             continue;
         }
@@ -494,7 +501,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
         // not just functions in build_omit_set. In particular, `\elsewhere`
         // may promise that a paper hand-authors a data member or alias while
         // this generated synopsis leaves it out (issue #113).
-        if (suppresses_generated_entity(docblock_directives(member, sm))) {
+        if (suppresses_generated_entity(docblock_directives(member, cc.sm))) {
             omit_line(member);
             continue;
         }
@@ -510,7 +517,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
                 real_record_members(nested, member->getAccess() == clang::AS_private);
             const bool has_expos = std::ranges::any_of(descendants, [&](const RealRecordMember& descendant) {
                 const auto* named = llvm::dyn_cast<clang::NamedDecl>(descendant.decl);
-                return named != nullptr && expos_set.contains(named->getCanonicalDecl());
+                return named != nullptr && cc.expos_set.contains(named->getCanonicalDecl());
             });
             if (has_expos) {
                 // substrate generic algorithm: a conditional edit fold over
@@ -518,7 +525,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
                 for (const RealRecordMember& descendant : descendants) {
                     const auto* named = llvm::dyn_cast<clang::NamedDecl>(descendant.decl);
                     if (named != nullptr) {
-                        if (const auto it = expos_set.find(named->getCanonicalDecl()); it != expos_set.end()) {
+                        if (const auto it = cc.expos_set.find(named->getCanonicalDecl()); it != cc.expos_set.end()) {
                             add_exposid(named, it->second);
                             continue;
                         }
@@ -538,7 +545,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
         const clang::FunctionDecl* member_fn = member_function_or_template(member);
         const clang::Decl*         expos_key =
             member_fn != nullptr ? member_fn->getCanonicalDecl() : member->getCanonicalDecl();
-        if (member->getAccess() == clang::AS_private && expos_set.find(expos_key) == expos_set.end()) {
+        if (member->getAccess() == clang::AS_private && cc.expos_set.find(expos_key) == cc.expos_set.end()) {
             omit_line(member);
             continue;
         }
@@ -553,18 +560,18 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
             nested_record = nested_tmpl->getTemplatedDecl();
         if (nested_record != nullptr && !nested_record->isAnonymousStructOrUnion() &&
             nested_record->isThisDeclarationADefinition()) {
-            if (const auto it = expos_set.find(expos_key); it != expos_set.end()) {
+            if (const auto it = cc.expos_set.find(expos_key); it != cc.expos_set.end()) {
                 const auto* named = llvm::cast<clang::NamedDecl>(member);
-                if (docblock_directives(member, sm).seebelow) {
+                if (docblock_directives(member, cc.sm).seebelow) {
                     const unsigned record_begin =
-                        sm.getDecomposedLoc(sm.getFileLoc(nested_record->getBeginLoc())).second;
+                        cc.sm.getDecomposedLoc(cc.sm.getFileLoc(nested_record->getBeginLoc())).second;
                     clang::SourceLocation end_loc =
-                        clang::Lexer::getLocForEndOfToken(member->getEndLoc(), 0, sm, lang_opts);
+                        clang::Lexer::getLocForEndOfToken(member->getEndLoc(), 0, cc.sm, cc.lang_opts);
                     if (const std::optional<clang::Token> semi =
-                            clang::Lexer::findNextToken(member->getEndLoc(), sm, lang_opts);
+                            clang::Lexer::findNextToken(member->getEndLoc(), cc.sm, cc.lang_opts);
                         semi && semi->is(clang::tok::semi))
-                        end_loc = clang::Lexer::getLocForEndOfToken(semi->getLocation(), 0, sm, lang_opts);
-                    const unsigned    record_end = sm.getDecomposedLoc(end_loc).second;
+                        end_loc = clang::Lexer::getLocForEndOfToken(semi->getLocation(), 0, cc.sm, cc.lang_opts);
+                    const unsigned    record_end = cc.sm.getDecomposedLoc(end_loc).second;
                     const std::string sentinel   = span_sentinel(span_n++);
                     sentinels[sentinel]          = SpanInfo{ir::SpanKind::ExposId, it->second, it->second};
                     const llvm::StringRef tag    = nested_record->getKindName();
@@ -587,7 +594,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
         }
 
         if (const auto* field = llvm::dyn_cast<clang::FieldDecl>(member)) {
-            if (const auto it = expos_set.find(field->getCanonicalDecl()); it != expos_set.end())
+            if (const auto it = cc.expos_set.find(field->getCanonicalDecl()); it != cc.expos_set.end())
                 add_exposid(field, it->second);
             mark_survivor(); // a shown (public or expos) data member
             continue;
@@ -597,16 +604,21 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
         // renders like exposition-only data (issue #172). A template's name
         // and `;` are its templated declaration's.
         if (llvm::isa<clang::VarDecl, clang::VarTemplateDecl>(member)) {
-            if (const auto it = expos_set.find(member->getCanonicalDecl()); it != expos_set.end()) {
+            if (const auto it = cc.expos_set.find(member->getCanonicalDecl()); it != cc.expos_set.end()) {
                 const clang::NamedDecl* named = llvm::cast<clang::NamedDecl>(member);
                 if (const auto* var_tmpl = llvm::dyn_cast<clang::VarTemplateDecl>(member))
                     named = var_tmpl->getTemplatedDecl();
                 add_exposid(named, it->second);
-                if (docblock_directives(member, sm).seebelow) {
+                if (docblock_directives(member, cc.sm).seebelow) {
                     const std::string sentinel = span_sentinel(span_n++);
                     sentinels[sentinel]        = SpanInfo{ir::SpanKind::SeeBelow, "SEEBELOW", ""};
-                    add_initializer_edit(
-                        edits, llvm::cast<clang::VarDecl>(named), buffer, class_begin, sm, lang_opts, "= " + sentinel);
+                    add_initializer_edit(edits,
+                                         llvm::cast<clang::VarDecl>(named),
+                                         buffer,
+                                         class_begin,
+                                         cc.sm,
+                                         cc.lang_opts,
+                                         "= " + sentinel);
                 }
                 mark_survivor();
                 continue;
@@ -618,20 +630,21 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
             // itemdecl. An unmarked alias is synopsis-only, so index its name
             // here instead. Exposition names already occupy this byte range
             // with an ExposId span and cannot be nested in CodeText.
-            if (!has_docblock(alias, sm) && !expos_set.contains(alias->getCanonicalDecl()))
+            if (!has_docblock(alias, cc.sm) && !cc.expos_set.contains(alias->getCanonicalDecl()))
                 add_library_index(alias, record->getNameAsString());
             // An `\expos` alias renders like exposition-only data: exposid
             // name, `// exposition only` tail, and its uses elsewhere in the
             // class rewritten by the expos-use pass — the fixit the private
             // `using type = raw;` leakage error offers (issue #7).
-            if (const auto it = expos_set.find(alias->getCanonicalDecl()); it != expos_set.end())
+            if (const auto it = cc.expos_set.find(alias->getCanonicalDecl()); it != cc.expos_set.end())
                 add_exposid(alias, it->second);
-            if (const auto mask = alias_mask(docblock_directives(alias, sm))) {
-                if (const auto range = alias_rhs_source_range(alias, sm, lang_opts)) {
-                    const unsigned begin = sm.getDecomposedLoc(range->getBegin()).second;
-                    const unsigned end =
-                        sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(range->getEnd(), 0, sm, lang_opts))
-                            .second;
+            if (const auto mask = alias_mask(docblock_directives(alias, cc.sm))) {
+                if (const auto range = alias_rhs_source_range(alias, cc.sm, cc.lang_opts)) {
+                    const unsigned begin = cc.sm.getDecomposedLoc(range->getBegin()).second;
+                    const unsigned end   = cc.sm
+                                               .getDecomposedLoc(clang::Lexer::getLocForEndOfToken(
+                                                   range->getEnd(), 0, cc.sm, cc.lang_opts))
+                                               .second;
                     if (end > begin) {
                         const std::string  sentinel = span_sentinel(span_n++);
                         const ir::SpanKind kind =
@@ -664,7 +677,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
             continue;
         }
 
-        if (const auto it = expos_set.find(fn->getCanonicalDecl()); it != expos_set.end())
+        if (const auto it = cc.expos_set.find(fn->getCanonicalDecl()); it != cc.expos_set.end())
             add_exposid(fn, it->second);
         mark_survivor();
 
@@ -677,9 +690,9 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
         // only what the pair shares; a cut inside a clause that is going
         // whole would overlap its removal and suppress it.
         if (constraints_stated.contains(fn->getCanonicalDecl()))
-            seebelow_edits.append_range(requires_clause_removals(fn, sm, lang_opts));
+            seebelow_edits.append_range(requires_clause_removals(fn, cc.sm, cc.lang_opts));
         else
-            seebelow_edits.append_range(twin_cut_edits(fn, sm, lang_opts));
+            seebelow_edits.append_range(twin_cut_edits(fn, cc.sm, cc.lang_opts));
 
         // Bare \seebelow replaces the return type. The named
         // targets replace only the operand of noexcept(...) / explicit(...),
@@ -687,19 +700,20 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
         // `--synopsis-parameter-names drop` (issue #385): the draft's synopses
         // mostly declare parameters unnamed, and the item declaration names them.
         if (drop_parameter_names)
-            std::ranges::for_each(parameter_name_ranges(fn, sm, lang_opts), [&](const auto& name) {
+            std::ranges::for_each(parameter_name_ranges(fn, cc.sm, cc.lang_opts), [&](const auto& name) {
                 edits.push_back(SynopsisEdit{name.first, name.second, ""});
             });
         const auto marked = mask_map.find(fn->getCanonicalDecl());
         // A targeted `\omit` leaves its part of the declaration out (issue #385).
         if (marked != mask_map.end() && marked->second.omit)
-            if (const auto omitted = omit_byte_range(fn, *marked->second.omit, sm, lang_opts))
+            if (const auto omitted = omit_byte_range(fn, *marked->second.omit, cc.sm, cc.lang_opts))
                 seebelow_edits.push_back(SynopsisEdit{omitted->first, omitted->second, ""});
         if (marked != mask_map.end() && marked->second.seebelow) {
             if (const auto range = seebelow_source_range(fn, *marked->second.seebelow)) {
-                const unsigned begin = sm.getDecomposedLoc(range->getBegin()).second;
+                const unsigned begin = cc.sm.getDecomposedLoc(range->getBegin()).second;
                 const unsigned end =
-                    sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(range->getEnd(), 0, sm, lang_opts)).second;
+                    cc.sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(range->getEnd(), 0, cc.sm, cc.lang_opts))
+                        .second;
                 if (end > begin) {
                     const std::string sentinel = span_sentinel(span_n++);
                     sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::SeeBelow, "SEEBELOW", ""};
@@ -723,12 +737,12 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
             // A deleted tail reads `= delete;` however the header spells it
             // (issue #282). Nothing is edited inside it, as for any replaced
             // range.
-            if (const std::optional<DeletedTail> tail = deleted_tail(member, sm, lang_opts)) {
+            if (const std::optional<DeletedTail> tail = deleted_tail(member, cc.sm, cc.lang_opts)) {
                 edits.push_back(SynopsisEdit{tail->begin, tail->end, std::string(kDeletedTail)});
                 removed_ranges.emplace_back(tail->begin, tail->end);
             }
             if (!freestanding_comment.empty()) {
-                const unsigned semi_end = member_declaration_end(fn, sm, lang_opts);
+                const unsigned semi_end = member_declaration_end(fn, cc.sm, cc.lang_opts);
                 edits.push_back(SynopsisEdit{semi_end, semi_end, std::string(freestanding_comment)});
             }
             continue;
@@ -737,10 +751,10 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
         if (body == nullptr)
             continue;
 
-        const unsigned              body_begin = spliced_tail_begin(fn, body, sm);
+        const unsigned              body_begin = spliced_tail_begin(fn, body, cc.sm);
         const clang::SourceLocation body_end_tok =
-            clang::Lexer::getLocForEndOfToken(body->getEndLoc(), 0, sm, lang_opts);
-        const unsigned body_end = sm.getDecomposedLoc(body_end_tok).second;
+            clang::Lexer::getLocForEndOfToken(body->getEndLoc(), 0, cc.sm, cc.lang_opts);
+        const unsigned body_end = cc.sm.getDecomposedLoc(body_end_tok).second;
         edits.push_back(SynopsisEdit{body_begin, body_end, std::format(";{}", freestanding_comment)});
         removed_ranges.emplace_back(body_begin, body_end);
     }
@@ -778,12 +792,12 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
     // The record's own rewrites, plus the template head's: two roots, because
     // no single AST node spans both without spanning the record twice.
     std::vector<std::pair<unsigned, unsigned>> qualifier_edits =
-        namespace_qualifier_edits(const_cast<clang::CXXRecordDecl*>(record), ns_drop_set, sm, lang_opts, expos_set);
-    std::vector<ExposUse> uses = expos_uses(const_cast<clang::CXXRecordDecl*>(record), expos_set, sm, lang_opts);
+        namespace_qualifier_edits(const_cast<clang::CXXRecordDecl*>(record), cc);
+    std::vector<ExposUse> uses = expos_uses(const_cast<clang::CXXRecordDecl*>(record), cc);
     if (const clang::TemplateParameterList* head_params = head_parameters(head_decl)) {
         const auto gather = [&](auto* node) {
-            qualifier_edits.append_range(namespace_qualifier_edits(node, ns_drop_set, sm, lang_opts, expos_set));
-            uses.append_range(expos_uses(node, expos_set, sm, lang_opts));
+            qualifier_edits.append_range(namespace_qualifier_edits(node, cc));
+            uses.append_range(expos_uses(node, cc));
         };
         // substrate generic algorithm: a for_each-shaped walk driving the
         // gather's side effect over two unlike roots -- the parameters, then
@@ -878,9 +892,9 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
         for (const auto& [offset, comment] : *comments | std::views::filter([&](const auto& kv) {
                  return kv.first >= class_begin && kv.first < class_end && !inside_removed(kv.first, kv.first);
              })) {
-            const llvm::StringRef            raw_text    = comment->getRawText(sm);
+            const llvm::StringRef            raw_text    = comment->getRawText(cc.sm);
             const std::optional<std::size_t> markup_from = stripped_comment_start(raw_text);
-            const unsigned    raw_begin = sm.getDecomposedLoc(comment->getSourceRange().getBegin()).second;
+            const unsigned    raw_begin = cc.sm.getDecomposedLoc(comment->getSourceRange().getBegin()).second;
             const std::size_t plain_end = markup_from.value_or(raw_text.size());
             // The plain part ahead of any markup: a `/* */` comment is one
             // unit, and a run of `//` lines, which Clang merges into one raw
@@ -905,8 +919,8 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*       
             // merged into the same RawComment survives in the synopsis.
             unsigned                    comment_begin = raw_begin + static_cast<unsigned>(*markup_from);
             const clang::SourceLocation comment_end_tok =
-                clang::Lexer::getLocForEndOfToken(comment->getSourceRange().getEnd(), 0, sm, lang_opts);
-            unsigned comment_end = sm.getDecomposedLoc(comment_end_tok).second;
+                clang::Lexer::getLocForEndOfToken(comment->getSourceRange().getEnd(), 0, cc.sm, cc.lang_opts);
+            unsigned comment_end = cc.sm.getDecomposedLoc(comment_end_tok).second;
             // Take the whole line(s): the indentation before the markup and the
             // newline after it, so a stripped docblock leaves no blank gap
             // between the members it sat among.
@@ -1024,30 +1038,26 @@ void add_declaration_masks(std::vector<SynopsisEdit>&        edits,
     }
 }
 
-beman::specgen::ir::CodeText
-extract_freestanding_declaration(const clang::NamedDecl*                          named,
-                                 const clang::SourceManager&                      sm,
-                                 const clang::LangOptions&                        lang_opts,
-                                 const std::set<std::string>&                     ns_drop_set,
-                                 const std::map<const clang::Decl*, std::string>& expos_set,
-                                 bool                                             exposition,
-                                 std::optional<std::string_view>                  record_tag,
-                                 const clang::VarDecl*                            unspecified,
-                                 std::optional<clang::SourceRange>                see_below,
-                                 const clang::VarDecl*                            uninitialized,
-                                 std::string_view                                 declarator_qualifier,
-                                 const clang::VarDecl*                            initialized_below,
-                                 DraftContext                                     context) {
-    const clang::SourceLocation begin_loc  = sm.getFileLoc(named->getBeginLoc());
-    const unsigned              decl_begin = sm.getDecomposedLoc(begin_loc).second;
+beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::NamedDecl*           named,
+                                                              const CodeContext&                cc,
+                                                              bool                              exposition,
+                                                              std::optional<std::string_view>   record_tag,
+                                                              const clang::VarDecl*             unspecified,
+                                                              std::optional<clang::SourceRange> see_below,
+                                                              const clang::VarDecl*             uninitialized,
+                                                              std::string_view                  declarator_qualifier,
+                                                              const clang::VarDecl*             initialized_below,
+                                                              DraftContext                      context) {
+    const clang::SourceLocation begin_loc  = cc.sm.getFileLoc(named->getBeginLoc());
+    const unsigned              decl_begin = cc.sm.getDecomposedLoc(begin_loc).second;
 
-    clang::SourceLocation end_loc = clang::Lexer::getLocForEndOfToken(named->getEndLoc(), 0, sm, lang_opts);
-    if (const std::optional<clang::Token> semi = clang::Lexer::findNextToken(named->getEndLoc(), sm, lang_opts);
+    clang::SourceLocation end_loc = clang::Lexer::getLocForEndOfToken(named->getEndLoc(), 0, cc.sm, cc.lang_opts);
+    if (const std::optional<clang::Token> semi = clang::Lexer::findNextToken(named->getEndLoc(), cc.sm, cc.lang_opts);
         semi && semi->is(clang::tok::semi))
-        end_loc = clang::Lexer::getLocForEndOfToken(semi->getLocation(), 0, sm, lang_opts);
-    const unsigned decl_end = sm.getDecomposedLoc(end_loc).second;
+        end_loc = clang::Lexer::getLocForEndOfToken(semi->getLocation(), 0, cc.sm, cc.lang_opts);
+    const unsigned decl_end = cc.sm.getDecomposedLoc(end_loc).second;
 
-    const llvm::StringRef buffer = file_buffer(sm, begin_loc);
+    const llvm::StringRef buffer = file_buffer(cc.sm, begin_loc);
     std::string           text   = buffer.substr(decl_begin, decl_end - decl_begin).str();
     if (exposition)
         text += " // exposition only";
@@ -1064,12 +1074,12 @@ extract_freestanding_declaration(const clang::NamedDecl*                        
     if (const auto* tmpl = llvm::dyn_cast<clang::TemplateDecl>(named);
         tmpl != nullptr && tmpl->getTemplatedDecl() != nullptr)
         name_loc = tmpl->getTemplatedDecl()->getLocation();
-    const unsigned name_begin = sm.getDecomposedLoc(name_loc).second;
+    const unsigned name_begin = cc.sm.getDecomposedLoc(name_loc).second;
     const unsigned name_end =
-        sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(name_loc, 0, sm, lang_opts)).second;
+        cc.sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(name_loc, 0, cc.sm, cc.lang_opts)).second;
 
-    const auto marked = expos_set.find(named->getCanonicalDecl());
-    if (marked != expos_set.end()) {
+    const auto marked = cc.expos_set.find(named->getCanonicalDecl());
+    if (marked != cc.expos_set.end()) {
         const std::string sentinel = span_sentinel(span_n++);
         sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::ExposId, marked->second, marked->second};
         edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
@@ -1086,12 +1096,12 @@ extract_freestanding_declaration(const clang::NamedDecl*                        
     }
 
     edits.append_range(
-        namespace_qualifier_edits(const_cast<clang::NamedDecl*>(named), ns_drop_set, sm, lang_opts, expos_set) |
+        namespace_qualifier_edits(const_cast<clang::NamedDecl*>(named), cc) |
         std::views::filter([&](const auto& range) { return range.first >= decl_begin && range.second <= decl_end; }) |
         std::views::transform([](const auto& range) { return SynopsisEdit{range.first, range.second, ""}; }));
     // substrate generic algorithm: the declaration's resolved uses allocate
     // sentinels while scattering name and optional qualifier edits.
-    for (const ExposUse& use : expos_uses(const_cast<clang::NamedDecl*>(named), expos_set, sm, lang_opts)) {
+    for (const ExposUse& use : expos_uses(const_cast<clang::NamedDecl*>(named), cc)) {
         if (use.name_begin < decl_begin || use.name_end > decl_end)
             continue;
         const std::string sentinel = span_sentinel(span_n++);
@@ -1102,13 +1112,13 @@ extract_freestanding_declaration(const clang::NamedDecl*                        
     }
 
     add_declaration_masks(
-        edits, sentinels, span_n, unspecified, see_below, buffer, decl_begin, decl_end, sm, lang_opts);
+        edits, sentinels, span_n, unspecified, see_below, buffer, decl_begin, decl_end, cc.sm, cc.lang_opts);
     if (uninitialized != nullptr)
-        add_initializer_edit(edits, uninitialized, buffer, decl_begin, sm, lang_opts);
+        add_initializer_edit(edits, uninitialized, buffer, decl_begin, cc.sm, cc.lang_opts);
     if (initialized_below != nullptr) {
         const std::string sentinel = span_sentinel(span_n++);
         sentinels[sentinel]        = SpanInfo{ir::SpanKind::SeeBelow, "SEEBELOW", ""};
-        add_initializer_edit(edits, initialized_below, buffer, decl_begin, sm, lang_opts, "= " + sentinel);
+        add_initializer_edit(edits, initialized_below, buffer, decl_begin, cc.sm, cc.lang_opts, "= " + sentinel);
     }
 
     sort_back_to_front(edits);
@@ -1126,14 +1136,10 @@ extract_freestanding_declaration(const clang::NamedDecl*                        
     return format_and_recover(std::move(text), sentinels, record_tag, exposition ? kNamespaceIndent : 0, context);
 }
 
-beman::specgen::ir::CodeText
-extract_namespace_expos_synopsis(const clang::NamedDecl*                          named,
-                                 const clang::SourceManager&                      sm,
-                                 const clang::LangOptions&                        lang_opts,
-                                 const std::set<std::string>&                     ns_drop_set,
-                                 const std::map<const clang::Decl*, std::string>& expos_set,
-                                 const clang::VarDecl*                            unspecified,
-                                 std::optional<clang::SourceRange>                see_below) {
+beman::specgen::ir::CodeText extract_namespace_expos_synopsis(const clang::NamedDecl*           named,
+                                                              const CodeContext&                cc,
+                                                              const clang::VarDecl*             unspecified,
+                                                              std::optional<clang::SourceRange> see_below) {
     // An exposition-only class template (issue #23) keeps the draft's
     // template-head line break, the same FormatStyle nudge every record
     // extraction passes; the non-record kinds format as before.
@@ -1145,8 +1151,7 @@ extract_namespace_expos_synopsis(const clang::NamedDecl*                        
         const llvm::StringRef tag = record->getKindName();
         record_tag                = std::string_view(tag.data(), tag.size());
     }
-    return extract_freestanding_declaration(
-        named, sm, lang_opts, ns_drop_set, expos_set, /*exposition=*/true, record_tag, unspecified, see_below);
+    return extract_freestanding_declaration(named, cc, /*exposition=*/true, record_tag, unspecified, see_below);
 }
 
 } // namespace beman::specgen::frontend

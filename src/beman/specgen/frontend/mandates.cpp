@@ -4,10 +4,17 @@
 #include <beman/specgen/frontend/mandates.hpp>
 
 #include <beman/specgen/conjuncts.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/frontend/constraints.hpp>
 #include <beman/specgen/frontend/requires_clauses.hpp>
 
+// GCC reports -Wnonnull from inside LLVM's own headers when it inlines
+// RecursiveASTVisitor::TraverseCXXRecordHelper for AliasUses below;
+// build_document.cpp explains the false positive. The suppression is scoped
+// to the statements these headers contribute.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wnonnull"
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
@@ -18,12 +25,11 @@
 #include <clang/AST/Stmt.h>
 #include <clang/AST/TypeBase.h>
 #include <clang/AST/TypeLoc.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Lex/Lexer.h>
-#include <clang/Lex/Token.h>
 #include <llvm/Support/Casting.h>
+#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <cstddef>
@@ -84,12 +90,9 @@ MandatesPrologue mandates_prologue(const clang::CompoundStmt* body) {
     return result;
 }
 
-std::vector<LetBinding> derive_let_bindings(const clang::FunctionDecl*                       fn,
-                                            const clang::SourceManager&                      sm,
-                                            const clang::LangOptions&                        lang_opts,
-                                            const std::set<std::string>&                     ns_drop_set,
-                                            const std::map<const clang::Decl*, std::string>& expos_set,
-                                            const std::map<std::string, std::string>&        expos_names) {
+std::vector<LetBinding> derive_let_bindings(const clang::FunctionDecl*                fn,
+                                            const CodeContext&                        cc,
+                                            const std::map<std::string, std::string>& expos_names) {
     namespace ir = beman::specgen::ir;
 
     const auto* body = llvm::dyn_cast_or_null<clang::CompoundStmt>(fn->getBody());
@@ -120,11 +123,9 @@ std::vector<LetBinding> derive_let_bindings(const clang::FunctionDecl*          
     const auto binding = [&](const clang::DeclStmt* statement) {
         const clang::TypeAliasDecl*  alias = alias_of(statement);
         const clang::TypeLoc         type  = alias->getTypeSourceInfo()->getTypeLoc();
-        const clang::CharSourceRange range =
-            clang::CharSourceRange::getTokenRange(sm.getFileLoc(type.getBeginLoc()), sm.getFileLoc(type.getEndLoc()));
-        return LetBinding{
-            .alias = alias,
-            .type  = range_code_rewritten(statement, range, sm, lang_opts, ns_drop_set, expos_set, expos_names)};
+        const clang::CharSourceRange range = clang::CharSourceRange::getTokenRange(
+            cc.sm.getFileLoc(type.getBeginLoc()), cc.sm.getFileLoc(type.getEndLoc()));
+        return LetBinding{.alias = alias, .type = range_code_rewritten(statement, range, cc, expos_names)};
     };
     return prologue.aliases | std::views::filter(named) | std::views::transform(binding) |
            std::ranges::to<std::vector<LetBinding>>();
@@ -151,12 +152,8 @@ beman::specgen::ir::Paragraph let_paragraph(const std::vector<LetBinding>& bindi
     return paragraph;
 }
 
-std::optional<beman::specgen::ir::DescriptionElement>
-derive_mandates(const clang::FunctionDecl*                       fn,
-                const clang::SourceManager&                      sm,
-                const clang::LangOptions&                        lang_opts,
-                const std::set<std::string>&                     ns_drop_set,
-                const std::map<const clang::Decl*, std::string>& expos_set) {
+std::optional<beman::specgen::ir::DescriptionElement> derive_mandates(const clang::FunctionDecl* fn,
+                                                                      const CodeContext&         cc) {
     namespace ir = beman::specgen::ir;
 
     const auto* body = llvm::dyn_cast_or_null<clang::CompoundStmt>(fn->getBody());
@@ -180,9 +177,7 @@ derive_mandates(const clang::FunctionDecl*                       fn,
         return std::nullopt;
 
     const std::vector<ir::Paragraph> paragraphs =
-        leaves | std::views::transform([&](const clang::Expr* leaf) {
-            return phrase_conjunct(leaf, sm, lang_opts, ns_drop_set, expos_set);
-        }) |
+        leaves | std::views::transform([&](const clang::Expr* leaf) { return phrase_conjunct(leaf, cc); }) |
         std::ranges::to<std::vector<ir::Paragraph>>();
 
     ir::DescriptionElement element;

@@ -4,6 +4,7 @@
 #include <beman/specgen/frontend/constraints.hpp>
 
 #include <beman/specgen/conjuncts.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/span_sentinels.hpp>
 #include <beman/specgen/synopsis_edits.hpp>
@@ -23,11 +24,9 @@
 #include <clang/AST/Stmt.h>
 #include <clang/AST/TypeBase.h>
 #include <clang/AST/TypeLoc.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Lex/Lexer.h>
-#include <clang/Lex/Token.h>
 #include <llvm/Support/Casting.h>
 
 #include <algorithm>
@@ -36,7 +35,6 @@
 #include <map>
 #include <optional>
 #include <ranges>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -125,29 +123,26 @@ std::string fold_lines(std::string_view text) {
 // extracted body gets too: the uses of an enclosing class's exposition-only
 // members, which a dependent member access can leave unresolved. Derived
 // conjuncts pass none, since a constraint names no class member.
-beman::specgen::ir::CodeText code_rewritten(const clang::Stmt*                               root,
-                                            clang::CharSourceRange                           range,
-                                            const clang::SourceManager&                      sm,
-                                            const clang::LangOptions&                        lang_opts,
-                                            const std::set<std::string>&                     ns_drop_set,
-                                            const std::map<const clang::Decl*, std::string>& expos_set,
-                                            const std::map<std::string, std::string>&        expos_names = {}) {
+beman::specgen::ir::CodeText code_rewritten(const clang::Stmt*                        root,
+                                            clang::CharSourceRange                    range,
+                                            const CodeContext&                        cc,
+                                            const std::map<std::string, std::string>& expos_names = {}) {
     static constexpr std::string_view whitespace = " \t\n\v\f\r";
     auto* const                       walked     = const_cast<clang::Stmt*>(root);
-    std::string                       text       = clang::Lexer::getSourceText(range, sm, lang_opts).str();
+    std::string                       text       = clang::Lexer::getSourceText(range, cc.sm, cc.lang_opts).str();
     const std::size_t                 lead       = std::min(text.find_first_not_of(whitespace), text.size());
     text.erase(0, lead);
     text.erase(text.find_last_not_of(whitespace) + 1);
-    const unsigned            text_begin = sm.getDecomposedLoc(range.getBegin()).second + static_cast<unsigned>(lead);
+    const unsigned text_begin = cc.sm.getDecomposedLoc(range.getBegin()).second + static_cast<unsigned>(lead);
     std::vector<SynopsisEdit> edits =
-        namespace_qualifier_edits(walked, ns_drop_set, sm, lang_opts, expos_set) |
+        namespace_qualifier_edits(walked, cc) |
         std::views::transform([](const auto& p) { return SynopsisEdit{p.first, p.second, ""}; }) |
         std::ranges::to<std::vector<SynopsisEdit>>();
     std::map<std::string, SpanInfo> sentinels;
     unsigned                        span_n = 0;
     // substrate generic algorithm: build a sentinel table and one-or-two edits
     // per resolved use; the shared counter couples both output collections.
-    for (const ExposUse& use : expos_uses(walked, expos_set, sm, lang_opts)) {
+    for (const ExposUse& use : expos_uses(walked, cc)) {
         if (use.plain) {
             edits.push_back(SynopsisEdit{use.name_begin, use.name_end, use.display});
             continue;
@@ -174,36 +169,20 @@ beman::specgen::ir::CodeText code_rewritten(const clang::Stmt*                  
 
 } // namespace
 
-beman::specgen::ir::CodeText expr_code_rewritten(const clang::Expr*                               e,
-                                                 const clang::SourceManager&                      sm,
-                                                 const clang::LangOptions&                        lang_opts,
-                                                 const std::set<std::string>&                     ns_drop_set,
-                                                 const std::map<const clang::Decl*, std::string>& expos_set,
-                                                 const std::map<std::string, std::string>&        expos_names) {
-    return code_rewritten(e,
-                          clang::CharSourceRange::getTokenRange(e->getSourceRange()),
-                          sm,
-                          lang_opts,
-                          ns_drop_set,
-                          expos_set,
-                          expos_names);
+beman::specgen::ir::CodeText expr_code_rewritten(const clang::Expr*                        e,
+                                                 const CodeContext&                        cc,
+                                                 const std::map<std::string, std::string>& expos_names) {
+    return code_rewritten(e, clang::CharSourceRange::getTokenRange(e->getSourceRange()), cc, expos_names);
 }
 
-beman::specgen::ir::CodeText range_code_rewritten(const clang::Stmt*                               root,
-                                                  clang::CharSourceRange                           range,
-                                                  const clang::SourceManager&                      sm,
-                                                  const clang::LangOptions&                        lang_opts,
-                                                  const std::set<std::string>&                     ns_drop_set,
-                                                  const std::map<const clang::Decl*, std::string>& expos_set,
-                                                  const std::map<std::string, std::string>&        expos_names) {
-    return code_rewritten(root, range, sm, lang_opts, ns_drop_set, expos_set, expos_names);
+beman::specgen::ir::CodeText range_code_rewritten(const clang::Stmt*                        root,
+                                                  clang::CharSourceRange                    range,
+                                                  const CodeContext&                        cc,
+                                                  const std::map<std::string, std::string>& expos_names) {
+    return code_rewritten(root, range, cc, expos_names);
 }
 
-beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr*                               leaf,
-                                              const clang::SourceManager&                      sm,
-                                              const clang::LangOptions&                        lang_opts,
-                                              const std::set<std::string>&                     ns_drop_set,
-                                              const std::map<const clang::Decl*, std::string>& expos_set) {
+beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr* leaf, const CodeContext& cc) {
     namespace ir = beman::specgen::ir;
 
     const clang::Expr* peeled = leaf->IgnoreParenImpCasts();
@@ -222,11 +201,10 @@ beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr*                
             // and an exposition-only name survived into the subject (issue
             // #126).
             const clang::CharSourceRange subject = clang::CharSourceRange::getCharRange(
-                clang::Lexer::getLocForEndOfToken(args->getLAngleLoc(), 0, sm, lang_opts), args->getRAngleLoc());
-            out.push_back(
-                ir::CodeInline{code_rewritten(concept_expr, subject, sm, lang_opts, ns_drop_set, expos_set)});
+                clang::Lexer::getLocForEndOfToken(args->getLAngleLoc(), 0, cc.sm, cc.lang_opts), args->getRAngleLoc());
+            out.push_back(ir::CodeInline{code_rewritten(concept_expr, subject, cc)});
             out.push_back(ir::TextInline{" models "});
-            if (const auto found = expos_set.find(concept_decl->getCanonicalDecl()); found != expos_set.end()) {
+            if (const auto found = cc.expos_set.find(concept_decl->getCanonicalDecl()); found != cc.expos_set.end()) {
                 out.push_back(ir::CodeInline{
                     ir::CodeText{found->second, {{0, found->second.size(), ir::SpanKind::ExposId, found->second}}}});
             } else {
@@ -234,7 +212,7 @@ beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr*                
             }
         } else {
             // No single subject to front; keep the whole concept-id verbatim.
-            out.push_back(ir::CodeInline{expr_code_rewritten(peeled, sm, lang_opts, ns_drop_set, expos_set)});
+            out.push_back(ir::CodeInline{expr_code_rewritten(peeled, cc)});
             out.push_back(ir::TextInline{" is satisfied"});
         }
         return out;
@@ -247,18 +225,14 @@ beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr*                
     const clang::Expr* code_expr = negation != nullptr ? negation->getSubExpr() : peeled;
 
     ir::Paragraph out;
-    out.push_back(ir::CodeInline{expr_code_rewritten(code_expr, sm, lang_opts, ns_drop_set, expos_set)});
+    out.push_back(ir::CodeInline{expr_code_rewritten(code_expr, cc)});
     out.push_back(ir::TextInline{" is "});
     out.push_back(ir::CodeInline{ir::CodeText{negation != nullptr ? "false" : "true", {}}});
     return out;
 }
 
-std::optional<beman::specgen::ir::DescriptionElement>
-derive_constraints(const clang::FunctionDecl*                       fn,
-                   const clang::SourceManager&                      sm,
-                   const clang::LangOptions&                        lang_opts,
-                   const std::set<std::string>&                     ns_drop_set,
-                   const std::map<const clang::Decl*, std::string>& expos_set) {
+std::optional<beman::specgen::ir::DescriptionElement> derive_constraints(const clang::FunctionDecl* fn,
+                                                                         const CodeContext&         cc) {
     namespace ir = beman::specgen::ir;
 
     std::vector<const clang::Expr*> leaves;
@@ -266,7 +240,7 @@ derive_constraints(const clang::FunctionDecl*                       fn,
         split_conjuncts(head_clause, leaves);
     // The trailing clause less what only tells `fn` apart from a merged twin.
     const std::vector<const clang::Expr*> trailing = trailing_conjuncts(fn);
-    const std::vector<bool>               cut      = twin_cut_mask(fn, sm, lang_opts);
+    const std::vector<bool>               cut      = twin_cut_mask(fn, cc.sm, cc.lang_opts);
     leaves.append_range(
         std::views::zip(trailing, std::views::iota(std::size_t{0})) |
         std::views::filter([&cut](const auto& leaf) { return cut.empty() || !cut[std::get<1>(leaf)]; }) |
@@ -275,9 +249,7 @@ derive_constraints(const clang::FunctionDecl*                       fn,
         return std::nullopt;
 
     const std::vector<ir::Paragraph> paragraphs =
-        leaves | std::views::transform([&](const clang::Expr* leaf) {
-            return phrase_conjunct(leaf, sm, lang_opts, ns_drop_set, expos_set);
-        }) |
+        leaves | std::views::transform([&](const clang::Expr* leaf) { return phrase_conjunct(leaf, cc); }) |
         std::ranges::to<std::vector<ir::Paragraph>>();
 
     ir::DescriptionElement element;

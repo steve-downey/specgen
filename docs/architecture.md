@@ -1816,6 +1816,12 @@ The build assembles the tool from these components, each following the shared CM
   `build_omit_set`, `build_expos_set`, `build_namespace_drop_set`, `build_seebelow_map`,
   `build_freestanding_map`, `build_specified_namespace_set`; and §3.5's namespace
   projections, `rendered_namespace` and `declarator_qualifier`.
+- **Code context** — `frontend/code_context.hpp`. `CodeContext`: the four things it takes
+  to turn a range of the source into the code the document shows, travelling as one value:
+  the `SourceManager` and `LangOptions` the text is read with, and the namespace drop set
+  and exposition-only set it is respelled by (§3.5, §4.1). Built once per translation unit
+  after the pre-passes; the derivations, the itemdecl and synopsis extractions and the
+  attach functions take it in place of the four (issue #447).
 - **Coverage roster** — `frontend/coverage_roster.hpp`/`.cpp`. §9: `build_roster`, every
   entity a synopsis declares and its disposition.
 - **Foreign names** — `frontend/foreign_names.hpp`/`.cpp`. §9's leakage inputs: the

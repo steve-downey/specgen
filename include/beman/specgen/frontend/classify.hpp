@@ -9,6 +9,7 @@
 #define BEMAN_SPECGEN_FRONTEND_CLASSIFY_HPP
 
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/frontend/attach.hpp>
 #include <beman/specgen/frontend/build_failure.hpp>
@@ -21,9 +22,7 @@
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
-#include <clang/Basic/SourceManager.h>
 #include <clang/Frontend/ASTUnit.h>
 
 #include <expected>
@@ -61,22 +60,19 @@ using AttachedCommentRanges = std::vector<std::pair<unsigned, unsigned>>;
 // #175). A member, a hidden friend and a definition are none of them it.
 const clang::FunctionDecl* declared_free_function(const clang::Decl* decl);
 
-beman::specgen::document_build::DocEvent classify(const RawItem&                                   ev,
-                                                  const clang::SourceManager&                      sm,
-                                                  const DocumentFiles&                             doc,
-                                                  const clang::LangOptions&                        lang_opts,
-                                                  const std::set<const clang::Decl*>&              omit_set,
-                                                  const std::map<const clang::Decl*, std::string>& expos_set,
-                                                  const DeclarationMaskMap&                        mask_map,
-                                                  const FreestandingMap&                           freestanding_map,
-                                                  const ConstraintsStated&                         constraints_stated,
-                                                  bool                                             keep_comments,
-                                                  bool                         drop_parameter_names,
-                                                  const std::set<std::string>& ns_drop_set,
-                                                  const std::set<std::string>& specified_set,
-                                                  const SkippedRanges&         skipped,
-                                                  const AttachedCommentRanges& attached_comments,
-                                                  const SourceMarkupMap&       source_markup);
+beman::specgen::document_build::DocEvent classify(const RawItem&                      ev,
+                                                  const CodeContext&                  cc,
+                                                  const DocumentFiles&                doc,
+                                                  const std::set<const clang::Decl*>& omit_set,
+                                                  const DeclarationMaskMap&           mask_map,
+                                                  const FreestandingMap&              freestanding_map,
+                                                  const ConstraintsStated&            constraints_stated,
+                                                  bool                                keep_comments,
+                                                  bool                                drop_parameter_names,
+                                                  const std::set<std::string>&        specified_set,
+                                                  const SkippedRanges&                skipped,
+                                                  const AttachedCommentRanges&        attached_comments,
+                                                  const SourceMarkupMap&              source_markup);
 
 } // namespace beman::specgen::frontend
 

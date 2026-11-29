@@ -16,14 +16,13 @@
 #ifndef BEMAN_SPECGEN_FRONTEND_QUALIFIERS_HPP
 #define BEMAN_SPECGEN_FRONTEND_QUALIFIERS_HPP
 
+#include <beman/specgen/frontend/code_context.hpp>
+
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/NestedNameSpecifierBase.h>
 #include <clang/AST/Stmt.h>
-#include <clang/Basic/LangOptions.h>
-#include <clang/Basic/SourceManager.h>
 
-#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -52,34 +51,18 @@ struct ExposUse {
 };
 
 // Reference-resolved uses of namespace-scope exposition-only declarations
-// under a declaration or a statement. `expos` maps a marked declaration's
-// canonical decl to its exposition-only display name.
-std::vector<ExposUse> expos_uses(clang::Decl*                                     root,
-                                 const std::map<const clang::Decl*, std::string>& expos,
-                                 const clang::SourceManager&                      sm,
-                                 const clang::LangOptions&                        lang_opts);
-std::vector<ExposUse> expos_uses(clang::Stmt*                                     root,
-                                 const std::map<const clang::Decl*, std::string>& expos,
-                                 const clang::SourceManager&                      sm,
-                                 const clang::LangOptions&                        lang_opts);
+// under a declaration or a statement. `cc.expos_set` maps a marked
+// declaration's canonical decl to its exposition-only display name.
+std::vector<ExposUse> expos_uses(clang::Decl* root, const CodeContext& cc);
+std::vector<ExposUse> expos_uses(clang::Stmt* root, const CodeContext& cc);
 
 // The source ranges of droppable namespace qualifiers under a statement or
 // expression subtree (a requires-clause condition, a static_assert condition,
 // an extracted body), or under a declaration, less any nested inside an
 // exposition-only use's qualifier.
-std::vector<std::pair<unsigned, unsigned>>
-namespace_qualifier_edits(clang::Stmt*                                     root,
-                          const std::set<std::string>&                     drop,
-                          const clang::SourceManager&                      sm,
-                          const clang::LangOptions&                        lang_opts,
-                          const std::map<const clang::Decl*, std::string>& expos);
+std::vector<std::pair<unsigned, unsigned>> namespace_qualifier_edits(clang::Stmt* root, const CodeContext& cc);
 
-std::vector<std::pair<unsigned, unsigned>>
-namespace_qualifier_edits(clang::Decl*                                     root,
-                          const std::set<std::string>&                     drop,
-                          const clang::SourceManager&                      sm,
-                          const clang::LangOptions&                        lang_opts,
-                          const std::map<const clang::Decl*, std::string>& expos);
+std::vector<std::pair<unsigned, unsigned>> namespace_qualifier_edits(clang::Decl* root, const CodeContext& cc);
 
 } // namespace beman::specgen::frontend
 

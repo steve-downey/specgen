@@ -9,6 +9,7 @@
 #ifndef BEMAN_SPECGEN_FRONTEND_SYNOPSIS_EXTRACTION_HPP
 #define BEMAN_SPECGEN_FRONTEND_SYNOPSIS_EXTRACTION_HPP
 
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/frontend/declaration_masks.hpp>
 #include <beman/specgen/frontend/directive_sets.hpp>
 #include <beman/specgen/frontend/draft_format.hpp>
@@ -51,22 +52,19 @@ namespace beman::specgen::frontend {
 // keyed on getCanonicalDecl() so an out-of-line marker matches the in-class
 // declaration walked here.
 //
-// `expos_set` maps a member's canonical declaration to its
+// `cc.expos_set` maps a member's canonical declaration to its
 // exposition-only display name (design §4.3, §3.5): such a member renders with
 // its declared name replaced by an `\exposid` span and a trailing
 // `// exposition only` comment.
-beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*                      record,
-                                              const clang::SourceManager&                      sm,
-                                              const clang::LangOptions&                        lang_opts,
-                                              const std::set<const clang::Decl*>&              omit_set,
-                                              const std::map<const clang::Decl*, std::string>& expos_set,
-                                              const DeclarationMaskMap&                        mask_map,
-                                              const FreestandingMap&                           freestanding_map,
-                                              const ConstraintsStated&                         constraints_stated,
-                                              bool                                             keep_comments,
-                                              bool                                             drop_parameter_names,
-                                              const std::set<std::string>&                     ns_drop_set,
-                                              const clang::Decl*                               head_decl = nullptr);
+beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl*         record,
+                                              const CodeContext&                  cc,
+                                              const std::set<const clang::Decl*>& omit_set,
+                                              const DeclarationMaskMap&           mask_map,
+                                              const FreestandingMap&              freestanding_map,
+                                              const ConstraintsStated&            constraints_stated,
+                                              bool                                keep_comments,
+                                              bool                                drop_parameter_names,
+                                              const clang::Decl*                  head_decl = nullptr);
 
 // The masks a marked declaration's own spelling takes, applied to one
 // extraction's edit list. Two of them, and they are the same idea told about
@@ -116,19 +114,16 @@ void add_declaration_masks(std::vector<synopsis_edits::SynopsisEdit>&       edit
 // `initialized_below` instead writes `= see below`, for exposition-only static
 // members (issue #215), consistently with their class synopsis.
 beman::specgen::ir::CodeText
-extract_freestanding_declaration(const clang::NamedDecl*                          named,
-                                 const clang::SourceManager&                      sm,
-                                 const clang::LangOptions&                        lang_opts,
-                                 const std::set<std::string>&                     ns_drop_set,
-                                 const std::map<const clang::Decl*, std::string>& expos_set,
-                                 bool                                             exposition,
-                                 std::optional<std::string_view>                  record_tag           = std::nullopt,
-                                 const clang::VarDecl*                            unspecified          = nullptr,
-                                 std::optional<clang::SourceRange>                see_below            = std::nullopt,
-                                 const clang::VarDecl*                            uninitialized        = nullptr,
-                                 std::string_view                                 declarator_qualifier = {},
-                                 const clang::VarDecl*                            initialized_below    = nullptr,
-                                 DraftContext                                     context = DraftContext::Synopsis);
+extract_freestanding_declaration(const clang::NamedDecl*           named,
+                                 const CodeContext&                cc,
+                                 bool                              exposition,
+                                 std::optional<std::string_view>   record_tag           = std::nullopt,
+                                 const clang::VarDecl*             unspecified          = nullptr,
+                                 std::optional<clang::SourceRange> see_below            = std::nullopt,
+                                 const clang::VarDecl*             uninitialized        = nullptr,
+                                 std::string_view                  declarator_qualifier = {},
+                                 const clang::VarDecl*             initialized_below    = nullptr,
+                                 DraftContext                      context              = DraftContext::Synopsis);
 
 // A free-standing exposition-only entity is already a complete
 // definition, so it uses the ordinary Synopsis IR rather than inventing an
@@ -143,13 +138,10 @@ extract_freestanding_declaration(const clang::NamedDecl*                        
 // unmarked variable's itemdecl. Null for every other kind, and for a variable
 // carrying no such marker.
 beman::specgen::ir::CodeText
-extract_namespace_expos_synopsis(const clang::NamedDecl*                          named,
-                                 const clang::SourceManager&                      sm,
-                                 const clang::LangOptions&                        lang_opts,
-                                 const std::set<std::string>&                     ns_drop_set,
-                                 const std::map<const clang::Decl*, std::string>& expos_set,
-                                 const clang::VarDecl*                            unspecified = nullptr,
-                                 std::optional<clang::SourceRange>                see_below   = std::nullopt);
+extract_namespace_expos_synopsis(const clang::NamedDecl*           named,
+                                 const CodeContext&                cc,
+                                 const clang::VarDecl*             unspecified = nullptr,
+                                 std::optional<clang::SourceRange> see_below   = std::nullopt);
 
 } // namespace beman::specgen::frontend
 

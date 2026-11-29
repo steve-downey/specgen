@@ -8,6 +8,7 @@
 #include <beman/specgen/frontend/attach.hpp>
 #include <beman/specgen/frontend/body_uses.hpp>
 #include <beman/specgen/frontend/build_failure.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/frontend/decl_projections.hpp>
 #include <beman/specgen/frontend/directive_sets.hpp>
 #include <beman/specgen/frontend/docblock_lookup.hpp>
@@ -18,6 +19,12 @@
 #include <beman/specgen/frontend/record_members.hpp>
 #include <beman/specgen/frontend/classify.hpp>
 
+// GCC reports -Wnonnull from inside LLVM's own headers when it inlines
+// CXXRecordDecl's friend iterator into friend_keyword below; it is the false
+// positive build_document.cpp explains. The suppression is scoped to the
+// statements these headers contribute.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wnonnull"
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
@@ -35,6 +42,7 @@
 #include <clang/Lex/Lexer.h>
 #include <clang/Lex/Token.h>
 #include <llvm/Support/Casting.h>
+#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <array>
@@ -153,6 +161,7 @@ std::expected<SourceHarvest, BuildFailure> harvest_source_file(const SourceFile&
 
     const std::map<const clang::Decl*, std::string> expos_set   = build_expos_set(expos_decls, sm);
     const std::set<std::string>                     ns_drop_set = build_namespace_drop_set(header_decls);
+    const CodeContext                               cc{sm, lang_opts, ns_drop_set, expos_set};
     // The specified namespaces too (issue #209), so a function the source
     // file defines in one spells its itemdecl as the header's parse would.
     // Its findings are the header's parse's to report, which reads the same
@@ -207,15 +216,8 @@ std::expected<SourceHarvest, BuildFailure> harvest_source_file(const SourceFile&
             continue;
         }
 
-        AttachedItem attached = attach_function(fn,
-                                                first,
-                                                friend_keyword(first),
-                                                sm,
-                                                lang_opts,
-                                                ns_drop_set,
-                                                expos_set,
-                                                skipped,
-                                                declarator_qualifier(first, ns_drop_set, specified_set));
+        AttachedItem attached = attach_function(
+            fn, first, friend_keyword(first), cc, skipped, declarator_qualifier(first, ns_drop_set, specified_set));
         // A finding positioned in this parse's main file names no file, which
         // the driver reads as the header; name the source file instead.
         std::ranges::for_each(attached.diagnostics, [&](db::Diagnostic& diagnostic) {
