@@ -10,13 +10,14 @@
 add_library(beman.specgen.split_inline STATIC)
 add_library(beman::specgen.split_inline ALIAS beman.specgen.split_inline)
 
-target_sources(beman.specgen.split_inline PRIVATE rewrite.cpp)
+target_sources(beman.specgen.split_inline PRIVATE edits.cpp rewrite.cpp)
 target_sources(
     beman.specgen.split_inline
     PUBLIC
         FILE_SET HEADERS
             BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
             FILES
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/edits.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/rewrite.hpp"
 )
 target_link_libraries(

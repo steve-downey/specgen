@@ -10,6 +10,7 @@
 
 #include <beman/specgen/frontend/compile_args.hpp>
 #include <beman/specgen/frontend/parse_header.hpp>
+#include <beman/specgen/split_inline/edits.hpp>
 
 #include <llvm/ADT/SmallString.h>
 #include <llvm/Support/FileSystem.h>

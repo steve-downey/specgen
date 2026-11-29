@@ -6,14 +6,16 @@
 // header, plan_rewrite decides which definitions move, what each one's
 // out-of-line text is, where in the file it goes, and which members it
 // refuses to touch; the answer is a list of byte-range edits over the main
-// file's text, which apply_edits turns into the converted header. The two
-// halves are separate so the edit list can be inspected and the application
-// tested without Clang.
+// file's text (edits.hpp), which apply_edits turns into the converted header
+// and format_inserted then lays out in the header's own style. The edit list
+// and its application are a header of their own so that they can be
+// inspected and tested without Clang; this one is the half that reaches it.
 
 #ifndef BEMAN_SPECGEN_SPLIT_INLINE_REWRITE_HPP
 #define BEMAN_SPECGEN_SPLIT_INLINE_REWRITE_HPP
 
 #include <beman/specgen/foundation/enumeration.hpp>
+#include <beman/specgen/split_inline/edits.hpp>
 
 #include <clang/Frontend/ASTUnit.h>
 
@@ -50,15 +52,6 @@ struct Options {
     int section_depth = 3;
 };
 
-// Replace the bytes [begin, end) of the main file with `text`. An insertion
-// has begin == end. Edits never overlap; several insertions at one offset
-// apply in list order.
-struct Edit {
-    unsigned    begin = 0;
-    unsigned    end   = 0;
-    std::string text;
-};
-
 // A member the tool left in the class, and why, at the line of its
 // declaration.
 struct Refusal {
@@ -75,23 +68,6 @@ struct Rewrite {
 // Plan the rewrite of the main file of `ast`. Only declarations in the main
 // file are considered; included files are never edited.
 Rewrite plan_rewrite(clang::ASTUnit& ast, const Options& options);
-
-// A byte range of the converted text.
-struct Span {
-    unsigned begin                         = 0;
-    unsigned end                           = 0;
-    bool     operator==(const Span&) const = default;
-};
-
-// `source` with `edits` applied, and where each *insertion* (an edit with
-// begin == end: a definition block, a section header) landed in the result.
-// Pure: no Clang.
-struct Applied {
-    std::string       text;
-    std::vector<Span> inserted;
-};
-Applied     apply_edits_tracked(std::string_view source, const std::vector<Edit>& edits);
-std::string apply_edits(std::string_view source, const std::vector<Edit>& edits);
 
 // `text` with the `.clang-format` found above `header_path` applied to the
 // inserted spans only: what the tool wrote takes the header's own style, and

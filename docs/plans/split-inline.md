@@ -312,6 +312,10 @@ tree, the version bumped (a minor bump when the executable first ships).
    specifier, the trailing comment, a block of markers only, Doxygen above markup, a group with an existing section
    holding out-of-line siblings on both sides of the moved member, and a group with none. The Clang-free half,
    `apply_edits`, has a Catch2 test of its own.
+
+   Stage 1's planner tests did not land with it; the planner was tested through the cases alone until issue
+   #455 (2026-11-27), which added them to `tests/beman/specgen/split_inline/rewrite.test.cpp` and gave the edit
+   list a header of its own, `split_inline/edits.hpp`, so that the Clang-free half is one as built.
 4. **Documentation.** `docs/user-guide.md` gains a short *Converting an existing header* section pointing at the
    tool, placed before the authoring loop since it is the step that produces the shape *Start with one header*
    shows; and one decision record, `split-inline-in-place-namespace`: definitions stay in the class's own
