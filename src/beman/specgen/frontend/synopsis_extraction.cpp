@@ -1061,16 +1061,11 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
     std::vector<SynopsisEdit>       edits;
     unsigned                        span_n = 0;
 
-    // The declared name's own token. A TypeAliasTemplateDecl's
-    // getLocation() is the `using` keyword on this Clang, so the rename
-    // reads the templated declaration's location instead — which is the
-    // name token for every templated kind.
-    clang::SourceLocation name_loc = named->getLocation();
-    if (const auto* tmpl = llvm::dyn_cast<clang::TemplateDecl>(named);
-        tmpl != nullptr && tmpl->getTemplatedDecl() != nullptr)
-        name_loc = tmpl->getTemplatedDecl()->getLocation();
-    const unsigned name_begin = cc.sm.getDecomposedLoc(name_loc).second;
-    const unsigned name_end =
+    // The declared name's own token, which for an alias template is not where
+    // getLocation() points (declared_name_location).
+    const clang::SourceLocation name_loc   = declared_name_location(named);
+    const unsigned              name_begin = cc.sm.getDecomposedLoc(name_loc).second;
+    const unsigned              name_end =
         cc.sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(name_loc, 0, cc.sm, cc.lang_opts)).second;
 
     const auto marked = cc.expos_set.find(named->getCanonicalDecl());

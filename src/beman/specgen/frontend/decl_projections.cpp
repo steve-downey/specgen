@@ -10,6 +10,7 @@
 #include <clang/AST/DeclTemplate.h>
 #include <llvm/Support/Casting.h>
 
+#include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 
 #include <algorithm>
@@ -36,6 +37,13 @@ const clang::FunctionDecl* function_or_template(const clang::Decl* decl) {
     if (const auto* tmpl = llvm::dyn_cast_or_null<clang::FunctionTemplateDecl>(decl))
         return tmpl->getTemplatedDecl();
     return nullptr;
+}
+
+clang::SourceLocation declared_name_location(const clang::NamedDecl* named) {
+    if (const auto* tmpl = llvm::dyn_cast<clang::TemplateDecl>(named);
+        tmpl != nullptr && tmpl->getTemplatedDecl() != nullptr)
+        return tmpl->getTemplatedDecl()->getLocation();
+    return named->getLocation();
 }
 
 const clang::FunctionDecl* home_declaration(const clang::FunctionDecl* fn, const clang::SourceManager& sm) {

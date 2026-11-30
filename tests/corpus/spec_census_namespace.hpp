@@ -7,7 +7,6 @@
 // companion it tests no feature; it is the kinds no feature has needed yet.
 //
 // Known to be wrong today, and pinned as it is:
-//   - the alias template's `using` is replaced by its name (issue #490);
 //   - the using-directive names `<using-directive>` (issue #491);
 //   - `[[nodiscard]]` and `[[noreturn]]` are dropped (issue #492);
 //   - the empty declaration, the unnamed namespace's function, and the

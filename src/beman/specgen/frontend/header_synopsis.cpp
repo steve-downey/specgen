@@ -308,7 +308,10 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
                 edits.push_back(SynopsisEdit{name.first, name.second, ""});
         });
     if (named != nullptr && !is_guide && !named->getNameAsString().empty() && named->getLocation().isValid()) {
-        clang::SourceRange name_range{named->getLocation(), named->getLocation()};
+        // The name's own token: an alias template's getLocation() is its
+        // `using` keyword, and indexing that wrote the name in its place
+        // (issue #490).
+        clang::SourceRange name_range{declared_name_location(named), declared_name_location(named)};
         if (named_fn != nullptr)
             name_range = named_fn->getNameInfo().getSourceRange();
         const unsigned name_begin = cc.sm.getDecomposedLoc(name_range.getBegin()).second;

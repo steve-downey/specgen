@@ -11,6 +11,7 @@
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
+#include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 
 #include <utility>
@@ -25,6 +26,12 @@ const clang::FunctionDecl* as_out_of_line_member(const clang::Decl* decl);
 // The function a declaration is, looking through a function template, or
 // null; null in is null out, as from a FriendDecl naming a type.
 const clang::FunctionDecl* function_or_template(const clang::Decl* decl);
+
+// Where a declaration's own name is written. getLocation() says so for every
+// kind but one: a TypeAliasTemplateDecl's location is its `using` keyword. The
+// declaration a template describes has the name's location whatever kind it
+// is, so a template is asked through that.
+clang::SourceLocation declared_name_location(const clang::NamedDecl* named);
 
 // Is this the declaration of its entity that a synopsis should show?
 //
