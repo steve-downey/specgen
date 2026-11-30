@@ -1,0 +1,84 @@
+\rSec3[demo.syn]{Header \tcode{<demo>} synopsis}
+
+\begin{codeblock}
+namespace std {
+  class @\libglobal{helper}@;
+
+  class @\libglobal{builder}@;
+
+  template<class U> class @\libglobal{cache}@;
+
+  // \ref{demo.thing}, thing
+
+  class @\libglobal{thing}@ {
+    friend class helper;
+    friend builder;
+    template<class U> friend class cache;
+
+  public:
+    // \ref{demo.thing}, construction
+    thing() noexcept;
+
+    // \ref{demo.thing}, swap
+    friend void swap(thing&, thing&) noexcept;
+  };
+
+  // \ref{demo.box}, box
+
+  template<class T>
+  class @\libglobal{box}@ {
+    template<class U> friend class box;
+    friend T;
+    friend class helper;
+
+  public:
+    // \ref{demo.box}, construction
+    box() noexcept;
+  };
+}
+\end{codeblock}
+
+\rSec3[demo.thing]{Things}
+
+\pnum
+\remarks
+A thing.
+
+\indexlibraryctor{thing}%
+\begin{itemdecl}
+thing() noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Constructs a default thing.
+\end{itemdescr}
+
+\indexlibraryglobal{swap}%
+\begin{itemdecl}
+friend void swap(thing&, thing&) noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Exchanges nothing.
+\end{itemdescr}
+
+\rSec3[demo.box]{Boxes}
+
+\pnum
+\remarks
+A box.
+
+\indexlibraryctor{box}%
+\begin{itemdecl}
+box() noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Constructs a default box.
+\end{itemdescr}

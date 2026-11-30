@@ -31,9 +31,9 @@ const clang::FunctionDecl* as_out_of_line_member(const clang::Decl* decl) {
 }
 
 const clang::FunctionDecl* function_or_template(const clang::Decl* decl) {
-    if (const auto* fn = llvm::dyn_cast<clang::FunctionDecl>(decl))
+    if (const auto* fn = llvm::dyn_cast_or_null<clang::FunctionDecl>(decl))
         return fn;
-    if (const auto* tmpl = llvm::dyn_cast<clang::FunctionTemplateDecl>(decl))
+    if (const auto* tmpl = llvm::dyn_cast_or_null<clang::FunctionTemplateDecl>(decl))
         return tmpl->getTemplatedDecl();
     return nullptr;
 }
