@@ -11,6 +11,8 @@
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
+#include <clang/Basic/LangOptions.h>
+#include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 
 #include <utility>
@@ -25,6 +27,22 @@ const clang::FunctionDecl* as_out_of_line_member(const clang::Decl* decl);
 // The function a declaration is, looking through a function template, or
 // null; null in is null out, as from a FriendDecl naming a type.
 const clang::FunctionDecl* function_or_template(const clang::Decl* decl);
+
+// Where a declaration's own name is written. getLocation() says so for every
+// kind but one: a TypeAliasTemplateDecl's location is its `using` keyword. The
+// declaration a template describes has the name's location whatever kind it
+// is, so a template is asked through that.
+clang::SourceLocation declared_name_location(const clang::NamedDecl* named);
+
+// Where a declaration begins in its file, the attributes written before it
+// included. Clang starts a class member's range at its attribute-specifier-seq
+// and a namespace-scope declaration's after it, at the decl-specifiers, so
+// text taken from getBeginLoc() kept `[[nodiscard]]` on a member and dropped
+// it from a free function (issue #492). An attribute the declaration only
+// inherits from an earlier one is written there and not here, and does not
+// count.
+clang::SourceLocation
+declaration_begin(const clang::Decl* decl, const clang::SourceManager& sm, const clang::LangOptions& lang_opts);
 
 // Is this the declaration of its entity that a synopsis should show?
 //

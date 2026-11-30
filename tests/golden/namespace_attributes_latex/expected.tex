@@ -1,0 +1,114 @@
+\rSec3[a.syn]{Header \tcode{<a>} synopsis}
+
+\begin{codeblock}
+namespace std {
+  // \ref{a.fns}, functions
+
+  [[nodiscard]] [[deprecated]] int @\libglobal{two_specifiers}@();
+
+  [[nodiscard, deprecated("with a reason")]] int @\libglobal{one_specifier_two_attributes}@();
+
+  [[nodiscard("because")]] int @\libglobal{with_argument}@();
+
+  template<class T> [[nodiscard]] T @\libglobal{after_template_head}@(T);
+
+  int @\libglobal{through_a_macro}@();
+
+  int @\libglobal{plain}@();
+
+  [[deprecated]] inline constexpr int @\libglobal{variable}@ = 1;
+
+  [[maybe_unused]] void @\libglobal{defined_later}@();
+}
+\end{codeblock}
+
+\rSec3[a.fns]{Functions}
+
+\indexlibraryglobal{two_specifiers}%
+\begin{itemdecl}
+[[nodiscard]] [[deprecated]] int two_specifiers();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}
+
+\indexlibraryglobal{one_specifier_two_attributes}%
+\begin{itemdecl}
+[[nodiscard, deprecated("with a reason")]] int one_specifier_two_attributes();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}
+
+\indexlibraryglobal{with_argument}%
+\begin{itemdecl}
+[[nodiscard("because")]] int with_argument();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}
+
+\indexlibraryglobal{after_template_head}%
+\begin{itemdecl}
+template<class T>
+  [[nodiscard]] T after_template_head(T);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+\tcode{t}.
+\end{itemdescr}
+
+\indexlibraryglobal{through_a_macro}%
+\begin{itemdecl}
+int through_a_macro();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}
+
+\indexlibraryglobal{plain}%
+\begin{itemdecl}
+int plain();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}
+
+\indexlibraryglobal{defined_later}%
+\begin{itemdecl}
+[[maybe_unused]] void defined_later();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{only_on_the_definition}%
+\begin{itemdecl}
+[[nodiscard]] inline int only_on_the_definition();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}

@@ -23,6 +23,7 @@
 
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
+#include <clang/AST/DeclarationName.h>
 #include <clang/AST/DeclCXX.h>
 #include <clang/AST/DeclTemplate.h>
 #include <clang/AST/Expr.h>
@@ -208,7 +209,8 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
                                                         const ConstraintsStated&          constraints_stated,
                                                         std::optional<OmitTarget>         omit,
                                                         bool                              drop_parameter_names) {
-    const unsigned decl_begin = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(decl->getBeginLoc())).second;
+    // From the attributes written before it (issue #492).
+    const unsigned decl_begin = cc.sm.getDecomposedLoc(declaration_begin(decl, cc.sm, cc.lang_opts)).second;
     // Through the `;`, which for a deleted or defaulted function is past a
     // tail the declaration's recorded end does not reach (issue #282): the
     // declaration used to stop at its parameter list, with no `= delete` and
@@ -291,11 +293,16 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
     if (named != nullptr)
         if (const auto* tmpl = llvm::dyn_cast<clang::FunctionTemplateDecl>(named))
             named_fn = tmpl->getTemplatedDecl();
-    // A deduction guide's AST name (`<deduction guide for X>`) is not its
-    // source spelling, so an index sentinel would swap the guide's class-name
-    // token for that angle-bracketed label (issue #22). A guide renders
-    // verbatim and unindexed, as the draft's header synopses show them.
-    const bool is_guide = named_fn != nullptr && llvm::isa<clang::CXXDeductionGuideDecl>(named_fn);
+    // A deduction guide's AST name (`<deduction guide for X>`) and a
+    // using-directive's (`<using-directive>`) are labels Clang gives them, not
+    // spellings in the source, so an index sentinel would swap a source token
+    // for the label: the guide's class name (issue #22), the last component of
+    // the directive's namespace (issue #491). Both render verbatim and
+    // unindexed, as the draft's header synopses show them.
+    const clang::DeclarationName::NameKind name_kind =
+        named != nullptr ? named->getDeclName().getNameKind() : clang::DeclarationName::Identifier;
+    const bool unspelled = name_kind == clang::DeclarationName::CXXDeductionGuideName ||
+                           name_kind == clang::DeclarationName::CXXUsingDirective;
     // A targeted `\omit` (issue #385), as in a class synopsis.
     if (omit && named_fn != nullptr)
         if (const auto omitted = omit_byte_range(named_fn, *omit, cc.sm, cc.lang_opts);
@@ -307,8 +314,11 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
             if (name.first >= decl_begin && name.second <= decl_end)
                 edits.push_back(SynopsisEdit{name.first, name.second, ""});
         });
-    if (named != nullptr && !is_guide && !named->getNameAsString().empty() && named->getLocation().isValid()) {
-        clang::SourceRange name_range{named->getLocation(), named->getLocation()};
+    if (named != nullptr && !unspelled && !named->getNameAsString().empty() && named->getLocation().isValid()) {
+        // The name's own token: an alias template's getLocation() is its
+        // `using` keyword, and indexing that wrote the name in its place
+        // (issue #490).
+        clang::SourceRange name_range{declared_name_location(named), declared_name_location(named)};
         if (named_fn != nullptr)
             name_range = named_fn->getNameInfo().getSourceRange();
         const unsigned name_begin = cc.sm.getDecomposedLoc(name_range.getBegin()).second;

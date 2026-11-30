@@ -133,3 +133,23 @@ split_inline_add_case(
     SAME_WORDING
     INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_inclass_template.hpp"
 )
+
+# The declaration census (issue #484): every kind of class member and of
+# namespace-scope declaration, so that the converter has run over each. The
+# headers are in specgen form, so the wording must come out unchanged too.
+#
+# Not yet for the members: the two in-class definitions land in a second
+# `census.members.fns` section, because the one the header has is in a later
+# namespace block (issue #495). The conversion is pinned as it is; add
+# SAME_WORDING when that is fixed.
+split_inline_add_case(
+    census_members
+    MOVE_COMMENTS
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_census_members.hpp"
+)
+split_inline_add_case(
+    census_namespace
+    MOVE_COMMENTS
+    SAME_WORDING
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_census_namespace.hpp"
+)

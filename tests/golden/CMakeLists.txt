@@ -3224,6 +3224,49 @@ specgen_add_golden(
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/friend_type/expected.json"
 )
 
+# The declaration census (issue #484): one of every kind of declaration a
+# class and a namespace can hold. No feature is under test; the cases exist so
+# that every kind is one the tool has run over, and so that a change to how a
+# kind renders shows up here whatever feature it was made for. The headers say
+# which renderings are known to be wrong and pinned as they are.
+specgen_add_golden(
+    census_members
+    MODE generate
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_census_members.hpp"
+)
+specgen_add_golden(
+    census_members_latex
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/census_members/expected.json"
+)
+specgen_add_golden(
+    census_namespace
+    MODE generate
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_census_namespace.hpp"
+)
+specgen_add_golden(
+    census_namespace_latex
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/census_namespace/expected.json"
+)
+# An attribute written before a namespace-scope declaration is kept, in the
+# header synopsis and in the item declaration, in each shape the specifier
+# sequence takes (issue #492).
+specgen_add_golden(
+    namespace_attributes
+    MODE generate
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_namespace_attributes.hpp"
+)
+specgen_add_golden(
+    namespace_attributes_latex
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/namespace_attributes/expected.json"
+)
+# The kinds that cannot be described at all (issue #493): their reports.
+specgen_add_golden(
+    census_unattached
+    MODE diagnose
+    EXPECT_EXIT 1
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_census_unattached.hpp"
+)
+
 # Specifiers spelled through macros are written as they expand (issue #349).
 specgen_add_golden(
     macro_specifiers
