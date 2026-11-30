@@ -1,0 +1,482 @@
+\rSec3[census.syn]{Header \tcode{<census>} synopsis}
+
+\begin{codeblock}
+namespace std {
+  // \ref{census.types}, types
+
+  class @\libglobal{forward}@;
+
+  struct @\libglobal{empty}@ {};
+
+  struct @\libglobal{final_class}@ final {};
+
+  union @\libglobal{storage}@ {
+    int i;
+    float f;
+  };
+
+  enum @\libglobal{unscoped}@ { zero, one };
+
+  enum class @\libglobal{opaque}@ : int;
+
+  enum class @\libglobal{scoped}@ { red, green };
+
+  using @\libglobal{alias}@ = int;
+
+  template<class T> @\libglobal{alias_template}@ alias_template = T*;
+
+  typedef int @\libglobal{legacy}@;
+
+  template<class T> class @\libglobal{class_template}@;
+
+  template<class T>
+  concept @\libglobal{any}@ = true;
+
+  template<class T>
+  concept @\libglobal{pointer_like}@ = requires(T t) { *t; };
+
+  // \ref{census.fns}, functions
+
+  void @\libglobal{function}@();
+
+  void @\libglobal{overloaded}@(int);
+
+  void @\libglobal{overloaded}@(double);
+
+  template<class T> void @\libglobal{function_template}@(T);
+
+  template<class T> void @\libglobal{constrained}@(T);
+
+  void @\libglobal{abbreviated}@(any auto);
+
+  void @\libglobal{deleted}@() = delete;
+
+  void @\libglobal{deleted_with_reason}@() = delete;
+
+  int @\libglobal{attributed}@();
+
+  void @\libglobal{no_return}@();
+
+  void @\libglobal{variadic}@(int, ...);
+
+  void @\libglobal{defaulted_argument}@(int n = 3);
+
+  auto @\libglobal{deduced}@();
+
+  auto @\libglobal{trailing}@() -> int;
+
+  void @\libglobal{no_throw}@() noexcept;
+
+  static void @\libglobal{internal}@();
+
+  constexpr int @\libglobal{constexpr_function}@();
+
+  consteval int @\libglobal{immediate}@();
+
+  bool @\libglobal{operator==}@(const empty&, const empty&);
+
+  bool @\libglobal{operator<}@(const empty&, const empty&);
+
+  int @\libglobal{operator""_census}@(unsigned long long);
+
+  template<class T> class_template(T) -> class_template<T>;
+
+  // \ref{census.vars}, variables
+
+  extern int @\libglobal{external_variable}@;
+
+  inline int @\libglobal{inline_variable}@ = 1;
+
+  constexpr int @\libglobal{constant}@ = 2;
+
+  inline constexpr int @\libglobal{inline_constant}@ = 3;
+
+  constinit inline int @\libglobal{constinit_variable}@ = 0;
+
+  inline thread_local int @\libglobal{thread_variable}@ = 0;
+
+  static int @\libglobal{internal_variable}@ = 0;
+
+  inline int @\libglobal{array_variable}@[3] = {1, 2, 3};
+
+  inline int* @\libglobal{pointer_variable}@ = nullptr;
+
+  inline const auto @\libglobal{lambda}@ = [](int x) { return x; };
+
+  template<class T> constexpr bool @\libglobal{variable_template}@ = false;
+
+  template<class T> constexpr bool @\libglobal{variable_template}@<T*> = true;
+
+  template<> inline constexpr bool @\libglobal{variable_template}@<int> = true;
+
+  namespace nested {
+    // \ref{census.nested}, namespaces
+
+    void @\libglobal{in_nested}@();
+  }
+
+  namespace nested::deeper {
+    void @\libglobal{in_deeper}@();
+  }
+
+  void @\libglobal{in_inline}@();
+
+  void @\libglobal{in_anonymous}@();
+
+  namespace @\libglobal{shorthand}@ = nested;
+
+  using nested::@\libglobal{in_nested}@;
+
+  using namespace nested::@\libglobal{<using-directive>}@;
+
+  using enum @\libglobal{scoped}@;
+
+  static_assert(sizeof(int) >= 2);
+
+  static_assert(sizeof(int) >= 2, "with a message");
+
+  ;
+}
+\end{codeblock}
+
+\rSec3[census.types]{Types}
+
+\begin{codeblock}
+namespace std {
+  template<class T>
+  class @\libglobal{class_template}@ {
+  public:
+    class_template(T);
+  };
+}
+\end{codeblock}
+
+\pnum
+\remarks
+A class template.
+
+\indexlibraryctor{class_template}%
+\begin{itemdecl}
+class_template(T);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Constructs.
+\end{itemdescr}
+
+\begin{codeblock}
+namespace std {
+  template<class T>
+  class @\libglobal{class_template}@<T*> {
+  public:
+    class_template(T*);
+  };
+}
+\end{codeblock}
+
+\pnum
+\remarks
+Its partial specialization for pointers.
+
+\indexlibraryctor{class_template}%
+\begin{itemdecl}
+class_template(T*);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Constructs.
+\end{itemdescr}
+
+\begin{codeblock}
+namespace std {
+  template<>
+  class @\libglobal{class_template}@<int> {
+  public:
+    class_template(int);
+  };
+}
+\end{codeblock}
+
+\pnum
+\remarks
+Its explicit specialization for \tcode{int}.
+
+\indexlibraryctor{class_template}%
+\begin{itemdecl}
+class_template(int);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Constructs.
+\end{itemdescr}
+
+\rSec3[census.fns]{Functions}
+
+\indexlibraryglobal{function}%
+\begin{itemdecl}
+void function();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{overloaded}%
+\begin{itemdecl}
+void overloaded(int);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{overloaded}%
+\begin{itemdecl}
+void overloaded(double);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{function_template}%
+\begin{itemdecl}
+template<class T>
+  void function_template(T);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{constrained}%
+\begin{itemdecl}
+template<class T>
+  void constrained(T);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\constraints
+\tcode{T} models \libconcept{any}.
+
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{abbreviated}%
+\begin{itemdecl}
+void abbreviated(any auto);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{attributed}%
+\begin{itemdecl}
+int attributed();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}
+
+\indexlibraryglobal{no_return}%
+\begin{itemdecl}
+void no_return();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Does not return.
+\end{itemdescr}
+
+\indexlibraryglobal{variadic}%
+\begin{itemdecl}
+void variadic(int, ...);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{defaulted_argument}%
+\begin{itemdecl}
+void defaulted_argument(int n = 3);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{deduced}%
+\begin{itemdecl}
+auto deduced();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}
+
+\indexlibraryglobal{trailing}%
+\begin{itemdecl}
+auto trailing() -> int;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}
+
+\indexlibraryglobal{no_throw}%
+\begin{itemdecl}
+void no_throw() noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{internal}%
+\begin{itemdecl}
+static void internal();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{constexpr_function}%
+\begin{itemdecl}
+constexpr int constexpr_function();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}
+
+\indexlibraryglobal{immediate}%
+\begin{itemdecl}
+consteval int immediate();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}
+
+\indexlibraryglobal{operator==}%
+\begin{itemdecl}
+bool operator==(const empty&, const empty&);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+\tcode{true}.
+\end{itemdescr}
+
+\indexlibraryglobal{operator<}%
+\begin{itemdecl}
+bool operator<(const empty&, const empty&);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+\tcode{false}.
+\end{itemdescr}
+
+\indexlibraryglobal{operator""_census}%
+\begin{itemdecl}
+int operator""_census(unsigned long long);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+Zero.
+\end{itemdescr}
+
+\rSec3[census.vars]{Variables}
+
+\rSec3[census.nested]{Namespaces}
+
+\indexlibraryglobal{in_nested}%
+\begin{itemdecl}
+void nested::in_nested();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{in_deeper}%
+\begin{itemdecl}
+void nested::deeper::in_deeper();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{in_inline}%
+\begin{itemdecl}
+void in_inline();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{in_anonymous}%
+\begin{itemdecl}
+void in_anonymous();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
