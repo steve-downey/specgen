@@ -1,0 +1,58 @@
+# .github/dependabot.yml                                           -*-YAML-*-
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# Version updates for what this repository pins by hand (issue #474): the
+# actions its workflows call, the development tools uv installs, and the
+# wheel's build backend.
+#
+# Every entry waits `cooldown` days after a release is published before
+# proposing it. A release uploaded yesterday is one nobody has looked at yet,
+# and one that an organization mirroring the index on a delay cannot install;
+# a week is this repository's answer to both (docs/building.md, "Dependency
+# updates"). The cooldown is for version updates only: a security update is
+# proposed as soon as there is an advisory.
+#
+# Not here, on purpose: the LLVM release and the toolchain image
+# (packaging/release/). Moving either is a reviewed change to one line
+# (decision llvm-toolchain-pin), not a routine bump.
+
+version: 2
+updates:
+  # The actions, in two groups so that GitHub's own arrive apart from third
+  # parties'. The second directory is the composite action the CI lanes share;
+  # "/" alone covers only .github/workflows.
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/.github/actions/install-llvm"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "actions/*"
+          - "github/*"
+      github-owned-actions:
+        patterns:
+          - "actions/*"
+          - "github/*"
+    schedule:
+      interval: "daily"
+    cooldown:
+      default-days: 7
+
+  # The development environment: CMake, clang-format, pre-commit, gcovr.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    cooldown:
+      default-days: 7
+
+  # The wheel's build backend, pinned in its own pyproject.toml.
+  - package-ecosystem: "pip"
+    directory: "/packaging/pypi"
+    schedule:
+      interval: "daily"
+    cooldown:
+      default-days: 7
