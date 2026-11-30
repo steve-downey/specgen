@@ -297,12 +297,14 @@ lint-manual: venv
 lint-manual: ## Run all manual tools in pre-commit
 	$(PRE_COMMIT) run --hook-stage manual -a
 
+# gcovr is the `coverage` dependency group, which no other target installs
+# (pyproject.toml), so the step that runs it asks for the group by name.
 .PHONY: coverage
 coverage: ## Build and run the tests with the GCOV profile and process the results
 coverage: venv check-llvm
 	$(CMAKE) --build $(_build_path) --config Gcov
 	$(ACTIVATE) ctest --build-config Gcov --output-on-failure --test-dir $(_build_path)
-	$(CMAKE) --build $(_build_path) --config Gcov --target process_coverage
+	$(UV) run --group coverage cmake --build $(_build_path) --config Gcov --target process_coverage
 
 .PHONY: view-coverage
 view-coverage: ## View the coverage report

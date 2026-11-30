@@ -170,6 +170,12 @@ Two pre-commit gotchas:
 `make view-coverage` opens the HTML report. CI runs coverage as its own job and
 publishes the report as an artifact; nothing uploads to an external service.
 
+gcovr is not part of the environment an ordinary `uv run` installs. It is the
+`coverage` dependency group in `pyproject.toml`, which `make coverage` asks for
+by name (`uv run --group coverage`). The release binary's build runs through
+`uv run` too, and has no use for a coverage tool or for lxml, the compiled
+package gcovr brings with it.
+
 ## Examples and documentation exports
 
 - `make examples-md` and `make examples-html` export `docs/examples.org`;
