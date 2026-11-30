@@ -15,9 +15,15 @@ concurrency:
   group: ${{format('{0}:{1}', github.repository, github.ref)}}
   cancel-in-progress: true
 
+# What the token may do unless a job says otherwise: read the repository and
+# nothing more. Without this block a workflow takes the repository's default
+# grant, which has been read-and-write (issue #474).
+permissions:
+  contents: read
+
 jobs:
   beman-submodule-check:
-    uses: bemanproject/infra-workflows/.github/workflows/reusable-beman-submodule-check.yml@1.7.3
+    uses: bemanproject/infra-workflows/.github/workflows/reusable-beman-submodule-check.yml@ab547291c55be8aedbb183577f571ca75b962f5b # 1.7.3
 
   # specgen requires the Clang front end, and the beman containers do not ship
   # LLVM's development packages -- the reusable beman workflows have no way to
@@ -145,4 +151,8 @@ jobs:
   create-issue-when-fault:
     needs: [build-and-test, coverage]
     if: failure() && github.event_name == 'schedule'
-    uses: bemanproject/infra-workflows/.github/workflows/reusable-beman-create-issue-when-fault.yml@1.7.3
+    # The one job that writes: it opens or comments on the scheduled-build issue.
+    permissions:
+      contents: read
+      issues: write
+    uses: bemanproject/infra-workflows/.github/workflows/reusable-beman-create-issue-when-fault.yml@ab547291c55be8aedbb183577f571ca75b962f5b # 1.7.3

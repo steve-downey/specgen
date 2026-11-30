@@ -46,6 +46,14 @@ concurrency:
 permissions:
   contents: read
 
+# uv.lock is not committed, so every run resolves the development tools
+# afresh. Left alone it takes whatever was uploaded an hour ago, and on
+# 2026-11-29 that was an lxml release with no wheel for this image's Python
+# (issue #470). The same week Dependabot waits (.github/dependabot.yml) keeps
+# a release out of this build until it has been public that long.
+env:
+  UV_EXCLUDE_NEWER: "7 days"
+
 jobs:
   # `container:` cannot read a file, so a job reads it and hands the
   # reference on.
