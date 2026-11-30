@@ -214,10 +214,14 @@ Since each landing is a release, every pull request into `main` that changes
 anything a release ships bumps `PROJECT_VERSION` in `CMakeLists.txt`, patch or
 minor as the change deserves, and the same version in `pyproject.toml`,
 `vcpkg.json` and the user guide's `specgen --version` example. A pull request
-that touches only documentation (`docs/`, the top-level Markdown, `.gitignore`
-and `.pre-commit-config.yaml`) ships nothing new and does not bump; it lands as
-a GitHub Release of the version already out, and PyPI, which has that version,
-skips it. The *Version bump* check
+that touches only documentation and repository configuration (`docs/`, the
+top-level Markdown, `.gitignore`, `.pre-commit-config.yaml` and `.github/`)
+ships nothing new and does not bump; it lands as a GitHub Release of the
+version already out, and PyPI, which has that version, skips it. `.github/` is
+on that list so that Dependabot's pull requests, which move an action's pin
+and cannot move a version, pass the check; a hand edit to
+`release-binary.yml` that changes the binary bumps anyway, on the author's
+judgement. The *Version bump* check
 (`.github/workflows/version-bump.yml`) runs `tools/release/check-version.sh`
 against the branch's base and fails without one; run it locally as
 `tools/release/check-version.sh origin/main`. Branch protection requires the
@@ -327,6 +331,39 @@ trusted publishing, so no token is stored. To turn it on for an index:
    the release* would create the run's tag a second time, and fail. The
    single job reads `PYPI_PUBLISH` afresh and reuses the run's wheel
    artifact.
+
+## Dependency updates
+
+What the repository pins, and who moves each pin:
+
+| Pinned | Where | Moved by |
+|---|---|---|
+| LLVM release | `BEMAN_SPECGEN_LLVM_VERSION`, `llvm.Dockerfile` | hand, reviewed (decision `llvm-toolchain-pin`) |
+| Toolchain image | `packaging/release/images.env`, by digest | hand, with the LLVM pin |
+| Actions | `.github/workflows/` and `.github/actions/`, by commit | Dependabot |
+| CMake, clang-format | `pyproject.toml`, `==` | Dependabot |
+| pre-commit, gcovr | `pyproject.toml`, `>=` | uv, resolved afresh; `uv.lock` is not committed |
+| The wheel's build backend | `packaging/pypi/pyproject.toml`, `==` | Dependabot |
+| pre-commit hooks | `.pre-commit-config.yaml` | the weekly pre-commit autoupdate workflow |
+
+**Nothing younger than a week.** A release uploaded yesterday is one nobody has
+examined, and one that an organization mirroring the index on a delay cannot
+install yet. So `.github/dependabot.yml` sets a seven-day `cooldown` on every
+entry, and the release build resolves with `UV_EXCLUDE_NEWER: "7 days"`
+(`release-binary.yml`). The cooldown does not hold back a security update,
+which Dependabot proposes as soon as there is an advisory. To take a younger
+release on purpose, pin it in `pyproject.toml` and say why in the commit.
+
+Use the same lag on the dev box: `UV_EXCLUDE_NEWER="7 days" uv sync`. An age
+needs a recent uv (0.12 takes it; 0.8 wants a date), which is why it is not set
+in `pyproject.toml`, where an older uv would stop on it.
+
+A Dependabot pull request for an action changes only `.github/` and needs no
+version bump. One for CMake or clang-format changes `pyproject.toml`, so the
+*Version bump* check fails on it until a bump is pushed onto its branch.
+
+The *Dependency Review* check (`dependency-review.yml`) fails a pull request
+that brings in a version with a known vulnerability.
 
 ## End-to-end smoke test
 

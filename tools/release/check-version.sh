@@ -12,12 +12,13 @@
 #   - the version in pyproject.toml, vcpkg.json and the user guide's
 #     `specgen --version` example is CMakeLists.txt's PROJECT_VERSION; and
 #   - given a base revision, PROJECT_VERSION is greater there than in that
-#     revision's CMakeLists.txt, unless the change is documentation only.
+#     revision's CMakeLists.txt, unless the change touches nothing a release
+#     ships.
 #
-# A documentation-only change lands as a GitHub Release of the version
-# already published, which is harmless: it ships nothing new, and PyPI skips
-# a version it has. Whether a bump is a patch or a minor one is the author's
-# call; this only checks that there is one.
+# Such a change lands as a GitHub Release of the version already published,
+# which is harmless: it ships nothing new, and PyPI skips a version it has.
+# Whether a bump is a patch or a minor one is the author's call; this only
+# checks that there is one.
 set -eu
 
 cd "$(dirname "$0")/../.."
@@ -47,15 +48,25 @@ agrees vcpkg.json "$(sed -n 's/^ *"version-semver": "\(.*\)",$/\1/p' vcpkg.json)
 agrees docs/user-guide.md "$(sed -n 's/.*`specgen \([0-9][0-9.]*\) (git <commit>)`.*/\1/p' docs/user-guide.md)"
 
 # Whether every path the change touches is one no release ships: the
-# documentation, the top-level Markdown, and the repository's own .gitignore
-# and pre-commit configuration. The release archive and the wheel carry their
-# own READMEs, from packaging/, so none of these reach either. The change is
-# the working tree against where the branch left the base, so a branch behind
-# the base is not charged with what landed there meanwhile, and an edit not
-# yet committed counts.
+# documentation, the top-level Markdown, the repository's own .gitignore and
+# pre-commit configuration, and .github/. The release archive and the wheel
+# carry their own READMEs, from packaging/, so none of these reach either.
+#
+# .github/ is on the list for the pull requests nobody writes (issue #474):
+# Dependabot moves the pin of an action in a workflow and cannot move a
+# version in four files, so with .github/ off the list every one of its pull
+# requests fails this check until someone pushes a bump onto it by hand. The
+# cost is that a hand edit to how the release is built, in
+# release-binary.yml, is no longer made to bump either. When such an edit
+# changes the binary, bump it anyway: that is the author's call, as patch or
+# minor is.
+#
+# The change is the working tree against where the branch left the base, so a
+# branch behind the base is not charged with what landed there meanwhile, and
+# an edit not yet committed counts.
 ships_nothing() {
     if git diff --name-only "$(git merge-base "$1" HEAD)" |
-        grep -v -E '^(docs/.*|[^/]*\.md|\.gitignore|\.pre-commit-config\.yaml)$' |
+        grep -v -E '^(docs/.*|[^/]*\.md|\.gitignore|\.pre-commit-config\.yaml|\.github/.*)$' |
         grep -q .; then
         return 1
     fi
@@ -69,8 +80,8 @@ if [ $# -gt 0 ]; then
         echo "check-version: $base -> $version"
     elif ships_nothing "$1"; then
         # CMakeLists.txt is not on that list, so the version is unchanged.
-        echo "check-version: $version unchanged; the change is documentation only," \
-             "which no release ships"
+        echo "check-version: $version unchanged; the change touches only" \
+             "documentation and repository configuration, which no release ships"
     else
         echo "check-version: PROJECT_VERSION $version is not greater than $base on $1;" \
              "bump it (patch or minor) in CMakeLists.txt, pyproject.toml," \

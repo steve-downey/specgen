@@ -7,9 +7,19 @@ on:
   schedule:
     - cron: "37 15 * * 5"
 
+# Read-only by default (issue #474). The job's own grants are the ones the
+# reusable workflow uses; the pull request itself is opened with the bot's
+# token, passed below.
+permissions:
+  contents: read
+
 jobs:
   auto-update-pre-commit:
-    uses: bemanproject/infra-workflows/.github/workflows/reusable-beman-update-pre-commit.yml@1.7.4
+    uses: bemanproject/infra-workflows/.github/workflows/reusable-beman-update-pre-commit.yml@38e1dc585a0a91f26217ec81eb3dea327586d231 # 1.7.4
+    permissions:
+      checks: write
+      issues: write
+      pull-requests: write
     secrets:
       APP_ID: ${{ secrets.AUTO_PR_BOT_APP_ID }}
       PRIVATE_KEY: ${{ secrets.AUTO_PR_BOT_PRIVATE_KEY }}
