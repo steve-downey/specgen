@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: wording
 
 ## Header <demo> synopsis [demo.syn](){.sref} {-}
@@ -137,3 +141,7 @@ template<class D>
 [#]{.pnum} *Returns*: `d`.
 
 :::
+
+```{=latex}
+\endgroup
+```

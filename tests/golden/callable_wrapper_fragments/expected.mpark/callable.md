@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: wording
 
 ## Callable wrappers [callable](){.sref} {-}
@@ -80,3 +84,7 @@ static_assert(is_invocable_r_v<int, int (*)()>);
 :::
 
 :::
+
+```{=latex}
+\endgroup
+```

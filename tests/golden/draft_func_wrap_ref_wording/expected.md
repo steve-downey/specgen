@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: wording
 
 ## Non-owning wrapper [func.wrap.ref](){.sref} {-}
@@ -233,3 +237,7 @@ template<auto c, class F, class T>
 [#]{.pnum} *Remarks*: The deduced type is `function_ref<R(A...) noexcept(E)>`.
 
 :::
+
+```{=latex}
+\endgroup
+```

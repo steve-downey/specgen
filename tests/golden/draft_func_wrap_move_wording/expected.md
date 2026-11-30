@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: wording
 
 ## Move-only wrapper [func.wrap.move](){.sref} {-}
@@ -239,3 +243,7 @@ friend bool operator==(const move_only_function& f, nullptr_t) noexcept;
 [#]{.pnum} *Returns*: `true` if `f` has no target object, otherwise `false`.
 
 :::
+
+```{=latex}
+\endgroup
+```

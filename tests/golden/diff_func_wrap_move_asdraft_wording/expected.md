@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: add
 
 ```cpp
@@ -226,3 +230,7 @@ friend @[constexpr]{.add}@ bool operator==(const move_only_function& f, nullptr_
 [#]{.pnum} *Returns*: `true` if `f` has no target object, otherwise `false`.
 
 :::
+
+```{=latex}
+\endgroup
+```

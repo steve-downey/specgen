@@ -516,8 +516,8 @@ back to name match within the class's fragments only):
    its page holds 97 columns of a `codeblock` and 99 of an `itemdecl`, its build fails on
    an overfull box, and no line of code in it is wider. Wording meant for the draft
    breaks its lines where the draft would. mpark/wg21 sets code a size larger on the
-   same page, 89 columns between the margins, so a paper sets its code `\small` to hold
-   the same lines (issue #446; the user guide says how). A synopsis is indented two
+   same page, 89 columns between the margins, so the mpark backend asks for the draft's
+   size around a fragment that needs it (issue #446, §8). A synopsis is indented two
    columns inside `namespace std {` after it is formatted, so it formats at 95, and so
    does the declaration under a template head. When the last line of a declaration
    lands exactly on the limit, clang-format puts the `;` on a line of its own instead
@@ -1349,6 +1349,16 @@ There are exactly three backends, and **adding wording to one means adding it to
   exposition-only identifier is: `` `$x$` `` in mpark, an export snippet in org. A
   `PlaceholderInline` that is a `cv_qualifier` (`\cvqual`) looks like any placeholder. A
   `RefInline` that is `bare` (`\ref` in prose) is the reference without its parentheses.
+  A fragment asks for the draft's code size when it needs it (issue #446). Code is wrapped at
+  the draft's 97 columns (§3.6) and the framework's PDF, which sets code a size larger than
+  the draft does, holds 89 (`kStockCodeColumns`). A fragment with a code block wider than
+  that opens with a raw-LaTeX block that begins a TeX group and redefines `Highlighting`, the
+  environment pandoc sets a code block in, at `\small`, and closes with one that ends the
+  group. Blocks only: code in running text is set by `\Verb` and keeps the size of its prose,
+  as in the draft. What is measured is the IR's code, a synopsis, an item declaration and
+  the code blocks of a description, and not the rendered Markdown, whose markup has no
+  width on the page. A fragment that fits is left at the paper's size, and so is the paper
+  around a fragment that does not. The HTML never sees the request.
 - **org** (`backend/org.cpp`): org for the `wg21org` exporter. `** Title [stable.name]`
   headings, `/Effects/:` element labels, `~code~` inlines, and code in
   `#+begin_codeblock` / `#+begin_itemdecl` **special** blocks, which the exporter passes to

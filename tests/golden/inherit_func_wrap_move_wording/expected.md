@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ```cpp
 namespace std {
   template<class T>
@@ -256,3 +260,7 @@ friend constexpr bool operator==(const move_only_function& f, nullptr_t) noexcep
 [#]{.pnum} *Returns*: `true` if `f` has no target object, otherwise `false`.
 
 :::
+
+```{=latex}
+\endgroup
+```

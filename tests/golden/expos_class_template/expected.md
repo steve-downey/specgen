@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ```cpp
 namespace std {
   template<typename T>
@@ -109,3 +113,7 @@ template<typename T>
 [#]{.pnum} *Returns*: The raw form of `b`.
 
 :::
+
+```{=latex}
+\endgroup
+```

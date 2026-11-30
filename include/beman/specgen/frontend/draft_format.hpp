@@ -29,9 +29,10 @@ namespace beman::specgen::frontend {
 //
 // mpark/wg21 uses the draft's page but sets code a size larger, which puts 89
 // columns between the margins and the page's edge at 101. A line of 90 to 97
-// stands in the right margin there unless the paper sets its code \small too
-// (docs/user-guide.md). At 120, as item declarations once were, it ran off the
-// page with no overfull box to say so.
+// would stand in the right margin there, so the mpark backend asks for the
+// draft's size around a fragment that has one (backend/mpark.hpp). At 120, as
+// item declarations once were, it ran off the page with no overfull box to say
+// so.
 //
 // It is the width of the *final* text. enclose_in_namespace_std indents a
 // synopsis's body kNamespaceIndent *after* it is formatted, so a synopsis

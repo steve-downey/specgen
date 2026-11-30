@@ -158,8 +158,14 @@ at 97 columns, the width of a code block on the draft's page, so the wording
 breaks its lines where the draft would.
 
 The mpark/wg21 PDF uses the draft's page but sets code a size larger, and holds
-89 columns between its margins; a wider line stands in the right margin. To set
-a paper's code blocks at the draft's size, put this near the top of the paper:
+89 columns between its margins. When a fragment has a code block wider than
+that, the `mpark` backend asks for the draft's code size around that fragment:
+it opens with a raw-LaTeX block that starts a group and closes with one that
+ends it, so the fragment's code blocks are set as the draft sets them and the
+rest of the paper is untouched. A fragment whose code fits carries neither.
+
+A paper's own code blocks stay at the framework's size. To set all of them at
+the draft's size, put this near the top of the paper:
 
 ````markdown
 ```{=latex}
@@ -167,8 +173,8 @@ a paper's code blocks at the draft's size, put this near the top of the paper:
 ```
 ````
 
-It is raw LaTeX, so the paper's HTML is unchanged, and code in running text
-keeps its size, as it does in the draft.
+Either way it is raw LaTeX, so the paper's HTML is unchanged, and code in
+running text keeps its size, as it does in the draft.
 
 Render the complete document while editing:
 
@@ -2015,7 +2021,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.57.0 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.58.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 

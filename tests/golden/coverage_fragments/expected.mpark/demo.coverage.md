@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: wording
 
 ## Explicit coverage [demo.coverage](){.sref} {-}
@@ -72,3 +76,7 @@ template<class T>
 [#]{.pnum} *Mandates*: `VT` is the same type as `T`.
 
 :::
+
+```{=latex}
+\endgroup
+```

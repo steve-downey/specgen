@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: wording
 
 ## Assignment [optional.assign](){.sref} {-}
@@ -164,3 +168,7 @@ template<class U, class... Args> constexpr T& emplace(initializer_list<U> il, Ar
 [#]{.pnum} *Remarks*: If an exception is thrown during the call to `T`'s constructor, `*this` does not contain a value, and the previous `$val$` (if any) has been destroyed.
 
 :::
+
+```{=latex}
+\endgroup
+```

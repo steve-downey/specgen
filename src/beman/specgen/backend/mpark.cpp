@@ -859,6 +859,83 @@ std::string drop_sref_for_new_root(const std::string& text, std::span<const std:
 
 } // namespace
 
+// The columns of the widest line `code` is set in. A column is a character,
+// not a byte.
+std::size_t widest_line(const ir::CodeText& code) {
+    return std::ranges::fold_left(code.text | std::views::split('\n') | std::views::transform([](auto line) {
+                                      return static_cast<std::size_t>(std::ranges::count_if(line, [](char c) {
+                                          return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U;
+                                      }));
+                                  }),
+                                  std::size_t{0},
+                                  std::ranges::max);
+}
+
+std::size_t widest_line(const std::vector<const ir::CodeText*>& blocks) {
+    return std::ranges::fold_left(
+        blocks | std::views::transform([](const ir::CodeText* code) { return widest_line(*code); }),
+        std::size_t{0},
+        std::ranges::max);
+}
+
+// The widest line of code an item sets as a block: its declaration, and the
+// code blocks of its description. Code in running text flows with the prose
+// and has no width of its own.
+std::size_t widest_code_line(const ir::SpecItem& item) {
+    return std::ranges::max(
+        {std::ranges::fold_left(item.decl.signatures | std::views::transform([](const ir::CodeText& signature) {
+                                    return widest_line(signature);
+                                }),
+                                std::size_t{0},
+                                std::ranges::max),
+         widest_line(ir::body_code(item.descr.leading)),
+         std::ranges::fold_left(item.descr.elements | std::views::transform([](const ir::DescriptionElement& element) {
+                                    return widest_line(ir::body_code(element.body));
+                                }),
+                                std::size_t{0},
+                                std::ranges::max)});
+}
+
+std::size_t widest_code_line(const std::vector<ir::Node>& nodes);
+
+// The same of a node, one case an alternative (decision visitation-rules).
+struct WidestCodeLine {
+    // A section is as wide as the widest thing in it.
+    std::size_t operator()(const ir::Section& section) const { return widest_code_line(section.children); }
+    // A synopsis is one block, its `namespace std` enclosure included.
+    std::size_t operator()(const ir::Synopsis& synopsis) const { return widest_line(synopsis.code); }
+    std::size_t operator()(const ir::SpecItem& item) const { return widest_code_line(item); }
+    // Prose alone.
+    std::size_t operator()(const ir::FreeParagraph&) const { return 0; }
+};
+
+std::size_t widest_code_line(const std::vector<ir::Node>& nodes) {
+    return std::ranges::fold_left(
+        nodes | std::views::transform([](const ir::Node& node) { return std::visit(WidestCodeLine{}, node); }),
+        std::size_t{0},
+        std::ranges::max);
+}
+
+// `text`, a rendered fragment whose widest code block is `widest` columns,
+// asking for the draft's code size when the framework's own would not hold it
+// (kStockCodeColumns). The group keeps the request to this fragment, and
+// redefining `Highlighting`, the environment pandoc sets a code block in,
+// keeps it to blocks: `\fvset{fontsize=\small}` would be shorter and would
+// shrink the code in running text with them.
+std::string at_code_size_for(std::size_t widest, std::string text) {
+    if (widest <= kStockCodeColumns)
+        return text;
+    return std::format("```{{=latex}}\n"
+                       "\\begingroup\\RecustomVerbatimEnvironment{{Highlighting}}{{Verbatim}}"
+                       "{{commandchars=\\\\\\{{\\}},fontsize=\\small}}\n"
+                       "```\n\n"
+                       "{}\n"
+                       "```{{=latex}}\n"
+                       "\\endgroup\n"
+                       "```\n",
+                       text);
+}
+
 // A top-level node rendered unmarked, beside the mark it carried: the
 // document render closes the div itself, after the wording div, so that a run
 // of adjacent top-level nodes with one mark shares one editing-instruction
@@ -905,7 +982,7 @@ std::string render_to_string(const ir::Document& doc, const Options& options) {
     // ascends across every wording div in it rather than restarting inside
     // each (issue #57). Rendering a fragment renders a document, so this is
     // the one ascending run per subclause the placeholders are for.
-    return renumber_added(out);
+    return at_code_size_for(widest_code_line(doc.nodes), renumber_added(out));
 }
 
 std::string render_to_string(const ir::SpecItem& item, const Options& options) {
@@ -913,7 +990,7 @@ std::string render_to_string(const ir::SpecItem& item, const Options& options) {
     ir::SpecItem     copy   = item;
     copy.change             = ir::Change::Same;
     const std::string text  = drop_sref_for_new_root(render_item(copy), options.new_roots);
-    return renumber_added(wrap_div(change, wrap_wording(text)));
+    return at_code_size_for(widest_code_line(item), renumber_added(wrap_div(change, wrap_wording(text))));
 }
 
 } // namespace beman::specgen::backend::mpark
