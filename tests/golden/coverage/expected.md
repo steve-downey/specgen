@@ -26,8 +26,7 @@ namespace std {
   private:
     // @[demo.coverage.ctors](){.sref}@, exposition members
 
-    template<class VT>
-    static constexpr bool $is-callable-from$ = $see below$; // exposition only
+    template<class VT> static constexpr bool $is-callable-from$ = $see below$; // exposition only
 
   public:
     // @[demo.coverage.ctors](){.sref}@, constructors

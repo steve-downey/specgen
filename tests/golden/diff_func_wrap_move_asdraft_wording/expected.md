@@ -133,7 +133,8 @@ template<class T, class... Args>
 
 ```cpp
 template<class T, class U, class... Args>
-  @[constexpr]{.add}@ explicit move_only_function(in_place_type_t<T>, initializer_list<U> ilist, Args&&... args);
+  @[constexpr]{.add}@ explicit move_only_function(in_place_type_t<T>, initializer_list<U> ilist,
+                                        Args&&... args);
 ```
 
 [#]{.pnum} Let `VT` be `decay_t<T>`.

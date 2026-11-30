@@ -14,6 +14,8 @@
 #include <ranges>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace frontend = beman::specgen::frontend;
 namespace ir       = beman::specgen::ir;
@@ -67,14 +69,33 @@ TEST_CASE("draft_format - item declarations use the approved template layout") {
           "template<class T>\n  class box;");
 }
 
-TEST_CASE("draft_format - item declarations fit within 120 columns after indentation") {
+// The two-column indent under a template head is part of the width: the
+// declaration below is 101 columns on one line, 103 indented, and breaks so that
+// the indented line ends inside the limit (issue #446).
+TEST_CASE("draft_format - item declarations fit the draft's width after indentation") {
     const auto text =
         frontend::format_draft("template<class T, class U, class... Args> constexpr explicit "
                                "move_only_function(in_place_type_t<T>, initializer_list<U> ilist, Args&&... args);",
                                0,
                                frontend::DraftContext::ItemDecl);
-    CHECK(text == "template<class T, class U, class... Args>\n  constexpr explicit "
-                  "move_only_function(in_place_type_t<T>, initializer_list<U> ilist, Args&&... args);");
+    CHECK(text == "template<class T, class U, class... Args>\n"
+                  "  constexpr explicit move_only_function(in_place_type_t<T>, initializer_list<U> ilist,\n"
+                  "                                        Args&&... args);");
+}
+
+// A concept whose requires-expression takes a long parameter list: at 120
+// columns it stayed on one 117-column line, which the mpark/wg21 PDF cut off
+// at the page edge (issue #446).
+TEST_CASE("draft_format - a long concept definition breaks inside the draft's width") {
+    const auto text = frontend::format_draft(
+        "template<typename C> concept text_decoder = semiregular<C> && requires(C& c, const unsigned char*& iter, "
+        "const unsigned char* sentinel) { { c.decode_one(iter, sentinel) } -> same_as<decode_result>; };",
+        0,
+        frontend::DraftContext::ItemDecl);
+    CHECK(std::ranges::all_of(text | std::views::split('\n'), [](auto line) {
+        return std::cmp_less_equal(std::ranges::distance(line), frontend::kDraftColumnLimit);
+    }));
+    CHECK(text.starts_with("template<typename C>\n  concept text_decoder = "));
 }
 
 TEST_CASE("draft_format - item indentation precedes span recovery") {
@@ -91,14 +112,39 @@ TEST_CASE("draft_format - item indentation precedes span recovery") {
     CHECK(code.text.substr(code.spans.front().begin, code.spans.front().end - code.spans.front().begin) == "callable");
 }
 
-TEST_CASE("draft_format - declarations exceeding 120 columns still wrap") {
+TEST_CASE("draft_format - an item declaration wider than the draft wraps") {
     const auto text =
         frontend::format_draft("template<class T> void configure(const T& first_parameter_with_a_long_name, const T& "
                                "second_parameter_with_a_long_name, const T& third_parameter_with_a_long_name, const "
                                "T& fourth_parameter_with_a_long_name);",
                                0,
                                frontend::DraftContext::ItemDecl);
-    CHECK(std::ranges::all_of(text | std::views::split('\n'),
-                              [](auto line) { return std::ranges::distance(line) <= 120; }));
+    CHECK(std::ranges::all_of(text | std::views::split('\n'), [](auto line) {
+        return std::cmp_less_equal(std::ranges::distance(line), frontend::kDraftColumnLimit);
+    }));
     CHECK(std::ranges::count(text, '\n') > 1);
+}
+
+// The last line of this requires-clause, ending in a nested template-argument
+// list, lands exactly on the limit, where clang-format ends the line and puts
+// the declaration's `;` on a line of its own. Formatting a column narrower
+// moves the break back inside the line (issue #157). The names are sized to
+// kDraftColumnLimit: change the limit and this declaration has to be resized
+// with it, as tests/corpus/spec_requires_terminator.hpp does.
+TEST_CASE("draft_format - a `;` stranded at the column limit rejoins its line") {
+    const auto text = frontend::format_draft(
+        "template<class APPLICATIVE, class FUNCTION, class VALUES> void h(APPLICATIVE a, FUNCTION f, VALUES v) "
+        "requires same_as<remove_cvref_t<VALUES>, int> && convertible_to<APPLICATIVE, "
+        "remove_cvref_t<invoke_result_t<FUNCTION&, common_type_t<widget_set_t, VALUES>>>>;",
+        0,
+        frontend::DraftContext::ItemDecl);
+    CHECK(text.ends_with("VALUES>>>>;"));
+    CHECK(std::ranges::none_of(text | std::views::split('\n'), [](auto line) {
+        const std::string_view view(line.begin(), line.end());
+        return view.find_first_not_of(' ') != std::string_view::npos &&
+               view.substr(view.find_first_not_of(' ')) == ";";
+    }));
+    CHECK(std::ranges::all_of(text | std::views::split('\n'), [](auto line) {
+        return std::cmp_less_equal(std::ranges::distance(line), frontend::kDraftColumnLimit);
+    }));
 }

@@ -35,8 +35,7 @@ namespace std {
   private:
     // \ref{demo.coverage.ctors}, exposition members
 
-    template<class VT>
-    static constexpr bool @\exposid{is-callable-from}@ = @\seebelow@; // exposition only
+    template<class VT> static constexpr bool @\exposid{is-callable-from}@ = @\seebelow@; // exposition only
 
   public:
     // \ref{demo.coverage.ctors}, constructors

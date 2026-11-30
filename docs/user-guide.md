@@ -153,8 +153,21 @@ naming one is reported as a leak, so an implementation `detail` needs no
 marker.
 
 Generated item declarations keep each template head on its own line and indent
-the declaration beneath it by two spaces. Item declarations use a 120-column
-limit; synopses use 88 columns.
+the declaration beneath it by two spaces. Item declarations and synopses wrap
+at 97 columns, the width of a code block on the draft's page, so the wording
+breaks its lines where the draft would.
+
+The mpark/wg21 PDF uses the draft's page but sets code a size larger, and holds
+89 columns between its margins; a wider line stands in the right margin. To set
+a paper's code at the draft's size, put this near the top of the paper:
+
+````markdown
+```{=latex}
+\fvset{fontsize=\small}
+```
+````
+
+It is raw LaTeX, so the paper's HTML is unchanged.
 
 Render the complete document while editing:
 
@@ -2001,7 +2014,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.56.8 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.57.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 

@@ -20,12 +20,24 @@
 
 namespace beman::specgen::frontend {
 
-// The draft's line width, which a synopsis's final text has to respect too:
-// enclose_in_namespace_std indents a synopsis's body this far *after* it is
-// formatted, so a synopsis formats that much narrower (issue #157).
-constexpr unsigned kDraftColumnLimit    = 88;
-constexpr unsigned kNamespaceIndent     = 2;
-constexpr unsigned kItemDeclColumnLimit = 120;
+// The width of a line of code in the wording, synopsis and item declaration
+// alike: the draft's own, so that wording meant for the draft breaks its lines
+// where the draft would. The draft states no line length. Its page does, and
+// its build fails on an overfull box: set in \small type a codeblock holds 97
+// columns and an itemdecl, which has no left margin, 99, and no line of code
+// in the draft is wider than that (issue #446).
+//
+// mpark/wg21 uses the draft's page but sets code a size larger, which puts 89
+// columns between the margins and the page's edge at 101. A line of 90 to 97
+// stands in the right margin there unless the paper sets its code \small too
+// (docs/user-guide.md). At 120, as item declarations once were, it ran off the
+// page with no overfull box to say so.
+//
+// It is the width of the *final* text. enclose_in_namespace_std indents a
+// synopsis's body kNamespaceIndent *after* it is formatted, so a synopsis
+// formats that much narrower (issue #157).
+constexpr unsigned kDraftColumnLimit = 97;
+constexpr unsigned kNamespaceIndent  = 2;
 
 enum class DraftContext { Synopsis, ItemDecl };
 
@@ -52,10 +64,10 @@ namespace beman::specgen::frontend {
 // formatting stands.
 std::string format_draft(std::string_view code, unsigned indent, DraftContext context = DraftContext::Synopsis);
 
-// Item declarations always break template heads, indent their declarations two
-// spaces, and use a 120-column limit; synopses retain their 88-column policy.
-// `indent` is how far the result is indented once formatted: a synopsis's
-// kNamespaceIndent, else 0.
+// Item declarations always break template heads and indent their declarations
+// two spaces, inside the same kDraftColumnLimit a synopsis keeps. `indent` is
+// how far the result is indented once formatted: a synopsis's kNamespaceIndent,
+// else 0.
 ir::CodeText format_and_recover(std::string                                            text,
                                 const std::map<std::string, span_sentinels::SpanInfo>& sentinels,
                                 std::optional<std::string_view>                        record_tag = std::nullopt,

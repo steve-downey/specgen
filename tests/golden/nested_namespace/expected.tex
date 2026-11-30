@@ -32,8 +32,7 @@ namespace std {
 
   template<class T> inline constexpr bool @\libglobal{adapts}@ = sizeof(views::adapt) == sizeof(T);
 
-  template<class T>
-  inline constexpr bool @\libglobal{adapts_qualified}@ = sizeof(views::adapt) == sizeof(T);
+  template<class T> inline constexpr bool @\libglobal{adapts_qualified}@ = sizeof(views::adapt) == sizeof(T);
 
   namespace ranges {
     template<class T> inline constexpr bool @\libglobal{enable_borrowed_range}@<buffer<T>> = true;

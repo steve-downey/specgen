@@ -168,7 +168,8 @@ Any exception thrown by the initialization of the target object. May throw \tcod
 \indexlibraryctor{move_only_function}%
 \begin{itemdecl}
 template<class T, class U, class... Args>
-  @\added{constexpr}@ explicit move_only_function(in_place_type_t<T>, initializer_list<U> ilist, Args&&... args);
+  @\added{constexpr}@ explicit move_only_function(in_place_type_t<T>, initializer_list<U> ilist,
+                                        Args&&... args);
 \end{itemdecl}
 
 \begin{itemdescr}
