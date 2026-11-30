@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: wording
 
 ## Assignment [expected.object.assign](){.sref} {-}
@@ -211,3 +215,7 @@ return *construct_at(addressof($val$), il, std::forward<Args>(args)...);
 ```
 
 :::
+
+```{=latex}
+\endgroup
+```

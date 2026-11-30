@@ -510,12 +510,18 @@ back to name match within the class's fragments only):
    Expression text — a derived conjunct, an *Equivalent to:* body — is taken from source
    verbatim and never reflowed, so it goes through the same style with `ColumnLimit: 0`:
    the qualifier fixer runs, the layout does not move.
-   Item declarations use a 120-column final limit, always break template heads, and
-   indent the declaration beneath its head by two spaces. Synopses retain an
-   88-column limit for the *final* text. A synopsis is indented two columns inside
-   `namespace std {` after it is formatted, so it formats at 86. When the last line of a
-   declaration lands exactly on the limit, clang-format puts the `;` on a line of its own
-   instead of breaking the line earlier, so such a fragment is reformatted a column narrower
+   Item declarations always break template heads and indent the declaration beneath
+   its head by two spaces. Item declarations and synopses share one 97-column limit
+   for the *final* text, which is the draft's own: the draft states no line length, but
+   its page holds 97 columns of a `codeblock` and 99 of an `itemdecl`, its build fails on
+   an overfull box, and no line of code in it is wider. Wording meant for the draft
+   breaks its lines where the draft would. mpark/wg21 sets code a size larger on the
+   same page, 89 columns between the margins, so the mpark backend asks for the draft's
+   size around a fragment that needs it (issue #446, §8). A synopsis is indented two
+   columns inside `namespace std {` after it is formatted, so it formats at 95, and so
+   does the declaration under a template head. When the last line of a declaration
+   lands exactly on the limit, clang-format puts the `;` on a line of its own instead
+   of breaking the line earlier, so such a fragment is reformatted a column narrower
    until the `;` ends the line again. A lone `;` that survives every retry is an empty
    statement, and keeps the first layout (issue #157).
 3. Parse sentinels into a **span table** (byte range → semantic kind); store
@@ -1343,6 +1349,16 @@ There are exactly three backends, and **adding wording to one means adding it to
   exposition-only identifier is: `` `$x$` `` in mpark, an export snippet in org. A
   `PlaceholderInline` that is a `cv_qualifier` (`\cvqual`) looks like any placeholder. A
   `RefInline` that is `bare` (`\ref` in prose) is the reference without its parentheses.
+  A fragment asks for the draft's code size when it needs it (issue #446). Code is wrapped at
+  the draft's 97 columns (§3.6) and the framework's PDF, which sets code a size larger than
+  the draft does, holds 89 (`kStockCodeColumns`). A fragment with a code block wider than
+  that opens with a raw-LaTeX block that begins a TeX group and redefines `Highlighting`, the
+  environment pandoc sets a code block in, at `\small`, and closes with one that ends the
+  group. Blocks only: code in running text is set by `\Verb` and keeps the size of its prose,
+  as in the draft. What is measured is the IR's code, a synopsis, an item declaration and
+  the code blocks of a description, and not the rendered Markdown, whose markup has no
+  width on the page. A fragment that fits is left at the paper's size, and so is the paper
+  around a fragment that does not. The HTML never sees the request.
 - **org** (`backend/org.cpp`): org for the `wg21org` exporter. `** Title [stable.name]`
   headings, `/Effects/:` element labels, `~code~` inlines, and code in
   `#+begin_codeblock` / `#+begin_itemdecl` **special** blocks, which the exporter passes to

@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: add
 
 ```cpp
@@ -133,7 +137,8 @@ template<class T, class... Args>
 
 ```cpp
 template<class T, class U, class... Args>
-  @[constexpr]{.add}@ explicit move_only_function(in_place_type_t<T>, initializer_list<U> ilist, Args&&... args);
+  @[constexpr]{.add}@ explicit move_only_function(in_place_type_t<T>, initializer_list<U> ilist,
+                                        Args&&... args);
 ```
 
 [#]{.pnum} Let `VT` be `decay_t<T>`.
@@ -225,3 +230,7 @@ friend @[constexpr]{.add}@ bool operator==(const move_only_function& f, nullptr_
 [#]{.pnum} *Returns*: `true` if `f` has no target object, otherwise `false`.
 
 :::
+
+```{=latex}
+\endgroup
+```

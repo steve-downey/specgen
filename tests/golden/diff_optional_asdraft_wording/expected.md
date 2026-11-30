@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: add
 
 ```cpp
@@ -168,3 +172,7 @@ template<class U, class... Args> constexpr T& emplace(initializer_list<U> il, Ar
 :::
 
 :::
+
+```{=latex}
+\endgroup
+```

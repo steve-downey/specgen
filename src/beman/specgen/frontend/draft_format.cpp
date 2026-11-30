@@ -138,7 +138,6 @@ std::string format_draft(std::string_view code, unsigned indent, DraftContext co
     const bool                 itemdecl = context == DraftContext::ItemDecl;
     if (itemdecl) {
         style.BreakTemplateDeclarations = clang::format::FormatStyle::BTDS_Yes;
-        style.ColumnLimit               = kItemDeclColumnLimit;
         if (code.starts_with("template"))
             indent += 2;
     }

@@ -6,8 +6,9 @@
 // ends it there and puts the declaration's `;` on a line of its own; the front
 // end reformats a column narrower until the `;` ends the clause again. `h` is
 // sized so that its itemdecl, which keeps the clause through
-// `\constraints-in-decl` and is formatted at the draft's 88 columns, lands
-// exactly on the limit.
+// `\constraints-in-decl` and is formatted at the draft's width
+// (kDraftColumnLimit, 97 columns), lands exactly on the limit. Change the
+// limit and `widget_set_t` has to change length with it.
 //
 // The class synopsis is the second half: it is formatted, then indented two
 // columns inside `namespace std {`, so it formats two columns narrower or its
@@ -33,14 +34,14 @@ using common_type_t = A;
 
 namespace demo {
 
-struct widget_t {
+struct widget_set_t {
     // \ref{widget.ops}, operations
     template <class APPLICATIVE, class FUNCTION, class VALUES>
     void h(APPLICATIVE a, FUNCTION f, VALUES v)
         requires std::same_as<std::remove_cvref_t<VALUES>, int> &&
                  std::convertible_to<
                      APPLICATIVE,
-                     std::remove_cvref_t<std::invoke_result_t<FUNCTION&, std::common_type_t<widget_t, VALUES>>>>;
+                     std::remove_cvref_t<std::invoke_result_t<FUNCTION&, std::common_type_t<widget_set_t, VALUES>>>>;
 };
 
 // \rSec3[widget.ops]{Operations}
@@ -48,11 +49,11 @@ struct widget_t {
 //! \constraints-in-decl
 //! \effects Applies `f` to `v` in the context of `a`.
 template <class APPLICATIVE, class FUNCTION, class VALUES>
-void widget_t::h(APPLICATIVE a, FUNCTION f, VALUES v)
+void widget_set_t::h(APPLICATIVE a, FUNCTION f, VALUES v)
     requires std::same_as<std::remove_cvref_t<VALUES>, int> &&
              std::convertible_to<
                  APPLICATIVE,
-                 std::remove_cvref_t<std::invoke_result_t<FUNCTION&, std::common_type_t<widget_t, VALUES>>>>
+                 std::remove_cvref_t<std::invoke_result_t<FUNCTION&, std::common_type_t<widget_set_t, VALUES>>>>
 {}
 
 } // namespace demo

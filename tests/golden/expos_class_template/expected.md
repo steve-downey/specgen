@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ```cpp
 namespace std {
   template<typename T>
@@ -50,9 +54,8 @@ namespace std {
 namespace std {
   template<typename MODEL_GRADE_PARAMETER, typename OPERAND_PARAMETER,
            typename FALLBACK_PARAMETER>
-  concept $mixes-with-model$ =
-      $same-model-impl$<MODEL_GRADE_PARAMETER, OPERAND_PARAMETER,
-                      FALLBACK_PARAMETER>::value; // exposition only
+  concept $mixes-with-model$ = $same-model-impl$<MODEL_GRADE_PARAMETER, OPERAND_PARAMETER,
+                                             FALLBACK_PARAMETER>::value; // exposition only
 }
 ```
 
@@ -110,3 +113,7 @@ template<typename T>
 [#]{.pnum} *Returns*: The raw form of `b`.
 
 :::
+
+```{=latex}
+\endgroup
+```

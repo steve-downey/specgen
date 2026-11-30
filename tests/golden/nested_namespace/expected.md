@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: wording
 
 ## Header <demo> synopsis [demo.syn](){.sref} {-}
@@ -34,8 +38,7 @@ namespace std {
 
   template<class T> inline constexpr bool adapts = sizeof(views::adapt) == sizeof(T);
 
-  template<class T>
-  inline constexpr bool adapts_qualified = sizeof(views::adapt) == sizeof(T);
+  template<class T> inline constexpr bool adapts_qualified = sizeof(views::adapt) == sizeof(T);
 
   namespace ranges {
     template<class T> inline constexpr bool enable_borrowed_range<buffer<T>> = true;
@@ -138,3 +141,7 @@ template<class D>
 [#]{.pnum} *Returns*: `d`.
 
 :::
+
+```{=latex}
+\endgroup
+```

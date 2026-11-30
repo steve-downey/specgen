@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: wording
 
 ## Callable wrappers [callable](){.sref} {-}
@@ -22,8 +26,7 @@ namespace std {
   private:
     // @[callable.ctor](){.sref}@, exposition members
 
-    template<class VT>
-    static constexpr bool $is-callable-from$ = $see below$; // exposition only
+    template<class VT> static constexpr bool $is-callable-from$ = $see below$; // exposition only
   };
 }
 ```
@@ -81,3 +84,7 @@ static_assert(is_invocable_r_v<int, int (*)()>);
 :::
 
 :::
+
+```{=latex}
+\endgroup
+```

@@ -15,7 +15,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstddef>
+#include <ranges>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace mpark   = beman::specgen::backend::mpark;
 namespace backend = beman::specgen::backend;
@@ -1092,4 +1096,84 @@ TEST_CASE("mpark - a math span, an ordinal, an expression subscript, and mathema
     const std::string out = mpark::render_to_string(item);
     CHECK(out.contains("\na[@$\\rho$@] + $p$@~_i_-1~@\n"));
     CHECK(out.contains("`a[@$\\rho$@] + $p$@~_i_-1~@`, the *i*^th^ of `T`~_i_~."));
+}
+
+namespace {
+
+// The raw-LaTeX blocks a fragment with a wide code block opens and closes with.
+const std::string kSmallCodeOpens =
+    "```{=latex}\n"
+    "\\begingroup\\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\\\\{\\},fontsize=\\small}\n"
+    "```\n\n";
+const std::string kSmallCodeCloses = "\n```{=latex}\n\\endgroup\n```\n";
+
+// A declaration `columns` wide.
+std::string declaration_of(std::size_t columns) { return "int " + std::string(columns - 5, 'x') + ";"; }
+
+Document synopsis_of(std::string code) {
+    Document doc;
+    doc.nodes.push_back(Synopsis{.name = {}, .code = {std::move(code), {}}, .roster = {}});
+    return doc;
+}
+
+} // namespace
+
+// Issue #446: the front end wraps code at the draft's 97 columns, and the
+// framework's PDF holds 89 at its own code size. A fragment whose blocks fit is
+// left at that size.
+TEST_CASE("mpark - a fragment whose code fits the framework's page asks for nothing") {
+    const std::string out = mpark::render_to_string(synopsis_of(declaration_of(mpark::kStockCodeColumns)));
+    CHECK(out == "```cpp\n" + declaration_of(mpark::kStockCodeColumns) + "\n```\n");
+}
+
+// One column more and the fragment asks for the draft's size, for itself alone:
+// the group it opens it closes.
+TEST_CASE("mpark - a fragment with a wider code block asks for the draft's code size") {
+    const std::string wide = declaration_of(mpark::kStockCodeColumns + 1);
+    const std::string out  = mpark::render_to_string(synopsis_of("namespace std {\n" + wide + "\n}"));
+    CHECK(out == kSmallCodeOpens + "```cpp\nnamespace std {\n" + wide + "\n}\n```\n" + kSmallCodeCloses);
+}
+
+// Every block counts, wherever it sits: an item declaration, an *Equivalent
+// to* body, a code block in a note inside a section.
+TEST_CASE("mpark - an item declaration and a description's code blocks are measured") {
+    const std::string wide = declaration_of(mpark::kStockCodeColumns + 1);
+
+    SpecItem declared;
+    declared.decl.signatures.push_back({wide, {}});
+    CHECK(mpark::render_to_string(declared).starts_with(kSmallCodeOpens));
+    CHECK(mpark::render_to_string(declared).ends_with(kSmallCodeCloses));
+
+    SpecItem           equivalent;
+    DescriptionElement effects;
+    effects.kind = ElementKind::Effects;
+    effects.body.push_back(EquivalentTo{{wide, {}}});
+    equivalent.decl.signatures.push_back({"void f();", {}});
+    equivalent.descr.elements.push_back(effects);
+    CHECK(mpark::render_to_string(equivalent).starts_with(kSmallCodeOpens));
+
+    SpecItem noted;
+    noted.decl.signatures.push_back({"void g();", {}});
+    noted.descr.leading.push_back(Note{.body = {AuthoredCode{{wide, {}}}}});
+    Document doc;
+    doc.nodes.push_back(Section{.stable_name = "demo.wide", .title = "Wide", .children = {noted}});
+    CHECK(mpark::render_to_string(doc).starts_with(kSmallCodeOpens));
+    CHECK(mpark::render_to_string(doc).ends_with(kSmallCodeCloses));
+}
+
+// Code in running text flows with the prose and has no width of its own, and a
+// column is a character: 89 of them fit however many bytes they take.
+TEST_CASE("mpark - code in running text and multi-byte characters do not ask for a smaller size") {
+    SpecItem item;
+    item.decl.signatures.push_back({"void f();", {}});
+    item.descr.leading = {
+        BodyParagraph{{TextInline{"Calls "}, CodeInline{{std::string(200, 'x'), {}}}, TextInline{"."}}}};
+    CHECK_FALSE(mpark::render_to_string(item).contains("=latex"));
+
+    std::string line = "// ";
+    line.append_range(std::views::repeat(std::string_view{"\xC3\xA9"}, mpark::kStockCodeColumns - 3) |
+                      std::views::join);
+    CHECK(line.size() > mpark::kStockCodeColumns);
+    CHECK_FALSE(mpark::render_to_string(synopsis_of(line)).contains("=latex"));
+    CHECK(mpark::render_to_string(synopsis_of(line + "\xC3\xA9")).contains("=latex"));
 }

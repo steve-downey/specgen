@@ -14,10 +14,25 @@
 
 #include <beman/specgen/ir.hpp>
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
 namespace beman::specgen::backend::mpark {
+
+// The columns of a code block the framework's PDF holds between its margins.
+// It uses the draft's page but sets code a size larger, so it holds fewer than
+// the 97 the front end wraps at (frontend/draft_format.hpp): measured, a line
+// of 10pt Latin Modern Mono fits 89 characters in the 468pt text block, and
+// the draft's \small fits 99 (issue #446).
+//
+// A fragment with a block wider than this asks for the draft's size, for its
+// own code blocks alone: it opens a TeX group that redefines the environment
+// pandoc sets a code block in, and closes it at its end. Code in running text
+// keeps the size of the prose around it, as it does in the draft; a fragment
+// that fits is left at the paper's size; and the request is raw LaTeX, which
+// the HTML never sees.
+inline constexpr std::size_t kStockCodeColumns = 89;
 
 struct Options {
     // Markdown heading level of a top-level Section; nested sections descend

@@ -1,3 +1,7 @@
+```{=latex}
+\begingroup\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
+```
+
 ::: wording
 
 ## Explicit coverage [demo.coverage](){.sref} {-}
@@ -26,8 +30,7 @@ namespace std {
   private:
     // @[demo.coverage.ctors](){.sref}@, exposition members
 
-    template<class VT>
-    static constexpr bool $is-callable-from$ = $see below$; // exposition only
+    template<class VT> static constexpr bool $is-callable-from$ = $see below$; // exposition only
 
   public:
     // @[demo.coverage.ctors](){.sref}@, constructors
@@ -73,3 +76,7 @@ template<class T>
 [#]{.pnum} *Mandates*: `VT` is the same type as `T`.
 
 :::
+
+```{=latex}
+\endgroup
+```
