@@ -143,6 +143,13 @@ jobs:
       - name: Install LLVM/Clang 23 (dev)
         uses: ./.github/actions/install-llvm
 
+      # The checkout belongs to the runner's user and the container runs as
+      # another, so git refuses the directory, and CodeQL, which asks git for
+      # the commit and the merge base, logs a failure for each question and
+      # falls back to the environment. Say the directory is safe.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@8aad20d150bbac5944a9f9d289da16a4b0d87c1e # v4.36.2
         with:
