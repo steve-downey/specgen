@@ -3210,6 +3210,20 @@ specgen_add_golden(
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/friend_redeclaration/expected.json"
 )
 
+# A friend declaration that names a type stays in its class's synopsis as
+# written, in a class and in a class template, and `\omit` removes one
+# (issue #480). The redeclared-friend test of issue #441 crashed on the first
+# of these it met: a friend naming a type has no declaration to ask about.
+specgen_add_golden(
+    friend_type
+    MODE generate
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_friend_type.hpp"
+)
+specgen_add_golden(
+    friend_type_latex
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/friend_type/expected.json"
+)
+
 # Specifiers spelled through macros are written as they expand (issue #349).
 specgen_add_golden(
     macro_specifiers
