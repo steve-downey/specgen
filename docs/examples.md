@@ -15,7 +15,7 @@
 
 <!-- markdownlint-disable -->
 
-Every command below is a script in [`examples/cli/`](../examples/cli), and every output below is what that script printed. Both are transcluded from the repository, so neither is retyped here, and neither can drift from the other without a test detecting it.
+Every command below is a script in [`examples/cli/`](https://github.com/steve-downey/specgen/tree/main/examples/cli), and every output below is what that script printed. Both are transcluded from the repository, so neither is retyped here, and neither can drift from the other without a test detecting it.
 
 Running the scripts requires the binary. `make install-release` installs it at `.install/bin/specgen`, which is where the scripts look for it; `SPECGEN` names another location, such as a build tree. Every build of specgen includes the Clang front end, so every command here works with any binary.
 

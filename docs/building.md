@@ -215,9 +215,10 @@ anything a release ships bumps `PROJECT_VERSION` in `CMakeLists.txt`, patch or
 minor as the change deserves, and the same version in `pyproject.toml`,
 `vcpkg.json` and the user guide's `specgen --version` example. A pull request
 that touches only documentation and repository configuration (`docs/`, the
-top-level Markdown, `.gitignore`, `.pre-commit-config.yaml` and `.github/`)
-ships nothing new and does not bump; it lands as a GitHub Release of the
-version already out, and PyPI, which has that version, skips it. `.github/` is
+top-level Markdown, `.gitignore`, `.pre-commit-config.yaml`, `.github/` and
+`.emacs.d/`, the Emacs setup the documentation is exported with) ships nothing
+new and does not bump; it lands as a GitHub Release of the version already
+out, and PyPI, which has that version, skips it. `.github/` is
 on that list so that Dependabot's pull requests, which move an action's pin
 and cannot move a version, pass the check; a hand edit to
 `release-binary.yml` that changes the binary bumps anyway, on the author's

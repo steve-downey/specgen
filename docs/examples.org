@@ -10,7 +10,7 @@
 <!-- markdownlint-disable -->
 #+end_export
 
-Every command below is a script in [[file:../examples/cli][=examples/cli/=]], and every output below is what that script printed.
+Every command below is a script in [[https://github.com/steve-downey/specgen/tree/main/examples/cli][=examples/cli/=]], and every output below is what that script printed.
 Both are transcluded from the repository, so neither is retyped here, and neither can drift from the other without a test detecting it.
 
 Running the scripts requires the binary.

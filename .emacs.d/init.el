@@ -43,6 +43,16 @@
 ;; source block's lines on export and turns each leading run of eight spaces
 ;; into a tab, which rewrote the help text and the JSON this document embeds.
 (setq-default indent-tabs-mode nil)
+;; A capture shown as org source is fontified by org itself, and org shows a
+;; link by its description alone: `[[delete:][ready.]]', a change mark in
+;; wg21org's output, became the word `ready.' linked to `delete:', so the page
+;; did not show what specgen wrote and carried a link that goes nowhere (issue
+;; #506). With link fontification off the brackets are text like any other.
+;; This is about how source is displayed; the document's own links are
+;; exported, not fontified, and are unaffected.
+(setq org-highlight-links nil)
+;; No "Validate" link to the W3C validator at the foot of every page.
+(setq org-html-validation-link nil)
 
 ;; ox-gfm always fences a source block with three backticks. The transcluded
 ;; mpark outputs are markdown that carries its own ``` fences, so the outer
