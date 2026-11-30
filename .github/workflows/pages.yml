@@ -43,10 +43,17 @@ jobs:
     name: Build the pages
     # Only a release that was published: a run for a pull request, or one that
     # failed, has no binary to run the live document with.
+    #
+    # And only one made from this repository's own `main`. A `workflow_run`
+    # event carries the commit of the run that set it off, and for a run that a
+    # fork's pull request started that commit is the fork's. The event and
+    # repository tests keep such a run from getting this far; the checkout
+    # below then refuses any commit that is not on `main`.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push')
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -54,7 +61,20 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      # The pages are built from the commit the release was made from, which
+      # may no longer be the tip. It is named by the event, so it is checked
+      # and not trusted: a commit that `main` does not contain is not built.
+      - name: Check out the released commit
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+              echo "$SHA is not on main; refusing to build pages from it" >&2
+              exit 1
+          fi
+          git checkout --detach "$SHA"
 
       - name: Install Emacs
         run: |
