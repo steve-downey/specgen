@@ -107,8 +107,8 @@ The full statements live in `docs/architecture.md`; headlines only:
   release ships bumps the version (patch or minor; ask which) in
   `CMakeLists.txt`, `pyproject.toml`, `vcpkg.json` and `docs/user-guide.md`.
   A PR that touches only documentation or repository configuration (`docs/`,
-  top-level Markdown, `.gitignore`, `.pre-commit-config.yaml`, `.github/`)
-  does not bump; a change to `release-binary.yml` that alters the binary bumps
+  top-level Markdown, `.gitignore`, `.pre-commit-config.yaml`, `.github/`,
+  `.emacs.d/`) does not bump; a change to `release-binary.yml` that alters the binary bumps
   anyway.
   `tools/release/check-version.sh origin/main` checks it, and the required
   *Version bump* check fails without it.

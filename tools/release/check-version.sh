@@ -49,8 +49,9 @@ agrees docs/user-guide.md "$(sed -n 's/.*`specgen \([0-9][0-9.]*\) (git <commit>
 
 # Whether every path the change touches is one no release ships: the
 # documentation, the top-level Markdown, the repository's own .gitignore and
-# pre-commit configuration, and .github/. The release archive and the wheel
-# carry their own READMEs, from packaging/, so none of these reach either.
+# pre-commit configuration, .github/, and .emacs.d/, which is how the
+# documentation is exported. The release archive and the wheel carry their own
+# READMEs, from packaging/, so none of these reach either.
 #
 # .github/ is on the list for the pull requests nobody writes (issue #474):
 # Dependabot moves the pin of an action in a workflow and cannot move a
@@ -66,7 +67,7 @@ agrees docs/user-guide.md "$(sed -n 's/.*`specgen \([0-9][0-9.]*\) (git <commit>
 # an edit not yet committed counts.
 ships_nothing() {
     if git diff --name-only "$(git merge-base "$1" HEAD)" |
-        grep -v -E '^(docs/.*|[^/]*\.md|\.gitignore|\.pre-commit-config\.yaml|\.github/.*)$' |
+        grep -v -E '^(docs/.*|[^/]*\.md|\.gitignore|\.pre-commit-config\.yaml|\.github/.*|\.emacs\.d/.*)$' |
         grep -q .; then
         return 1
     fi
