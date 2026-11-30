@@ -10,11 +10,17 @@
 #include <clang/AST/DeclTemplate.h>
 #include <llvm/Support/Casting.h>
 
+#include <clang/AST/Attr.h>
+#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
+#include <clang/Basic/TokenKinds.h>
+#include <clang/Lex/Lexer.h>
+#include <clang/Lex/Token.h>
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -44,6 +50,56 @@ clang::SourceLocation declared_name_location(const clang::NamedDecl* named) {
         tmpl != nullptr && tmpl->getTemplatedDecl() != nullptr)
         return tmpl->getTemplatedDecl()->getLocation();
     return named->getLocation();
+}
+
+namespace {
+
+// The first `[` of the attribute-specifier that holds the attribute at
+// `attribute`, found by reading tokens backwards to two adjacent `[`. Invalid
+// when the tokens before it are not an attribute-specifier's: an attribute
+// spelled through a macro, or one that is not in `[[` `]]` at all.
+clang::SourceLocation specifier_opening(clang::SourceLocation       attribute,
+                                        const clang::SourceManager& sm,
+                                        const clang::LangOptions&   lang_opts) {
+    clang::SourceLocation at = attribute;
+    // An attribute-specifier is short; a bound keeps a malformed one from
+    // sending this to the top of the file.
+    constexpr int kTokens = 32;
+    // substrate generic algorithm: a bounded backward token scan that stops at
+    // the first match or the first token that cannot be inside a specifier.
+    for (int n = 0; n < kTokens; ++n) {
+        const std::optional<clang::Token> token = clang::Lexer::findPreviousToken(at, sm, lang_opts, false);
+        if (!token || token->isOneOf(clang::tok::semi, clang::tok::l_brace, clang::tok::r_brace))
+            return {};
+        at = token->getLocation();
+        if (!token->is(clang::tok::l_square))
+            continue;
+        const std::optional<clang::Token> before = clang::Lexer::findPreviousToken(at, sm, lang_opts, false);
+        if (before && before->is(clang::tok::l_square))
+            return before->getLocation();
+    }
+    return {};
+}
+
+} // namespace
+
+clang::SourceLocation
+declaration_begin(const clang::Decl* decl, const clang::SourceManager& sm, const clang::LangOptions& lang_opts) {
+    const clang::SourceLocation own = sm.getFileLoc(decl->getBeginLoc());
+    if (!decl->hasAttrs())
+        return own;
+    return std::ranges::fold_left(decl->attrs(), own, [&](clang::SourceLocation begin, const clang::Attr* attr) {
+        const auto* inheritable = llvm::dyn_cast<clang::InheritableAttr>(attr);
+        if (attr->isImplicit() || !attr->isStandardAttributeSyntax() ||
+            (inheritable != nullptr && inheritable->isInherited()) || attr->getLocation().isInvalid() ||
+            attr->getLocation().isMacroID())
+            return begin;
+        const clang::SourceLocation written = attr->getLocation();
+        if (!sm.isWrittenInSameFile(written, own) || !sm.isBeforeInTranslationUnit(written, begin))
+            return begin;
+        const clang::SourceLocation opening = specifier_opening(written, sm, lang_opts);
+        return opening.isValid() && sm.isBeforeInTranslationUnit(opening, begin) ? opening : begin;
+    });
 }
 
 const clang::FunctionDecl* home_declaration(const clang::FunctionDecl* fn, const clang::SourceManager& sm) {

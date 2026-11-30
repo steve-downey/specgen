@@ -53,9 +53,9 @@ namespace std {
 
   void @\libglobal{deleted_with_reason}@() = delete;
 
-  int @\libglobal{attributed}@();
+  [[nodiscard]] int @\libglobal{attributed}@();
 
-  void @\libglobal{no_return}@();
+  [[noreturn]] void @\libglobal{no_return}@();
 
   void @\libglobal{variadic}@(int, ...);
 
@@ -292,7 +292,7 @@ None.
 
 \indexlibraryglobal{attributed}%
 \begin{itemdecl}
-int attributed();
+[[nodiscard]] int attributed();
 \end{itemdecl}
 
 \begin{itemdescr}
@@ -303,7 +303,7 @@ Zero.
 
 \indexlibraryglobal{no_return}%
 \begin{itemdecl}
-void no_return();
+[[noreturn]] void no_return();
 \end{itemdecl}
 
 \begin{itemdescr}

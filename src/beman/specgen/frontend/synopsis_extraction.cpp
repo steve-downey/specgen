@@ -1043,7 +1043,8 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
                                                               std::string_view                  declarator_qualifier,
                                                               const clang::VarDecl*             initialized_below,
                                                               DraftContext                      context) {
-    const clang::SourceLocation begin_loc  = cc.sm.getFileLoc(named->getBeginLoc());
+    // From the attributes written before it (issue #492).
+    const clang::SourceLocation begin_loc  = declaration_begin(named, cc.sm, cc.lang_opts);
     const unsigned              decl_begin = cc.sm.getDecomposedLoc(begin_loc).second;
 
     clang::SourceLocation end_loc = clang::Lexer::getLocForEndOfToken(named->getEndLoc(), 0, cc.sm, cc.lang_opts);

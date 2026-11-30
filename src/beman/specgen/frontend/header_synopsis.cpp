@@ -209,7 +209,8 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
                                                         const ConstraintsStated&          constraints_stated,
                                                         std::optional<OmitTarget>         omit,
                                                         bool                              drop_parameter_names) {
-    const unsigned decl_begin = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(decl->getBeginLoc())).second;
+    // From the attributes written before it (issue #492).
+    const unsigned decl_begin = cc.sm.getDecomposedLoc(declaration_begin(decl, cc.sm, cc.lang_opts)).second;
     // Through the `;`, which for a deleted or defaulted function is past a
     // tail the declaration's recorded end does not reach (issue #282): the
     // declaration used to stop at its parameter list, with no `= delete` and

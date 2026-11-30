@@ -3247,6 +3247,18 @@ specgen_add_golden(
     census_namespace_latex
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/census_namespace/expected.json"
 )
+# An attribute written before a namespace-scope declaration is kept, in the
+# header synopsis and in the item declaration, in each shape the specifier
+# sequence takes (issue #492).
+specgen_add_golden(
+    namespace_attributes
+    MODE generate
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_namespace_attributes.hpp"
+)
+specgen_add_golden(
+    namespace_attributes_latex
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/namespace_attributes/expected.json"
+)
 # The kinds that cannot be described at all (issue #493): their reports.
 specgen_add_golden(
     census_unattached

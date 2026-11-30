@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/itemdecl.hpp>
 
+#include <beman/specgen/frontend/decl_projections.hpp>
 #include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/span_sentinels.hpp>
@@ -63,8 +64,10 @@ beman::specgen::ir::CodeText extract_itemdecl(const clang::FunctionDecl*    in_c
     if (const clang::FunctionTemplateDecl* described = in_class->getDescribedFunctionTemplate())
         range_decl = described;
 
+    // From the attributes written before it, which a member's range covers
+    // and a namespace-scope function's does not (issue #492).
     const clang::SourceLocation begin_loc =
-        cc.sm.getFileLoc(friend_begin.isValid() ? friend_begin : range_decl->getBeginLoc());
+        friend_begin.isValid() ? cc.sm.getFileLoc(friend_begin) : declaration_begin(range_decl, cc.sm, cc.lang_opts);
     const unsigned        decl_begin  = cc.sm.getDecomposedLoc(begin_loc).second;
     const llvm::StringRef source_text = clang::Lexer::getSourceText(
         clang::CharSourceRange::getTokenRange(begin_loc, range_decl->getEndLoc()), cc.sm, cc.lang_opts);
