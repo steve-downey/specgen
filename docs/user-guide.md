@@ -159,15 +159,16 @@ breaks its lines where the draft would.
 
 The mpark/wg21 PDF uses the draft's page but sets code a size larger, and holds
 89 columns between its margins; a wider line stands in the right margin. To set
-a paper's code at the draft's size, put this near the top of the paper:
+a paper's code blocks at the draft's size, put this near the top of the paper:
 
 ````markdown
 ```{=latex}
-\fvset{fontsize=\small}
+\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\small}
 ```
 ````
 
-It is raw LaTeX, so the paper's HTML is unchanged.
+It is raw LaTeX, so the paper's HTML is unchanged, and code in running text
+keeps its size, as it does in the draft.
 
 Render the complete document while editing:
 
