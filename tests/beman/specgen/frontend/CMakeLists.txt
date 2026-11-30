@@ -53,6 +53,7 @@ foreach(
     foreign_names
     body_uses
     classify
+    code_context
     source_files
     source_file
 )

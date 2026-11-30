@@ -6,6 +6,7 @@
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
 #include <beman/specgen/markers.hpp>
@@ -41,7 +42,6 @@
 #include <map>
 #include <optional>
 #include <ranges>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -151,15 +151,12 @@ std::string ClassRefGroups::section_for(unsigned offset) const {
 }
 
 void collect_inclass_items(const clang::CXXRecordDecl*                               record,
-                           const clang::SourceManager&                               sm,
-                           const clang::LangOptions&                                 lang_opts,
-                           const std::set<std::string>&                              ns_drop_set,
-                           const std::map<const clang::Decl*, std::string>&          expos_set,
+                           const CodeContext&                                        cc,
                            const SkippedRanges&                                      skipped,
                            const SourceMarkupMap&                                    source_markup,
                            std::vector<beman::specgen::document_build::PendingItem>& pending,
                            std::vector<beman::specgen::document_build::Diagnostic>&  diagnostics) {
-    const ClassRefGroups ref_groups(record, sm, lang_opts);
+    const ClassRefGroups ref_groups(record, cc.sm, cc.lang_opts);
     const auto           section_for = [&ref_groups](unsigned offset) { return ref_groups.section_for(offset); };
 
     const auto add_pending = [&](AttachedItem&& attached, bool alias = false, bool adjacent_alias = false) {
@@ -196,14 +193,14 @@ void collect_inclass_items(const clang::CXXRecordDecl*                          
         if (const auto* alias = llvm::dyn_cast<clang::TypeAliasDecl>(member)) {
             const bool adjacent_to_alias = previous_was_routed_alias;
             previous_was_routed_alias    = false;
-            if (!has_docblock(alias, sm))
+            if (!has_docblock(alias, cc.sm))
                 continue;
             // An `\expos` alias is exposition, not a routed wording item:
             // it renders in the synopsis under its exposid name, and its
             // roster entry is Expos, the same treatment expos data gets.
-            if (expos_set.contains(alias->getCanonicalDecl())) {
+            if (cc.expos_set.contains(alias->getCanonicalDecl())) {
                 AttachedItem marked;
-                attach_docblock(marked, alias, sm);
+                attach_docblock(marked, alias, cc.sm);
                 if (marked.item.as_draft)
                     diagnostics.push_back(
                         {beman::specgen::Severity::Error,
@@ -214,7 +211,7 @@ void collect_inclass_items(const clang::CXXRecordDecl*                          
                 continue;
             }
 
-            AttachedItem attached = attach_alias(alias, sm, lang_opts, ns_drop_set, expos_set);
+            AttachedItem attached = attach_alias(alias, cc);
             diagnostics.append_range(std::move(attached.diagnostics));
             if (suppresses_generated_entity(attached.directives))
                 continue;
@@ -229,20 +226,19 @@ void collect_inclass_items(const clang::CXXRecordDecl*                          
         const clang::FunctionDecl* fn = member_function_or_template(member);
         if (fn != nullptr) {
             if (const auto* friend_decl = llvm::dyn_cast<clang::FriendDecl>(member))
-                friend_begin = sm.getFileLoc(friend_decl->getBeginLoc());
+                friend_begin = cc.sm.getFileLoc(friend_decl->getBeginLoc());
         }
         if (fn == nullptr) {
             // Documented static data members route like aliases (issues #148,
             // #215). Marker-only exposition stays in the synopsis.
-            if (llvm::isa<clang::VarDecl, clang::VarTemplateDecl>(member) && has_docblock(member, sm)) {
-                AttachedItem attached = attach_static_member(
-                    llvm::cast<clang::NamedDecl>(member), record, sm, lang_opts, ns_drop_set, expos_set);
+            if (llvm::isa<clang::VarDecl, clang::VarTemplateDecl>(member) && has_docblock(member, cc.sm)) {
+                AttachedItem attached = attach_static_member(llvm::cast<clang::NamedDecl>(member), record, cc);
                 diagnostics.append_range(std::move(attached.diagnostics));
                 if (suppresses_generated_entity(attached.directives))
                     continue;
                 // `\asdraft` is a description too: the baseline's, once the
                 // item has paired with the draft's (issue #328).
-                if (expos_set.contains(member->getCanonicalDecl()) &&
+                if (cc.expos_set.contains(member->getCanonicalDecl()) &&
                     !beman::specgen::ir::has_description(attached.item.descr) && !attached.item.as_draft &&
                     !attached.verbatim_itemdecl)
                     continue;
@@ -253,10 +249,10 @@ void collect_inclass_items(const clang::CXXRecordDecl*                          
             // its class's description (design §6), so a docblock on one has
             // no itemdescr to become (issue #125).
             if (llvm::isa<clang::FieldDecl, clang::VarDecl, clang::VarTemplateDecl>(member) &&
-                has_docblock(member, sm))
+                has_docblock(member, cc.sm))
                 diagnostics.append_range(declaration_docblock_findings(
                     member,
-                    sm,
+                    cc.sm,
                     std::format("a documented data member produces no wording: describe `{}` in its class's "
                                 "description",
                                 llvm::cast<clang::NamedDecl>(member)->getNameAsString())));
@@ -281,26 +277,26 @@ void collect_inclass_items(const clang::CXXRecordDecl*                          
         if (!has_compound_body && !is_defaulted_or_deleted && !is_bare_pure_virtual) {
             const auto        sourced    = source_markup.find(fn->getCanonicalDecl());
             const std::string definition = sourced != source_markup.end() ? sourced->second->where() : std::string{};
-            if (has_docblock(fn, sm))
+            if (has_docblock(fn, cc.sm))
                 diagnostics.append_range(
-                    declaration_docblock_findings(fn, sm, misplaced_declaration_markup(fn, sm, definition)));
+                    declaration_docblock_findings(fn, cc.sm, misplaced_declaration_markup(fn, cc.sm, definition)));
             if (sourced == source_markup.end())
                 continue;
             AttachedItem                attached = sourced->second->attached;
             const clang::SourceLocation anchor_loc =
-                friend_begin.isValid() ? friend_begin : sm.getFileLoc(fn->getBeginLoc());
-            attached.inclass_offset = sm.getDecomposedLoc(anchor_loc).second;
-            attached.file           = sm.getFileID(anchor_loc);
+                friend_begin.isValid() ? friend_begin : cc.sm.getFileLoc(fn->getBeginLoc());
+            attached.inclass_offset = cc.sm.getDecomposedLoc(anchor_loc).second;
+            attached.file           = cc.sm.getFileID(anchor_loc);
             diagnostics.append_range(std::move(attached.diagnostics));
             if (suppresses_generated_entity(attached.directives))
                 continue;
             add_pending(std::move(attached));
             continue;
         }
-        if (!has_docblock(fn, sm))
+        if (!has_docblock(fn, cc.sm))
             continue;
 
-        AttachedItem attached = attach_function(fn, fn, friend_begin, sm, lang_opts, ns_drop_set, expos_set, skipped);
+        AttachedItem attached = attach_function(fn, fn, friend_begin, cc, skipped);
         // The member's docblock findings, taken before any of the
         // skip conditions below: whether this member ends up with wording is
         // a separate question from whether its markup parsed cleanly, and

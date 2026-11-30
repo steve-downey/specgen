@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/header_synopsis.hpp>
 
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/rsec.hpp>
 #include <beman/specgen/section_markers.hpp>
@@ -20,7 +21,6 @@
 #include <beman/specgen/frontend/synopsis_extraction.hpp>
 #include <beman/specgen/frontend/classify.hpp>
 
-#include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
@@ -28,12 +28,10 @@
 #include <clang/AST/Expr.h>
 #include <clang/AST/RawCommentList.h>
 #include <clang/AST/Stmt.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Frontend/ASTUnit.h>
 #include <clang/Lex/Lexer.h>
-#include <clang/Lex/Token.h>
 #include <llvm/ADT/StringRef.h>
 #include <llvm/Support/Casting.h>
 
@@ -43,7 +41,6 @@
 #include <map>
 #include <optional>
 #include <ranges>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -203,25 +200,22 @@ void append_synopsis_code(beman::specgen::ir::CodeText& out, beman::specgen::ir:
                            }));
 }
 
-beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*                                     decl,
-                                                        const clang::SourceManager&                      sm,
-                                                        const clang::LangOptions&                        lang_opts,
-                                                        const std::set<std::string>&                     ns_drop_set,
-                                                        const std::map<const clang::Decl*, std::string>& expos_set,
-                                                        const clang::VarDecl*                            unspecified,
-                                                        std::optional<clang::SourceRange>                see_below,
-                                                        unsigned                                         indent,
-                                                        const ConstraintsStated&  constraints_stated,
-                                                        std::optional<OmitTarget> omit,
-                                                        bool                      drop_parameter_names) {
-    const unsigned decl_begin = sm.getDecomposedLoc(sm.getFileLoc(decl->getBeginLoc())).second;
+beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*                      decl,
+                                                        const CodeContext&                cc,
+                                                        const clang::VarDecl*             unspecified,
+                                                        std::optional<clang::SourceRange> see_below,
+                                                        unsigned                          indent,
+                                                        const ConstraintsStated&          constraints_stated,
+                                                        std::optional<OmitTarget>         omit,
+                                                        bool                              drop_parameter_names) {
+    const unsigned decl_begin = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(decl->getBeginLoc())).second;
     // Through the `;`, which for a deleted or defaulted function is past a
     // tail the declaration's recorded end does not reach (issue #282): the
     // declaration used to stop at its parameter list, with no `= delete` and
     // no semicolon.
-    const unsigned decl_end = member_declaration_end(decl, sm, lang_opts);
+    const unsigned decl_end = member_declaration_end(decl, cc.sm, cc.lang_opts);
 
-    const llvm::StringRef           buffer = file_buffer(sm, sm.getFileLoc(decl->getBeginLoc()));
+    const llvm::StringRef           buffer = file_buffer(cc.sm, cc.sm.getFileLoc(decl->getBeginLoc()));
     std::string                     text   = buffer.substr(decl_begin, decl_end - decl_begin).str();
     std::vector<SynopsisEdit>       edits;
     std::map<std::string, SpanInfo> sentinels;
@@ -242,7 +236,7 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
     if (const clang::FunctionDecl* fn = function_or_template(decl);
         fn != nullptr && fn->doesThisDeclarationHaveABody() && !fn->isDefaulted() && !fn->isDeleted())
         if (const clang::Stmt* body = fn->getBody(); body != nullptr && body->getSourceRange().isValid()) {
-            const unsigned body_begin = sm.getDecomposedLoc(sm.getFileLoc(body->getBeginLoc())).second;
+            const unsigned body_begin = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(body->getBeginLoc())).second;
             if (body_begin > decl_begin && body_begin < decl_end) {
                 body_splice = std::pair{body_begin, decl_end};
                 edits.push_back(SynopsisEdit{body_begin, decl_end, ";"});
@@ -250,7 +244,7 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
         }
     // A deleted tail reads `= delete;` however it is spelled, as in a class
     // body, and like a body it is a replaced range no other edit may enter.
-    if (const std::optional<DeletedTail> tail = deleted_tail(decl, sm, lang_opts)) {
+    if (const std::optional<DeletedTail> tail = deleted_tail(decl, cc.sm, cc.lang_opts)) {
         body_splice = std::pair{tail->begin, tail->end};
         edits.push_back(SynopsisEdit{tail->begin, tail->end, std::string(kDeletedTail)});
     }
@@ -259,14 +253,13 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
     };
 
     edits.append_range(
-        namespace_qualifier_edits(decl, ns_drop_set, sm, lang_opts, expos_set) |
-        std::views::filter([&](const auto& range) {
+        namespace_qualifier_edits(decl, cc) | std::views::filter([&](const auto& range) {
             return range.first >= decl_begin && range.second <= decl_end && outside_body(range.first, range.second);
         }) |
         std::views::transform([](const auto& range) { return SynopsisEdit{range.first, range.second, ""}; }));
     // substrate generic algorithm: a conditional edit fold over resolved
     // exposition uses; each accepted use can contribute two source edits.
-    for (const ExposUse& use : expos_uses(decl, expos_set, sm, lang_opts)) {
+    for (const ExposUse& use : expos_uses(decl, cc)) {
         if (use.name_begin < decl_begin || use.name_end > decl_end)
             continue;
         if (!outside_body(use.name_begin, use.name_end))
@@ -279,7 +272,7 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
     }
 
     add_declaration_masks(
-        edits, sentinels, span_n, unspecified, see_below, buffer, decl_begin, decl_end, sm, lang_opts);
+        edits, sentinels, span_n, unspecified, see_below, buffer, decl_begin, decl_end, cc.sm, cc.lang_opts);
 
     // A requires-clause the item declaration states as *Constraints* (issue
     // #281), removed as extract_synopsis removes a member's. Dominant, since
@@ -288,7 +281,7 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
         fn != nullptr && constraints_stated.contains(fn->getCanonicalDecl())) {
         // substrate generic algorithm: each dominant edit erases the edits
         // nested in it, which mutates the list it is added to.
-        for (SynopsisEdit& removal : requires_clause_removals(fn, sm, lang_opts))
+        for (SynopsisEdit& removal : requires_clause_removals(fn, cc.sm, cc.lang_opts))
             if (removal.begin >= decl_begin && removal.end <= decl_end)
                 add_dominant_edit(edits, std::move(removal));
     }
@@ -305,12 +298,12 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
     const bool is_guide = named_fn != nullptr && llvm::isa<clang::CXXDeductionGuideDecl>(named_fn);
     // A targeted `\omit` (issue #385), as in a class synopsis.
     if (omit && named_fn != nullptr)
-        if (const auto omitted = omit_byte_range(named_fn, *omit, sm, lang_opts);
+        if (const auto omitted = omit_byte_range(named_fn, *omit, cc.sm, cc.lang_opts);
             omitted && omitted->first >= decl_begin && omitted->second <= decl_end)
             add_dominant_edit(edits, SynopsisEdit{omitted->first, omitted->second, ""});
     // `--synopsis-parameter-names drop` (issue #385), as in a class synopsis.
     if (drop_parameter_names && named_fn != nullptr)
-        std::ranges::for_each(parameter_name_ranges(named_fn, sm, lang_opts), [&](const auto& name) {
+        std::ranges::for_each(parameter_name_ranges(named_fn, cc.sm, cc.lang_opts), [&](const auto& name) {
             if (name.first >= decl_begin && name.second <= decl_end)
                 edits.push_back(SynopsisEdit{name.first, name.second, ""});
         });
@@ -318,9 +311,10 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
         clang::SourceRange name_range{named->getLocation(), named->getLocation()};
         if (named_fn != nullptr)
             name_range = named_fn->getNameInfo().getSourceRange();
-        const unsigned name_begin = sm.getDecomposedLoc(name_range.getBegin()).second;
+        const unsigned name_begin = cc.sm.getDecomposedLoc(name_range.getBegin()).second;
         const unsigned name_end =
-            sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(name_range.getEnd(), 0, sm, lang_opts)).second;
+            cc.sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(name_range.getEnd(), 0, cc.sm, cc.lang_opts))
+                .second;
         if (name_begin >= decl_begin && name_end <= decl_end &&
             !std::ranges::any_of(edits, [&](const SynopsisEdit& edit) {
                 return edits_overlap(edit, SynopsisEdit{name_begin, name_end, {}});

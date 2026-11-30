@@ -26,6 +26,7 @@
 #define BEMAN_SPECGEN_FRONTEND_MANDATES_HPP
 
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/span_sentinels.hpp>
 #include <beman/specgen/synopsis_edits.hpp>
@@ -35,12 +36,9 @@
 #include <clang/AST/DeclCXX.h>
 #include <clang/AST/Expr.h>
 #include <clang/AST/Stmt.h>
-#include <clang/Basic/LangOptions.h>
-#include <clang/Basic/SourceManager.h>
 
 #include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -71,12 +69,9 @@ struct LetBinding {
 // is the alias's written type, rewritten as the conjuncts are, with
 // `expos_names` as the extracted body's class-local fallback. An alias only
 // the rest of the body uses is not one of them.
-std::vector<LetBinding> derive_let_bindings(const clang::FunctionDecl*                       fn,
-                                            const clang::SourceManager&                      sm,
-                                            const clang::LangOptions&                        lang_opts,
-                                            const std::set<std::string>&                     ns_drop_set,
-                                            const std::map<const clang::Decl*, std::string>& expos_set,
-                                            const std::map<std::string, std::string>&        expos_names);
+std::vector<LetBinding> derive_let_bindings(const clang::FunctionDecl*                fn,
+                                            const CodeContext&                        cc,
+                                            const std::map<std::string, std::string>& expos_names);
 
 // The one paragraph that introduces `bindings`, in order, in the draft's
 // sentence (decision let-binding-wording): "Let `U` be `X`.", "Let `U` be `X`
@@ -84,12 +79,8 @@ std::vector<LetBinding> derive_let_bindings(const clang::FunctionDecl*          
 // ir::let_sentence reads it back. `bindings` is not empty.
 beman::specgen::ir::Paragraph let_paragraph(const std::vector<LetBinding>& bindings);
 
-std::optional<beman::specgen::ir::DescriptionElement>
-derive_mandates(const clang::FunctionDecl*                       fn,
-                const clang::SourceManager&                      sm,
-                const clang::LangOptions&                        lang_opts,
-                const std::set<std::string>&                     ns_drop_set,
-                const std::map<const clang::Decl*, std::string>& expos_set);
+std::optional<beman::specgen::ir::DescriptionElement> derive_mandates(const clang::FunctionDecl* fn,
+                                                                      const CodeContext&         cc);
 
 } // namespace beman::specgen::frontend
 

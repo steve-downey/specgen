@@ -1780,7 +1780,17 @@ The build assembles the tool from these components, each following the shared CM
   `src/beman/specgen/frontend/build_document.cpp`. §3 end to end: `build_document` and
   `build_document_with_sources`, composing the components below.
 - **Classify** — `frontend/classify.hpp`/`.cpp`. Stage 1 of the document build (decision
-  `document-build-stages`): each raw declaration or comment into a `DocEvent`.
+  `document-build-stages`): each raw declaration or comment into a `DocEvent`. `classify`
+  takes the item and a `UnitContext`: everything `build_document` worked out about the
+  translation unit before the first item, as one value that contains the `CodeContext`,
+  the `SynopsisRules`, the document's files and the remaining pre-pass results. A
+  pre-pass result a new entity rule needs is a new member of it (issue #447). `classify`
+  itself is a comment's rule, or the first of an ordered table of declaration rules that
+  claims the declaration: an exposition-only namespace entity's synopsis, a documented
+  namespace entity's item, a class's or class template's synopsis, a function defined in
+  a source file, a member of an omitted class, and last a function definition's item.
+  Each rule is a function of the item and the unit; a new entity rule is a new function
+  and a line in the table.
 - **Header synopsis** — `frontend/header_synopsis.hpp`/`.cpp`. A gathered `.syn` region's
   declarations and structure comments, assembled into one synopsis in `namespace std`.
 - **Source files** — `frontend/source_files.hpp`/`.cpp`, with `frontend/source_file.hpp`.
@@ -1816,6 +1826,12 @@ The build assembles the tool from these components, each following the shared CM
   `build_omit_set`, `build_expos_set`, `build_namespace_drop_set`, `build_seebelow_map`,
   `build_freestanding_map`, `build_specified_namespace_set`; and §3.5's namespace
   projections, `rendered_namespace` and `declarator_qualifier`.
+- **Code context** — `frontend/code_context.hpp`. `CodeContext`: the four things it takes
+  to turn a range of the source into the code the document shows, travelling as one value:
+  the `SourceManager` and `LangOptions` the text is read with, and the namespace drop set
+  and exposition-only set it is respelled by (§3.5, §4.1). Built once per translation unit
+  after the pre-passes; the derivations, the itemdecl and synopsis extractions and the
+  attach functions take it in place of the four (issue #447).
 - **Coverage roster** — `frontend/coverage_roster.hpp`/`.cpp`. §9: `build_roster`, every
   entity a synopsis declares and its disposition.
 - **Foreign names** — `frontend/foreign_names.hpp`/`.cpp`. §9's leakage inputs: the
@@ -1839,7 +1855,9 @@ The build assembles the tool from these components, each following the shared CM
 - **Synopsis extraction** — `frontend/synopsis_extraction.hpp`/`.cpp`. §3.4:
   `extract_synopsis` for a class, `extract_freestanding_declaration` and
   `extract_namespace_expos_synopsis` for namespace-scope declarations, and
-  `add_declaration_masks`.
+  `add_declaration_masks`. `SynopsisRules` is what a class synopsis shows of its class:
+  the omit set, the mask and freestanding maps, the stated constraints and the two
+  rendering options, beside the `CodeContext` that says how the code is spelled.
 - **Merged twins** — `frontend/merged_twins.hpp`/`.cpp`. §4.3: which of a survivor's
   trailing conjuncts its `\merge`d twins cut, and the edits that cut them.
 - **Requires-clauses** — `frontend/requires_clauses.hpp`/`.cpp`. A declaration's

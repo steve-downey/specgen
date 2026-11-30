@@ -8,6 +8,7 @@
 #define BEMAN_SPECGEN_FRONTEND_ITEMDECL_HPP
 
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/frontend/declaration_masks.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/span_sentinels.hpp>
@@ -18,13 +19,8 @@
 #include <clang/AST/DeclCXX.h>
 #include <clang/AST/Expr.h>
 #include <clang/AST/Stmt.h>
-#include <clang/Basic/LangOptions.h>
-#include <clang/Basic/SourceManager.h>
 
-#include <map>
 #include <optional>
-#include <set>
-#include <string>
 #include <vector>
 
 namespace beman::specgen::frontend {
@@ -57,16 +53,13 @@ namespace beman::specgen::frontend {
 // `seebelow` (design §4.3) replaces the declared return type, or
 // the operand of a conditional noexcept/explicit specifier, with a `\seebelow`
 // span. The keyword and parentheses around a named operand remain authored.
-beman::specgen::ir::CodeText extract_itemdecl(const clang::FunctionDecl*                       in_class,
-                                              const clang::SourceManager&                      sm,
-                                              const clang::LangOptions&                        lang_opts,
-                                              bool                                             strip_requires_clause,
-                                              const std::set<std::string>&                     ns_drop_set,
-                                              const std::map<const clang::Decl*, std::string>& expos_set,
-                                              clang::SourceLocation                            friend_begin = {},
-                                              std::optional<SeeBelowTarget>                    seebelow = std::nullopt,
-                                              std::optional<OmitTarget>                        omit     = std::nullopt,
-                                              std::string_view declarator_qualifier                     = {});
+beman::specgen::ir::CodeText extract_itemdecl(const clang::FunctionDecl*    in_class,
+                                              const CodeContext&            cc,
+                                              bool                          strip_requires_clause,
+                                              clang::SourceLocation         friend_begin         = {},
+                                              std::optional<SeeBelowTarget> seebelow             = std::nullopt,
+                                              std::optional<OmitTarget>     omit                 = std::nullopt,
+                                              std::string_view              declarator_qualifier = {});
 
 // A documented type alias is an ordinary itemdecl. The declaration
 // itself is the AST-backed extraction range, while the TypeLoc identifies the
@@ -74,13 +67,10 @@ beman::specgen::ir::CodeText extract_itemdecl(const clang::FunctionDecl*        
 // is the enclosing TypeAliasTemplateDecl for a namespace-scope alias
 // template, so the extraction starts at `template` rather than `using` —
 // the same range-head override extract_synopsis takes for a class template.
-beman::specgen::ir::CodeText extract_alias_itemdecl(const clang::TypeAliasDecl*                      alias,
-                                                    const clang::SourceManager&                      sm,
-                                                    const clang::LangOptions&                        lang_opts,
-                                                    const std::set<std::string>&                     ns_drop_set,
-                                                    const std::map<const clang::Decl*, std::string>& expos_set,
-                                                    std::optional<AliasMask>                         mask,
-                                                    const clang::Decl*                               head = nullptr);
+beman::specgen::ir::CodeText extract_alias_itemdecl(const clang::TypeAliasDecl* alias,
+                                                    const CodeContext&          cc,
+                                                    std::optional<AliasMask>    mask,
+                                                    const clang::Decl*          head = nullptr);
 
 } // namespace beman::specgen::frontend
 

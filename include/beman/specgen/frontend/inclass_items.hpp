@@ -8,6 +8,7 @@
 #define BEMAN_SPECGEN_FRONTEND_INCLASS_ITEMS_HPP
 
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
 #include <beman/specgen/span_sentinels.hpp>
@@ -27,7 +28,6 @@
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 
-#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -87,10 +87,7 @@ class ClassRefGroups {
 // than the PendingItem for the same reason: a member dropped for want of a
 // section must not take its diagnostics down with it.
 void collect_inclass_items(const clang::CXXRecordDecl*                               record,
-                           const clang::SourceManager&                               sm,
-                           const clang::LangOptions&                                 lang_opts,
-                           const std::set<std::string>&                              ns_drop_set,
-                           const std::map<const clang::Decl*, std::string>&          expos_set,
+                           const CodeContext&                                        cc,
                            const SkippedRanges&                                      skipped,
                            const SourceMarkupMap&                                    source_markup,
                            std::vector<beman::specgen::document_build::PendingItem>& pending,

@@ -8,6 +8,7 @@
 #define BEMAN_SPECGEN_FRONTEND_CLASS_HEAD_MANDATES_HPP
 
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/frontend/docblock_lookup.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
@@ -19,13 +20,9 @@
 #include <clang/AST/DeclCXX.h>
 #include <clang/AST/Expr.h>
 #include <clang/AST/Stmt.h>
-#include <clang/Basic/LangOptions.h>
-#include <clang/Basic/SourceManager.h>
 
-#include <map>
 #include <optional>
 #include <set>
-#include <string>
 #include <vector>
 
 namespace beman::specgen::frontend {
@@ -40,13 +37,10 @@ namespace beman::specgen::frontend {
 // inherits its conjuncts, exactly as attach_function's attach_derivation does
 // for a member (design §5.2): the derivation stays validator-only drift
 // evidence rather than a second paragraph saying the same thing twice.
-void attach_class_description(beman::specgen::document_build::SynopsisDecl&    out,
-                              RecordDocblock&&                                 block,
-                              const clang::CXXRecordDecl*                      record,
-                              const clang::SourceManager&                      sm,
-                              const clang::LangOptions&                        lang_opts,
-                              const std::set<std::string>&                     ns_drop_set,
-                              const std::map<const clang::Decl*, std::string>& expos_set);
+void attach_class_description(beman::specgen::document_build::SynopsisDecl& out,
+                              RecordDocblock&&                              block,
+                              const clang::CXXRecordDecl*                   record,
+                              const CodeContext&                            cc);
 
 // `\at` on a class definition's own docblock: where the class's own wording
 // goes (issue #98, decision routed-wording-payload). Without it that wording

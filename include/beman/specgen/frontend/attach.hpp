@@ -16,6 +16,7 @@
 #define BEMAN_SPECGEN_FRONTEND_ATTACH_HPP
 
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
 #include <beman/specgen/span_sentinels.hpp>
@@ -30,7 +31,6 @@
 #include <clang/AST/Expr.h>
 #include <clang/AST/RawCommentList.h>
 #include <clang/AST/Stmt.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 
@@ -142,25 +142,19 @@ void attach_docblock(AttachedItem& attached, const clang::Decl* decl, const clan
 // its name (`ranges::copy`; directive_sets.hpp's declarator_qualifier), empty
 // for a member, a hidden friend, or a function at the top of the document's
 // namespace.
-AttachedItem attach_function(const clang::FunctionDecl*                       def,
-                             const clang::FunctionDecl*                       decl_form,
-                             clang::SourceLocation                            friend_begin,
-                             const clang::SourceManager&                      sm,
-                             const clang::LangOptions&                        lang_opts,
-                             const std::set<std::string>&                     ns_drop_set,
-                             const std::map<const clang::Decl*, std::string>& expos_set,
-                             const SkippedRanges&                             skipped,
-                             std::string_view                                 declarator_qualifier = {});
+AttachedItem attach_function(const clang::FunctionDecl* def,
+                             const clang::FunctionDecl* decl_form,
+                             clang::SourceLocation      friend_begin,
+                             const CodeContext&         cc,
+                             const SkippedRanges&       skipped,
+                             std::string_view           declarator_qualifier = {});
 
 // `head` is the enclosing TypeAliasTemplateDecl for a namespace-scope alias
 // template — the decl the docblock hangs off and the extraction range starts
 // at; null for a plain alias, in class or out.
-AttachedItem attach_alias(const clang::TypeAliasDecl*                      alias,
-                          const clang::SourceManager&                      sm,
-                          const clang::LangOptions&                        lang_opts,
-                          const std::set<std::string>&                     ns_drop_set,
-                          const std::map<const clang::Decl*, std::string>& expos_set,
-                          const clang::TypeAliasTemplateDecl*              head = nullptr);
+AttachedItem attach_alias(const clang::TypeAliasDecl*         alias,
+                          const CodeContext&                  cc,
+                          const clang::TypeAliasTemplateDecl* head = nullptr);
 
 // Build the AttachedItem for a documented record declaration the header never
 // defines (design §6): an undefined class-template primary — the normal way
@@ -174,12 +168,8 @@ AttachedItem attach_alias(const clang::TypeAliasDecl*                      alias
 // that keeps the template head on its own line. No index metadata: a
 // *defined* record's Synopsis carries none either, and the two should index
 // alike or not at all.
-AttachedItem attach_record_declaration(const clang::NamedDecl*                          decl,
-                                       const clang::CXXRecordDecl*                      record,
-                                       const clang::SourceManager&                      sm,
-                                       const clang::LangOptions&                        lang_opts,
-                                       const std::set<std::string>&                     ns_drop_set,
-                                       const std::map<const clang::Decl*, std::string>& expos_set);
+AttachedItem
+attach_record_declaration(const clang::NamedDecl* decl, const clang::CXXRecordDecl* record, const CodeContext& cc);
 
 // Build the AttachedItem for a documented namespace-scope concept, variable,
 // or variable template (design §6): like the record declaration above, the
@@ -190,12 +180,9 @@ AttachedItem attach_record_declaration(const clang::NamedDecl*                  
 // library global, the way a documented free function does.
 // `declarator_qualifier` is as for attach_function: a variable's itemdecl
 // writes its specified namespace before its name, a concept's stays bare.
-AttachedItem attach_namespace_entity(const clang::NamedDecl*                          decl,
-                                     const clang::SourceManager&                      sm,
-                                     const clang::LangOptions&                        lang_opts,
-                                     const std::set<std::string>&                     ns_drop_set,
-                                     const std::map<const clang::Decl*, std::string>& expos_set,
-                                     std::string_view                                 declarator_qualifier = {});
+AttachedItem attach_namespace_entity(const clang::NamedDecl* decl,
+                                     const CodeContext&      cc,
+                                     std::string_view        declarator_qualifier = {});
 
 // Build the AttachedItem for a documented static data member (issue #148): an
 // itemdecl of its own and the elements its docblock carries, routed by its
@@ -207,12 +194,8 @@ AttachedItem attach_namespace_entity(const clang::NamedDecl*                    
 // variable's, the mask leaves the declared type alone, since a static data
 // member's type is part of its interface. The class synopsis keeps the
 // initializer either way, as [numeric.limits.general]'s does.
-AttachedItem attach_static_member(const clang::NamedDecl*                          decl,
-                                  const clang::CXXRecordDecl*                      record,
-                                  const clang::SourceManager&                      sm,
-                                  const clang::LangOptions&                        lang_opts,
-                                  const std::set<std::string>&                     ns_drop_set,
-                                  const std::map<const clang::Decl*, std::string>& expos_set);
+AttachedItem
+attach_static_member(const clang::NamedDecl* decl, const clang::CXXRecordDecl* record, const CodeContext& cc);
 
 // Build the SpecItem for a top-level decl that is not a class/class template
 // (design §3.3, §6 "Public member, out-of-line def"). `decl` may be a plain
@@ -229,13 +212,10 @@ AttachedItem attach_static_member(const clang::NamedDecl*                       
 // half excludes hidden friends, which are semantic namespace functions but
 // belong to collect_inclass_items because their source declaration is in a
 // class body. Ordinary in-class definitions are handled there too.
-AttachedItem build_spec_item(clang::Decl*                                     decl,
-                             const clang::SourceManager&                      sm,
-                             const clang::LangOptions&                        lang_opts,
-                             const std::set<std::string>&                     ns_drop_set,
-                             const std::map<const clang::Decl*, std::string>& expos_set,
-                             const SkippedRanges&                             skipped,
-                             const std::set<std::string>&                     specified_set);
+AttachedItem build_spec_item(clang::Decl*                 decl,
+                             const CodeContext&           cc,
+                             const SkippedRanges&         skipped,
+                             const std::set<std::string>& specified_set);
 
 } // namespace beman::specgen::frontend
 

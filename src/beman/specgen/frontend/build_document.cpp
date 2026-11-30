@@ -5,6 +5,7 @@
 
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/parse/parser.hpp>
 #include <beman/specgen/foundation/fold_left_short.hpp>
 #include <beman/specgen/frontend/attach.hpp>
@@ -176,6 +177,7 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     FreestandingMap                                 freestanding_map   = build_freestanding_map(decls, sm);
     ConstraintsStated                               constraints_stated = build_constraints_stated(decls, sm);
     const std::set<std::string>                     ns_drop_set        = build_namespace_drop_set(decls);
+    const CodeContext                               cc{sm, lang_opts, ns_drop_set, expos_set};
     // The nested namespaces that render as interface rather than flatten
     // (design §3.5, issue #209), with the findings their docblocks drew.
     const SpecifiedNamespaces    specified     = build_specified_namespace_set(decls, ctx, sm);
@@ -325,25 +327,21 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     // is closed by an exact Doxygen `/// END [stable]` line. Fold that bounded
     // range into one ordinary SynopsisDecl before the pipeline goes clang-free;
     // no header-shaped IR node or backend path is needed.
+    // Everything classify() takes about this translation unit, as one value.
+    const UnitContext         unit{cc,
+                                   {omit_set,
+                                    mask_map,
+                                    freestanding_map,
+                                    constraints_stated,
+                                    options.keep_synopsis_comments,
+                                    options.drop_synopsis_parameter_names},
+                                   doc,
+                                   specified_set,
+                                   skipped,
+                                   attached_comments,
+                                   source_markup};
     std::vector<db::DocEvent> events;
-    const auto                classify_one = [&](const RawItem& item) {
-        return classify(item,
-                        sm,
-                        doc,
-                        lang_opts,
-                        omit_set,
-                        expos_set,
-                        mask_map,
-                        freestanding_map,
-                        constraints_stated,
-                        options.keep_synopsis_comments,
-                        options.drop_synopsis_parameter_names,
-                        ns_drop_set,
-                        specified_set,
-                        skipped,
-                        attached_comments,
-                        source_markup);
-    };
+    const auto                classify_one = [&](const RawItem& item) { return classify(item, unit); };
     // The draft writes a class template's deduction guides in the class's
     // synopsis, after the class and inside the same namespace (issue #384):
     // the guides declared right after a class template, before the next
@@ -373,10 +371,7 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
             if (item.decl != nullptr && !suppresses_generated_entity(docblock_directives(item.decl, sm)))
                 append_synopsis_code(synopsis->synopsis.code,
                                      extract_header_declaration(item.decl,
-                                                                sm,
-                                                                lang_opts,
-                                                                ns_drop_set,
-                                                                expos_set,
+                                                                cc,
                                                                 nullptr,
                                                                 std::nullopt,
                                                                 kNamespaceIndent,
@@ -648,10 +643,7 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
                             see_below = definition_mask_range(item.decl, sm, lang_opts);
                         runs.append(
                             extract_header_declaration(item.decl,
-                                                       sm,
-                                                       lang_opts,
-                                                       ns_drop_set,
-                                                       expos_set,
+                                                       cc,
                                                        mask.unspecified,
                                                        see_below,
                                                        nested.empty() ? kNamespaceIndent : 2 * kNamespaceIndent,

@@ -7,6 +7,7 @@
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
 #include <beman/specgen/span_sentinels.hpp>
@@ -354,16 +355,13 @@ bool alias_stated(const clang::TypeAliasDecl*               alias,
     return same_binding(written, found->second, ns_drop_set);
 }
 
-beman::specgen::ir::CodeText extract_equiv_body(const clang::CompoundStmt*                       body,
-                                                const clang::ASTContext&                         ctx,
-                                                const clang::SourceManager&                      sm,
-                                                const clang::LangOptions&                        lang_opts,
-                                                const std::map<std::string, std::string>&        expos_names,
-                                                const std::map<const clang::Decl*, std::string>& expos_set,
-                                                const std::set<std::string>&                     ns_drop_set,
-                                                const SkippedRanges&                             skipped,
-                                                const std::map<std::string, std::string>&        let_bindings,
-                                                const std::set<const clang::TypeAliasDecl*>&     derived_lets) {
+beman::specgen::ir::CodeText extract_equiv_body(const clang::CompoundStmt*                   body,
+                                                const clang::ASTContext&                     ctx,
+                                                const CodeContext&                           cc,
+                                                const std::map<std::string, std::string>&    expos_names,
+                                                const SkippedRanges&                         skipped,
+                                                const std::map<std::string, std::string>&    let_bindings,
+                                                const std::set<const clang::TypeAliasDecl*>& derived_lets) {
     const MandatesPrologue prologue = mandates_prologue(body);
     if (prologue.extraction_first == nullptr)
         return {};
@@ -375,7 +373,7 @@ beman::specgen::ir::CodeText extract_equiv_body(const clang::CompoundStmt*      
     const auto stated = [&](const clang::DeclStmt* statement) {
         const auto* alias = llvm::cast<clang::TypeAliasDecl>(statement->getSingleDecl());
         // A derived "Let" introduces the alias itself.
-        return derived_lets.contains(alias) || alias_stated(alias, let_bindings, sm, lang_opts, ns_drop_set);
+        return derived_lets.contains(alias) || alias_stated(alias, let_bindings, cc.sm, cc.lang_opts, cc.ns_drop_set);
     };
     std::vector<const clang::DeclStmt*> removed = prologue.assertions;
     removed.append_range(prologue.aliases | std::views::filter(stated));
@@ -387,29 +385,29 @@ beman::specgen::ir::CodeText extract_equiv_body(const clang::CompoundStmt*      
         return {};
     const clang::Stmt* const first = *kept;
 
-    const unsigned begin = sm.getDecomposedLoc(sm.getFileLoc(first->getBeginLoc())).second;
-    const unsigned end   = sm.getDecomposedLoc(body->getRBracLoc()).second;
+    const unsigned begin = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(first->getBeginLoc())).second;
+    const unsigned end   = cc.sm.getDecomposedLoc(body->getRBracLoc()).second;
     if (end <= begin)
         return {};
 
-    const llvm::StringRef                      buffer = file_buffer(sm, sm.getFileLoc(first->getBeginLoc()));
+    const llvm::StringRef                      buffer = file_buffer(cc.sm, cc.sm.getFileLoc(first->getBeginLoc()));
     std::vector<std::pair<unsigned, unsigned>> deletions =
-        namespace_qualifier_edits(const_cast<clang::CompoundStmt*>(body), ns_drop_set, sm, lang_opts, expos_set);
+        namespace_qualifier_edits(const_cast<clang::CompoundStmt*>(body), cc);
     deletions.append_range(
-        conditional_body_edits(buffer, sm.getFileID(sm.getFileLoc(first->getBeginLoc())), begin, end, skipped));
+        conditional_body_edits(buffer, cc.sm.getFileID(cc.sm.getFileLoc(first->getBeginLoc())), begin, end, skipped));
     deletions.append_range(
-        body_comment_edits(ctx, sm, lang_opts, buffer, sm.getFileLoc(first->getBeginLoc()), begin, end));
-    deletions.append_range(
-        removed | std::views::transform([&](const clang::DeclStmt* statement) {
-            const unsigned statement_begin = sm.getDecomposedLoc(sm.getFileLoc(statement->getBeginLoc())).second;
-            const unsigned statement_end =
-                sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(statement->getEndLoc(), 0, sm, lang_opts))
-                    .second;
-            return std::pair{statement_begin, statement_end};
-        }));
+        body_comment_edits(ctx, cc.sm, cc.lang_opts, buffer, cc.sm.getFileLoc(first->getBeginLoc()), begin, end));
+    deletions.append_range(removed | std::views::transform([&](const clang::DeclStmt* statement) {
+                               const unsigned statement_begin =
+                                   cc.sm.getDecomposedLoc(cc.sm.getFileLoc(statement->getBeginLoc())).second;
+                               const unsigned statement_end = cc.sm
+                                                                  .getDecomposedLoc(clang::Lexer::getLocForEndOfToken(
+                                                                      statement->getEndLoc(), 0, cc.sm, cc.lang_opts))
+                                                                  .second;
+                               return std::pair{statement_begin, statement_end};
+                           }));
 
-    const std::vector<ExposUse> semantic_uses =
-        expos_uses(const_cast<clang::CompoundStmt*>(body), expos_set, sm, lang_opts);
+    const std::vector<ExposUse> semantic_uses = expos_uses(const_cast<clang::CompoundStmt*>(body), cc);
     deletions.append_range(
         semantic_uses |
         std::views::filter([](const ExposUse& use) { return use.qualifier_end > use.qualifier_begin; }) |
@@ -457,15 +455,12 @@ beman::specgen::ir::CodeText extract_equiv_body(const clang::CompoundStmt*      
 // `\effects-equiv` slot left by lowering) from `fn`'s definition body.
 // Elements whose EquivalentTo already has text (e.g. from round-tripped IR)
 // are untouched.
-void fill_equiv_bodies(const clang::FunctionDecl*                       fn,
-                       beman::specgen::ir::ItemDescr&                   descr,
-                       const clang::SourceManager&                      sm,
-                       const clang::LangOptions&                        lang_opts,
-                       const std::map<std::string, std::string>&        expos_names,
-                       const std::map<const clang::Decl*, std::string>& expos_set,
-                       const std::set<std::string>&                     ns_drop_set,
-                       const SkippedRanges&                             skipped,
-                       const std::set<const clang::TypeAliasDecl*>&     derived_lets) {
+void fill_equiv_bodies(const clang::FunctionDecl*                   fn,
+                       beman::specgen::ir::ItemDescr&               descr,
+                       const CodeContext&                           cc,
+                       const std::map<std::string, std::string>&    expos_names,
+                       const SkippedRanges&                         skipped,
+                       const std::set<const clang::TypeAliasDecl*>& derived_lets) {
     namespace ir = beman::specgen::ir;
 
     const auto is_empty_slot = [](const ir::DescriptionElement& el) {
@@ -481,16 +476,8 @@ void fill_equiv_bodies(const clang::FunctionDecl*                       fn,
     if (body == nullptr)
         return;
 
-    const ir::CodeText code = extract_equiv_body(body,
-                                                 fn->getASTContext(),
-                                                 sm,
-                                                 lang_opts,
-                                                 expos_names,
-                                                 expos_set,
-                                                 ns_drop_set,
-                                                 skipped,
-                                                 ir::let_bindings(descr.leading),
-                                                 derived_lets);
+    const ir::CodeText code = extract_equiv_body(
+        body, fn->getASTContext(), cc, expos_names, skipped, ir::let_bindings(descr.leading), derived_lets);
     // substrate generic algorithm: a for_each-shaped mutation of the elements
     // it iterates, not a container rebuild -- filtering states the predicate
     // up front instead of burying it in the loop body's if, but this tree
@@ -523,13 +510,8 @@ void fill_equiv_bodies(const clang::FunctionDecl*                       fn,
 // `\effects-equiv`, and so is "any other body".
 //
 // Engaged with the element, or with the Error's message.
-std::expected<beman::specgen::ir::DescriptionElement, std::string>
-derive_returns_expr(const clang::FunctionDecl*                       fn,
-                    const clang::SourceManager&                      sm,
-                    const clang::LangOptions&                        lang_opts,
-                    const std::set<std::string>&                     ns_drop_set,
-                    const std::map<const clang::Decl*, std::string>& expos_set,
-                    const std::map<std::string, std::string>&        expos_names) {
+std::expected<beman::specgen::ir::DescriptionElement, std::string> derive_returns_expr(
+    const clang::FunctionDecl* fn, const CodeContext& cc, const std::map<std::string, std::string>& expos_names) {
     namespace ir     = beman::specgen::ir;
     const auto* body = llvm::dyn_cast_or_null<clang::CompoundStmt>(fn->getBody());
     if (body == nullptr)
@@ -545,8 +527,7 @@ derive_returns_expr(const clang::FunctionDecl*                       fn,
     ir::DescriptionElement element;
     element.kind = ir::ElementKind::Returns;
     element.body.push_back(ir::BodyParagraph{ir::Paragraph{
-        ir::CodeInline{expr_code_rewritten(only->getRetValue(), sm, lang_opts, ns_drop_set, expos_set, expos_names)},
-        ir::TextInline{"."}}});
+        ir::CodeInline{expr_code_rewritten(only->getRetValue(), cc, expos_names)}, ir::TextInline{"."}}});
     return element;
 }
 
@@ -639,15 +620,12 @@ void attach_docblock(AttachedItem& attached, const clang::Decl* decl, const clan
                                         "\\verbatim-synopsis applies to a class or class template definition"});
 }
 
-AttachedItem attach_function(const clang::FunctionDecl*                       def,
-                             const clang::FunctionDecl*                       decl_form,
-                             clang::SourceLocation                            friend_begin,
-                             const clang::SourceManager&                      sm,
-                             const clang::LangOptions&                        lang_opts,
-                             const std::set<std::string>&                     ns_drop_set,
-                             const std::map<const clang::Decl*, std::string>& expos_set,
-                             const SkippedRanges&                             skipped,
-                             std::string_view                                 declarator_qualifier) {
+AttachedItem attach_function(const clang::FunctionDecl* def,
+                             const clang::FunctionDecl* decl_form,
+                             clang::SourceLocation      friend_begin,
+                             const CodeContext&         cc,
+                             const SkippedRanges&       skipped,
+                             std::string_view           declarator_qualifier) {
     namespace ir       = beman::specgen::ir;
     namespace grammar  = beman::specgen::grammar;
     namespace lowering = beman::specgen::lowering;
@@ -655,9 +633,9 @@ AttachedItem attach_function(const clang::FunctionDecl*                       de
     AttachedItem attached;
     attached.is_function_def = true;
     const clang::SourceLocation anchor_loc =
-        sm.getFileLoc(friend_begin.isValid() ? friend_begin : decl_form->getBeginLoc());
-    attached.inclass_offset = sm.getDecomposedLoc(anchor_loc).second;
-    attached.file           = sm.getFileID(anchor_loc);
+        cc.sm.getFileLoc(friend_begin.isValid() ? friend_begin : decl_form->getBeginLoc());
+    attached.inclass_offset = cc.sm.getDecomposedLoc(anchor_loc).second;
+    attached.file           = cc.sm.getFileID(anchor_loc);
 
     // Descr: the definition's own `//!` docblock, if it has one.
     // attached_raw_comment yields the immediately preceding comment;
@@ -667,18 +645,18 @@ AttachedItem attach_function(const clang::FunctionDecl*                       de
     // on `attached.directives`, decides whether the requires-clause is
     // stripped from it.
     if (const clang::RawComment* rc = attached_raw_comment(def)) {
-        const llvm::StringRef            raw      = rc->getRawText(sm);
+        const llvm::StringRef            raw      = rc->getRawText(cc.sm);
         const std::optional<std::size_t> start    = docblock_start(raw);
         const llvm::StringRef            raw_text = start ? raw.substr(*start) : llvm::StringRef{};
         if (!raw_text.empty()) {
             attached.grouping_line =
-                sm.getSpellingLineNumber(rc->getBeginLoc().getLocWithOffset(static_cast<int>(*start)));
+                cc.sm.getSpellingLineNumber(rc->getBeginLoc().getLocWithOffset(static_cast<int>(*start)));
             const grammar::ParseResult pr      = grammar::parse_docblock(raw_text.str());
             lowering::Lowered          lowered = lowering::lower(pr.block);
             // The findings parse_docblock produced — the element-ordering
             // Note, the duplicate-element Warning, the unknown-tag Error —
             // carried out so the driver can print them.
-            attached.diagnostics = docblock_diagnostics(rc, *start, pr.diags, sm);
+            attached.diagnostics = docblock_diagnostics(rc, *start, pr.diags, cc.sm);
             // \omit and \also (design §4.3) are acted on by classify() and
             // document_build::group_items (pipeline stages 1/3), which have
             // the tree context this function does not. \describe/\at/\merge
@@ -691,28 +669,28 @@ AttachedItem attach_function(const clang::FunctionDecl*                       de
             if (attached.directives.impdef) {
                 const std::vector<grammar::Diagnostic> invalid{
                     {beman::specgen::Severity::Error, 0, "\\impdef applies only to type aliases"}};
-                attached.diagnostics.append_range(docblock_diagnostics(rc, *start, invalid, sm));
+                attached.diagnostics.append_range(docblock_diagnostics(rc, *start, invalid, cc.sm));
             }
             if (attached.directives.asdraft_synopsis) {
                 const std::vector<grammar::Diagnostic> invalid{
                     {beman::specgen::Severity::Error,
                      0,
                      "\\asdraft-synopsis applies to a class or class template definition"}};
-                attached.diagnostics.append_range(docblock_diagnostics(rc, *start, invalid, sm));
+                attached.diagnostics.append_range(docblock_diagnostics(rc, *start, invalid, cc.sm));
             }
             if (attached.directives.synopsis_here) {
                 const std::vector<grammar::Diagnostic> invalid{
                     {beman::specgen::Severity::Error,
                      0,
                      "\\synopsis-here applies to a class or class template definition"}};
-                attached.diagnostics.append_range(docblock_diagnostics(rc, *start, invalid, sm));
+                attached.diagnostics.append_range(docblock_diagnostics(rc, *start, invalid, cc.sm));
             }
             if (attached.directives.verbatim_synopsis) {
                 const std::vector<grammar::Diagnostic> invalid{
                     {beman::specgen::Severity::Error,
                      0,
                      "\\verbatim-synopsis applies to a class or class template definition"}};
-                attached.diagnostics.append_range(docblock_diagnostics(rc, *start, invalid, sm));
+                attached.diagnostics.append_range(docblock_diagnostics(rc, *start, invalid, cc.sm));
             }
         }
     }
@@ -730,11 +708,8 @@ AttachedItem attach_function(const clang::FunctionDecl*                       de
         attached.item.decl.signatures.push_back(ir::CodeText{*attached.verbatim_itemdecl, {}});
     } else {
         attached.item.decl.signatures.push_back(extract_itemdecl(decl_form,
-                                                                 sm,
-                                                                 lang_opts,
+                                                                 cc,
                                                                  strip_requires,
-                                                                 ns_drop_set,
-                                                                 expos_set,
                                                                  friend_begin,
                                                                  seebelow_target(attached.directives),
                                                                  omit_target(attached.directives),
@@ -786,15 +761,16 @@ AttachedItem attach_function(const clang::FunctionDecl*                       de
 
     // Constraints (design §5.1): derive from the definition's own trailing
     // requires-clause unless `\constraints-in-decl` leaves it in the itemdecl.
-    const auto body_expos = with_parameter_renames(def, decl_form, expos_set);
+    const auto        body_expos = with_parameter_renames(def, decl_form, cc.expos_set);
+    const CodeContext body_cc{cc.sm, cc.lang_opts, cc.ns_drop_set, body_expos};
     if (strip_requires) {
-        attach_derivation(derive_constraints(def, sm, lang_opts, ns_drop_set, body_expos));
+        attach_derivation(derive_constraints(def, body_cc));
     }
 
     // Mandates (design §5.2): derive from the definition body's static_assert
     // prefix, independent of the requires-clause handling above, and re-fold
     // into canonical [structure.specifications] order.
-    attach_derivation(derive_mandates(def, sm, lang_opts, ns_drop_set, body_expos));
+    attach_derivation(derive_mandates(def, body_cc));
     cover_derivations(attached);
 
     // \effects-equiv (design §4.2): fill the empty EquivalentTo lowering left
@@ -804,7 +780,7 @@ AttachedItem attach_function(const clang::FunctionDecl*                       de
     // Expos uses (design §3.5/§4.1): within this class's own fragments,
     // uses of its exposition-only members render as \exposid — in the extracted
     // equiv body, and in backticked prose.
-    const std::map<std::string, std::string> expos_names = expos_spellings(enclosing_record(def), expos_set);
+    const std::map<std::string, std::string> expos_names = expos_spellings(enclosing_record(def), cc.expos_set);
     // "Let `U` be `X`." (design §5.2, issue #404, decision
     // let-binding-wording): the leading aliases the static_assert prefix names
     // are introduced ahead of the Mandates that uses them, in one paragraph,
@@ -813,22 +789,21 @@ AttachedItem attach_function(const clang::FunctionDecl*                       de
     // introduces `U` already, in whatever shape it takes, and the derivation
     // gives way to it.
     const std::set<std::string>   authored_lets = ir::let_names(attached.item.descr.leading);
-    const std::vector<LetBinding> lets =
-        derive_let_bindings(def, sm, lang_opts, ns_drop_set, body_expos, expos_names) |
-        std::views::filter(
-            [&](const LetBinding& let) { return !authored_lets.contains(let.alias->getNameAsString()); }) |
-        std::ranges::to<std::vector<LetBinding>>();
+    const std::vector<LetBinding> lets          = derive_let_bindings(def, body_cc, expos_names) |
+                                                  std::views::filter([&](const LetBinding& let) {
+                                             return !authored_lets.contains(let.alias->getNameAsString());
+                                                  }) |
+                                                  std::ranges::to<std::vector<LetBinding>>();
     if (!lets.empty())
         attached.item.descr.leading.insert(attached.item.descr.leading.begin(),
                                            ir::BodyParagraph{.text = let_paragraph(lets)});
     const std::set<const clang::TypeAliasDecl*> derived_lets =
         lets | std::views::transform(&LetBinding::alias) | std::ranges::to<std::set<const clang::TypeAliasDecl*>>();
-    fill_equiv_bodies(
-        def, attached.item.descr, sm, lang_opts, expos_names, body_expos, ns_drop_set, skipped, derived_lets);
+    fill_equiv_bodies(def, attached.item.descr, body_cc, expos_names, skipped, derived_lets);
     // \returns-expr builds its Returns element from the same body, with the
     // same expos rewriting.
     if (attached.directives.returns_expr) {
-        if (auto returns = derive_returns_expr(def, sm, lang_opts, ns_drop_set, body_expos, expos_names)) {
+        if (auto returns = derive_returns_expr(def, body_cc, expos_names)) {
             attached.item.descr.elements.push_back(std::move(*returns));
             ir::canonicalize(attached.item.descr);
         } else {
@@ -836,27 +811,23 @@ AttachedItem attach_function(const clang::FunctionDecl*                       de
                 beman::specgen::Severity::Error,
                 attached.grouping_line,
                 std::move(returns.error()),
-                diagnostic_file_name(sm, sm.getFileID(sm.getFileLoc(def->getBeginLoc())))});
+                diagnostic_file_name(cc.sm, cc.sm.getFileID(cc.sm.getFileLoc(def->getBeginLoc())))});
         }
     }
-    rewrite_prose_expos(attached.item.descr, expos_names, taken_names(enclosing_record(def), expos_set, def));
+    rewrite_prose_expos(attached.item.descr, expos_names, taken_names(enclosing_record(def), cc.expos_set, def));
 
     return attached;
 }
 
-AttachedItem attach_alias(const clang::TypeAliasDecl*                      alias,
-                          const clang::SourceManager&                      sm,
-                          const clang::LangOptions&                        lang_opts,
-                          const std::set<std::string>&                     ns_drop_set,
-                          const std::map<const clang::Decl*, std::string>& expos_set,
-                          const clang::TypeAliasTemplateDecl*              head) {
+AttachedItem
+attach_alias(const clang::TypeAliasDecl* alias, const CodeContext& cc, const clang::TypeAliasTemplateDecl* head) {
     const clang::Decl* anchor = head != nullptr ? static_cast<const clang::Decl*>(head) : alias;
 
     AttachedItem attached;
-    attached.inclass_offset = sm.getDecomposedLoc(sm.getFileLoc(anchor->getBeginLoc())).second;
-    attached.file           = sm.getFileID(sm.getFileLoc(anchor->getBeginLoc()));
+    attached.inclass_offset = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(anchor->getBeginLoc())).second;
+    attached.file           = cc.sm.getFileID(cc.sm.getFileLoc(anchor->getBeginLoc()));
 
-    attach_docblock(attached, anchor, sm);
+    attach_docblock(attached, anchor, cc.sm);
     if (attached.directives.seebelow_target && attached.grouping_line > 0)
         // Positioned at the docblock's first line, the same place
         // docblock_diagnostics puts a line-0 grammar finding.
@@ -866,8 +837,8 @@ AttachedItem attach_alias(const clang::TypeAliasDecl*                      alias
     if (attached.verbatim_itemdecl)
         attached.item.decl.signatures.push_back(ir::CodeText{*attached.verbatim_itemdecl, {}});
     else
-        attached.item.decl.signatures.push_back(extract_alias_itemdecl(
-            alias, sm, lang_opts, ns_drop_set, expos_set, alias_mask(attached.directives), head));
+        attached.item.decl.signatures.push_back(
+            extract_alias_itemdecl(alias, cc, alias_mask(attached.directives), head));
     attached.item.decl.entities.push_back(alias->getNameAsString());
     if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(alias->getDeclContext())) {
         attached.item.decl.index.push_back(
@@ -877,20 +848,16 @@ AttachedItem attach_alias(const clang::TypeAliasDecl*                      alias
     }
     const auto* alias_record = llvm::dyn_cast<clang::CXXRecordDecl>(alias->getDeclContext());
     rewrite_prose_expos(
-        attached.item.descr, expos_spellings(alias_record, expos_set), taken_names(alias_record, expos_set));
+        attached.item.descr, expos_spellings(alias_record, cc.expos_set), taken_names(alias_record, cc.expos_set));
     return attached;
 }
 
-AttachedItem attach_record_declaration(const clang::NamedDecl*                          decl,
-                                       const clang::CXXRecordDecl*                      record,
-                                       const clang::SourceManager&                      sm,
-                                       const clang::LangOptions&                        lang_opts,
-                                       const std::set<std::string>&                     ns_drop_set,
-                                       const std::map<const clang::Decl*, std::string>& expos_set) {
+AttachedItem
+attach_record_declaration(const clang::NamedDecl* decl, const clang::CXXRecordDecl* record, const CodeContext& cc) {
     AttachedItem attached;
-    attached.inclass_offset = sm.getDecomposedLoc(sm.getFileLoc(decl->getBeginLoc())).second;
-    attached.file           = sm.getFileID(sm.getFileLoc(decl->getBeginLoc()));
-    attach_docblock(attached, decl, sm);
+    attached.inclass_offset = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(decl->getBeginLoc())).second;
+    attached.file           = cc.sm.getFileID(cc.sm.getFileLoc(decl->getBeginLoc()));
+    attach_docblock(attached, decl, cc.sm);
 
     const llvm::StringRef tag = record->getKindName();
     if (attached.verbatim_itemdecl)
@@ -898,10 +865,7 @@ AttachedItem attach_record_declaration(const clang::NamedDecl*                  
     else
         attached.item.decl.signatures.push_back(
             extract_freestanding_declaration(decl,
-                                             sm,
-                                             lang_opts,
-                                             ns_drop_set,
-                                             expos_set,
+                                             cc,
                                              /*exposition=*/false,
                                              std::string_view(tag.data(), tag.size()),
                                              nullptr,
@@ -914,16 +878,12 @@ AttachedItem attach_record_declaration(const clang::NamedDecl*                  
     return attached;
 }
 
-AttachedItem attach_namespace_entity(const clang::NamedDecl*                          decl,
-                                     const clang::SourceManager&                      sm,
-                                     const clang::LangOptions&                        lang_opts,
-                                     const std::set<std::string>&                     ns_drop_set,
-                                     const std::map<const clang::Decl*, std::string>& expos_set,
-                                     std::string_view                                 declarator_qualifier) {
+AttachedItem
+attach_namespace_entity(const clang::NamedDecl* decl, const CodeContext& cc, std::string_view declarator_qualifier) {
     AttachedItem attached;
-    attached.inclass_offset = sm.getDecomposedLoc(sm.getFileLoc(decl->getBeginLoc())).second;
-    attached.file           = sm.getFileID(sm.getFileLoc(decl->getBeginLoc()));
-    attach_docblock(attached, decl, sm);
+    attached.inclass_offset = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(decl->getBeginLoc())).second;
+    attached.file           = cc.sm.getFileID(cc.sm.getFileLoc(decl->getBeginLoc()));
+    attach_docblock(attached, decl, cc.sm);
 
     const VariableMask mask = variable_seebelow_mask(decl, attached.directives, attached.grouping_line);
     if (mask.diagnostic)
@@ -933,16 +893,13 @@ AttachedItem attach_namespace_entity(const clang::NamedDecl*                    
     // accepted here with no effect and no diagnostic.
     std::optional<clang::SourceRange> see_below;
     if (attached.directives.seebelow && !attached.directives.seebelow_target)
-        see_below = definition_mask_range(decl, sm, lang_opts);
+        see_below = definition_mask_range(decl, cc.sm, cc.lang_opts);
 
     if (attached.verbatim_itemdecl)
         attached.item.decl.signatures.push_back(ir::CodeText{*attached.verbatim_itemdecl, {}});
     else
         attached.item.decl.signatures.push_back(extract_freestanding_declaration(decl,
-                                                                                 sm,
-                                                                                 lang_opts,
-                                                                                 ns_drop_set,
-                                                                                 expos_set,
+                                                                                 cc,
                                                                                  /*exposition=*/false,
                                                                                  std::nullopt,
                                                                                  mask.unspecified,
@@ -956,16 +913,12 @@ AttachedItem attach_namespace_entity(const clang::NamedDecl*                    
     return attached;
 }
 
-AttachedItem attach_static_member(const clang::NamedDecl*                          decl,
-                                  const clang::CXXRecordDecl*                      record,
-                                  const clang::SourceManager&                      sm,
-                                  const clang::LangOptions&                        lang_opts,
-                                  const std::set<std::string>&                     ns_drop_set,
-                                  const std::map<const clang::Decl*, std::string>& expos_set) {
+AttachedItem
+attach_static_member(const clang::NamedDecl* decl, const clang::CXXRecordDecl* record, const CodeContext& cc) {
     AttachedItem attached;
-    attached.inclass_offset = sm.getDecomposedLoc(sm.getFileLoc(decl->getBeginLoc())).second;
-    attached.file           = sm.getFileID(sm.getFileLoc(decl->getBeginLoc()));
-    attach_docblock(attached, decl, sm);
+    attached.inclass_offset = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(decl->getBeginLoc())).second;
+    attached.file           = cc.sm.getFileID(cc.sm.getFileLoc(decl->getBeginLoc()));
+    attach_docblock(attached, decl, cc.sm);
 
     if (attached.directives.seebelow_target && attached.grouping_line > 0)
         attached.diagnostics.push_back({beman::specgen::Severity::Error,
@@ -974,7 +927,7 @@ AttachedItem attach_static_member(const clang::NamedDecl*                       
     const clang::VarDecl* variable = llvm::dyn_cast<clang::VarDecl>(decl);
     if (const auto* var_tmpl = llvm::dyn_cast<clang::VarTemplateDecl>(decl))
         variable = var_tmpl->getTemplatedDecl();
-    const bool exposition        = expos_set.contains(decl->getCanonicalDecl());
+    const bool exposition        = cc.expos_set.contains(decl->getCanonicalDecl());
     const bool masks_initializer = attached.directives.seebelow && !attached.directives.seebelow_target;
 
     if (attached.verbatim_itemdecl)
@@ -982,10 +935,7 @@ AttachedItem attach_static_member(const clang::NamedDecl*                       
     else
         attached.item.decl.signatures.push_back(
             extract_freestanding_declaration(decl,
-                                             sm,
-                                             lang_opts,
-                                             ns_drop_set,
-                                             expos_set,
+                                             cc,
                                              /*exposition=*/false,
                                              std::nullopt,
                                              nullptr,
@@ -998,17 +948,14 @@ AttachedItem attach_static_member(const clang::NamedDecl*                       
     if (!exposition)
         attached.item.decl.index.push_back(
             {ir::IndexKind::Member, decl->getNameAsString(), record->getNameAsString()});
-    rewrite_prose_expos(attached.item.descr, expos_spellings(record, expos_set), taken_names(record, expos_set));
+    rewrite_prose_expos(attached.item.descr, expos_spellings(record, cc.expos_set), taken_names(record, cc.expos_set));
     return attached;
 }
 
-AttachedItem build_spec_item(clang::Decl*                                     decl,
-                             const clang::SourceManager&                      sm,
-                             const clang::LangOptions&                        lang_opts,
-                             const std::set<std::string>&                     ns_drop_set,
-                             const std::map<const clang::Decl*, std::string>& expos_set,
-                             const SkippedRanges&                             skipped,
-                             const std::set<std::string>&                     specified_set) {
+AttachedItem build_spec_item(clang::Decl*                 decl,
+                             const CodeContext&           cc,
+                             const SkippedRanges&         skipped,
+                             const std::set<std::string>& specified_set) {
     const clang::FunctionDecl* fn = llvm::dyn_cast<clang::FunctionDecl>(decl);
     if (fn == nullptr) {
         if (const auto* fn_tmpl = llvm::dyn_cast<clang::FunctionTemplateDecl>(decl))
@@ -1021,7 +968,7 @@ AttachedItem build_spec_item(clang::Decl*                                     de
     const auto* method             = llvm::dyn_cast<clang::CXXMethodDecl>(fn);
     const bool  out_of_line_member = method != nullptr && method->isOutOfLine();
     const bool  documented_free    = method == nullptr && fn->getDeclContext()->isFileContext() &&
-                                     fn->getLexicalDeclContext()->isFileContext() && has_docblock(fn, sm);
+                                     fn->getLexicalDeclContext()->isFileContext() && has_docblock(fn, cc.sm);
     if (!out_of_line_member && !documented_free)
         return {};
 
@@ -1030,19 +977,16 @@ AttachedItem build_spec_item(clang::Decl*                                     de
     // declaration of it (issue #441). A free function stays ordered where its
     // documented definition appears, even when its first declaration is
     // earlier. Not a hidden friend, so there is no friend-begin override.
-    const clang::FunctionDecl* home     = home_declaration(fn, sm);
+    const clang::FunctionDecl* home     = home_declaration(fn, cc.sm);
     AttachedItem               attached = attach_function(fn,
                                                           home,
                                                           /*friend_begin=*/{},
-                                                          sm,
-                                                          lang_opts,
-                                                          ns_drop_set,
-                                                          expos_set,
+                                                          cc,
                                                           skipped,
-                                                          declarator_qualifier(home, ns_drop_set, specified_set));
+                                                          declarator_qualifier(home, cc.ns_drop_set, specified_set));
     if (documented_free)
-        attached.inclass_offset = sm.getDecomposedLoc(sm.getFileLoc(decl->getBeginLoc())).second;
-    attached.file = sm.getFileID(sm.getFileLoc(decl->getBeginLoc()));
+        attached.inclass_offset = cc.sm.getDecomposedLoc(cc.sm.getFileLoc(decl->getBeginLoc())).second;
+    attached.file = cc.sm.getFileID(cc.sm.getFileLoc(decl->getBeginLoc()));
     return attached;
 }
 

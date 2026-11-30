@@ -6,6 +6,7 @@
 #include <beman/specgen/conjuncts.hpp>
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
 #include <beman/specgen/frontend/constraints.hpp>
@@ -24,21 +25,17 @@
 #include <clang/AST/Stmt.h>
 #include <clang/AST/TypeBase.h>
 #include <clang/AST/TypeLoc.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Lex/Lexer.h>
-#include <clang/Lex/Token.h>
 #include <llvm/Support/Casting.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <format>
 #include <iterator>
-#include <map>
 #include <optional>
 #include <ranges>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -100,11 +97,7 @@ struct ClassMandates {
     std::vector<beman::specgen::ir::Paragraph> conjuncts;
 };
 
-std::optional<ClassMandates> derive_class_mandates(const clang::CXXRecordDecl*                      record,
-                                                   const clang::SourceManager&                      sm,
-                                                   const clang::LangOptions&                        lang_opts,
-                                                   const std::set<std::string>&                     ns_drop_set,
-                                                   const std::map<const clang::Decl*, std::string>& expos_set) {
+std::optional<ClassMandates> derive_class_mandates(const clang::CXXRecordDecl* record, const CodeContext& cc) {
     namespace ir = beman::specgen::ir;
 
     std::vector<const clang::Expr*> leaves;
@@ -121,10 +114,9 @@ std::optional<ClassMandates> derive_class_mandates(const clang::CXXRecordDecl*  
     if (leaves.empty())
         return std::nullopt;
 
-    std::vector<ir::Paragraph> conditions = leaves | std::views::transform([&](const clang::Expr* leaf) {
-                                                return phrase_conjunct(leaf, sm, lang_opts, ns_drop_set, expos_set);
-                                            }) |
-                                            std::ranges::to<std::vector<ir::Paragraph>>();
+    std::vector<ir::Paragraph> conditions =
+        leaves | std::views::transform([&](const clang::Expr* leaf) { return phrase_conjunct(leaf, cc); }) |
+        std::ranges::to<std::vector<ir::Paragraph>>();
 
     ir::Paragraph text;
     text.push_back(ir::TextInline{"A program that instantiates "});
@@ -136,13 +128,10 @@ std::optional<ClassMandates> derive_class_mandates(const clang::CXXRecordDecl*  
 
 } // namespace
 
-void attach_class_description(beman::specgen::document_build::SynopsisDecl&    out,
-                              RecordDocblock&&                                 block,
-                              const clang::CXXRecordDecl*                      record,
-                              const clang::SourceManager&                      sm,
-                              const clang::LangOptions&                        lang_opts,
-                              const std::set<std::string>&                     ns_drop_set,
-                              const std::map<const clang::Decl*, std::string>& expos_set) {
+void attach_class_description(beman::specgen::document_build::SynopsisDecl& out,
+                              RecordDocblock&&                              block,
+                              const clang::CXXRecordDecl*                   record,
+                              const CodeContext&                            cc) {
     namespace ir = beman::specgen::ir;
 
     out.descr          = std::move(block.descr);
@@ -150,7 +139,7 @@ void attach_class_description(beman::specgen::document_build::SynopsisDecl&    o
     out.descr_covers   = std::move(block.covers);
     // Within the class's own wording, uses of its exposition-only members
     // render as \exposid -- the same rewrite a member's description gets.
-    rewrite_prose_expos(out.descr, expos_spellings(record, expos_set), taken_names(record, expos_set));
+    rewrite_prose_expos(out.descr, expos_spellings(record, cc.expos_set), taken_names(record, cc.expos_set));
     // `\synopsis-here` (issue #292): the leading paragraphs ahead of the
     // marker open the subclause before the synopsis, and leave the
     // description. Split after the rewrite above, which both halves want, and
@@ -170,9 +159,9 @@ void attach_class_description(beman::specgen::document_build::SynopsisDecl&    o
     const auto                 reject = [&](std::string message) {
         out.diagnostics.push_back(beman::specgen::document_build::Diagnostic{
             beman::specgen::Severity::Error,
-            sm.getSpellingLineNumber(sm.getFileLoc(record->getBeginLoc())),
+            cc.sm.getSpellingLineNumber(cc.sm.getFileLoc(record->getBeginLoc())),
             std::move(message),
-            diagnostic_file_name(sm, sm.getFileID(sm.getFileLoc(record->getBeginLoc())))});
+            diagnostic_file_name(cc.sm, cc.sm.getFileID(cc.sm.getFileLoc(record->getBeginLoc())))});
     };
     if (!out.descr_as_draft) {
         if (std::ranges::any_of(out.descr_covers,
@@ -186,7 +175,7 @@ void attach_class_description(beman::specgen::document_build::SynopsisDecl&    o
         out.descr_covers.clear();
     }
 
-    std::optional<ClassMandates> derived = derive_class_mandates(record, sm, lang_opts, ns_drop_set, expos_set);
+    std::optional<ClassMandates> derived = derive_class_mandates(record, cc);
     if (!derived) {
         if (!stand_in.empty())
             reject("\\covers mandates on a class definition answers the paragraph its static_asserts derive, and "

@@ -9,6 +9,7 @@
 #define BEMAN_SPECGEN_FRONTEND_HEADER_SYNOPSIS_HPP
 
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/frontend/directive_sets.hpp>
 #include <beman/specgen/frontend/attach.hpp>
@@ -23,15 +24,11 @@
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
-#include <clang/Basic/SourceManager.h>
 #include <clang/Frontend/ASTUnit.h>
 
 #include <expected>
-#include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -99,11 +96,8 @@ class NamespaceRuns {
 // A function in `constraints_stated` loses its requires-clauses, as a class
 // member does and for the same reason (issue #281): its item declaration
 // states them as *Constraints*.
-beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*                                     decl,
-                                                        const clang::SourceManager&                      sm,
-                                                        const clang::LangOptions&                        lang_opts,
-                                                        const std::set<std::string>&                     ns_drop_set,
-                                                        const std::map<const clang::Decl*, std::string>& expos_set,
+beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*                      decl,
+                                                        const CodeContext&                cc,
                                                         const clang::VarDecl*             unspecified = nullptr,
                                                         std::optional<clang::SourceRange> see_below   = std::nullopt,
                                                         unsigned                          indent = kNamespaceIndent,
