@@ -15,6 +15,10 @@
 # committed rendered pages are published as they are: re-rendering them needs
 # wg21-latex, mpark/wg21 and wg21org checkouts, which this job does not have.
 #
+# A pull request that touches what the pages are built from builds them and
+# stops there, so a broken export fails review and not `main` (issue #506). It
+# has no release of its own, so its live document runs the latest one.
+#
 # Publishing needs the repository's Pages source set to "GitHub Actions"
 # (Settings > Pages), once.
 
@@ -28,12 +32,21 @@ on:
       - completed
     branches:
       - main
+  pull_request:
+    paths:
+      - 'docs/**'
+      - '.emacs.d/**'
+      - 'Makefile'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 # One deployment at a time, and a newer one never cancels an older one midway.
+# A pull request's builds are a group of their own: in the deployments' group
+# one waiting there would be replaced by, or replace, a deployment that is
+# waiting too.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pages:{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -41,8 +54,8 @@ permissions:
 jobs:
   build:
     name: Build the pages
-    # Only a release that was published: a run for a pull request, or one that
-    # failed, has no binary to run the live document with.
+    # After a release, only one that was published: a release run for a pull
+    # request, or one that failed, has no binary to run the live document with.
     #
     # And only one made from this repository's own `main`. A `workflow_run`
     # event carries the commit of the run that set it off, and for a run that a
@@ -51,6 +64,7 @@ jobs:
     # below then refuses any commit that is not on `main`.
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'pull_request' ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
@@ -66,7 +80,9 @@ jobs:
       # The pages are built from the commit the release was made from, which
       # may no longer be the tip. It is named by the event, so it is checked
       # and not trusted: a commit that `main` does not contain is not built.
+      # A pull request is built as it was checked out, and is never deployed.
       - name: Check out the released commit
+        if: github.event_name != 'pull_request'
         env:
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
@@ -81,7 +97,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends emacs-nox
 
-      # The release made from this commit, or, run by hand, the latest one.
+      # The release made from this commit, or, run by hand or for a pull
+      # request, the latest one.
       - name: Download specgen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,10 +122,15 @@ jobs:
       # `make docs/<name>.html` builds locally. The live document's commands
       # read SPECGEN, and the Makefile's order-only install of a local build is
       # bypassed by naming the target file.
+      #
+      # The Makefile stops as it is read when there is no `uv`, whatever the
+      # target, and the runner has none. The export uses none either, so UV is
+      # given a value that satisfies the test and, were a recipe ever to run
+      # it, fails by name (issue #506).
       - name: Export the org documents
         run: |
           find docs -name '*.org' -not -path '*/output/*' | sed 's/\.org$/.html/' |
-              xargs make --assume-old=install-release EMACS=emacs
+              xargs make --assume-old=install-release EMACS=emacs UV=uv-is-not-installed
 
       - name: Assemble the site
         run: |
@@ -124,6 +146,7 @@ jobs:
   deploy:
     name: Deploy the pages
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pages: write
