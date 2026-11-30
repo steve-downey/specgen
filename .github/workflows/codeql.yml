@@ -50,6 +50,12 @@ jobs:
         include:
           - language: actions
             build-mode: none
+          # The wheel's launcher, packaging/pypi/src: the Python a user of
+          # `pip install beman-specgen` runs.
+          - language: python
+            build-mode: none
+          # C++ is the `analyze-cpp` job below: it needs the pinned LLVM and
+          # the container the CI lanes build in, which this matrix has not.
         # CodeQL supports the following values keywords for 'language': 'actions', 'c-cpp', 'csharp', 'go', 'java-kotlin', 'javascript-typescript', 'python', 'ruby', 'swift'
         # Use `c-cpp` to analyze code written in C, C++ or both
         # Use 'java-kotlin' to analyze code written in Java, Kotlin or both
@@ -109,3 +115,49 @@ jobs:
         uses: github/codeql-action/analyze@8aad20d150bbac5944a9f9d289da16a4b0d87c1e # v4.36.2
         with:
           category: "/language:${{matrix.language}}"
+
+  # The C++ that becomes the published binary (issue #474). CodeQL has to
+  # watch a real build to analyze a compiled language, and specgen has no
+  # build without the Clang front end, so this is the CI lanes' own recipe:
+  # the beman gcc:16 container and the pinned LLVM release
+  # (.github/actions/install-llvm). Only the two programs a release ships are
+  # built, and with them the libraries they link; the test suite is not what
+  # users run, and leaving it out keeps the analysis to the code that is.
+  analyze-cpp:
+    name: Analyze (c-cpp)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      security-events: write
+      packages: read
+      actions: read
+      contents: read
+    container:
+      image: ghcr.io/bemanproject/infra-containers-gcc:16
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Install LLVM/Clang 23 (dev)
+        uses: ./.github/actions/install-llvm
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@8aad20d150bbac5944a9f9d289da16a4b0d87c1e # v4.36.2
+        with:
+          languages: c-cpp
+          build-mode: manual
+
+      - name: Configure
+        run: >
+          cmake --preset gcc-release
+          -DClang_DIR=/opt/llvm23/lib/cmake/clang
+
+      - name: Build the released programs
+        run: cmake --build --preset gcc-release --target specgen split_inline
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@8aad20d150bbac5944a9f9d289da16a4b0d87c1e # v4.36.2
+        with:
+          category: "/language:c-cpp"
