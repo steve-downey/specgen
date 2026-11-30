@@ -1,20 +1,28 @@
-# The development environment uv manages (CMake, clang-format, pre-commit,
-# gcovr); it is never built or published. The package users install is
-# packaging/pypi/, which owns the name `beman-specgen` on PyPI.
+# The development environment uv manages (CMake, clang-format, pre-commit, and
+# gcovr on request); it is never built or published. The package users install
+# is packaging/pypi/, which owns the name `beman-specgen` on PyPI.
 [project]
 name = "beman-specgen-dev"
-version = "0.56.8"
+version = "0.56.9"
 description = "Spec Generator"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = []
 
+# `dev` is what every `uv run` installs, the release binary's build among them
+# (release-binary.yml), so it holds only what a build, a test run and lint
+# need. Coverage is its own group, asked for by `make coverage` alone: gcovr
+# brings lxml, a compiled package, and a build that has no use for coverage
+# should not fail because lxml has published no wheel for its interpreter
+# (issue #470).
 [dependency-groups]
 dev = [
     "cmake==4.3.2",
     "clang-format==22.1.5",
-    "gcovr>=8.6",
     "pre-commit>=4.5.1",
+]
+coverage = [
+    "gcovr>=8.6",
 ]
 
 # codespell flags "noes" (the plural of "no") and the deliberately truncated
