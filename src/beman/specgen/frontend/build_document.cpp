@@ -368,15 +368,10 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
             after, [&](const RawItem& item) { return item.decl != nullptr ? !guide_of(item) : structure(item); });
         std::ranges::for_each(std::ranges::subrange(after.begin(), run), [&](const RawItem& item) {
             if (item.decl != nullptr && !suppresses_generated_entity(docblock_directives(item.decl, sm)))
-                append_synopsis_code(synopsis->synopsis.code,
-                                     extract_header_declaration(item.decl,
-                                                                cc,
-                                                                nullptr,
-                                                                std::nullopt,
-                                                                kNamespaceIndent,
-                                                                {},
-                                                                std::nullopt,
-                                                                options.drop_synopsis_parameter_names));
+                append_synopsis_code(
+                    synopsis->synopsis.code,
+                    extract_header_declaration(
+                        item.decl, cc, {.drop_parameter_names = options.drop_synopsis_parameter_names}));
         });
     };
     const auto boundary_diagnostic = [&](const RawItem& opener, std::string message) {
@@ -640,16 +635,15 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
                         std::optional<clang::SourceRange> see_below;
                         if (marked.directives.seebelow && !marked.directives.seebelow_target)
                             see_below = definition_mask_range(item.decl, cc);
-                        runs.append(
-                            extract_header_declaration(item.decl,
-                                                       cc,
-                                                       mask.unspecified,
-                                                       see_below,
-                                                       nested.empty() ? kNamespaceIndent : 2 * kNamespaceIndent,
-                                                       constraints_stated,
-                                                       omit_target(marked.directives),
-                                                       options.drop_synopsis_parameter_names),
-                            nested);
+                        runs.append(extract_header_declaration(
+                                        item.decl,
+                                        cc,
+                                        {.indent = nested.empty() ? kNamespaceIndent : 2 * kNamespaceIndent,
+                                         .constraints_stated   = &constraints_stated,
+                                         .omit                 = omit_target(marked.directives),
+                                         .drop_parameter_names = options.drop_synopsis_parameter_names},
+                                        {.unspecified = mask.unspecified, .see_below = see_below}),
+                                    nested);
                     }
                 }
                 continue;

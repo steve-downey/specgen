@@ -939,16 +939,34 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl* record
                               kNamespaceIndent);
 }
 
-void add_declaration_masks(std::vector<SynopsisEdit>&        edits,
-                           std::map<std::string, SpanInfo>&  sentinels,
-                           unsigned&                         span_n,
-                           const clang::VarDecl*             unspecified,
-                           std::optional<clang::SourceRange> see_below,
-                           llvm::StringRef                   buffer,
-                           unsigned                          decl_begin,
-                           unsigned                          decl_end,
-                           const Source&                     src) {
-    if (unspecified != nullptr) {
+std::string ExtractionEdits::sentinel(SpanInfo info) {
+    std::string name = span_sentinel(span_n++);
+    sentinels[name]  = std::move(info);
+    return name;
+}
+
+void ExtractionEdits::apply(std::string& text, unsigned text_begin, unsigned text_end) {
+    sort_back_to_front(edits);
+    unsigned applied_begin = text_end + 1; // lowest offset touched so far
+    // substrate generic algorithm: a mutation whose correctness depends on
+    // descending position is a scatter, not a fold in disguise. The
+    // `applied_begin` watermark skips an edit whose end reaches into
+    // territory a further-right edit already consumed.
+    for (const SynopsisEdit& edit : edits) {
+        if (edit.end > applied_begin)
+            continue; // overlaps an already-applied (further-right) edit
+        text.replace(edit.begin - text_begin, edit.end - edit.begin, edit.replacement);
+        applied_begin = edit.begin;
+    }
+}
+
+void add_declaration_masks(ExtractionEdits&        out,
+                           const DeclarationMasks& masks,
+                           llvm::StringRef         buffer,
+                           unsigned                text_begin,
+                           unsigned                text_end,
+                           const Source&           src) {
+    if (const clang::VarDecl* unspecified = masks.unspecified) {
         // The declared type, masked whole: a dominant edit, so a qualifier
         // drop or expos-use rewrite inside the spelling loses to the mask
         // instead of tripping the watermark (the alias RHS rule). Whole means
@@ -962,21 +980,20 @@ void add_declaration_masks(std::vector<SynopsisEdit>&        edits,
         const clang::SourceRange range   = tsi != nullptr ? tsi->getTypeLoc().getSourceRange() : clang::SourceRange{};
         if (range.isValid()) {
             const unsigned name_begin = src.offset(unspecified->getLocation());
-            const unsigned type_begin = cv_run_begin(buffer, src.offset(range.getBegin()), decl_begin);
-            if (type_begin >= decl_begin && name_begin > type_begin) {
-                const std::string sentinel = span_sentinel(span_n++);
-                sentinels[sentinel] =
-                    SpanInfo{beman::specgen::ir::SpanKind::Placeholder, "unspecified", "unspecified"};
+            const unsigned type_begin = cv_run_begin(buffer, src.offset(range.getBegin()), text_begin);
+            if (type_begin >= text_begin && name_begin > type_begin) {
+                const std::string sentinel =
+                    out.sentinel(SpanInfo{beman::specgen::ir::SpanKind::Placeholder, "unspecified", "unspecified"});
                 // The separating space is the mask's own: the declarator
                 // operator that used to carry it is inside the span now.
-                add_dominant_edit(edits, SynopsisEdit{type_begin, name_begin, sentinel + " "});
+                add_dominant_edit(out.edits, SynopsisEdit{type_begin, name_begin, sentinel + " "});
             }
         }
         // The initializer is implementation all the way down; the draft
         // writes the declaration alone. (see_below below is the same idea for
         // the kinds whose definition, rather than whose declared type, is the
         // implementation.)
-        add_initializer_edit(edits, unspecified, buffer, decl_begin, src);
+        add_initializer_edit(out.edits, unspecified, buffer, text_begin, src);
     }
 
     // The definition, masked whole: an alias's RHS or a concept's
@@ -984,27 +1001,28 @@ void add_declaration_masks(std::vector<SynopsisEdit>&        edits,
     // the declared-type mask is one -- a qualifier drop or expos-use rewrite
     // inside the masked spelling loses to the mask rather than tripping the
     // watermark.
-    if (see_below && see_below->isValid()) {
-        const unsigned begin = src.offset(see_below->getBegin());
-        const unsigned end   = src.token_end(see_below->getEnd());
-        if (begin >= decl_begin && end > begin && end <= decl_end) {
-            const std::string sentinel = span_sentinel(span_n++);
-            sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::SeeBelow, "SEEBELOW", ""};
-            add_dominant_edit(edits, SynopsisEdit{begin, end, sentinel});
+    if (masks.see_below && masks.see_below->isValid()) {
+        const unsigned begin = src.offset(masks.see_below->getBegin());
+        const unsigned end   = src.token_end(masks.see_below->getEnd());
+        if (begin >= text_begin && end > begin && end <= text_end) {
+            const std::string sentinel =
+                out.sentinel(SpanInfo{beman::specgen::ir::SpanKind::SeeBelow, "SEEBELOW", ""});
+            add_dominant_edit(out.edits, SynopsisEdit{begin, end, sentinel});
         }
+    }
+
+    if (masks.uninitialized != nullptr)
+        add_initializer_edit(out.edits, masks.uninitialized, buffer, text_begin, src);
+    if (masks.initialized_below != nullptr) {
+        const std::string sentinel = out.sentinel(SpanInfo{ir::SpanKind::SeeBelow, "SEEBELOW", ""});
+        add_initializer_edit(out.edits, masks.initialized_below, buffer, text_begin, src, "= " + sentinel);
     }
 }
 
-beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::NamedDecl*           named,
-                                                              const CodeContext&                cc,
-                                                              bool                              exposition,
-                                                              std::optional<std::string_view>   record_tag,
-                                                              const clang::VarDecl*             unspecified,
-                                                              std::optional<clang::SourceRange> see_below,
-                                                              const clang::VarDecl*             uninitialized,
-                                                              std::string_view                  declarator_qualifier,
-                                                              const clang::VarDecl*             initialized_below,
-                                                              DraftContext                      context) {
+beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::NamedDecl* named,
+                                                              const CodeContext&      cc,
+                                                              const FreestandingForm& form,
+                                                              const DeclarationMasks& masks) {
     // From the attributes written before it (issue #492).
     const clang::SourceLocation begin_loc  = declaration_begin(named, cc);
     const unsigned              decl_begin = cc.offset(begin_loc);
@@ -1017,12 +1035,10 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
 
     const llvm::StringRef buffer = file_buffer(cc.sm, begin_loc);
     std::string           text   = buffer.substr(decl_begin, decl_end - decl_begin).str();
-    if (exposition)
+    if (form.exposition)
         text += " // exposition only";
 
-    std::map<std::string, SpanInfo> sentinels;
-    std::vector<SynopsisEdit>       edits;
-    unsigned                        span_n = 0;
+    ExtractionEdits out;
 
     // The declared name's own token, which for an alias template is not where
     // getLocation() points (declared_name_location).
@@ -1032,22 +1048,22 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
 
     const auto marked = cc.expos_set.find(named->getCanonicalDecl());
     if (marked != cc.expos_set.end()) {
-        const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::ExposId, marked->second, marked->second};
-        edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
-    } else if (!declarator_qualifier.empty() && name_begin >= decl_begin && name_end <= decl_end &&
+        const std::string sentinel =
+            out.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ExposId, marked->second, marked->second});
+        out.edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
+    } else if (!form.declarator_qualifier.empty() && name_begin >= decl_begin && name_end <= decl_end &&
                name_end > name_begin) {
         // An itemdecl's declarator takes its specified namespace (design
         // §3.5, issue #209), the way the draft writes `ranges::copy`; an
         // exposition-only declaration is a synopsis enclosed in that
         // namespace instead, so the two never combine.
-        edits.push_back(SynopsisEdit{name_begin,
-                                     name_end,
-                                     std::string(declarator_qualifier) +
-                                         "::" + text.substr(name_begin - decl_begin, name_end - name_begin)});
+        out.edits.push_back(SynopsisEdit{name_begin,
+                                         name_end,
+                                         std::string(form.declarator_qualifier) +
+                                             "::" + text.substr(name_begin - decl_begin, name_end - name_begin)});
     }
 
-    edits.append_range(
+    out.edits.append_range(
         namespace_qualifier_edits(const_cast<clang::NamedDecl*>(named), cc) |
         std::views::filter([&](const auto& range) { return range.first >= decl_begin && range.second <= decl_end; }) |
         std::views::transform([](const auto& range) { return SynopsisEdit{range.first, range.second, ""}; }));
@@ -1056,41 +1072,23 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
     for (const ExposUse& use : expos_uses(const_cast<clang::NamedDecl*>(named), cc)) {
         if (use.name_begin < decl_begin || use.name_end > decl_end)
             continue;
-        const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display};
-        edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
+        const std::string sentinel =
+            out.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display});
+        out.edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
-            edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});
+            out.edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});
     }
 
-    add_declaration_masks(edits, sentinels, span_n, unspecified, see_below, buffer, decl_begin, decl_end, cc);
-    if (uninitialized != nullptr)
-        add_initializer_edit(edits, uninitialized, buffer, decl_begin, cc);
-    if (initialized_below != nullptr) {
-        const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel]        = SpanInfo{ir::SpanKind::SeeBelow, "SEEBELOW", ""};
-        add_initializer_edit(edits, initialized_below, buffer, decl_begin, cc, "= " + sentinel);
-    }
-
-    sort_back_to_front(edits);
-    unsigned applied_begin = decl_end + 1;
-    // substrate generic algorithm: the same descending-offset scatter and
-    // overlap watermark as class synopsis and itemdecl extraction.
-    for (const SynopsisEdit& edit : edits) {
-        if (edit.end > applied_begin)
-            continue;
-        text.replace(edit.begin - decl_begin, edit.end - edit.begin, edit.replacement);
-        applied_begin = edit.begin;
-    }
+    add_declaration_masks(out, masks, buffer, decl_begin, decl_end, cc);
+    out.apply(text, decl_begin, decl_end);
     // An exposition-only declaration is a standalone synopsis, indented inside
     // `namespace std {` once formatted; every other caller's is an itemdecl.
-    return format_and_recover(std::move(text), sentinels, record_tag, exposition ? kNamespaceIndent : 0, context);
+    return format_and_recover(
+        std::move(text), out.sentinels, form.record_tag, form.exposition ? kNamespaceIndent : 0, form.context);
 }
 
-beman::specgen::ir::CodeText extract_namespace_expos_synopsis(const clang::NamedDecl*           named,
-                                                              const CodeContext&                cc,
-                                                              const clang::VarDecl*             unspecified,
-                                                              std::optional<clang::SourceRange> see_below) {
+beman::specgen::ir::CodeText
+extract_namespace_expos_synopsis(const clang::NamedDecl* named, const CodeContext& cc, const DeclarationMasks& masks) {
     // An exposition-only class template (issue #23) keeps the draft's
     // template-head line break, the same FormatStyle nudge every record
     // extraction passes; the non-record kinds format as before.
@@ -1102,7 +1100,7 @@ beman::specgen::ir::CodeText extract_namespace_expos_synopsis(const clang::Named
         const llvm::StringRef tag = record->getKindName();
         record_tag                = std::string_view(tag.data(), tag.size());
     }
-    return extract_freestanding_declaration(named, cc, /*exposition=*/true, record_tag, unspecified, see_below);
+    return extract_freestanding_declaration(named, cc, {.exposition = true, .record_tag = record_tag}, masks);
 }
 
 } // namespace beman::specgen::frontend

@@ -201,14 +201,10 @@ void append_synopsis_code(beman::specgen::ir::CodeText& out, beman::specgen::ir:
                            }));
 }
 
-beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*                      decl,
-                                                        const CodeContext&                cc,
-                                                        const clang::VarDecl*             unspecified,
-                                                        std::optional<clang::SourceRange> see_below,
-                                                        unsigned                          indent,
-                                                        const ConstraintsStated&          constraints_stated,
-                                                        std::optional<OmitTarget>         omit,
-                                                        bool                              drop_parameter_names) {
+beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*                 decl,
+                                                        const CodeContext&           cc,
+                                                        const HeaderDeclarationForm& form,
+                                                        const DeclarationMasks&      masks) {
     // From the attributes written before it (issue #492).
     const unsigned decl_begin = cc.offset(declaration_begin(decl, cc));
     // Through the `;`, which for a deleted or defaulted function is past a
@@ -217,11 +213,10 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
     // no semicolon.
     const unsigned decl_end = member_declaration_end(decl, cc);
 
-    const llvm::StringRef           buffer = file_buffer(cc.sm, cc.sm.getFileLoc(decl->getBeginLoc()));
-    std::string                     text   = buffer.substr(decl_begin, decl_end - decl_begin).str();
-    std::vector<SynopsisEdit>       edits;
-    std::map<std::string, SpanInfo> sentinels;
-    unsigned                        span_n = 0;
+    const llvm::StringRef      buffer = file_buffer(cc.sm, cc.sm.getFileLoc(decl->getBeginLoc()));
+    std::string                text   = buffer.substr(decl_begin, decl_end - decl_begin).str();
+    ExtractionEdits            out;
+    std::vector<SynopsisEdit>& edits = out.edits;
 
     // A body is never synopsis content (design §3.4).  A region that follows
     // its includes (issue #77) holds function *definitions* -- the header the
@@ -266,20 +261,20 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
             continue;
         if (!outside_body(use.name_begin, use.name_end))
             continue;
-        const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel]        = SpanInfo{ir::SpanKind::ExposId, use.display, use.display};
+        const std::string sentinel = out.sentinel(SpanInfo{ir::SpanKind::ExposId, use.display, use.display});
         edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
             edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});
     }
 
-    add_declaration_masks(edits, sentinels, span_n, unspecified, see_below, buffer, decl_begin, decl_end, cc);
+    add_declaration_masks(out, masks, buffer, decl_begin, decl_end, cc);
 
     // A requires-clause the item declaration states as *Constraints* (issue
     // #281), removed as extract_synopsis removes a member's. Dominant, since
     // a qualifier or exposition-only edit may sit inside the clause.
     if (const clang::FunctionDecl* fn = function_or_template(decl);
-        fn != nullptr && constraints_stated.contains(fn->getCanonicalDecl())) {
+        fn != nullptr && form.constraints_stated != nullptr &&
+        form.constraints_stated->contains(fn->getCanonicalDecl())) {
         // substrate generic algorithm: each dominant edit erases the edits
         // nested in it, which mutates the list it is added to.
         for (SynopsisEdit& removal : requires_clause_removals(fn, cc))
@@ -303,12 +298,12 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
     const bool unspelled = name_kind == clang::DeclarationName::CXXDeductionGuideName ||
                            name_kind == clang::DeclarationName::CXXUsingDirective;
     // A targeted `\omit` (issue #385), as in a class synopsis.
-    if (omit && named_fn != nullptr)
-        if (const auto omitted = omit_byte_range(named_fn, *omit, cc);
+    if (form.omit && named_fn != nullptr)
+        if (const auto omitted = omit_byte_range(named_fn, *form.omit, cc);
             omitted && omitted->first >= decl_begin && omitted->second <= decl_end)
             add_dominant_edit(edits, SynopsisEdit{omitted->first, omitted->second, ""});
     // `--synopsis-parameter-names drop` (issue #385), as in a class synopsis.
-    if (drop_parameter_names && named_fn != nullptr)
+    if (form.drop_parameter_names && named_fn != nullptr)
         std::ranges::for_each(parameter_name_ranges(named_fn, cc), [&](const auto& name) {
             if (name.first >= decl_begin && name.second <= decl_end)
                 edits.push_back(SynopsisEdit{name.first, name.second, ""});
@@ -326,23 +321,14 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
             !std::ranges::any_of(edits, [&](const SynopsisEdit& edit) {
                 return edits_overlap(edit, SynopsisEdit{name_begin, name_end, {}});
             })) {
-            const std::string sentinel = span_sentinel(span_n++);
-            sentinels[sentinel]        = SpanInfo{ir::SpanKind::LibraryIndex, named->getNameAsString(), ""};
+            const std::string sentinel =
+                out.sentinel(SpanInfo{ir::SpanKind::LibraryIndex, named->getNameAsString(), ""});
             edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
         }
     }
 
-    sort_back_to_front(edits);
-    unsigned applied_begin = decl_end + 1;
-    // substrate generic algorithm: descending source-edit application with an
-    // overlap watermark, the same operation as the established extractors.
-    for (const SynopsisEdit& edit : edits) {
-        if (edit.end > applied_begin)
-            continue;
-        text.replace(edit.begin - decl_begin, edit.end - edit.begin, edit.replacement);
-        applied_begin = edit.begin;
-    }
-    return format_and_recover(std::move(text), sentinels, std::nullopt, indent);
+    out.apply(text, decl_begin, decl_end);
+    return format_and_recover(std::move(text), out.sentinels, std::nullopt, form.indent);
 }
 
 beman::specgen::ir::CodeText header_comment_code(std::string text) {

@@ -850,17 +850,8 @@ attach_record_declaration(const clang::NamedDecl* decl, const clang::CXXRecordDe
     if (attached.verbatim_itemdecl)
         attached.item.decl.signatures.push_back(ir::CodeText{*attached.verbatim_itemdecl, {}});
     else
-        attached.item.decl.signatures.push_back(
-            extract_freestanding_declaration(decl,
-                                             cc,
-                                             /*exposition=*/false,
-                                             std::string_view(tag.data(), tag.size()),
-                                             nullptr,
-                                             std::nullopt,
-                                             nullptr,
-                                             {},
-                                             nullptr,
-                                             DraftContext::ItemDecl));
+        attached.item.decl.signatures.push_back(extract_freestanding_declaration(
+            decl, cc, {.record_tag = std::string_view(tag.data(), tag.size()), .context = DraftContext::ItemDecl}));
     attached.item.decl.entities.push_back(decl->getNameAsString());
     return attached;
 }
@@ -885,16 +876,11 @@ attach_namespace_entity(const clang::NamedDecl* decl, const CodeContext& cc, std
     if (attached.verbatim_itemdecl)
         attached.item.decl.signatures.push_back(ir::CodeText{*attached.verbatim_itemdecl, {}});
     else
-        attached.item.decl.signatures.push_back(extract_freestanding_declaration(decl,
-                                                                                 cc,
-                                                                                 /*exposition=*/false,
-                                                                                 std::nullopt,
-                                                                                 mask.unspecified,
-                                                                                 see_below,
-                                                                                 nullptr,
-                                                                                 declarator_qualifier,
-                                                                                 nullptr,
-                                                                                 DraftContext::ItemDecl));
+        attached.item.decl.signatures.push_back(extract_freestanding_declaration(
+            decl,
+            cc,
+            {.declarator_qualifier = declarator_qualifier, .context = DraftContext::ItemDecl},
+            {.unspecified = mask.unspecified, .see_below = see_below}));
     attached.item.decl.entities.push_back(decl->getNameAsString());
     attached.item.decl.index.push_back({ir::IndexKind::Global, decl->getNameAsString(), {}});
     return attached;
@@ -920,17 +906,12 @@ attach_static_member(const clang::NamedDecl* decl, const clang::CXXRecordDecl* r
     if (attached.verbatim_itemdecl)
         attached.item.decl.signatures.push_back(ir::CodeText{*attached.verbatim_itemdecl, {}});
     else
-        attached.item.decl.signatures.push_back(
-            extract_freestanding_declaration(decl,
-                                             cc,
-                                             /*exposition=*/false,
-                                             std::nullopt,
-                                             nullptr,
-                                             std::nullopt,
-                                             masks_initializer && !exposition ? variable : nullptr,
-                                             {},
-                                             masks_initializer && exposition ? variable : nullptr,
-                                             DraftContext::ItemDecl));
+        attached.item.decl.signatures.push_back(extract_freestanding_declaration(
+            decl,
+            cc,
+            {.context = DraftContext::ItemDecl},
+            {.uninitialized     = masks_initializer && !exposition ? variable : nullptr,
+             .initialized_below = masks_initializer && exposition ? variable : nullptr}));
     attached.item.decl.entities.push_back(decl->getNameAsString());
     if (!exposition)
         attached.item.decl.index.push_back(

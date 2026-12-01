@@ -418,7 +418,8 @@ std::optional<db::DocEvent> namespace_expos_synopsis(const RawItem& ev, const Un
     out.offset           = ev.offset;
     out.synopsis.name    = namespace_expos->getNameAsString();
     out.nested_namespace = rendered_namespace(namespace_expos, unit.code.ns_drop_set, unit.specified_set).definition;
-    out.synopsis.code    = extract_namespace_expos_synopsis(namespace_expos, unit.code, mask.unspecified, see_below);
+    out.synopsis.code    = extract_namespace_expos_synopsis(
+        namespace_expos, unit.code, {.unspecified = mask.unspecified, .see_below = see_below});
     // Its description renders beside that synopsis, the way a class's own
     // description does (design §4.3): the draft describes exposition-only
     // concepts and aliases in prose -- "the exposition-only concept ... is
