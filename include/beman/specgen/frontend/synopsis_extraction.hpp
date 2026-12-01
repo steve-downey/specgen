@@ -97,8 +97,7 @@ void add_declaration_masks(std::vector<synopsis_edits::SynopsisEdit>&       edit
                            llvm::StringRef                                  buffer,
                            unsigned                                         decl_begin,
                            unsigned                                         decl_end,
-                           const clang::SourceManager&                      sm,
-                           const clang::LangOptions&                        lang_opts);
+                           const Source&                                    src);
 
 // One free-standing namespace-scope declaration, extracted whole: the
 // template head and initializer/constraint through the trailing semicolon,

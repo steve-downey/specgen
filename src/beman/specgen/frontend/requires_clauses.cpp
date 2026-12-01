@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/requires_clauses.hpp>
 
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/synopsis_edits.hpp>
 
 #include <clang/AST/Decl.h>
@@ -10,7 +11,6 @@
 #include <clang/AST/DeclTemplate.h>
 #include <clang/AST/Expr.h>
 #include <clang/AST/OperationKinds.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Lex/Lexer.h>
@@ -55,12 +55,8 @@ const clang::Expr* head_requires_clause(const clang::FunctionDecl* fn) {
     return params != nullptr ? params->getRequiresClause() : nullptr;
 }
 
-std::vector<synopsis_edits::SynopsisEdit> requires_clause_removals(const clang::FunctionDecl*  fn,
-                                                                   const clang::SourceManager& sm,
-                                                                   const clang::LangOptions&   lang_opts) {
-    const auto past = [&](clang::SourceLocation loc) {
-        return sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(loc, 0, sm, lang_opts)).second;
-    };
+std::vector<synopsis_edits::SynopsisEdit> requires_clause_removals(const clang::FunctionDecl* fn, const Source& src) {
+    const auto                                past = [&](clang::SourceLocation loc) { return src.token_end(loc); };
     std::vector<synopsis_edits::SynopsisEdit> out;
     if (const clang::Expr* head = head_requires_clause(fn)) {
         const unsigned begin = past(function_head_parameters(fn)->getRAngleLoc());
@@ -70,8 +66,8 @@ std::vector<synopsis_edits::SynopsisEdit> requires_clause_removals(const clang::
     }
     const clang::Expr* trailing = fn->getTrailingRequiresClause().ConstraintExpr;
     if (trailing != nullptr && trailing->getBeginLoc().isFileID()) {
-        const auto [file, expr_begin]                    = sm.getDecomposedLoc(sm.getFileLoc(trailing->getBeginLoc()));
-        const llvm::StringRef                buffer      = sm.getBufferData(file);
+        const auto [file, expr_begin] = src.sm.getDecomposedLoc(src.sm.getFileLoc(trailing->getBeginLoc()));
+        const llvm::StringRef                buffer      = src.sm.getBufferData(file);
         static constexpr std::string_view    kWhitespace = " \t\n\v\f\r";
         static constexpr llvm::StringLiteral kRequires{"requires"};
         const llvm::StringRef                before = buffer.substr(0, expr_begin).rtrim(kWhitespace);

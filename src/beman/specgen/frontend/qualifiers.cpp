@@ -96,10 +96,9 @@ bool draft_keeps_std_qualifier(const clang::NamedDecl* decl) {
 class QualifierDropper : public clang::RecursiveASTVisitor<QualifierDropper> {
   public:
     QualifierDropper(const std::set<std::string>&                drop,
-                     const clang::SourceManager&                 sm,
-                     const clang::LangOptions&                   lang_opts,
+                     const Source&                               src,
                      std::vector<std::pair<unsigned, unsigned>>& out)
-        : drop_(drop), sm_(sm), lang_opts_(lang_opts), out_(out) {}
+        : drop_(drop), sm_(src.sm), lang_opts_(src.lang_opts), out_(out) {}
 
     // RecursiveASTVisitor does not descend into a constructor's
     // explicit-specifier expression, so `explicit(std::is_convertible_v<U, T>)`
@@ -216,10 +215,9 @@ class QualifierDropper : public clang::RecursiveASTVisitor<QualifierDropper> {
 class ExposUseFinder : public clang::RecursiveASTVisitor<ExposUseFinder> {
   public:
     ExposUseFinder(const std::map<const clang::Decl*, std::string>& expos,
-                   const clang::SourceManager&                      sm,
-                   const clang::LangOptions&                        lang_opts,
+                   const Source&                                    src,
                    std::vector<ExposUse>&                           out)
-        : expos_(expos), sm_(sm), lang_opts_(lang_opts), out_(out) {}
+        : expos_(expos), sm_(src.sm), lang_opts_(src.lang_opts), out_(out) {}
 
     bool VisitDeclRefExpr(clang::DeclRefExpr* expr) {
         if (expr != nullptr)
@@ -347,13 +345,11 @@ class ExposUseFinder : public clang::RecursiveASTVisitor<ExposUseFinder> {
 };
 
 template <class AstNode>
-std::vector<ExposUse> find_expos_uses(AstNode*                                         root,
-                                      const std::map<const clang::Decl*, std::string>& expos,
-                                      const clang::SourceManager&                      sm,
-                                      const clang::LangOptions&                        lang_opts) {
+std::vector<ExposUse>
+find_expos_uses(AstNode* root, const std::map<const clang::Decl*, std::string>& expos, const Source& src) {
     std::vector<ExposUse> out;
     if (root != nullptr && !expos.empty()) {
-        ExposUseFinder finder(expos, sm, lang_opts, out);
+        ExposUseFinder finder(expos, src, out);
         if constexpr (std::derived_from<AstNode, clang::Decl>)
             finder.TraverseDecl(root);
         else
@@ -430,17 +426,17 @@ bool imported_qualifier_is_droppable(const clang::NamedDecl*       decl,
 }
 
 std::vector<ExposUse> expos_uses(clang::Decl* root, const CodeContext& cc) {
-    return find_expos_uses(root, cc.expos_set, cc.sm, cc.lang_opts);
+    return find_expos_uses(root, cc.expos_set, cc);
 }
 
 std::vector<ExposUse> expos_uses(clang::Stmt* root, const CodeContext& cc) {
-    return find_expos_uses(root, cc.expos_set, cc.sm, cc.lang_opts);
+    return find_expos_uses(root, cc.expos_set, cc);
 }
 
 std::vector<std::pair<unsigned, unsigned>> namespace_qualifier_edits(clang::Stmt* root, const CodeContext& cc) {
     std::vector<std::pair<unsigned, unsigned>> out;
     if (root != nullptr && !cc.ns_drop_set.empty()) {
-        QualifierDropper dropper(cc.ns_drop_set, cc.sm, cc.lang_opts, out);
+        QualifierDropper dropper(cc.ns_drop_set, cc, out);
         dropper.TraverseStmt(root);
         dropper.drop_kept();
         drop_edits_inside_expos_qualifiers(out, expos_uses(root, cc));
@@ -451,7 +447,7 @@ std::vector<std::pair<unsigned, unsigned>> namespace_qualifier_edits(clang::Stmt
 std::vector<std::pair<unsigned, unsigned>> namespace_qualifier_edits(clang::Decl* root, const CodeContext& cc) {
     std::vector<std::pair<unsigned, unsigned>> out;
     if (root != nullptr && !cc.ns_drop_set.empty()) {
-        QualifierDropper dropper(cc.ns_drop_set, cc.sm, cc.lang_opts, out);
+        QualifierDropper dropper(cc.ns_drop_set, cc, out);
         dropper.TraverseDecl(root);
         dropper.drop_kept();
         drop_edits_inside_expos_qualifiers(out, expos_uses(root, cc));

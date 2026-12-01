@@ -27,11 +27,9 @@
 #include <clang/AST/Stmt.h>
 #include <clang/AST/TypeBase.h>
 #include <clang/AST/TypeLoc.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Lex/Lexer.h>
-#include <clang/Lex/Token.h>
 #include <llvm/ADT/StringRef.h>
 #include <llvm/Support/Casting.h>
 
@@ -125,22 +123,20 @@ std::string misplaced_declaration_markup(const clang::FunctionDecl*  fn,
 
 } // namespace
 
-ClassRefGroups::ClassRefGroups(const clang::CXXRecordDecl* record,
-                               const clang::SourceManager& sm,
-                               const clang::LangOptions&   lang_opts) {
-    const unsigned              class_begin = sm.getDecomposedLoc(sm.getFileLoc(record->getBeginLoc())).second;
-    const clang::SourceLocation end_of_brace =
-        clang::Lexer::getLocForEndOfToken(record->getEndLoc(), 0, sm, lang_opts);
-    const unsigned class_end = sm.getDecomposedLoc(end_of_brace).second;
+ClassRefGroups::ClassRefGroups(const clang::CXXRecordDecl* record, const Source& src) {
+    const unsigned              class_begin  = src.file_offset(record->getBeginLoc());
+    const clang::SourceLocation end_of_brace = src.end_of_token(record->getEndLoc());
+    const unsigned              class_end    = src.offset(end_of_brace);
 
     // ascending by offset -- getCommentsInFile is offset-keyed, and
     // neither the filter nor the transform below reorders.
     if (const std::map<unsigned, clang::RawComment*>* comments =
-            file_comments(record->getASTContext(), sm, sm.getFileLoc(record->getBeginLoc()))) {
+            file_comments(record->getASTContext(), src.sm, src.sm.getFileLoc(record->getBeginLoc()))) {
         groups_ = *comments | std::views::filter([&](const auto& kv) {
-            return kv.first >= class_begin && kv.first < class_end && parse_ref(kv.second->getRawText(sm)).has_value();
+            return kv.first >= class_begin && kv.first < class_end &&
+                   parse_ref(kv.second->getRawText(src.sm)).has_value();
         }) | std::views::transform([&](const auto& kv) {
-            return std::pair<unsigned, std::string>{kv.first, *parse_ref(kv.second->getRawText(sm))};
+            return std::pair<unsigned, std::string>{kv.first, *parse_ref(kv.second->getRawText(src.sm))};
         }) | std::ranges::to<std::vector<std::pair<unsigned, std::string>>>();
     }
 }
@@ -156,7 +152,7 @@ void collect_inclass_items(const clang::CXXRecordDecl*                          
                            const SourceMarkupMap&                                    source_markup,
                            std::vector<beman::specgen::document_build::PendingItem>& pending,
                            std::vector<beman::specgen::document_build::Diagnostic>&  diagnostics) {
-    const ClassRefGroups ref_groups(record, cc.sm, cc.lang_opts);
+    const ClassRefGroups ref_groups(record, cc);
     const auto           section_for = [&ref_groups](unsigned offset) { return ref_groups.section_for(offset); };
 
     const auto add_pending = [&](AttachedItem&& attached, bool alias = false, bool adjacent_alias = false) {
@@ -285,7 +281,7 @@ void collect_inclass_items(const clang::CXXRecordDecl*                          
             AttachedItem                attached = sourced->second->attached;
             const clang::SourceLocation anchor_loc =
                 friend_begin.isValid() ? friend_begin : cc.sm.getFileLoc(fn->getBeginLoc());
-            attached.inclass_offset = cc.sm.getDecomposedLoc(anchor_loc).second;
+            attached.inclass_offset = cc.offset(anchor_loc);
             attached.file           = cc.sm.getFileID(anchor_loc);
             diagnostics.append_range(std::move(attached.diagnostics));
             if (suppresses_generated_entity(attached.directives))

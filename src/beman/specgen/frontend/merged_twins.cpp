@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/merged_twins.hpp>
 
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/frontend/docblock_lookup.hpp>
 #include <beman/specgen/frontend/requires_clauses.hpp>
 #include <beman/specgen/synopsis_edits.hpp>
@@ -18,7 +19,6 @@
 #include <clang/AST/Stmt.h>
 #include <clang/AST/RawCommentList.h>
 #include <clang/AST/TypeLoc.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Basic/TokenKinds.h>
@@ -100,9 +100,8 @@ bool complementary(const clang::Expr* a, const clang::Expr* b, const clang::ASTC
 
 } // namespace
 
-std::vector<bool>
-twin_cut_mask(const clang::FunctionDecl* fn, const clang::SourceManager& sm, const clang::LangOptions& lang_opts) {
-    const std::vector<const clang::Expr*> twin = merged_twin_conjuncts(fn, sm);
+std::vector<bool> twin_cut_mask(const clang::FunctionDecl* fn, const Source& src) {
+    const std::vector<const clang::Expr*> twin = merged_twin_conjuncts(fn, src.sm);
     if (twin.empty())
         return {};
     const std::vector<const clang::Expr*> leaves = trailing_conjuncts(fn);
@@ -111,9 +110,9 @@ twin_cut_mask(const clang::FunctionDecl* fn, const clang::SourceManager& sm, con
         }))
         return {};
     const auto flat_separator = [&](const clang::Expr* left, const clang::Expr* right) {
-        const clang::CharSourceRange between = clang::CharSourceRange::getCharRange(
-            clang::Lexer::getLocForEndOfToken(left->getEndLoc(), 0, sm, lang_opts), right->getBeginLoc());
-        const llvm::StringRef text = clang::Lexer::getSourceText(between, sm, lang_opts).trim();
+        const clang::CharSourceRange between =
+            clang::CharSourceRange::getCharRange(src.end_of_token(left->getEndLoc()), right->getBeginLoc());
+        const llvm::StringRef text = clang::Lexer::getSourceText(between, src.sm, src.lang_opts).trim();
         return text == "&&" || text == "and";
     };
     if (!std::ranges::all_of(leaves | std::views::adjacent<2>,
@@ -130,25 +129,20 @@ twin_cut_mask(const clang::FunctionDecl* fn, const clang::SourceManager& sm, con
     return mask;
 }
 
-std::vector<SynopsisEdit>
-twin_cut_edits(const clang::FunctionDecl* fn, const clang::SourceManager& sm, const clang::LangOptions& lang_opts) {
-    const std::vector<bool> mask = twin_cut_mask(fn, sm, lang_opts);
+std::vector<SynopsisEdit> twin_cut_edits(const clang::FunctionDecl* fn, const Source& src) {
+    const std::vector<bool> mask = twin_cut_mask(fn, src);
     if (mask.empty())
         return {};
-    const std::vector<const clang::Expr*> leaves   = trailing_conjuncts(fn);
-    const auto                            begin_of = [&sm](const clang::Expr* e) {
-        return sm.getDecomposedLoc(sm.getFileLoc(e->getBeginLoc())).second;
-    };
-    const auto end_of = [&](const clang::Expr* e) {
-        return sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(e->getEndLoc(), 0, sm, lang_opts)).second;
-    };
+    const std::vector<const clang::Expr*> leaves = trailing_conjuncts(fn);
+    const auto begin_of = [&src](const clang::Expr* e) { return src.file_offset(e->getBeginLoc()); };
+    const auto end_of   = [&](const clang::Expr* e) { return src.token_end(e->getEndLoc()); };
     if (std::ranges::all_of(mask, std::identity{})) {
         // The raw lexer reports a keyword as a raw identifier.
-        const std::optional<clang::Token> keyword =
-            clang::Lexer::findPreviousToken(leaves.front()->getBeginLoc(), sm, lang_opts, /*IncludeComments=*/false);
+        const std::optional<clang::Token> keyword = clang::Lexer::findPreviousToken(
+            leaves.front()->getBeginLoc(), src.sm, src.lang_opts, /*IncludeComments=*/false);
         if (!keyword || !keyword->is(clang::tok::raw_identifier) || keyword->getRawIdentifier() != "requires")
             return {};
-        return {SynopsisEdit{sm.getDecomposedLoc(keyword->getLocation()).second, end_of(leaves.back()), ""}};
+        return {SynopsisEdit{src.offset(keyword->getLocation()), end_of(leaves.back()), ""}};
     }
     // A cut conjunct with a kept one before it takes the `&&` on its left; a
     // leading run of cut conjuncts takes the `&&` on its right instead, and

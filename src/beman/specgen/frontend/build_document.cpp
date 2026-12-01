@@ -177,7 +177,7 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     FreestandingMap                                 freestanding_map   = build_freestanding_map(decls, sm);
     ConstraintsStated                               constraints_stated = build_constraints_stated(decls, sm);
     const std::set<std::string>                     ns_drop_set        = build_namespace_drop_set(decls);
-    const CodeContext                               cc{sm, lang_opts, ns_drop_set, expos_set};
+    const CodeContext                               cc{{sm, lang_opts}, ns_drop_set, expos_set};
     // The nested namespaces that render as interface rather than flatten
     // (design §3.5, issue #209), with the findings their docblocks drew.
     const SpecifiedNamespaces    specified     = build_specified_namespace_set(decls, ctx, sm);
@@ -589,7 +589,7 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
                                         std::format("gathered-record:{}",
                                                     record->getCanonicalDecl()->getLocation().getRawEncoding());
                                     inherited =
-                                        ClassRefGroups(record, sm, lang_opts)
+                                        ClassRefGroups(record, Source{sm, lang_opts})
                                             .section_for(
                                                 sm.getDecomposedLoc(sm.getFileLoc(in_class->getBeginLoc())).second);
                                 }
@@ -640,7 +640,7 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
                             variable_seebelow_mask(item.decl, marked.directives, marked.grouping_line);
                         std::optional<clang::SourceRange> see_below;
                         if (marked.directives.seebelow && !marked.directives.seebelow_target)
-                            see_below = definition_mask_range(item.decl, sm, lang_opts);
+                            see_below = definition_mask_range(item.decl, cc);
                         runs.append(
                             extract_header_declaration(item.decl,
                                                        cc,

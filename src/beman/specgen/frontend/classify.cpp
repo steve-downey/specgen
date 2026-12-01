@@ -412,7 +412,7 @@ std::optional<db::DocEvent> namespace_expos_synopsis(const RawItem& ev, const Un
     // said so for the kinds it speaks for.
     std::optional<clang::SourceRange> see_below;
     if (marked.directives.seebelow && !marked.directives.seebelow_target)
-        see_below = definition_mask_range(ev.decl, unit.code.sm, unit.code.lang_opts);
+        see_below = definition_mask_range(ev.decl, unit.code);
 
     db::SynopsisDecl out;
     out.offset           = ev.offset;
@@ -534,10 +534,9 @@ std::optional<db::DocEvent> sourced_function_item(const RawItem& ev, const UnitC
     if (const clang::FunctionDecl* declared = declared_free_function(ev.decl)) {
         if (const auto sourced = unit.source_markup.find(declared->getCanonicalDecl());
             sourced != unit.source_markup.end()) {
-            AttachedItem attached = sourced->second->attached;
-            attached.inclass_offset =
-                unit.code.sm.getDecomposedLoc(unit.code.sm.getFileLoc(ev.decl->getBeginLoc())).second;
-            attached.file = unit.code.sm.getFileID(unit.code.sm.getFileLoc(ev.decl->getBeginLoc()));
+            AttachedItem attached   = sourced->second->attached;
+            attached.inclass_offset = unit.code.file_offset(ev.decl->getBeginLoc());
+            attached.file           = unit.code.sm.getFileID(unit.code.sm.getFileLoc(ev.decl->getBeginLoc()));
             if (suppresses_generated_entity(attached.directives))
                 return db::Ignored{std::move(attached.diagnostics)};
             return item_decl_event(std::move(attached), unit.doc);

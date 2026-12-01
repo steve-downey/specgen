@@ -3,6 +3,8 @@
 
 #include <beman/specgen/frontend/record_members.hpp>
 
+#include <beman/specgen/frontend/code_context.hpp>
+
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
@@ -13,7 +15,6 @@
 #include <clang/AST/Stmt.h>
 #include <clang/AST/RawCommentList.h>
 #include <clang/AST/TypeLoc.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Basic/Specifiers.h>
@@ -74,17 +75,15 @@ void append_real_record_members(const clang::CXXRecordDecl*    record,
 // list are both balanced parentheses to skip over, and the `;` is in the
 // file's own text either way -- which is the whole reason the extent is
 // lexed rather than derived from the expansion.
-std::optional<clang::SourceLocation> deleted_or_defaulted_semi(clang::SourceLocation       end,
-                                                               const clang::SourceManager& sm,
-                                                               const clang::LangOptions&   lang_opts) {
+std::optional<clang::SourceLocation> deleted_or_defaulted_semi(clang::SourceLocation end, const Source& src) {
     int depth = 0;
     // substrate generic algorithm: a token-at-a-time scan whose stepping
     // primitive, `Lexer::findNextToken`, is also its termination condition --
     // it returns nothing at end of file. There is no token range to fold
     // over, and the depth counter is state the walk carries, not a result it
     // accumulates.
-    for (std::optional<clang::Token> tok = clang::Lexer::findNextToken(end, sm, lang_opts); tok.has_value();
-         tok                             = clang::Lexer::findNextToken(tok->getLocation(), sm, lang_opts)) {
+    for (std::optional<clang::Token> tok = clang::Lexer::findNextToken(end, src.sm, src.lang_opts); tok.has_value();
+         tok                             = clang::Lexer::findNextToken(tok->getLocation(), src.sm, src.lang_opts)) {
         if (tok->isOneOf(clang::tok::l_paren, clang::tok::l_square, clang::tok::l_brace))
             ++depth;
         else if (tok->isOneOf(clang::tok::r_paren, clang::tok::r_square, clang::tok::r_brace))
@@ -155,30 +154,28 @@ unsigned spliced_tail_begin(const clang::FunctionDecl* fn, const clang::Stmt* bo
     return static_cast<unsigned>(colon);
 }
 
-unsigned
-member_declaration_end(const clang::Decl* decl, const clang::SourceManager& sm, const clang::LangOptions& lang_opts) {
+unsigned member_declaration_end(const clang::Decl* decl, const Source& src) {
     // A tail spelled through a macro can leave the recorded end inside the
     // expansion, which the raw lexer cannot walk. The file location is the
     // invocation in the source text, which is what the scans below read; for
     // every other declaration it is the recorded end unchanged.
-    const clang::SourceLocation end = sm.getFileLoc(decl->getEndLoc());
+    const clang::SourceLocation end = src.sm.getFileLoc(decl->getEndLoc());
     const clang::FunctionDecl*  fn  = member_function_or_template(decl);
     if (fn != nullptr && (fn->isDeletedAsWritten() || fn->isDefaulted())) {
-        if (const std::optional<clang::SourceLocation> semi = deleted_or_defaulted_semi(end, sm, lang_opts))
-            return sm.getDecomposedLoc(*semi).second + 1;
+        if (const std::optional<clang::SourceLocation> semi = deleted_or_defaulted_semi(end, src))
+            return src.offset(*semi) + 1;
     }
-    if (const std::optional<clang::Token> semi = clang::Lexer::findNextToken(end, sm, lang_opts);
+    if (const std::optional<clang::Token> semi = clang::Lexer::findNextToken(end, src.sm, src.lang_opts);
         semi && semi->is(clang::tok::semi))
-        return sm.getDecomposedLoc(semi->getLocation()).second + 1;
-    return sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(end, 0, sm, lang_opts)).second;
+        return src.offset(semi->getLocation()) + 1;
+    return src.token_end(end);
 }
 
-std::optional<DeletedTail>
-deleted_tail(const clang::Decl* decl, const clang::SourceManager& sm, const clang::LangOptions& lang_opts) {
+std::optional<DeletedTail> deleted_tail(const clang::Decl* decl, const Source& src) {
     const clang::FunctionDecl* fn = member_function_or_template(decl);
     if (fn == nullptr || !fn->isDeletedAsWritten())
         return std::nullopt;
-    const unsigned semi = member_declaration_end(decl, sm, lang_opts) - 1;
+    const unsigned semi = member_declaration_end(decl, src) - 1;
 
     std::optional<unsigned> equal_end;
     int                     depth = 0;
@@ -186,10 +183,10 @@ deleted_tail(const clang::Decl* decl, const clang::SourceManager& sm, const clan
     // deleted_or_defaulted_semi, stopping at the `;` that function found and
     // keeping the last `=` seen outside a bracket.
     for (std::optional<clang::Token> tok =
-             clang::Lexer::findNextToken(sm.getFileLoc(decl->getBeginLoc()), sm, lang_opts);
+             clang::Lexer::findNextToken(src.sm.getFileLoc(decl->getBeginLoc()), src.sm, src.lang_opts);
          tok.has_value();
-         tok = clang::Lexer::findNextToken(tok->getLocation(), sm, lang_opts)) {
-        const unsigned at = sm.getDecomposedLoc(tok->getLocation()).second;
+         tok = clang::Lexer::findNextToken(tok->getLocation(), src.sm, src.lang_opts)) {
+        const unsigned at = src.offset(tok->getLocation());
         if (at >= semi)
             break;
         if (tok->isOneOf(clang::tok::l_paren, clang::tok::l_square, clang::tok::l_brace))
@@ -202,7 +199,8 @@ deleted_tail(const clang::Decl* decl, const clang::SourceManager& sm, const clan
     if (!equal_end || *equal_end > semi)
         return std::nullopt;
     bool                  invalid = false;
-    const llvm::StringRef buffer  = sm.getBufferData(sm.getFileID(sm.getFileLoc(decl->getBeginLoc())), &invalid);
+    const llvm::StringRef buffer =
+        src.sm.getBufferData(src.sm.getFileID(src.sm.getFileLoc(decl->getBeginLoc())), &invalid);
     if (invalid || semi > buffer.size())
         return std::nullopt;
     const llvm::StringRef written = buffer.substr(*equal_end, semi - *equal_end);

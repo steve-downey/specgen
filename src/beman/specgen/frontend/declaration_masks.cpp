@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/declaration_masks.hpp>
 
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/markers.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
 
@@ -14,7 +15,6 @@
 #include <clang/AST/Stmt.h>
 #include <clang/AST/TypeBase.h>
 #include <clang/AST/TypeLoc.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Basic/TokenKinds.h>
@@ -42,16 +42,14 @@ std::optional<AliasMask> alias_mask(const grammar::Markers& markers) {
     return std::nullopt;
 }
 
-clang::SourceLocation alias_last_token(const clang::TypeAliasDecl* alias,
-                                       const clang::SourceManager& sm,
-                                       const clang::LangOptions&   lang_opts) {
+clang::SourceLocation alias_last_token(const clang::TypeAliasDecl* alias, const Source& src) {
     const clang::SourceLocation given = alias->getEndLoc();
     clang::SourceLocation       last  = given;
     // substrate generic algorithm: a forward token walk to the declaration's
     // own `;`, whose distance is not known in advance; findNextToken advances
     // every step and gives out at end of file, so this terminates.
-    for (std::optional<clang::Token> tok = clang::Lexer::findNextToken(last, sm, lang_opts); tok;
-         tok                             = clang::Lexer::findNextToken(last, sm, lang_opts)) {
+    for (std::optional<clang::Token> tok = clang::Lexer::findNextToken(last, src.sm, src.lang_opts); tok;
+         tok                             = clang::Lexer::findNextToken(last, src.sm, src.lang_opts)) {
         if (tok->is(clang::tok::semi))
             return last;
         last = tok->getLocation();
@@ -59,9 +57,7 @@ clang::SourceLocation alias_last_token(const clang::TypeAliasDecl* alias,
     return given;
 }
 
-std::optional<clang::SourceRange> alias_rhs_source_range(const clang::TypeAliasDecl* alias,
-                                                         const clang::SourceManager& sm,
-                                                         const clang::LangOptions&   lang_opts) {
+std::optional<clang::SourceRange> alias_rhs_source_range(const clang::TypeAliasDecl* alias, const Source& src) {
     const clang::TypeSourceInfo* source = alias->getTypeSourceInfo();
     if (source == nullptr)
         return std::nullopt;
@@ -70,24 +66,24 @@ std::optional<clang::SourceRange> alias_rhs_source_range(const clang::TypeAliasD
     // written leading `const` is not necessarily in getSourceRange(). Anchor
     // the end in TypeLoc, then recover the first RHS token from the `=` that
     // follows the alias identifier.
-    const std::optional<clang::Token> equal = clang::Lexer::findNextToken(alias->getLocation(), sm, lang_opts);
+    const std::optional<clang::Token> equal = clang::Lexer::findNextToken(alias->getLocation(), src.sm, src.lang_opts);
     if (equal && equal->is(clang::tok::equal)) {
-        const std::optional<clang::Token> first = clang::Lexer::findNextToken(equal->getLocation(), sm, lang_opts);
+        const std::optional<clang::Token> first =
+            clang::Lexer::findNextToken(equal->getLocation(), src.sm, src.lang_opts);
         if (first)
             range.setBegin(first->getLocation());
     }
     // ... and the last RHS token from the `;`, for the mirror-image reason.
-    range.setEnd(alias_last_token(alias, sm, lang_opts));
+    range.setEnd(alias_last_token(alias, src));
     return range.isValid() ? std::optional{range} : std::nullopt;
 }
 
-std::optional<clang::SourceRange>
-definition_mask_range(const clang::Decl* decl, const clang::SourceManager& sm, const clang::LangOptions& lang_opts) {
+std::optional<clang::SourceRange> definition_mask_range(const clang::Decl* decl, const Source& src) {
     const clang::TypeAliasDecl* alias = llvm::dyn_cast<clang::TypeAliasDecl>(decl);
     if (const auto* alias_tmpl = llvm::dyn_cast<clang::TypeAliasTemplateDecl>(decl))
         alias = alias_tmpl->getTemplatedDecl();
     if (alias != nullptr)
-        return alias_rhs_source_range(alias, sm, lang_opts);
+        return alias_rhs_source_range(alias, src);
     if (const auto* concept_decl = llvm::dyn_cast<clang::ConceptDecl>(decl)) {
         const clang::Expr* constraint = concept_decl->getConstraintExpr();
         if (constraint != nullptr && constraint->getSourceRange().isValid())
@@ -125,18 +121,16 @@ std::optional<DeclarationMask> declaration_mask(const grammar::Markers& markers)
     return mask;
 }
 
-std::optional<std::pair<unsigned, unsigned>> omit_byte_range(const clang::FunctionDecl*  fn,
-                                                             OmitTarget                  target,
-                                                             const clang::SourceManager& sm,
-                                                             const clang::LangOptions&   lang_opts) {
+std::optional<std::pair<unsigned, unsigned>>
+omit_byte_range(const clang::FunctionDecl* fn, OmitTarget target, const Source& src) {
     bool                  invalid = false;
-    const clang::FileID   file    = sm.getFileID(sm.getFileLoc(fn->getLocation()));
-    const llvm::StringRef buffer  = sm.getBufferData(file, &invalid);
+    const clang::FileID   file    = src.sm.getFileID(src.sm.getFileLoc(fn->getLocation()));
+    const llvm::StringRef buffer  = src.sm.getBufferData(file, &invalid);
     if (invalid)
         return std::nullopt;
-    const auto offset    = [&](clang::SourceLocation loc) { return sm.getDecomposedLoc(sm.getFileLoc(loc)).second; };
+    const auto offset    = [&](clang::SourceLocation loc) { return src.file_offset(loc); };
     const auto token_end = [&](clang::SourceLocation loc) {
-        return offset(clang::Lexer::getLocForEndOfToken(sm.getFileLoc(loc), 0, sm, lang_opts));
+        return src.file_offset(src.end_of_token(src.sm.getFileLoc(loc)));
     };
     const std::optional<std::pair<unsigned, unsigned>> part = foundation::match(
         target,
@@ -163,23 +157,19 @@ std::optional<std::pair<unsigned, unsigned>> omit_byte_range(const clang::Functi
     return std::pair{kept == llvm::StringRef::npos ? 0U : static_cast<unsigned>(kept + 1), part->second};
 }
 
-std::vector<std::pair<unsigned, unsigned>> parameter_name_ranges(const clang::FunctionDecl*  fn,
-                                                                 const clang::SourceManager& sm,
-                                                                 const clang::LangOptions&   lang_opts) {
+std::vector<std::pair<unsigned, unsigned>> parameter_name_ranges(const clang::FunctionDecl* fn, const Source& src) {
     if (fn->getLocation().isMacroID() || fn->getEndLoc().isMacroID())
         return {};
     bool                  invalid = false;
-    const llvm::StringRef buffer  = sm.getBufferData(sm.getFileID(fn->getLocation()), &invalid);
+    const llvm::StringRef buffer  = src.sm.getBufferData(src.sm.getFileID(fn->getLocation()), &invalid);
     if (invalid)
         return {};
-    const unsigned decl_begin = sm.getDecomposedLoc(fn->getBeginLoc()).second;
+    const unsigned decl_begin = src.offset(fn->getBeginLoc());
     // Through the declarator, not into a body: a use there is not the
     // declaration's.
-    const clang::Stmt* body = fn->doesThisDeclarationHaveABody() && !fn->isDefaulted() ? fn->getBody() : nullptr;
-    const unsigned     decl_end =
-        body != nullptr && body->getBeginLoc().isFileID()
-            ? sm.getDecomposedLoc(body->getBeginLoc()).second
-            : sm.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(fn->getEndLoc(), 0, sm, lang_opts)).second;
+    const clang::Stmt* body     = fn->doesThisDeclarationHaveABody() && !fn->isDefaulted() ? fn->getBody() : nullptr;
+    const unsigned     decl_end = body != nullptr && body->getBeginLoc().isFileID() ? src.offset(body->getBeginLoc())
+                                                                                    : src.token_end(fn->getEndLoc());
     const llvm::StringRef declaration = buffer.substr(decl_begin, decl_end - decl_begin);
     const auto is_word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
     // How often `name` stands as a whole word in the declaration.
@@ -197,7 +187,7 @@ std::vector<std::pair<unsigned, unsigned>> parameter_name_ranges(const clang::Fu
                       uses(parameter->getName()) == 1;
            }) |
            std::views::transform([&](const clang::ParmVarDecl* parameter) {
-               const unsigned    name_begin = sm.getDecomposedLoc(parameter->getLocation()).second;
+               const unsigned    name_begin = src.offset(parameter->getLocation());
                const unsigned    name_end   = name_begin + static_cast<unsigned>(parameter->getName().size());
                const std::size_t kept       = buffer.find_last_not_of(" \t", name_begin - 1);
                return std::pair{kept == llvm::StringRef::npos ? 0U : static_cast<unsigned>(kept + 1), name_end};

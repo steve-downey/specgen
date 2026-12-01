@@ -161,7 +161,7 @@ std::expected<SourceHarvest, BuildFailure> harvest_source_file(const SourceFile&
 
     const std::map<const clang::Decl*, std::string> expos_set   = build_expos_set(expos_decls, sm);
     const std::set<std::string>                     ns_drop_set = build_namespace_drop_set(header_decls);
-    const CodeContext                               cc{sm, lang_opts, ns_drop_set, expos_set};
+    const CodeContext                               cc{{sm, lang_opts}, ns_drop_set, expos_set};
     // The specified namespaces too (issue #209), so a function the source
     // file defines in one spells its itemdecl as the header's parse would.
     // Its findings are the header's parse's to report, which reads the same
