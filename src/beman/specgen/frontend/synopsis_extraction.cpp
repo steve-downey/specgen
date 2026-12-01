@@ -140,624 +140,686 @@ void add_initializer_edit(std::vector<SynopsisEdit>& edits,
         add_dominant_edit(edits, SynopsisEdit{init_begin, init_end, std::move(replacement)});
 }
 
-} // namespace
+// What extract_synopsis builds for one class: the walk's state as members,
+// and each of the walk's rules as a member function (issue #447). It used to
+// be one function of some eight hundred lines, its state about twenty locals
+// that a dozen lambdas captured by reference.
+class ClassSynopsis {
+  public:
+    ClassSynopsis(const clang::CXXRecordDecl* record,
+                  const CodeContext&          cc,
+                  const SynopsisRules&        rules,
+                  const clang::Decl*          head_decl)
+        : record_(record),
+          cc_(cc),
+          rules_(rules),
+          head_decl_(head_decl),
+          head_(head_decl != nullptr ? head_decl : record),
+          buffer_(file_buffer(cc.sm, cc.sm.getFileLoc(head_->getBeginLoc()))),
+          class_begin_(cc.file_offset(head_->getBeginLoc())),
+          class_end_(cc.token_end(record->getEndLoc())),
+          expos_self_(cc.expos_set.find(head_->getCanonicalDecl())),
+          comments_(file_comments(record->getASTContext(), cc.sm, cc.sm.getFileLoc(record->getBeginLoc()))) {}
 
-beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl* record,
-                                              const CodeContext&          cc,
-                                              const SynopsisRules&        rules,
-                                              const clang::Decl*          head_decl) {
-    const clang::Decl*    head   = head_decl != nullptr ? head_decl : record;
-    const llvm::StringRef buffer = file_buffer(cc.sm, cc.sm.getFileLoc(head->getBeginLoc()));
+    beman::specgen::ir::CodeText extract();
 
-    const unsigned              class_begin  = cc.file_offset(head->getBeginLoc());
-    const clang::SourceLocation end_of_brace = cc.end_of_token(record->getEndLoc());
-    const unsigned              class_end    = cc.offset(end_of_brace);
-
-    std::vector<SynopsisEdit>       edits;
-    std::vector<SynopsisEdit>       seebelow_edits;
-    std::map<std::string, SpanInfo> sentinels;
-    unsigned                        span_n = 0;
-
-    // Declarations that have no separate wording item carry their
-    // library index in the synopsis spelling itself. The class name is a
-    // global facility; eligible member names carry the enclosing class as the
-    // span payload and render as \libmember. Use source locations before
-    // formatting, like every other semantic synopsis rewrite.
-    // An exposition-only class is not a library entity, so neither it nor its
-    // members take an index entry; it is named by its exposid below.
-    const auto expos_self        = cc.expos_set.find(head->getCanonicalDecl());
-    const auto add_library_index = [&](const clang::NamedDecl* named, std::string parent) {
-        if (expos_self != cc.expos_set.end())
-            return;
-        if (named == nullptr || named->getName().empty() || named->getLocation().isInvalid())
-            return;
-        const unsigned begin = cc.offset(named->getLocation());
-        const unsigned end   = cc.token_end(named->getLocation());
-        if (begin < class_begin || end > class_end || end <= begin)
-            return;
-        const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel] =
-            SpanInfo{beman::specgen::ir::SpanKind::LibraryIndex, named->getNameAsString(), std::move(parent)};
-        edits.push_back(SynopsisEdit{begin, end, sentinel});
-    };
-
-    // Rewrite `member_decl`'s declared name to an `\exposid` sentinel and append a
-    // `// exposition only` comment after its `;`. Used for exposition-only data
-    // members (and, later, expos helper functions).
-    const auto add_exposid = [&](const clang::NamedDecl* member_decl, const std::string& name) {
-        const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::ExposId, name, name};
-        const unsigned name_begin  = cc.offset(member_decl->getLocation());
-        const unsigned name_end    = cc.token_end(member_decl->getLocation());
-        edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
-        unsigned semi_end = cc.token_end(member_decl->getEndLoc());
-        if (const std::optional<clang::Token> semi =
-                clang::Lexer::findNextToken(member_decl->getEndLoc(), cc.sm, cc.lang_opts);
-            semi && semi->is(clang::tok::semi))
-            semi_end = cc.offset(semi->getLocation()) + 1;
-        edits.push_back(SynopsisEdit{semi_end, semi_end, " // exposition only"});
-    };
-
-    // An exposition-only class is named by its exposid; an ordinary one
-    // carries its library index. The marker is keyed on the declaration the
-    // class arm extracts from: the ClassTemplateDecl for a primary template,
-    // the record itself for a specialization. The `// exposition only` tail
-    // goes in before formatting, so clang-format wraps the line it ends.
-    if (expos_self != cc.expos_set.end()) {
-        const auto*       named    = llvm::cast<clang::NamedDecl>(head);
-        const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel] = SpanInfo{beman::specgen::ir::SpanKind::ExposId, expos_self->second, expos_self->second};
-        const unsigned name_begin = cc.offset(named->getLocation());
-        const unsigned name_end   = cc.token_end(named->getLocation());
-        edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
-        const unsigned semi_end = cc.token_end(record->getEndLoc());
-        unsigned       tail     = semi_end;
-        if (const std::optional<clang::Token> semi =
-                clang::Lexer::findNextToken(record->getEndLoc(), cc.sm, cc.lang_opts);
-            semi && semi->is(clang::tok::semi))
-            tail = cc.offset(semi->getLocation()) + 1;
-        edits.push_back(SynopsisEdit{tail, tail, " // exposition only"});
-    } else {
-        add_library_index(record, {});
-    }
-
-    // Start of the physical line containing `pos`, never earlier than
-    // `class_begin` -- the reverse scan omit_line and the docblock-removal
-    // pass below both need, written once with rfind rather than as two
-    // hand-rolled decrementing whiles doing the same search.
-    const auto line_start = [&buffer, class_begin](unsigned pos) -> unsigned {
-        // `pos - class_begin` is unsigned: a `pos` before the class would wrap
-        // to a huge length and search the whole rest of the buffer, returning a
-        // line start *after* `pos`. Both call sites below are filtered to
-        // `>= class_begin`, so this is unreachable today — but the two
-        // decrementing loops this replaced could not underflow at all, and the
-        // guard is what keeps that true of the replacement.
-        if (pos <= class_begin)
-            return class_begin;
-        const std::size_t nl = buffer.substr(class_begin, pos - class_begin).rfind('\n');
-        return nl == llvm::StringRef::npos ? class_begin : static_cast<unsigned>(class_begin + nl + 1);
-    };
-
-    // A class-scope `\ref` line labels the declarations up to the next such
-    // line. Keep the line only if that run contributes something to the
-    // synopsis. Collect the physical lines before walking members because
-    // Clang can merge the header and a following `//! \merge` into one raw
-    // comment. Comments lexically inside a direct declaration (a nested class
-    // or an in-class function body) belong to that declaration, not this
-    // class's groups, and remain untouched here.
+  private:
+    // A class-scope `\ref` line, and whether the run of declarations it
+    // labels contributes anything to the synopsis.
     struct RefGroup {
         unsigned begin = 0;
         unsigned end   = 0;
         bool     live  = false;
     };
-    std::vector<RefGroup>                         ref_groups;
-    const std::map<unsigned, clang::RawComment*>* comments =
-        file_comments(record->getASTContext(), cc.sm, cc.sm.getFileLoc(record->getBeginLoc()));
-    const auto inside_direct_declaration = [&](unsigned pos) {
-        return std::ranges::any_of(record->decls(), [&](const clang::Decl* member) {
-            if (member->isImplicit() || member->getBeginLoc().isInvalid() || member->getEndLoc().isInvalid())
-                return false;
-            const unsigned begin = cc.file_offset(member->getBeginLoc());
-            const unsigned end   = cc.token_end(member->getEndLoc());
-            return begin < pos && pos < end;
-        });
-    };
-    if (comments != nullptr) {
-        // substrate generic algorithm: the outer traversal is a filtered fold
-        // over Clang's ordered raw-comment map into ref_groups; the inner
-        // traversal is a stateful physical-line scan because StringRef has no
-        // line view that preserves byte offsets and the missing-final-newline
-        // boundary needed for exact source edits.
-        for (const auto& [offset, comment] : *comments | std::views::filter([&](const auto& entry) {
-                 return entry.first >= class_begin && entry.first < class_end;
-             })) {
-            const llvm::StringRef raw           = comment->getRawText(cc.sm);
-            const unsigned        comment_begin = cc.file_offset(comment->getBeginLoc());
-            // substrate generic algorithm: a stateful physical-line scan over
-            // StringRef preserves each line's source offset and handles a final
-            // line without a newline, which no available line view provides.
-            for (std::size_t begin = 0; begin < raw.size();) {
-                const std::size_t     newline  = raw.find('\n', begin);
-                const std::size_t     end      = newline == llvm::StringRef::npos ? raw.size() : newline;
-                const llvm::StringRef line     = raw.slice(begin, end);
-                const unsigned        absolute = comment_begin + static_cast<unsigned>(begin);
-                if (!inside_direct_declaration(absolute) &&
-                    line_vocabulary(line.ltrim(" \t")) == CommentVocabulary::Draft &&
-                    parse_ref(std::string_view(line.data(), line.size()))) {
-                    unsigned absolute_end = comment_begin + static_cast<unsigned>(end);
-                    if (newline != llvm::StringRef::npos)
-                        ++absolute_end;
-                    else {
-                        if (absolute_end < class_end && buffer[absolute_end] == '\r')
-                            ++absolute_end;
-                        if (absolute_end < class_end && buffer[absolute_end] == '\n')
-                            ++absolute_end;
-                    }
-                    ref_groups.push_back(RefGroup{line_start(absolute), absolute_end});
-                }
-                if (newline == llvm::StringRef::npos)
-                    break;
-                begin = newline + 1;
-            }
-        }
-    }
 
-    // Remove a member's whole physical line(s): from the start of its line (so
-    // its indentation goes too) through the trailing `;` and the newline after
-    // it, leaving no blank gap. `outer` is the decl whose text is removed — the
-    // FriendDecl for a hidden friend, so `friend` is included.
-    //
-    // `removed_ranges` holds every span the synopsis will not contain: the
-    // whole-member removals pushed here and the spliced-away in-class bodies
-    // pushed in the member walk below. The qualifier/expos/comment edit
-    // sources all filter against it — an edit nested inside a removal must
-    // never be emitted, because the descending-offset apply loop applies the
-    // inner (further-right) edit first and its watermark then skips the
-    // *removal*. That inversion is exactly how a body naming a droppable
-    // qualifier used to survive into the synopsis while its unqualified twin
-    // was spliced to `;` (issue #5).
-    std::vector<std::pair<unsigned, unsigned>> removed_ranges;
-    const auto                                 omit_line = [&](const clang::Decl* outer) {
-        const unsigned remove_begin = line_start(cc.file_offset(outer->getBeginLoc()));
-        unsigned       remove_end   = member_declaration_end(outer, cc);
-        if (remove_end < class_end && buffer[remove_end] == '\r')
-            ++remove_end;
-        if (remove_end < class_end && buffer[remove_end] == '\n')
-            ++remove_end;
-        edits.push_back(SynopsisEdit{remove_begin, remove_end, ""});
-        removed_ranges.emplace_back(remove_begin, remove_end);
-    };
-
-    // Access-specifier labels (design §6): a `private:`/`protected:` label whose
-    // whole section is omitted is itself removed, so the synopsis carries no
-    // empty exposition section. Tracked here, resolved after the member walk.
-    // `anything_before` records whether any member had rendered when the
-    // label was reached: in a struct or union, a `public:` label with nothing
-    // rendered before it says nothing once the preceding private section is
-    // elided — default member access is already public — and used to survive
-    // as a stray leading label (issue #7).
+    // Access-specifier labels (design §6): a `private:`/`protected:` label
+    // whose whole section is omitted is itself removed, so the synopsis
+    // carries no empty exposition section. Tracked during the member walk,
+    // resolved after it. `anything_before` records whether any member had
+    // rendered when the label was reached: in a struct or union, a `public:`
+    // label with nothing rendered before it says nothing once the preceding
+    // private section is elided -- default member access is already public --
+    // and used to survive as a stray leading label (issue #7).
     struct AccessLabel {
         const clang::Decl*     decl;
         clang::AccessSpecifier access;
         bool                   survivor        = false;
         bool                   anything_before = false;
     };
-    std::vector<AccessLabel>   labels;
-    bool                       member_shown  = false; // any member rendered so far, label-independent
-    long                       current_label = -1;
-    std::optional<std::size_t> current_group;
-    std::size_t                next_group   = 0;
-    const auto                 finish_group = [&] {
-        if (current_group && !ref_groups[*current_group].live) {
-            const RefGroup& group = ref_groups[*current_group];
-            edits.push_back(SynopsisEdit{group.begin, group.end, ""});
-        }
-    };
-    const auto open_groups_before = [&](unsigned offset) {
-        // substrate generic algorithm: advance a persistent cursor through an
-        // ordered vector, closing each prior group exactly once. A range query
-        // would still need both the cursor mutation and finish_group side effect.
-        while (next_group < ref_groups.size() && ref_groups[next_group].begin < offset) {
-            finish_group();
-            current_group = next_group++;
-        }
-    };
-    const auto mark_survivor = [&] {
-        member_shown = true;
-        if (current_label >= 0)
-            labels[static_cast<std::size_t>(current_label)].survivor = true;
-        if (current_group)
-            ref_groups[*current_group].live = true;
-    };
 
-    // The function members of a nested class that stays in the synopsis as a
-    // definition (issue #298). Its text used to be carried as written, so a
-    // nested member kept the body, the requires-clause and the `\omit`ted
-    // declaration that a direct member loses: `advance() requires ok<T>;` in
-    // the synopsis beside an item declaration `void advance();` and a
-    // *Constraints* paragraph. This applies to them the rules that are about
-    // one function and nothing around it, the same edits the member walk
-    // below makes, at any depth. Access labels, `\ref` groups and the
-    // private-member rule stay the enclosing class's alone: a nested class
-    // owns its own group headers, and has no roster for those to be read
-    // against.
-    //
-    // Called only for a nested class the walk below keeps whole, so none of
-    // these edits lands inside a range that walk removes or replaces.
-    const auto nested_function_edits = [&](this const auto& self, const clang::CXXRecordDecl* nested) -> void {
-        // substrate generic algorithm: a side-effecting fold into the shared
-        // edit lists, recursing into the classes nested in this one.
-        for (const clang::Decl* member : nested->decls()) {
-            if (member->isImplicit() || member->getBeginLoc().isInvalid())
-                continue;
-            const clang::CXXRecordDecl* inner = llvm::dyn_cast<clang::CXXRecordDecl>(member);
-            if (const auto* inner_tmpl = llvm::dyn_cast<clang::ClassTemplateDecl>(member))
-                inner = inner_tmpl->getTemplatedDecl();
-            if (inner != nullptr) {
-                if (inner->isThisDeclarationADefinition() && !inner->isAnonymousStructOrUnion())
-                    self(inner);
-                continue;
+    bool expos_class() const { return expos_self_ != cc_.expos_set.end(); }
+
+    void     name_the_class();
+    void     add_library_index(const clang::NamedDecl* named, std::string parent);
+    void     add_exposid(const clang::NamedDecl* member_decl, const std::string& name);
+    unsigned line_start(unsigned pos) const;
+    unsigned past_newline(unsigned at) const;
+    bool     inside_direct_declaration(unsigned pos) const;
+    void     collect_ref_groups();
+    void     omit_line(const clang::Decl* outer);
+    void     finish_group();
+    void     open_groups_before(unsigned offset);
+    void     mark_survivor();
+    void     nested_function_edits(const clang::CXXRecordDecl* nested);
+    void     walk_member(const clang::Decl* member);
+    bool     anonymous_aggregate(const clang::Decl* member);
+    bool     exposition_nested_class(const clang::Decl*          member,
+                                     const clang::CXXRecordDecl* nested_record,
+                                     const clang::Decl*          expos_key);
+    bool     exposition_static_member(const clang::Decl* member);
+    void     member_alias(const clang::TypeAliasDecl* alias);
+    void     member_function(const clang::Decl* member, const clang::FunctionDecl* fn);
+    void     drop_orphaned_labels();
+    bool     inside_removed(unsigned begin, unsigned end) const;
+    void     respell_names();
+    void     plain_comment_edit(unsigned raw_begin, llvm::StringRef raw, std::size_t begin, std::size_t end);
+    void     strip_comments();
+
+    const clang::CXXRecordDecl* record_;
+    const CodeContext&          cc_;
+    const SynopsisRules&        rules_;
+    // The ClassTemplateDecl of a class template, whose `template` keyword
+    // starts the extraction; null for an ordinary class.
+    const clang::Decl* head_decl_;
+    const clang::Decl* head_;
+    llvm::StringRef    buffer_;
+    unsigned           class_begin_;
+    unsigned           class_end_;
+    // An exposition-only class is not a library entity, so neither it nor its
+    // members take an index entry; it is named by its exposid.
+    std::map<const clang::Decl*, std::string>::const_iterator expos_self_;
+    const std::map<unsigned, clang::RawComment*>*             comments_;
+
+    ExtractionEdits           out_;
+    std::vector<SynopsisEdit> seebelow_edits_;
+    // Every span the synopsis will not contain: the whole-member removals
+    // omit_line makes and the spliced-away in-class bodies and replaced
+    // ranges the member walk makes. The qualifier/expos/comment edit sources
+    // all filter against it -- an edit nested inside a removal must never be
+    // emitted, because the descending-offset apply applies the inner
+    // (further-right) edit first and its watermark then skips the *removal*.
+    // That inversion is exactly how a body naming a droppable qualifier used
+    // to survive into the synopsis while its unqualified twin was spliced to
+    // `;` (issue #5).
+    std::vector<std::pair<unsigned, unsigned>> removed_ranges_;
+    std::vector<RefGroup>                      ref_groups_;
+    std::vector<AccessLabel>                   labels_;
+    bool                                       member_shown_  = false; // any member rendered so far
+    long                                       current_label_ = -1;
+    std::optional<std::size_t>                 current_group_;
+    std::size_t                                next_group_ = 0;
+};
+
+// Declarations that have no separate wording item carry their library index
+// in the synopsis spelling itself. The class name is a global facility;
+// eligible member names carry the enclosing class as the span payload and
+// render as \libmember. Use source locations before formatting, like every
+// other semantic synopsis rewrite.
+void ClassSynopsis::add_library_index(const clang::NamedDecl* named, std::string parent) {
+    if (expos_class())
+        return;
+    if (named == nullptr || named->getName().empty() || named->getLocation().isInvalid())
+        return;
+    const unsigned begin = cc_.offset(named->getLocation());
+    const unsigned end   = cc_.token_end(named->getLocation());
+    if (begin < class_begin_ || end > class_end_ || end <= begin)
+        return;
+    const std::string sentinel = out_.sentinel(
+        SpanInfo{beman::specgen::ir::SpanKind::LibraryIndex, named->getNameAsString(), std::move(parent)});
+    out_.edits.push_back(SynopsisEdit{begin, end, sentinel});
+}
+
+// Rewrite `member_decl`'s declared name to an `\exposid` sentinel and append a
+// `// exposition only` comment after its `;`. Used for exposition-only data
+// members (and, later, expos helper functions).
+void ClassSynopsis::add_exposid(const clang::NamedDecl* member_decl, const std::string& name) {
+    const std::string sentinel   = out_.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ExposId, name, name});
+    const unsigned    name_begin = cc_.offset(member_decl->getLocation());
+    const unsigned    name_end   = cc_.token_end(member_decl->getLocation());
+    out_.edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
+    unsigned semi_end = cc_.token_end(member_decl->getEndLoc());
+    if (const std::optional<clang::Token> semi =
+            clang::Lexer::findNextToken(member_decl->getEndLoc(), cc_.sm, cc_.lang_opts);
+        semi && semi->is(clang::tok::semi))
+        semi_end = cc_.offset(semi->getLocation()) + 1;
+    out_.edits.push_back(SynopsisEdit{semi_end, semi_end, " // exposition only"});
+}
+
+// An exposition-only class is named by its exposid; an ordinary one carries
+// its library index. The marker is keyed on the declaration the class arm
+// extracts from: the ClassTemplateDecl for a primary template, the record
+// itself for a specialization. The `// exposition only` tail goes in before
+// formatting, so clang-format wraps the line it ends.
+void ClassSynopsis::name_the_class() {
+    if (!expos_class()) {
+        add_library_index(record_, {});
+        return;
+    }
+    const auto*       named = llvm::cast<clang::NamedDecl>(head_);
+    const std::string sentinel =
+        out_.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ExposId, expos_self_->second, expos_self_->second});
+    const unsigned name_begin = cc_.offset(named->getLocation());
+    const unsigned name_end   = cc_.token_end(named->getLocation());
+    out_.edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
+    unsigned tail = cc_.token_end(record_->getEndLoc());
+    if (const std::optional<clang::Token> semi =
+            clang::Lexer::findNextToken(record_->getEndLoc(), cc_.sm, cc_.lang_opts);
+        semi && semi->is(clang::tok::semi))
+        tail = cc_.offset(semi->getLocation()) + 1;
+    out_.edits.push_back(SynopsisEdit{tail, tail, " // exposition only"});
+}
+
+// Start of the physical line containing `pos`, never earlier than
+// `class_begin_` -- the reverse scan omit_line and the docblock-removal pass
+// both need, written once with rfind rather than as two hand-rolled
+// decrementing whiles doing the same search.
+unsigned ClassSynopsis::line_start(unsigned pos) const {
+    // `pos - class_begin_` is unsigned: a `pos` before the class would wrap
+    // to a huge length and search the whole rest of the buffer, returning a
+    // line start *after* `pos`. Every call site is filtered to
+    // `>= class_begin_`, so this is unreachable today -- but the two
+    // decrementing loops this replaced could not underflow at all, and the
+    // guard is what keeps that true of the replacement.
+    if (pos <= class_begin_)
+        return class_begin_;
+    const std::size_t nl = buffer_.substr(class_begin_, pos - class_begin_).rfind('\n');
+    return nl == llvm::StringRef::npos ? class_begin_ : static_cast<unsigned>(class_begin_ + nl + 1);
+}
+
+// `at`, moved past the line ending that starts there, if any, within the
+// class: a removal that takes a whole line takes its newline too, so it
+// leaves no blank gap.
+unsigned ClassSynopsis::past_newline(unsigned at) const {
+    if (at < class_end_ && buffer_[at] == '\r')
+        ++at;
+    if (at < class_end_ && buffer_[at] == '\n')
+        ++at;
+    return at;
+}
+
+bool ClassSynopsis::inside_direct_declaration(unsigned pos) const {
+    return std::ranges::any_of(record_->decls(), [&](const clang::Decl* member) {
+        if (member->isImplicit() || member->getBeginLoc().isInvalid() || member->getEndLoc().isInvalid())
+            return false;
+        const unsigned begin = cc_.file_offset(member->getBeginLoc());
+        const unsigned end   = cc_.token_end(member->getEndLoc());
+        return begin < pos && pos < end;
+    });
+}
+
+// A class-scope `\ref` line labels the declarations up to the next such
+// line. Keep the line only if that run contributes something to the
+// synopsis. Collect the physical lines before walking members because Clang
+// can merge the header and a following `//! \merge` into one raw comment.
+// Comments lexically inside a direct declaration (a nested class or an
+// in-class function body) belong to that declaration, not this class's
+// groups, and remain untouched here.
+void ClassSynopsis::collect_ref_groups() {
+    if (comments_ == nullptr)
+        return;
+    // substrate generic algorithm: the outer traversal is a filtered fold
+    // over Clang's ordered raw-comment map into ref_groups_; the inner
+    // traversal is a stateful physical-line scan because StringRef has no
+    // line view that preserves byte offsets and the missing-final-newline
+    // boundary needed for exact source edits.
+    for (const auto& [offset, comment] : *comments_ | std::views::filter([&](const auto& entry) {
+             return entry.first >= class_begin_ && entry.first < class_end_;
+         })) {
+        const llvm::StringRef raw           = comment->getRawText(cc_.sm);
+        const unsigned        comment_begin = cc_.file_offset(comment->getBeginLoc());
+        // substrate generic algorithm: a stateful physical-line scan over
+        // StringRef preserves each line's source offset and handles a final
+        // line without a newline, which no available line view provides.
+        for (std::size_t begin = 0; begin < raw.size();) {
+            const std::size_t     newline  = raw.find('\n', begin);
+            const std::size_t     end      = newline == llvm::StringRef::npos ? raw.size() : newline;
+            const llvm::StringRef line     = raw.slice(begin, end);
+            const unsigned        absolute = comment_begin + static_cast<unsigned>(begin);
+            if (!inside_direct_declaration(absolute) &&
+                line_vocabulary(line.ltrim(" \t")) == CommentVocabulary::Draft &&
+                parse_ref(std::string_view(line.data(), line.size()))) {
+                unsigned absolute_end = comment_begin + static_cast<unsigned>(end);
+                if (newline != llvm::StringRef::npos)
+                    ++absolute_end;
+                else
+                    absolute_end = past_newline(absolute_end);
+                ref_groups_.push_back(RefGroup{line_start(absolute), absolute_end});
             }
-            const clang::FunctionDecl* fn = member_function_or_template(member);
-            if (fn == nullptr)
-                continue;
-            if (rules.omit_set.count(fn->getCanonicalDecl()) != 0 || redeclared_friend(member, cc.sm) ||
-                suppresses_generated_entity(docblock_directives(member, cc.sm))) {
-                omit_line(member); // \omit / \merge / \elsewhere
-                continue;
-            }
-            if (rules.constraints_stated.contains(fn->getCanonicalDecl()))
-                seebelow_edits.append_range(requires_clause_removals(fn, cc));
-            if (fn->isDefaulted() || fn->isDeleted() || !fn->doesThisDeclarationHaveABody()) {
-                if (const std::optional<DeletedTail> tail = deleted_tail(member, cc)) {
-                    edits.push_back(SynopsisEdit{tail->begin, tail->end, std::string(kDeletedTail)});
-                    removed_ranges.emplace_back(tail->begin, tail->end);
-                }
-                continue;
-            }
-            const clang::Stmt* body = fn->getBody();
-            if (body == nullptr)
-                continue;
-            const unsigned body_begin = spliced_tail_begin(fn, body, cc.sm);
-            const unsigned body_end   = cc.token_end(body->getEndLoc());
-            edits.push_back(SynopsisEdit{body_begin, body_end, ";"});
-            removed_ranges.emplace_back(body_begin, body_end);
+            if (newline == llvm::StringRef::npos)
+                break;
+            begin = newline + 1;
         }
-    };
+    }
+}
 
-    // Walk the members. Bodies of in-class function definitions (including hidden
-    // friends) splice down to a bare `;`; `= default`/`= delete` members fall
-    // through untouched (design §3.4). A member in `omit_set` (`\omit`/`\merge`)
-    // is removed whole, and an unmarked *private* member is omitted (design §6:
-    // private data/functions are exposition, not interface). An expos member
-    // renders its name as an `\exposid` span; anything shown marks its
-    // access label as surviving.
-    //
-    // substrate generic algorithm: a fold into `edits`/`labels`/`removed_ranges`
-    // with several branches per member, walked in `record`'s own class-body
-    // order -- the order the members were written in the header, not a
-    // derived one. That order is a contract, not an accident: it is
-    // what lets in-class members interleave correctly with their out-of-line
-    // siblings later. Materializing this walk into a `views::filter` or
-    // `views::transform` pipeline would still have to reproduce every branch
-    // below verbatim inside the projection, trading the loop for the same
-    // logic wrapped in more machinery.
-    for (const clang::Decl* member : record->decls()) {
-        if (!member->isImplicit() && member->getBeginLoc().isValid())
-            open_groups_before(cc.file_offset(member->getBeginLoc()));
-        if (const auto* access = llvm::dyn_cast<clang::AccessSpecDecl>(member)) {
-            labels.push_back(AccessLabel{member, access->getAccess(), false, member_shown});
-            current_label = static_cast<long>(labels.size()) - 1;
+// Remove a member's whole physical line(s): from the start of its line (so
+// its indentation goes too) through the trailing `;` and the newline after
+// it, leaving no blank gap. `outer` is the decl whose text is removed -- the
+// FriendDecl for a hidden friend, so `friend` is included.
+void ClassSynopsis::omit_line(const clang::Decl* outer) {
+    const unsigned remove_begin = line_start(cc_.file_offset(outer->getBeginLoc()));
+    const unsigned remove_end   = past_newline(member_declaration_end(outer, cc_));
+    out_.edits.push_back(SynopsisEdit{remove_begin, remove_end, ""});
+    removed_ranges_.emplace_back(remove_begin, remove_end);
+}
+
+void ClassSynopsis::finish_group() {
+    if (current_group_ && !ref_groups_[*current_group_].live) {
+        const RefGroup& group = ref_groups_[*current_group_];
+        out_.edits.push_back(SynopsisEdit{group.begin, group.end, ""});
+    }
+}
+
+void ClassSynopsis::open_groups_before(unsigned offset) {
+    // substrate generic algorithm: advance a persistent cursor through an
+    // ordered vector, closing each prior group exactly once. A range query
+    // would still need both the cursor mutation and finish_group side effect.
+    while (next_group_ < ref_groups_.size() && ref_groups_[next_group_].begin < offset) {
+        finish_group();
+        current_group_ = next_group_++;
+    }
+}
+
+void ClassSynopsis::mark_survivor() {
+    member_shown_ = true;
+    if (current_label_ >= 0)
+        labels_[static_cast<std::size_t>(current_label_)].survivor = true;
+    if (current_group_)
+        ref_groups_[*current_group_].live = true;
+}
+
+// The function members of a nested class that stays in the synopsis as a
+// definition (issue #298). Its text used to be carried as written, so a
+// nested member kept the body, the requires-clause and the `\omit`ted
+// declaration that a direct member loses: `advance() requires ok<T>;` in the
+// synopsis beside an item declaration `void advance();` and a *Constraints*
+// paragraph. This applies to them the rules that are about one function and
+// nothing around it, the same edits member_function makes, at any depth.
+// Access labels, `\ref` groups and the private-member rule stay the
+// enclosing class's alone: a nested class owns its own group headers, and has
+// no roster for those to be read against.
+//
+// Called only for a nested class the member walk keeps whole, so none of
+// these edits lands inside a range that walk removes or replaces.
+void ClassSynopsis::nested_function_edits(const clang::CXXRecordDecl* nested) {
+    // substrate generic algorithm: a side-effecting fold into the shared
+    // edit lists, recursing into the classes nested in this one.
+    for (const clang::Decl* member : nested->decls()) {
+        if (member->isImplicit() || member->getBeginLoc().isInvalid())
+            continue;
+        const clang::CXXRecordDecl* inner = llvm::dyn_cast<clang::CXXRecordDecl>(member);
+        if (const auto* inner_tmpl = llvm::dyn_cast<clang::ClassTemplateDecl>(member))
+            inner = inner_tmpl->getTemplatedDecl();
+        if (inner != nullptr) {
+            if (inner->isThisDeclarationADefinition() && !inner->isAnonymousStructOrUnion())
+                nested_function_edits(inner);
             continue;
         }
-        if (member->isImplicit())
-            continue; // injected class name, implicit special members: no source text
-
-        // A direct class-scope static_assert is a Mandate on instantiating the
-        // class template, not part of the library synopsis (design
-        // §5.2). derive_class_mandates turns every such declaration into the
-        // adjacent general-subclause paragraph; remove it here regardless of
-        // access, since StaticAssertDecl itself commonly reports AS_none.
-        if (llvm::isa<clang::StaticAssertDecl>(member)) {
-            omit_line(member);
+        const clang::FunctionDecl* fn = member_function_or_template(member);
+        if (fn == nullptr)
+            continue;
+        if (rules_.omit_set.count(fn->getCanonicalDecl()) != 0 || redeclared_friend(member, cc_.sm) ||
+            suppresses_generated_entity(docblock_directives(member, cc_.sm))) {
+            omit_line(member); // \omit / \merge / \elsewhere
             continue;
         }
-
-        // A friend declaration of a function declared at namespace scope only
-        // grants access; the function's line is its own (issue #441).
-        if (redeclared_friend(member, cc.sm)) {
-            omit_line(member);
-            continue;
-        }
-
-        // Every suppressing marker applies to every authored member kind,
-        // not just functions in build_omit_set. In particular, `\elsewhere`
-        // may promise that a paper hand-authors a data member or alias while
-        // this generated synopsis leaves it out (issue #113).
-        if (suppresses_generated_entity(docblock_directives(member, cc.sm))) {
-            omit_line(member);
-            continue;
-        }
-
-        // The source fields of an anonymous struct/union belong to its nested
-        // CXXRecordDecl; the direct FieldDecl/IndirectFieldDecl projections are
-        // implicit and were skipped above. Keep the wrapper when any real
-        // descendant is exposition-only, rewrite those descendants in place,
-        // and do not expose unmarked storage through a private wrapper.
-        if (const auto* nested = llvm::dyn_cast<clang::CXXRecordDecl>(member);
-            nested != nullptr && nested->isAnonymousStructOrUnion()) {
-            const std::vector<RealRecordMember> descendants =
-                real_record_members(nested, member->getAccess() == clang::AS_private);
-            const bool has_expos = std::ranges::any_of(descendants, [&](const RealRecordMember& descendant) {
-                const auto* named = llvm::dyn_cast<clang::NamedDecl>(descendant.decl);
-                return named != nullptr && cc.expos_set.contains(named->getCanonicalDecl());
-            });
-            if (has_expos) {
-                // substrate generic algorithm: a conditional edit fold over
-                // the already flattened descendants, preserving source order.
-                for (const RealRecordMember& descendant : descendants) {
-                    const auto* named = llvm::dyn_cast<clang::NamedDecl>(descendant.decl);
-                    if (named != nullptr) {
-                        if (const auto it = cc.expos_set.find(named->getCanonicalDecl()); it != cc.expos_set.end()) {
-                            add_exposid(named, it->second);
-                            continue;
-                        }
-                    }
-                    if (descendant.effectively_private)
-                        omit_line(descendant.decl);
-                }
-                mark_survivor();
-                continue;
-            }
-        }
-
-        // Private, unmarked members are exposition, not interface: drop them
-        // (design §6). A member function template is represented by its
-        // FunctionTemplateDecl wrapper here, while expos_set is keyed to the
-        // underlying FunctionDecl's canonical declaration.
-        const clang::FunctionDecl* member_fn = member_function_or_template(member);
-        const clang::Decl*         expos_key =
-            member_fn != nullptr ? member_fn->getCanonicalDecl() : member->getCanonicalDecl();
-        if (member->getAccess() == clang::AS_private && cc.expos_set.find(expos_key) == cc.expos_set.end()) {
-            omit_line(member);
-            continue;
-        }
-
-        // An exposition-only nested class (issue #80).  Marked `\expos` alone
-        // it renders under its exposition name, definition and all; marked
-        // bare `\seebelow` as well it renders as a declaration, which is the
-        // shape [range.transform.view] prints -- the class is specified in its
-        // own subclause, and its state is not the synopsis's business.
-        const clang::CXXRecordDecl* nested_record = llvm::dyn_cast<clang::CXXRecordDecl>(member);
-        if (const auto* nested_tmpl = llvm::dyn_cast<clang::ClassTemplateDecl>(member))
-            nested_record = nested_tmpl->getTemplatedDecl();
-        if (nested_record != nullptr && !nested_record->isAnonymousStructOrUnion() &&
-            nested_record->isThisDeclarationADefinition()) {
-            if (const auto it = cc.expos_set.find(expos_key); it != cc.expos_set.end()) {
-                const auto* named = llvm::cast<clang::NamedDecl>(member);
-                if (docblock_directives(member, cc.sm).seebelow) {
-                    const unsigned        record_begin = cc.file_offset(nested_record->getBeginLoc());
-                    clang::SourceLocation end_loc      = cc.end_of_token(member->getEndLoc());
-                    if (const std::optional<clang::Token> semi =
-                            clang::Lexer::findNextToken(member->getEndLoc(), cc.sm, cc.lang_opts);
-                        semi && semi->is(clang::tok::semi))
-                        end_loc = cc.end_of_token(semi->getLocation());
-                    const unsigned    record_end = cc.offset(end_loc);
-                    const std::string sentinel   = span_sentinel(span_n++);
-                    sentinels[sentinel]          = SpanInfo{ir::SpanKind::ExposId, it->second, it->second};
-                    const llvm::StringRef tag    = nested_record->getKindName();
-                    edits.push_back(
-                        SynopsisEdit{record_begin,
-                                     record_end,
-                                     std::string(tag.data(), tag.size()) + " " + sentinel + "; // exposition only"});
-                    // Nothing is edited inside a replaced range (design §3.4):
-                    // an inner edit is applied first and its overlap watermark
-                    // would then suppress this one, leaving the definition in
-                    // the synopsis.
-                    removed_ranges.emplace_back(record_begin, record_end);
-                } else {
-                    add_exposid(named, it->second);
-                    nested_function_edits(nested_record);
-                }
-                mark_survivor();
-                continue;
-            }
-        }
-
-        if (const auto* field = llvm::dyn_cast<clang::FieldDecl>(member)) {
-            if (const auto it = cc.expos_set.find(field->getCanonicalDecl()); it != cc.expos_set.end())
-                add_exposid(field, it->second);
-            mark_survivor(); // a shown (public or expos) data member
-            continue;
-        }
-
-        // An `\expos` static data member, or static data member template,
-        // renders like exposition-only data (issue #172). A template's name
-        // and `;` are its templated declaration's.
-        if (llvm::isa<clang::VarDecl, clang::VarTemplateDecl>(member)) {
-            if (const auto it = cc.expos_set.find(member->getCanonicalDecl()); it != cc.expos_set.end()) {
-                const clang::NamedDecl* named = llvm::cast<clang::NamedDecl>(member);
-                if (const auto* var_tmpl = llvm::dyn_cast<clang::VarTemplateDecl>(member))
-                    named = var_tmpl->getTemplatedDecl();
-                add_exposid(named, it->second);
-                if (docblock_directives(member, cc.sm).seebelow) {
-                    const std::string sentinel = span_sentinel(span_n++);
-                    sentinels[sentinel]        = SpanInfo{ir::SpanKind::SeeBelow, "SEEBELOW", ""};
-                    add_initializer_edit(
-                        edits, llvm::cast<clang::VarDecl>(named), buffer, class_begin, cc, "= " + sentinel);
-                }
-                mark_survivor();
-                continue;
-            }
-        }
-
-        if (const auto* alias = llvm::dyn_cast<clang::TypeAliasDecl>(member)) {
-            // A documented alias gets a standalone member index on its
-            // itemdecl. An unmarked alias is synopsis-only, so index its name
-            // here instead. Exposition names already occupy this byte range
-            // with an ExposId span and cannot be nested in CodeText.
-            if (!has_docblock(alias, cc.sm) && !cc.expos_set.contains(alias->getCanonicalDecl()))
-                add_library_index(alias, record->getNameAsString());
-            // An `\expos` alias renders like exposition-only data: exposid
-            // name, `// exposition only` tail, and its uses elsewhere in the
-            // class rewritten by the expos-use pass — the fixit the private
-            // `using type = raw;` leakage error offers (issue #7).
-            if (const auto it = cc.expos_set.find(alias->getCanonicalDecl()); it != cc.expos_set.end())
-                add_exposid(alias, it->second);
-            if (const auto mask = alias_mask(docblock_directives(alias, cc.sm))) {
-                if (const auto range = alias_rhs_source_range(alias, cc)) {
-                    const unsigned begin = cc.offset(range->getBegin());
-                    const unsigned end   = cc.token_end(range->getEnd());
-                    if (end > begin) {
-                        const std::string  sentinel = span_sentinel(span_n++);
-                        const ir::SpanKind kind =
-                            *mask == AliasMask::ImplDefined ? ir::SpanKind::ImplDefined : ir::SpanKind::SeeBelow;
-                        const std::string display =
-                            *mask == AliasMask::ImplDefined ? "implementation-defined" : "SEEBELOW";
-                        sentinels[sentinel] = SpanInfo{kind, display, ""};
-                        seebelow_edits.push_back(SynopsisEdit{begin, end, sentinel});
-                    }
-                }
-            }
-            mark_survivor();
-            continue;
-        }
-
-        const clang::FunctionDecl* fn = member_fn;
-        if (fn == nullptr) {
-            // A shown non-function member (type alias, nested type, ...). A
-            // nested class shown as a definition has function members of its
-            // own to bring into line.
-            if (nested_record != nullptr && nested_record->isThisDeclarationADefinition() &&
-                !nested_record->isAnonymousStructOrUnion())
-                nested_function_edits(nested_record);
-            mark_survivor();
-            continue;
-        }
-
-        if (rules.omit_set.count(fn->getCanonicalDecl()) != 0) {
-            omit_line(member); // \omit / \merge
-            continue;
-        }
-
-        if (const auto it = cc.expos_set.find(fn->getCanonicalDecl()); it != cc.expos_set.end())
-            add_exposid(fn, it->second);
-        mark_survivor();
-
-        // A requires-clause the item declaration states as *Constraints* is
-        // not in the synopsis either (issue #281): the two used to disagree,
-        // and the draft's class synopses do not repeat a clause the
-        // *Constraints* paragraph states. Dominant, like the see-below edits,
-        // since a qualifier or exposition-only edit may sit inside the clause.
-        // Otherwise the clause stays, and a survivor of `\merge`d twins says
-        // only what the pair shares; a cut inside a clause that is going
-        // whole would overlap its removal and suppress it.
-        if (rules.constraints_stated.contains(fn->getCanonicalDecl()))
-            seebelow_edits.append_range(requires_clause_removals(fn, cc));
-        else
-            seebelow_edits.append_range(twin_cut_edits(fn, cc));
-
-        // Bare \seebelow replaces the return type. The named
-        // targets replace only the operand of noexcept(...) / explicit(...),
-        // leaving the keyword and parentheses in authored source.
-        // `--synopsis-parameter-names drop` (issue #385): the draft's synopses
-        // mostly declare parameters unnamed, and the item declaration names them.
-        if (rules.drop_parameter_names)
-            std::ranges::for_each(parameter_name_ranges(fn, cc), [&](const auto& name) {
-                edits.push_back(SynopsisEdit{name.first, name.second, ""});
-            });
-        const auto marked = rules.mask_map.find(fn->getCanonicalDecl());
-        // A targeted `\omit` leaves its part of the declaration out (issue #385).
-        if (marked != rules.mask_map.end() && marked->second.omit)
-            if (const auto omitted = omit_byte_range(fn, *marked->second.omit, cc))
-                seebelow_edits.push_back(SynopsisEdit{omitted->first, omitted->second, ""});
-        if (marked != rules.mask_map.end() && marked->second.seebelow) {
-            if (const auto range = seebelow_source_range(fn, *marked->second.seebelow)) {
-                const unsigned begin = cc.offset(range->getBegin());
-                const unsigned end   = cc.token_end(range->getEnd());
-                if (end > begin) {
-                    const std::string sentinel = span_sentinel(span_n++);
-                    sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::SeeBelow, "SEEBELOW", ""};
-                    seebelow_edits.push_back(SynopsisEdit{begin, end, sentinel});
-                }
-            }
-        }
-
-        const auto freestanding         = rules.freestanding_map.find(fn->getCanonicalDecl());
-        const auto freestanding_comment = [&]() -> std::string_view {
-            if (freestanding == rules.freestanding_map.end())
-                return {};
-            return freestanding->second == FreestandingKind::Deleted ? " // freestanding-deleted" : " // freestanding";
-        }();
-
-        // Clang may synthesize a CompoundStmt for an explicitly defaulted
-        // special member once it is ODR-used. That is not authored source:
-        // its range can be the final character of `default`, and splicing it
-        // would turn `= default;` into `= defaul;;`.
+        if (rules_.constraints_stated.contains(fn->getCanonicalDecl()))
+            seebelow_edits_.append_range(requires_clause_removals(fn, cc_));
         if (fn->isDefaulted() || fn->isDeleted() || !fn->doesThisDeclarationHaveABody()) {
-            // A deleted tail reads `= delete;` however the header spells it
-            // (issue #282). Nothing is edited inside it, as for any replaced
-            // range.
-            if (const std::optional<DeletedTail> tail = deleted_tail(member, cc)) {
-                edits.push_back(SynopsisEdit{tail->begin, tail->end, std::string(kDeletedTail)});
-                removed_ranges.emplace_back(tail->begin, tail->end);
-            }
-            if (!freestanding_comment.empty()) {
-                const unsigned semi_end = member_declaration_end(fn, cc);
-                edits.push_back(SynopsisEdit{semi_end, semi_end, std::string(freestanding_comment)});
+            if (const std::optional<DeletedTail> tail = deleted_tail(member, cc_)) {
+                out_.edits.push_back(SynopsisEdit{tail->begin, tail->end, std::string(kDeletedTail)});
+                removed_ranges_.emplace_back(tail->begin, tail->end);
             }
             continue;
         }
         const clang::Stmt* body = fn->getBody();
         if (body == nullptr)
             continue;
-
-        const unsigned              body_begin   = spliced_tail_begin(fn, body, cc.sm);
-        const clang::SourceLocation body_end_tok = cc.end_of_token(body->getEndLoc());
-        const unsigned              body_end     = cc.offset(body_end_tok);
-        edits.push_back(SynopsisEdit{body_begin, body_end, std::format(";{}", freestanding_comment)});
-        removed_ranges.emplace_back(body_begin, body_end);
+        const unsigned body_begin = spliced_tail_begin(fn, body, cc_.sm);
+        const unsigned body_end   = cc_.token_end(body->getEndLoc());
+        out_.edits.push_back(SynopsisEdit{body_begin, body_end, ";"});
+        removed_ranges_.emplace_back(body_begin, body_end);
     }
-    open_groups_before(class_end);
-    finish_group();
+}
 
-    // Drop `private:`/`protected:` labels whose entire section was omitted —
-    // and, in a struct or union, a `public:` label with nothing rendered
-    // before it: default member access is already public there, so once the
-    // preceding private section is elided the label says nothing (issue #7).
-    // In a class the leading `public:` stays, as every draft class synopsis
-    // writes it.
-    const auto orphaned_label = [&record](const AccessLabel& label) {
+// The source fields of an anonymous struct/union belong to its nested
+// CXXRecordDecl; the direct FieldDecl/IndirectFieldDecl projections are
+// implicit and were skipped. Keep the wrapper when any real descendant is
+// exposition-only, rewrite those descendants in place, and do not expose
+// unmarked storage through a private wrapper. False when `member` is not
+// such a wrapper, or holds nothing exposition-only.
+bool ClassSynopsis::anonymous_aggregate(const clang::Decl* member) {
+    const auto* nested = llvm::dyn_cast<clang::CXXRecordDecl>(member);
+    if (nested == nullptr || !nested->isAnonymousStructOrUnion())
+        return false;
+    const std::vector<RealRecordMember> descendants =
+        real_record_members(nested, member->getAccess() == clang::AS_private);
+    const bool has_expos = std::ranges::any_of(descendants, [&](const RealRecordMember& descendant) {
+        const auto* named = llvm::dyn_cast<clang::NamedDecl>(descendant.decl);
+        return named != nullptr && cc_.expos_set.contains(named->getCanonicalDecl());
+    });
+    if (!has_expos)
+        return false;
+    // substrate generic algorithm: a conditional edit fold over the already
+    // flattened descendants, preserving source order.
+    for (const RealRecordMember& descendant : descendants) {
+        const auto* named = llvm::dyn_cast<clang::NamedDecl>(descendant.decl);
+        if (named != nullptr) {
+            if (const auto it = cc_.expos_set.find(named->getCanonicalDecl()); it != cc_.expos_set.end()) {
+                add_exposid(named, it->second);
+                continue;
+            }
+        }
+        if (descendant.effectively_private)
+            omit_line(descendant.decl);
+    }
+    mark_survivor();
+    return true;
+}
+
+// An exposition-only nested class (issue #80). Marked `\expos` alone it
+// renders under its exposition name, definition and all; marked bare
+// `\seebelow` as well it renders as a declaration, which is the shape
+// [range.transform.view] prints -- the class is specified in its own
+// subclause, and its state is not the synopsis's business. False when
+// `member` is not one.
+bool ClassSynopsis::exposition_nested_class(const clang::Decl*          member,
+                                            const clang::CXXRecordDecl* nested_record,
+                                            const clang::Decl*          expos_key) {
+    if (nested_record == nullptr || nested_record->isAnonymousStructOrUnion() ||
+        !nested_record->isThisDeclarationADefinition())
+        return false;
+    const auto it = cc_.expos_set.find(expos_key);
+    if (it == cc_.expos_set.end())
+        return false;
+    const auto* named = llvm::cast<clang::NamedDecl>(member);
+    if (docblock_directives(member, cc_.sm).seebelow) {
+        const unsigned        record_begin = cc_.file_offset(nested_record->getBeginLoc());
+        clang::SourceLocation end_loc      = cc_.end_of_token(member->getEndLoc());
+        if (const std::optional<clang::Token> semi =
+                clang::Lexer::findNextToken(member->getEndLoc(), cc_.sm, cc_.lang_opts);
+            semi && semi->is(clang::tok::semi))
+            end_loc = cc_.end_of_token(semi->getLocation());
+        const unsigned        record_end = cc_.offset(end_loc);
+        const std::string     sentinel   = out_.sentinel(SpanInfo{ir::SpanKind::ExposId, it->second, it->second});
+        const llvm::StringRef tag        = nested_record->getKindName();
+        out_.edits.push_back(SynopsisEdit{
+            record_begin, record_end, std::string(tag.data(), tag.size()) + " " + sentinel + "; // exposition only"});
+        // Nothing is edited inside a replaced range (design §3.4): an inner
+        // edit is applied first and its overlap watermark would then
+        // suppress this one, leaving the definition in the synopsis.
+        removed_ranges_.emplace_back(record_begin, record_end);
+    } else {
+        add_exposid(named, it->second);
+        nested_function_edits(nested_record);
+    }
+    mark_survivor();
+    return true;
+}
+
+// An `\expos` static data member, or static data member template, renders
+// like exposition-only data (issue #172). A template's name and `;` are its
+// templated declaration's. False when `member` is not one.
+bool ClassSynopsis::exposition_static_member(const clang::Decl* member) {
+    if (!llvm::isa<clang::VarDecl, clang::VarTemplateDecl>(member))
+        return false;
+    const auto it = cc_.expos_set.find(member->getCanonicalDecl());
+    if (it == cc_.expos_set.end())
+        return false;
+    const clang::NamedDecl* named = llvm::cast<clang::NamedDecl>(member);
+    if (const auto* var_tmpl = llvm::dyn_cast<clang::VarTemplateDecl>(member))
+        named = var_tmpl->getTemplatedDecl();
+    add_exposid(named, it->second);
+    if (docblock_directives(member, cc_.sm).seebelow) {
+        const std::string sentinel = out_.sentinel(SpanInfo{ir::SpanKind::SeeBelow, "SEEBELOW", ""});
+        add_initializer_edit(
+            out_.edits, llvm::cast<clang::VarDecl>(named), buffer_, class_begin_, cc_, "= " + sentinel);
+    }
+    mark_survivor();
+    return true;
+}
+
+void ClassSynopsis::member_alias(const clang::TypeAliasDecl* alias) {
+    // A documented alias gets a standalone member index on its itemdecl. An
+    // unmarked alias is synopsis-only, so index its name here instead.
+    // Exposition names already occupy this byte range with an ExposId span
+    // and cannot be nested in CodeText.
+    if (!has_docblock(alias, cc_.sm) && !cc_.expos_set.contains(alias->getCanonicalDecl()))
+        add_library_index(alias, record_->getNameAsString());
+    // An `\expos` alias renders like exposition-only data: exposid name,
+    // `// exposition only` tail, and its uses elsewhere in the class
+    // rewritten by the expos-use pass -- the fixit the private
+    // `using type = raw;` leakage error offers (issue #7).
+    if (const auto it = cc_.expos_set.find(alias->getCanonicalDecl()); it != cc_.expos_set.end())
+        add_exposid(alias, it->second);
+    if (const auto mask = alias_mask(docblock_directives(alias, cc_.sm))) {
+        if (const auto range = alias_rhs_source_range(alias, cc_)) {
+            const unsigned begin = cc_.offset(range->getBegin());
+            const unsigned end   = cc_.token_end(range->getEnd());
+            if (end > begin) {
+                const ir::SpanKind kind =
+                    *mask == AliasMask::ImplDefined ? ir::SpanKind::ImplDefined : ir::SpanKind::SeeBelow;
+                const std::string display  = *mask == AliasMask::ImplDefined ? "implementation-defined" : "SEEBELOW";
+                const std::string sentinel = out_.sentinel(SpanInfo{kind, display, ""});
+                seebelow_edits_.push_back(SynopsisEdit{begin, end, sentinel});
+            }
+        }
+    }
+    mark_survivor();
+}
+
+// A shown member function: its body spliced to `;`, its masks applied, and
+// its requires-clause cut to what the synopsis states.
+void ClassSynopsis::member_function(const clang::Decl* member, const clang::FunctionDecl* fn) {
+    if (rules_.omit_set.count(fn->getCanonicalDecl()) != 0) {
+        omit_line(member); // \omit / \merge
+        return;
+    }
+
+    if (const auto it = cc_.expos_set.find(fn->getCanonicalDecl()); it != cc_.expos_set.end())
+        add_exposid(fn, it->second);
+    mark_survivor();
+
+    // A requires-clause the item declaration states as *Constraints* is not
+    // in the synopsis either (issue #281): the two used to disagree, and the
+    // draft's class synopses do not repeat a clause the *Constraints*
+    // paragraph states. Dominant, like the see-below edits, since a qualifier
+    // or exposition-only edit may sit inside the clause. Otherwise the clause
+    // stays, and a survivor of `\merge`d twins says only what the pair
+    // shares; a cut inside a clause that is going whole would overlap its
+    // removal and suppress it.
+    if (rules_.constraints_stated.contains(fn->getCanonicalDecl()))
+        seebelow_edits_.append_range(requires_clause_removals(fn, cc_));
+    else
+        seebelow_edits_.append_range(twin_cut_edits(fn, cc_));
+
+    // Bare \seebelow replaces the return type. The named targets replace only
+    // the operand of noexcept(...) / explicit(...), leaving the keyword and
+    // parentheses in authored source. `--synopsis-parameter-names drop`
+    // (issue #385): the draft's synopses mostly declare parameters unnamed,
+    // and the item declaration names them.
+    if (rules_.drop_parameter_names)
+        std::ranges::for_each(parameter_name_ranges(fn, cc_), [&](const auto& name) {
+            out_.edits.push_back(SynopsisEdit{name.first, name.second, ""});
+        });
+    const auto marked = rules_.mask_map.find(fn->getCanonicalDecl());
+    // A targeted `\omit` leaves its part of the declaration out (issue #385).
+    if (marked != rules_.mask_map.end() && marked->second.omit)
+        if (const auto omitted = omit_byte_range(fn, *marked->second.omit, cc_))
+            seebelow_edits_.push_back(SynopsisEdit{omitted->first, omitted->second, ""});
+    if (marked != rules_.mask_map.end() && marked->second.seebelow) {
+        if (const auto range = seebelow_source_range(fn, *marked->second.seebelow)) {
+            const unsigned begin = cc_.offset(range->getBegin());
+            const unsigned end   = cc_.token_end(range->getEnd());
+            if (end > begin) {
+                const std::string sentinel =
+                    out_.sentinel(SpanInfo{beman::specgen::ir::SpanKind::SeeBelow, "SEEBELOW", ""});
+                seebelow_edits_.push_back(SynopsisEdit{begin, end, sentinel});
+            }
+        }
+    }
+
+    const auto freestanding         = rules_.freestanding_map.find(fn->getCanonicalDecl());
+    const auto freestanding_comment = [&]() -> std::string_view {
+        if (freestanding == rules_.freestanding_map.end())
+            return {};
+        return freestanding->second == FreestandingKind::Deleted ? " // freestanding-deleted" : " // freestanding";
+    }();
+
+    // Clang may synthesize a CompoundStmt for an explicitly defaulted special
+    // member once it is ODR-used. That is not authored source: its range can
+    // be the final character of `default`, and splicing it would turn
+    // `= default;` into `= defaul;;`.
+    if (fn->isDefaulted() || fn->isDeleted() || !fn->doesThisDeclarationHaveABody()) {
+        // A deleted tail reads `= delete;` however the header spells it
+        // (issue #282). Nothing is edited inside it, as for any replaced
+        // range.
+        if (const std::optional<DeletedTail> tail = deleted_tail(member, cc_)) {
+            out_.edits.push_back(SynopsisEdit{tail->begin, tail->end, std::string(kDeletedTail)});
+            removed_ranges_.emplace_back(tail->begin, tail->end);
+        }
+        if (!freestanding_comment.empty()) {
+            const unsigned semi_end = member_declaration_end(fn, cc_);
+            out_.edits.push_back(SynopsisEdit{semi_end, semi_end, std::string(freestanding_comment)});
+        }
+        return;
+    }
+    const clang::Stmt* body = fn->getBody();
+    if (body == nullptr)
+        return;
+
+    const unsigned body_begin = spliced_tail_begin(fn, body, cc_.sm);
+    const unsigned body_end   = cc_.token_end(body->getEndLoc());
+    out_.edits.push_back(SynopsisEdit{body_begin, body_end, std::format(";{}", freestanding_comment)});
+    removed_ranges_.emplace_back(body_begin, body_end);
+}
+
+// One member, by the first rule that speaks for it. Bodies of in-class
+// function definitions (including hidden friends) splice down to a bare `;`;
+// `= default`/`= delete` members fall through untouched (design §3.4). A
+// member in `omit_set` (`\omit`/`\merge`) is removed whole, and an unmarked
+// *private* member is omitted (design §6: private data/functions are
+// exposition, not interface). An expos member renders its name as an
+// `\exposid` span; anything shown marks its access label as surviving.
+void ClassSynopsis::walk_member(const clang::Decl* member) {
+    if (!member->isImplicit() && member->getBeginLoc().isValid())
+        open_groups_before(cc_.file_offset(member->getBeginLoc()));
+    if (const auto* access = llvm::dyn_cast<clang::AccessSpecDecl>(member)) {
+        labels_.push_back(AccessLabel{member, access->getAccess(), false, member_shown_});
+        current_label_ = static_cast<long>(labels_.size()) - 1;
+        return;
+    }
+    if (member->isImplicit())
+        return; // injected class name, implicit special members: no source text
+
+    // A direct class-scope static_assert is a Mandate on instantiating the
+    // class template, not part of the library synopsis (design §5.2).
+    // derive_class_mandates turns every such declaration into the adjacent
+    // general-subclause paragraph; remove it here regardless of access, since
+    // StaticAssertDecl itself commonly reports AS_none.
+    //
+    // A friend declaration of a function declared at namespace scope only
+    // grants access; the function's line is its own (issue #441).
+    //
+    // Every suppressing marker applies to every authored member kind, not
+    // just functions in build_omit_set. In particular, `\elsewhere` may
+    // promise that a paper hand-authors a data member or alias while this
+    // generated synopsis leaves it out (issue #113).
+    if (llvm::isa<clang::StaticAssertDecl>(member) || redeclared_friend(member, cc_.sm) ||
+        suppresses_generated_entity(docblock_directives(member, cc_.sm))) {
+        omit_line(member);
+        return;
+    }
+
+    if (anonymous_aggregate(member))
+        return;
+
+    // Private, unmarked members are exposition, not interface: drop them
+    // (design §6). A member function template is represented by its
+    // FunctionTemplateDecl wrapper here, while expos_set is keyed to the
+    // underlying FunctionDecl's canonical declaration.
+    const clang::FunctionDecl* member_fn = member_function_or_template(member);
+    const clang::Decl* expos_key = member_fn != nullptr ? member_fn->getCanonicalDecl() : member->getCanonicalDecl();
+    if (member->getAccess() == clang::AS_private && cc_.expos_set.find(expos_key) == cc_.expos_set.end()) {
+        omit_line(member);
+        return;
+    }
+
+    const clang::CXXRecordDecl* nested_record = llvm::dyn_cast<clang::CXXRecordDecl>(member);
+    if (const auto* nested_tmpl = llvm::dyn_cast<clang::ClassTemplateDecl>(member))
+        nested_record = nested_tmpl->getTemplatedDecl();
+    if (exposition_nested_class(member, nested_record, expos_key))
+        return;
+
+    if (const auto* field = llvm::dyn_cast<clang::FieldDecl>(member)) {
+        if (const auto it = cc_.expos_set.find(field->getCanonicalDecl()); it != cc_.expos_set.end())
+            add_exposid(field, it->second);
+        mark_survivor(); // a shown (public or expos) data member
+        return;
+    }
+
+    if (exposition_static_member(member))
+        return;
+
+    if (const auto* alias = llvm::dyn_cast<clang::TypeAliasDecl>(member)) {
+        member_alias(alias);
+        return;
+    }
+
+    if (member_fn == nullptr) {
+        // A shown non-function member (type alias, nested type, ...). A
+        // nested class shown as a definition has function members of its own
+        // to bring into line.
+        if (nested_record != nullptr && nested_record->isThisDeclarationADefinition() &&
+            !nested_record->isAnonymousStructOrUnion())
+            nested_function_edits(nested_record);
+        mark_survivor();
+        return;
+    }
+    member_function(member, member_fn);
+}
+
+// Drop `private:`/`protected:` labels whose entire section was omitted --
+// and, in a struct or union, a `public:` label with nothing rendered before
+// it: default member access is already public there, so once the preceding
+// private section is elided the label says nothing (issue #7). In a class
+// the leading `public:` stays, as every draft class synopsis writes it.
+void ClassSynopsis::drop_orphaned_labels() {
+    const auto orphaned_label = [this](const AccessLabel& label) {
         if (!label.survivor && (label.access == clang::AS_private || label.access == clang::AS_protected))
             return true;
-        return label.access == clang::AS_public && !record->isClass() && !label.anything_before;
+        return label.access == clang::AS_public && !record_->isClass() && !label.anything_before;
     };
     // substrate generic algorithm: the filtering is real (views::filter,
     // above), but what remains is a call into the same omit_line fold the
-    // member walk above feeds -- not a build-a-container step, just
-    // triggering a side effect per matching element. `std::ranges::for_each`
-    // would swap the `for` keyword for a call and change nothing else, and
-    // no other tree file reaches for it for exactly that reason.
-    for (const AccessLabel& label : labels | std::views::filter(orphaned_label))
+    // member walk feeds -- not a build-a-container step, just triggering a
+    // side effect per matching element. `std::ranges::for_each` would swap
+    // the `for` keyword for a call and change nothing else, and no other tree
+    // file reaches for it for exactly that reason.
+    for (const AccessLabel& label : labels_ | std::views::filter(orphaned_label))
         omit_line(label.decl);
+}
 
-    // Namespace qualifiers (design §3.5): drop `std::` and the header's own namespace
-    // wherever they were written inside the class. A qualifier inside a member
-    // that was removed wholesale — or inside a spliced-away in-class body —
-    // is already gone with it; emitting it too would be an edit nested inside
-    // another, which suppresses the removal instead (see removed_ranges).
-    const auto inside_removed = [&removed_ranges](unsigned begin, unsigned end) {
-        return std::ranges::any_of(removed_ranges, [&](const auto& r) { return begin >= r.first && end <= r.second; });
-    };
+bool ClassSynopsis::inside_removed(unsigned begin, unsigned end) const {
+    return std::ranges::any_of(removed_ranges_, [&](const auto& r) { return begin >= r.first && end <= r.second; });
+}
+
+// Namespace qualifiers (design §3.5): drop `std::` and the header's own
+// namespace wherever they were written inside the class, and spell each use
+// of an exposition-only name as its exposid. A qualifier inside a member that
+// was removed wholesale -- or inside a spliced-away in-class body -- is
+// already gone with it; emitting it too would be an edit nested inside
+// another, which suppresses the removal instead (see removed_ranges_).
+void ClassSynopsis::respell_names() {
     // The record's own rewrites, plus the template head's: two roots, because
     // no single AST node spans both without spanning the record twice.
     std::vector<std::pair<unsigned, unsigned>> qualifier_edits =
-        namespace_qualifier_edits(const_cast<clang::CXXRecordDecl*>(record), cc);
-    std::vector<ExposUse> uses = expos_uses(const_cast<clang::CXXRecordDecl*>(record), cc);
-    if (const clang::TemplateParameterList* head_params = head_parameters(head_decl)) {
+        namespace_qualifier_edits(const_cast<clang::CXXRecordDecl*>(record_), cc_);
+    std::vector<ExposUse> uses = expos_uses(const_cast<clang::CXXRecordDecl*>(record_), cc_);
+    if (const clang::TemplateParameterList* head_params = head_parameters(head_decl_)) {
         const auto gather = [&](auto* node) {
-            qualifier_edits.append_range(namespace_qualifier_edits(node, cc));
-            uses.append_range(expos_uses(node, cc));
+            qualifier_edits.append_range(namespace_qualifier_edits(node, cc_));
+            uses.append_range(expos_uses(node, cc_));
         };
         // substrate generic algorithm: a for_each-shaped walk driving the
         // gather's side effect over two unlike roots -- the parameters, then
@@ -768,175 +830,181 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl* record
             gather(const_cast<clang::Expr*>(clause));
     }
 
-    edits.append_range(qualifier_edits | std::views::filter([&](const auto& p) {
-                           return p.first >= class_begin && p.second <= class_end &&
-                                  !inside_removed(p.first, p.second);
-                       }) |
-                       std::views::transform([](const auto& p) { return SynopsisEdit{p.first, p.second, ""}; }));
+    out_.edits.append_range(qualifier_edits | std::views::filter([&](const auto& p) {
+                                return p.first >= class_begin_ && p.second <= class_end_ &&
+                                       !inside_removed(p.first, p.second);
+                            }) |
+                            std::views::transform([](const auto& p) { return SynopsisEdit{p.first, p.second, ""}; }));
 
     // substrate generic algorithm: each use allocates a unique sentinel while
     // conditionally emitting its qualifier deletion, so this is a stateful
     // flat-map into two coupled outputs rather than a transform.
     for (const ExposUse& use : uses) {
-        if (use.name_begin < class_begin || use.name_end > class_end || inside_removed(use.name_begin, use.name_end))
+        if (use.name_begin < class_begin_ || use.name_end > class_end_ || inside_removed(use.name_begin, use.name_end))
             continue;
-        const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display};
-        edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
+        const std::string sentinel =
+            out_.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display});
+        out_.edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
-            edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});
+            out_.edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});
     }
+}
 
+// One plain comment, by its range in `raw` (a line of a `//` run, or a
+// `/* */` whole), turned into at most one edit.
+void ClassSynopsis::plain_comment_edit(unsigned raw_begin, llvm::StringRef raw, std::size_t begin, std::size_t end) {
+    const std::size_t lead = raw.slice(begin, end).find_first_not_of(" \t");
+    if (lead == llvm::StringRef::npos)
+        return;
+    const llvm::StringRef text  = raw.slice(begin + lead, end);
+    const unsigned        start = raw_begin + static_cast<unsigned>(begin + lead);
+    if (const auto marker = synopsis_comment_marker(text)) {
+        out_.edits.push_back(SynopsisEdit{
+            start + static_cast<unsigned>(marker->first), start + static_cast<unsigned>(marker->second), ""});
+        return;
+    }
+    if (rules_.keep_comments || (text.starts_with("//") && parse_ref(std::string_view(text.data(), text.size()))))
+        return;
+    unsigned          remove_begin = start;
+    unsigned          remove_end   = raw_begin + static_cast<unsigned>(end);
+    const unsigned    line_begin   = line_start(remove_begin);
+    const std::size_t code_end     = buffer_.substr(line_begin, remove_begin - line_begin).find_last_not_of(" \t");
+    if (code_end == llvm::StringRef::npos) {
+        // On lines of its own: the indentation and the newline go too, so
+        // nothing is left between the members it sat among.
+        remove_begin = line_begin;
+        remove_end   = past_newline(remove_end);
+    } else {
+        // After a declaration on its line: the spaces before it go, and the
+        // newline stays.
+        remove_begin = line_begin + static_cast<unsigned>(code_end) + 1;
+    }
+    out_.edits.push_back(SynopsisEdit{remove_begin, remove_end, ""});
+}
+
+// Comments (design §1). Any raw comment inside the class span carrying
+// specgen markup (`//!`, `/*!`) or Doxygen (`///`, `/** */`) is removed
+// outright: the draft does not print implementation documentation. Of the
+// plain ones, a synopsis keeps what it recognizes or the author marks (issue
+// #280): a `\ref{...}` group header, and a comment starting `\syn`, printed
+// without the marker. Every other plain comment is the implementation's, and
+// is dropped, so that a class in an annotated header is somewhere an
+// implementation note can be written. Five in six of the comments in the
+// draft's own synopses are forms specgen reads as structure or writes itself
+// from a marker; the free text is what `\syn` is for. `keep_comments` is the
+// earlier rule, under which every plain comment stayed.
+void ClassSynopsis::strip_comments() {
+    if (comments_ == nullptr)
+        return;
+    // substrate generic algorithm: the offset-bounds check is filtered above,
+    // but what a surviving comment turns into (stripped_comment_start's scan,
+    // the line-start recomputation, the trailing \r\n absorption) is a
+    // conditional, multi-step computation of its SynopsisEdits -- a
+    // filter-map with no std::ranges name (there is no views::filter_map),
+    // and the optional-then-filter-then-transform pattern that would fake one
+    // is harder to read than this loop.
+    for (const auto& [offset, comment] : *comments_ | std::views::filter([&](const auto& kv) {
+             return kv.first >= class_begin_ && kv.first < class_end_ && !inside_removed(kv.first, kv.first);
+         })) {
+        const llvm::StringRef            raw_text    = comment->getRawText(cc_.sm);
+        const std::optional<std::size_t> markup_from = stripped_comment_start(raw_text);
+        const unsigned                   raw_begin   = cc_.offset(comment->getSourceRange().getBegin());
+        const std::size_t                plain_end   = markup_from.value_or(raw_text.size());
+        // The plain part ahead of any markup: a `/* */` comment is one unit,
+        // and a run of `//` lines, which Clang merges into one raw comment, is
+        // taken a line at a time, since a `\ref` header and an implementation
+        // note commonly share one.
+        if (raw_text.starts_with("/*")) {
+            plain_comment_edit(raw_begin, raw_text, 0, plain_end);
+        } else {
+            // substrate generic algorithm: a physical-line scan that keeps
+            // each line's byte offset, as the ref-group scan does.
+            for (std::size_t begin = 0; begin < plain_end;) {
+                const std::size_t newline = raw_text.find('\n', begin);
+                plain_comment_edit(raw_begin, raw_text, begin, std::min(newline, plain_end));
+                if (newline == llvm::StringRef::npos)
+                    break;
+                begin = newline + 1;
+            }
+        }
+        if (!markup_from)
+            continue;
+        // Strip from the first non-draft line on, so a `\ref` group header
+        // merged into the same RawComment survives in the synopsis.
+        unsigned       comment_begin = raw_begin + static_cast<unsigned>(*markup_from);
+        const unsigned comment_end   = past_newline(cc_.token_end(comment->getSourceRange().getEnd()));
+        // Take the whole line(s): the indentation before the markup and the
+        // newline after it, so a stripped docblock leaves no blank gap
+        // between the members it sat among.
+        const unsigned line_begin = line_start(comment_begin);
+        if (buffer_.substr(line_begin, comment_begin - line_begin).find_first_not_of(" \t") == llvm::StringRef::npos)
+            comment_begin = line_begin;
+        out_.edits.push_back(SynopsisEdit{comment_begin, comment_end, ""});
+    }
+}
+
+beman::specgen::ir::CodeText ClassSynopsis::extract() {
+    name_the_class();
+    collect_ref_groups();
+
+    // substrate generic algorithm: a fold into the edits, labels and removed
+    // ranges with several branches per member, walked in `record_`'s own
+    // class-body order -- the order the members were written in the header,
+    // not a derived one. That order is a contract, not an accident: it is
+    // what lets in-class members interleave correctly with their out-of-line
+    // siblings later.
+    for (const clang::Decl* member : record_->decls())
+        walk_member(member);
+    open_groups_before(class_end_);
+    finish_group();
+
+    drop_orphaned_labels();
+    respell_names();
     // substrate generic algorithm: each dominant edit erases any nested edits
     // already accumulated, so applying the sequence mutates the same target
     // collection that it consumes conceptually rather than transforming it.
-    for (SynopsisEdit& edit : seebelow_edits)
-        add_dominant_edit(edits, std::move(edit));
+    for (SynopsisEdit& edit : seebelow_edits_)
+        add_dominant_edit(out_.edits, std::move(edit));
+    strip_comments();
 
-    // Comments (design §1). Any raw comment inside the class span carrying
-    // specgen markup (`//!`, `/*!`) or Doxygen (`///`, `/** */`) is removed
-    // outright: the draft does not print implementation documentation. Of the
-    // plain ones, a synopsis keeps what it recognizes or the author marks
-    // (issue #280): a `\ref{...}` group header, and a comment starting
-    // `\syn`, printed without the marker. Every other plain comment is the
-    // implementation's, and is dropped, so that a class in an annotated
-    // header is somewhere an implementation note can be written. Five in six
-    // of the comments in the draft's own synopses are forms specgen reads as
-    // structure or writes itself from a marker; the free text is what `\syn`
-    // is for. `keep_comments` is the earlier rule, under which every plain
-    // comment stayed.
-    //
-    // One plain comment, by its range in `raw` (a line of a `//` run, or a
-    // `/* */` whole), turned into at most one edit.
-    const auto plain_comment_edit = [&](unsigned raw_begin, llvm::StringRef raw, std::size_t begin, std::size_t end) {
-        const std::size_t lead = raw.slice(begin, end).find_first_not_of(" \t");
-        if (lead == llvm::StringRef::npos)
-            return;
-        const llvm::StringRef text  = raw.slice(begin + lead, end);
-        const unsigned        start = raw_begin + static_cast<unsigned>(begin + lead);
-        if (const auto marker = synopsis_comment_marker(text)) {
-            edits.push_back(SynopsisEdit{
-                start + static_cast<unsigned>(marker->first), start + static_cast<unsigned>(marker->second), ""});
-            return;
-        }
-        if (rules.keep_comments || (text.starts_with("//") && parse_ref(std::string_view(text.data(), text.size()))))
-            return;
-        unsigned          remove_begin = start;
-        unsigned          remove_end   = raw_begin + static_cast<unsigned>(end);
-        const unsigned    line_begin   = line_start(remove_begin);
-        const std::size_t code_end     = buffer.substr(line_begin, remove_begin - line_begin).find_last_not_of(" \t");
-        if (code_end == llvm::StringRef::npos) {
-            // On lines of its own: the indentation and the newline go too, so
-            // nothing is left between the members it sat among.
-            remove_begin = line_begin;
-            if (remove_end < class_end && buffer[remove_end] == '\r')
-                ++remove_end;
-            if (remove_end < class_end && buffer[remove_end] == '\n')
-                ++remove_end;
-        } else {
-            // After a declaration on its line: the spaces before it go, and
-            // the newline stays.
-            remove_begin = line_begin + static_cast<unsigned>(code_end) + 1;
-        }
-        edits.push_back(SynopsisEdit{remove_begin, remove_end, ""});
-    };
-    if (comments != nullptr) {
-        // substrate generic algorithm: the offset-bounds check is filtered
-        // above, but what a surviving comment turns into
-        // (stripped_comment_start's scan, the line-start recomputation, the
-        // trailing \r\n absorption)
-        // is a conditional, multi-step computation of its SynopsisEdits --
-        // a filter-map with no std::ranges name (there is no
-        // views::filter_map), and the optional-then-filter-then-transform
-        // pattern that would fake one is harder to read than this loop.
-        for (const auto& [offset, comment] : *comments | std::views::filter([&](const auto& kv) {
-                 return kv.first >= class_begin && kv.first < class_end && !inside_removed(kv.first, kv.first);
-             })) {
-            const llvm::StringRef            raw_text    = comment->getRawText(cc.sm);
-            const std::optional<std::size_t> markup_from = stripped_comment_start(raw_text);
-            const unsigned                   raw_begin   = cc.offset(comment->getSourceRange().getBegin());
-            const std::size_t                plain_end   = markup_from.value_or(raw_text.size());
-            // The plain part ahead of any markup: a `/* */` comment is one
-            // unit, and a run of `//` lines, which Clang merges into one raw
-            // comment, is taken a line at a time, since a `\ref` header and
-            // an implementation note commonly share one.
-            if (raw_text.starts_with("/*")) {
-                plain_comment_edit(raw_begin, raw_text, 0, plain_end);
-            } else {
-                // substrate generic algorithm: a physical-line scan that keeps
-                // each line's byte offset, as the ref-group scan above does.
-                for (std::size_t begin = 0; begin < plain_end;) {
-                    const std::size_t newline = raw_text.find('\n', begin);
-                    plain_comment_edit(raw_begin, raw_text, begin, std::min(newline, plain_end));
-                    if (newline == llvm::StringRef::npos)
-                        break;
-                    begin = newline + 1;
-                }
-            }
-            if (!markup_from)
-                continue;
-            // Strip from the first non-draft line on, so a `\ref` group header
-            // merged into the same RawComment survives in the synopsis.
-            unsigned                    comment_begin   = raw_begin + static_cast<unsigned>(*markup_from);
-            const clang::SourceLocation comment_end_tok = cc.end_of_token(comment->getSourceRange().getEnd());
-            unsigned                    comment_end     = cc.offset(comment_end_tok);
-            // Take the whole line(s): the indentation before the markup and the
-            // newline after it, so a stripped docblock leaves no blank gap
-            // between the members it sat among.
-            const unsigned line_begin = line_start(comment_begin);
-            if (buffer.substr(line_begin, comment_begin - line_begin).find_first_not_of(" \t") ==
-                llvm::StringRef::npos)
-                comment_begin = line_begin;
-            if (comment_end < class_end && buffer[comment_end] == '\r')
-                ++comment_end;
-            if (comment_end < class_end && buffer[comment_end] == '\n')
-                ++comment_end;
-            edits.push_back(SynopsisEdit{comment_begin, comment_end, ""});
-        }
-    }
-
-    std::string text = buffer.substr(class_begin, class_end - class_begin).str();
-    text += ';'; // the token after `}`, not part of [class_begin, class_end).
+    std::string text = buffer_.substr(class_begin_, class_end_ - class_begin_).str();
+    text += ';'; // the token after `}`, not part of [class_begin_, class_end_).
 
     // Apply edits back to front (by descending begin) so an earlier edit's
     // offsets are never invalidated by a later one applied first. Overlapping
     // edits are skipped rather than applied: a whole-line removal (an omitted
     // member) subsumes any qualifier/expos edit inside it, and applying both
     // would corrupt the text.
-    sort_back_to_front(edits);
-    unsigned applied_begin = class_end + 1; // lowest offset touched so far
-    // substrate generic algorithm: a mutation whose correctness depends on
-    // descending position is a scatter, not a fold in disguise. The
-    // `applied_begin` watermark above (the lowest offset touched so far)
-    // skips an edit whose end reaches into territory a further-right edit
-    // already consumed.
-    for (const SynopsisEdit& edit : edits) {
-        if (edit.end > applied_begin)
-            continue; // overlaps an already-applied (further-right) edit
-        const std::size_t rel_begin = edit.begin - class_begin;
-        const std::size_t rel_end   = edit.end - class_begin;
-        text.replace(rel_begin, rel_end - rel_begin, edit.replacement);
-        applied_begin = edit.begin;
-    }
+    out_.apply(text, class_begin_, class_end_);
 
-    // The surviving `\ref{...}` group headers become Ref sentinels.
-    // Run here, on the post-edit text, rather than as SynopsisEdits: an edit
-    // landing inside a docblock that a whole-line removal also covers would
-    // trip the overlap watermark above and suppress the *removal*, leaving the
-    // docblock in the synopsis. Scanning after the edits means only text that
-    // actually survives is scanned, which is also the only text a span can
+    // The surviving `\ref{...}` group headers become Ref sentinels. Run here,
+    // on the post-edit text, rather than as SynopsisEdits: an edit landing
+    // inside a docblock that a whole-line removal also covers would trip the
+    // overlap watermark and suppress the *removal*, leaving the docblock in
+    // the synopsis. Scanning after the edits means only text that actually
+    // survives is scanned, which is also the only text a span can
     // legitimately point into.
-    text = apply_ref_sentinels(std::move(text), span_n, sentinels);
+    text = apply_ref_sentinels(std::move(text), out_.span_n, out_.sentinels);
 
-    // Normalization steps 2–3 (design §3.6): reformat with the draft FormatStyle,
-    // then recover any spans from the sentinels spliced in above. Formatting runs
-    // *before* span recovery — span offsets are only ever computed against
-    // already-formatted text, never the other way around.
-    const llvm::StringRef record_tag = record->getKindName();
+    // Normalization steps 2-3 (design §3.6): reformat with the draft
+    // FormatStyle, then recover any spans from the sentinels spliced in
+    // above. Formatting runs *before* span recovery -- span offsets are only
+    // ever computed against already-formatted text, never the other way
+    // around.
+    const llvm::StringRef record_tag = record_->getKindName();
     return format_and_recover(drop_blank_lines_before_close(std::move(text)),
-                              sentinels,
+                              out_.sentinels,
                               std::string_view(record_tag.data(), record_tag.size()),
                               kNamespaceIndent);
+}
+
+} // namespace
+
+beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl* record,
+                                              const CodeContext&          cc,
+                                              const SynopsisRules&        rules,
+                                              const clang::Decl*          head_decl) {
+    return ClassSynopsis(record, cc, rules, head_decl).extract();
 }
 
 std::string ExtractionEdits::sentinel(SpanInfo info) {
