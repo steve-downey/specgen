@@ -104,6 +104,564 @@ namespace ir = beman::specgen::ir;
 
 namespace db = beman::specgen::document_build;
 
+// The markers a source file's definitions carry act on the header's synopsis
+// just as a definition's in the header do (issue #149), so they join the same
+// pre-pass sets.
+void merge_source_markers(const SourceMarkupMap&        source_markup,
+                          std::set<const clang::Decl*>& omit_set,
+                          DeclarationMaskMap&           mask_map,
+                          FreestandingMap&              freestanding_map,
+                          ConstraintsStated&            constraints_stated) {
+    std::ranges::for_each(source_markup, [&](const auto& entry) {
+        const auto& [decl, markup] = entry;
+        if (suppresses_generated_entity(markup->attached.directives))
+            omit_set.insert(decl);
+        if (const std::optional<DeclarationMask> mask = declaration_mask(markup->attached.directives))
+            mask_map.emplace(decl, *mask);
+        if (markup->attached.directives.freestanding_deleted)
+            freestanding_map.emplace(decl, FreestandingKind::Deleted);
+        else if (markup->attached.directives.freestanding)
+            freestanding_map.emplace(decl, FreestandingKind::Freestanding);
+        // A definition in a source file gets its item like any other, and
+        // its itemdecl drops the clause on the same terms (issue #281).
+        if (!markup->attached.directives.constraints_in_decl &&
+            !suppresses_generated_entity(markup->attached.directives))
+            constraints_stated.insert(decl);
+    });
+}
+
+// What the declarations own of the document's comments, in document offsets.
+struct OwnedComments {
+    // The docblock ranges some declaration consumed -- top-level decls and
+    // class members alike, since every comment in the file becomes a RawItem.
+    // classify() leaves attached markup to its declaration's event, avoiding
+    // duplicate nodes and diagnostics (issues #4, #216).
+    AttachedCommentRanges attached;
+    // The function bodies, whose comments extraction strips rather than
+    // leaving as document wording awaiting an owner (design §1).
+    AttachedCommentRanges bodies;
+};
+
+OwnedComments owned_comments(const std::vector<clang::Decl*>&                decls,
+                             const std::vector<const clang::NamespaceDecl*>& marked_namespaces,
+                             const clang::SourceManager&                     sm,
+                             const DocumentFiles&                            doc) {
+    OwnedComments owned;
+    const auto    note_attached_docblock = [&](const clang::Decl* decl) {
+        const clang::RawComment* rc = attached_raw_comment(decl);
+        if (rc == nullptr || !is_docblock_comment(rc->getRawText(sm)))
+            return;
+        const auto [begin_file, begin] = sm.getDecomposedLoc(sm.getFileLoc(rc->getBeginLoc()));
+        const auto [end_file, end]     = sm.getDecomposedLoc(rc->getEndLoc());
+        if (begin_file == end_file && doc.contains(begin_file))
+            owned.attached.emplace_back(doc.offset_in(begin_file, begin), doc.offset_in(end_file, end));
+    };
+    const auto note_declaration = [&](const clang::Decl* decl) {
+        note_attached_docblock(decl);
+        const clang::FunctionDecl* fn = member_function_or_template(decl);
+        if (fn == nullptr)
+            return;
+        // A FriendDecl's template owns its markup even when Clang cannot
+        // attach that comment to the friend wrapper (requires-expressions).
+        note_attached_docblock(fn);
+        if (fn->getBody() == nullptr)
+            return;
+        const clang::Stmt* body        = fn->getBody();
+        const auto [begin_file, begin] = sm.getDecomposedLoc(sm.getFileLoc(body->getBeginLoc()));
+        const auto [end_file, end]     = sm.getDecomposedLoc(body->getEndLoc());
+        if (begin_file == end_file && doc.contains(begin_file))
+            owned.bodies.emplace_back(doc.offset_in(begin_file, begin), doc.offset_in(end_file, end));
+    };
+    // substrate generic algorithm: record ownership for each processed declaration.
+    for (const clang::Decl* decl : decls) {
+        note_declaration(decl);
+        if (const clang::CXXRecordDecl* record = as_record_decl(decl);
+            record != nullptr && record->isThisDeclarationADefinition())
+            // substrate generic algorithm: class members feed the same ownership collector.
+            for (const RealRecordMember& member : real_record_members(record))
+                note_declaration(member.decl);
+    }
+    // substrate generic algorithm: namespace markup is consumed by the specified pre-pass.
+    for (const clang::NamespaceDecl* ns : marked_namespaces)
+        note_attached_docblock(ns);
+    return owned;
+}
+
+// Every declaration and every comment of the document, in document order
+// (design §3.2): stage 1's input.
+std::vector<RawItem> collect_raw_items(const std::vector<clang::Decl*>& decls,
+                                       const AttachedCommentRanges&     body_ranges,
+                                       const clang::ASTContext&         ctx,
+                                       const clang::SourceManager&      sm,
+                                       const DocumentFiles&             doc) {
+    std::vector<RawItem> raw_items;
+    raw_items.reserve(decls.size());
+    raw_items.append_range(decls | std::views::transform([&](clang::Decl* decl) {
+                               return RawItem{doc.offset(sm, decl->getBeginLoc()), decl, {}};
+                           }));
+    const auto collect_comments = [&](clang::FileID file) {
+        if (const std::map<unsigned, clang::RawComment*>* comments = ctx.Comments.getCommentsInFile(file)) {
+            // substrate generic algorithm: one RawComment expands to one or
+            // more RawItems, so this is a flat-map into the existing event
+            // buffer.
+            for (const auto& [offset, comment] : *comments) {
+                const unsigned position = doc.offset_in(file, offset);
+                // Body comments are deliberately stripped by extraction, not
+                // document wording awaiting an owner (design §1).
+                if (std::ranges::any_of(body_ranges, [position](const auto& r) {
+                        return position >= r.first && position <= r.second;
+                    }))
+                    continue;
+                append_structure_comment_items(raw_items, position, comment->getRawText(sm).str());
+            }
+        }
+    };
+    collect_comments(doc.main());
+    // substrate generic algorithm: a for_each-shaped walk driving
+    // collect_comments' side effect over the followed files.
+    for (const DocumentFiles::Part& part : doc.parts())
+        collect_comments(part.file);
+    // Same ordering contract as collect_interleaved (design §3.2).
+    std::stable_sort(
+        raw_items.begin(), raw_items.end(), [](const RawItem& a, const RawItem& b) { return a.offset < b.offset; });
+    return raw_items;
+}
+
+// Of a comment in a gathered region, the lines that are semantic there: draft
+// `\ref` group headers, which also update `current_ref`, and comments the
+// author marked for the synopsis (issue #280), without their marker. Markup,
+// Doxygen, and namespace-closing comments are source scaffolding and do not
+// enter the gathered node.
+std::string region_comment_lines(std::string_view comment_text, std::string& current_ref) {
+    std::string refs;
+    std::size_t line_begin = 0;
+    // substrate generic algorithm: scan physical lines so only exact draft
+    // Ref headers survive from a possibly merged RawComment.
+    while (line_begin <= comment_text.size()) {
+        const std::size_t      newline  = comment_text.find('\n', line_begin);
+        const std::size_t      line_end = newline == std::string_view::npos ? comment_text.size() : newline;
+        const std::string_view line     = comment_text.substr(line_begin, line_end - line_begin);
+        if (const llvm::StringRef comment = llvm::StringRef{line}.ltrim(" \t");
+            line_vocabulary(comment) == CommentVocabulary::Draft) {
+            if (const std::optional<std::string> ref = parse_ref(line)) {
+                current_ref = *ref;
+                if (!refs.empty())
+                    refs.push_back('\n');
+                refs.append(line);
+            } else if (const auto marker = synopsis_comment_marker(comment)) {
+                // A comment the author marked for the synopsis, kept as in a
+                // class body. It heads no group, so the standing `\ref` is
+                // unchanged.
+                if (!refs.empty())
+                    refs.push_back('\n');
+                refs.append(comment.substr(0, marker->first));
+                refs.append(comment.substr(marker->second));
+            }
+        }
+        if (newline == std::string_view::npos)
+            break;
+        line_begin = newline + 1;
+    }
+    return refs;
+}
+
+// Stage 1 over the whole translation unit (decision document-build-stages):
+// each raw item classified into its event, in source order -- except that a
+// header synopsis, an ordinary .syn section whose source range is closed by
+// an exact Doxygen `/// END [stable]` line, is folded into one ordinary
+// SynopsisDecl before the pipeline goes clang-free. No header-shaped IR node
+// or backend path is needed.
+class EventFold {
+  public:
+    EventFold(const UnitContext& unit, bool drop_parameter_names, std::span<const RawItem> raw_items)
+        : unit_(unit), drop_parameter_names_(drop_parameter_names), raw_items_(raw_items) {}
+
+    std::vector<db::DocEvent> run() &&;
+
+  private:
+    // Where a header synopsis's region ends: the item holding its END fence.
+    struct RegionEnd {
+        std::size_t     index;
+        SectionEndFence fence;
+    };
+
+    // What one gathered region accumulates as the fold walks it.
+    struct Region {
+        db::SynopsisDecl gathered;
+        // The furthest end offset of any declaration this fold has consumed.
+        // A comment before it sits *inside* that declaration's extracted
+        // text -- an in-class `\ref` group header, most commonly -- and the
+        // extraction already carries it, so appending it again as a
+        // standalone group header rendered it twice (issue #31).
+        unsigned consumed_end = 0;
+        // What a folded-in declaration keeps that the gathered node cannot
+        // hold. For a class: its class-general paragraph (design §5.2) and its
+        // own description (issue #18), when an `\at` on the class has not
+        // routed them out through `pending` already (issue #98) -- unrouted,
+        // both belong beside their class's synopsis, in whatever section is
+        // open, and the gathered node has one slot for each while a region may
+        // hold several classes, so they travel on as their own events instead
+        // of being merged (issue #41). For a namespace entity: its whole
+        // wording, when nothing routes it elsewhere (issue #69). Pushed after
+        // the gathered node, in source order, which is where their offsets
+        // place them anyway.
+        std::vector<db::DocEvent> extras;
+        // The stable name of the `\ref` group header standing over the
+        // declaration being folded, or empty. The in-class equivalent
+        // (collect_inclass_items) reads the same headers out of the class
+        // body; here the fold walks past them in source order, so the last one
+        // seen is the one in force.
+        std::string current_ref;
+        // The region's code, by nested namespace (design §3.5, issue #209): a
+        // declaration in a specified namespace below the document's own goes
+        // into that namespace's block, and the blocks open and close in source
+        // order, which is what the enclosing `namespace std {` then indents.
+        NamespaceRuns runs;
+        // Whether the region holds an authored synopsis and nothing gathered
+        // (issue #284). A detached `\verbatim-synopsis` in an otherwise empty
+        // region *is* the header synopsis, the author's whole text with its
+        // own namespace, as it is in a section of any other name; it used to
+        // be wrapped in a second `namespace std {`. Beside gathered
+        // declarations it stays what it was, a payload appended to their code
+        // inside the one enclosure.
+        bool authored_synopsis = false;
+        bool gathered_code     = false;
+    };
+
+    db::DocEvent classify_one(const RawItem& item) const { return classify(item, unit_); }
+    void append_deduction_guides(db::DocEvent& event, const clang::Decl* decl, std::span<const RawItem> after) const;
+    void boundary_diagnostic(const RawItem& opener, std::string message);
+    std::expected<RegionEnd, std::string> region_end(std::size_t open, const SectionHeader& header) const;
+    void gather_region(std::size_t open, const SectionHeader& header, const RegionEnd& end);
+    void fold_declaration(Region& region, const RawItem& item);
+    void fold_class_synopsis(Region& region, db::SynopsisDecl& synopsis, const std::string& nested);
+    void fold_entity_wording(Region&                         region,
+                             db::ItemDecl&                   item_decl,
+                             const RawItem&                  item,
+                             const lowering::ItemDirectives& directives,
+                             const std::string&              nested);
+    void fold_comment(Region& region, const RawItem& item);
+
+    const UnitContext&        unit_;
+    bool                      drop_parameter_names_;
+    std::span<const RawItem>  raw_items_;
+    std::vector<db::DocEvent> events_;
+};
+
+// The draft writes a class template's deduction guides in the class's
+// synopsis, after the class and inside the same namespace (issue #384): the
+// guides declared right after a class template, before the next declaration
+// of anything else or the next structure comment, join its extracted
+// synopsis. A gathered header synopsis writes them as its own declarations
+// instead, and an authored synopsis is left as written.
+void EventFold::append_deduction_guides(db::DocEvent&            event,
+                                        const clang::Decl*       decl,
+                                        std::span<const RawItem> after) const {
+    auto*       synopsis = std::get_if<db::SynopsisDecl>(&event);
+    const auto* tmpl     = llvm::dyn_cast_if_present<clang::ClassTemplateDecl>(decl);
+    if (synopsis == nullptr || synopsis->exact || synopsis->synopsis.code.text.empty() || tmpl == nullptr ||
+        synopsis->synopsis.declared)
+        return;
+    const auto guide_of = [&](const RawItem& item) {
+        const clang::Decl* candidate = item.decl;
+        if (const auto* fn_tmpl = llvm::dyn_cast_if_present<clang::FunctionTemplateDecl>(candidate))
+            candidate = fn_tmpl->getTemplatedDecl();
+        const auto* guide = llvm::dyn_cast_if_present<clang::CXXDeductionGuideDecl>(candidate);
+        return guide != nullptr && guide->getDeducedTemplate()->getCanonicalDecl() == tmpl->getCanonicalDecl();
+    };
+    const auto structure = [](const RawItem& item) {
+        return item.decl == nullptr &&
+               (parse_rsec(item.comment_text).has_value() || section_end_fence(item.comment_text).has_value());
+    };
+    const auto run = std::ranges::find_if(
+        after, [&](const RawItem& item) { return item.decl != nullptr ? !guide_of(item) : structure(item); });
+    std::ranges::for_each(std::ranges::subrange(after.begin(), run), [&](const RawItem& item) {
+        if (item.decl != nullptr && !suppresses_generated_entity(docblock_directives(item.decl, unit_.code.sm)))
+            append_synopsis_code(
+                synopsis->synopsis.code,
+                extract_header_declaration(item.decl, unit_.code, {.drop_parameter_names = drop_parameter_names_}));
+    });
+}
+
+void EventFold::boundary_diagnostic(const RawItem& opener, std::string message) {
+    const auto [file, local] = unit_.doc.locate(opener.offset);
+    events_.push_back(db::Ignored{{db::Diagnostic{beman::specgen::Severity::Warning,
+                                                  unit_.code.sm.getLineNumber(file, local),
+                                                  std::move(message),
+                                                  diagnostic_file_name(unit_.code.sm, file)}}});
+}
+
+// The END fence that closes the header synopsis opened at `open`, or why
+// there is none: the first structural conflict, or no fence at all.
+std::expected<EventFold::RegionEnd, std::string> EventFold::region_end(std::size_t          open,
+                                                                       const SectionHeader& header) const {
+    // substrate generic algorithm: bounded lookahead for the first
+    // structural conflict or exact matching END fence.
+    for (std::size_t j = open + 1; j < raw_items_.size(); ++j) {
+        const RawItem& candidate = raw_items_[j];
+        if (candidate.decl != nullptr)
+            continue;
+        if (const auto nested = parse_rsec(candidate.comment_text); nested)
+            return std::unexpected(std::format(
+                "header synopsis [{}] is not closed before section [{}]", header.stable, nested->value.stable));
+        const auto end = section_end_fence(candidate.comment_text);
+        if (!end)
+            continue;
+        if (end->stable != header.stable)
+            return std::unexpected(
+                std::format("header synopsis [{}] has mismatched END [{}]", header.stable, end->stable));
+        return RegionEnd{j, *end};
+    }
+    return std::unexpected(std::format("header synopsis [{}] has no matching END", header.stable));
+}
+
+std::vector<db::DocEvent> EventFold::run() && {
+    // substrate generic algorithm: a stateful source-order fold whose steps
+    // consume either one ordinary item or a complete bounded synopsis range.
+    for (std::size_t i = 0; i < raw_items_.size();) {
+        const RawItem&               opener = raw_items_[i];
+        std::optional<SectionHeader> header;
+        if (opener.decl == nullptr)
+            if (const auto parsed_header = parse_rsec(opener.comment_text))
+                header = parsed_header->value;
+        if (!header || !std::string_view(header->stable).ends_with(".syn")) {
+            events_.push_back(classify_one(opener));
+            append_deduction_guides(events_.back(), opener.decl, raw_items_.subspan(i + 1));
+            ++i;
+            continue;
+        }
+
+        const std::expected<RegionEnd, std::string> end = region_end(i, *header);
+        events_.push_back(classify_one(opener));
+        if (!end) {
+            boundary_diagnostic(opener, end.error());
+            ++i;
+            continue;
+        }
+        gather_region(i, *header, *end);
+        i = end->index + 1;
+    }
+    return std::move(events_);
+}
+
+void EventFold::gather_region(std::size_t open, const SectionHeader& header, const RegionEnd& end) {
+    Region region;
+    region.gathered.offset = raw_items_[open].offset + 1;
+    // substrate generic algorithm: a source-order fold composing semantic
+    // CodeText fragments while the outer cursor skips the consumed range.
+    for (std::size_t j = open + 1; j <= end.index; ++j) {
+        RawItem item = raw_items_[j];
+        if (j == end.index)
+            item.comment_text.resize(end.fence.line_begin);
+        if (item.decl != nullptr)
+            fold_declaration(region, item);
+        else
+            fold_comment(region, item);
+    }
+    region.gathered.synopsis.code = region.runs.finish();
+    // An authored-only region is not a gathered one: it is the section it
+    // would be under any other name, so its synopsis is left exactly as
+    // written and its fence closes it (design §3.2). A helper written after
+    // `/// END [x.syn]` then returns to the enclosing frame instead of
+    // landing in the header synopsis's fragment. The gatherer consumed the
+    // fence, so the close is pushed here. A gathered region's fence only
+    // bounds the gather, as it always has: headers nest their class
+    // subclauses beneath a gathered `.syn` section, and closing it would lift
+    // every one of them out.
+    const bool authored_only = region.authored_synopsis && !region.gathered_code;
+    region.gathered.exact    = authored_only;
+    events_.push_back(std::move(region.gathered));
+    events_.append_range(std::move(region.extras));
+    if (authored_only) {
+        const RawItem& closer       = raw_items_[end.index];
+        const unsigned fence_offset = closer.offset + static_cast<unsigned>(end.fence.line_begin);
+        const auto [file, local]    = unit_.doc.locate(fence_offset);
+        events_.push_back(db::SectionClose{
+            header.stable, unit_.code.sm.getLineNumber(file, local), diagnostic_file_name(unit_.code.sm, file)});
+    }
+}
+
+void EventFold::fold_declaration(Region& region, const RawItem& item) {
+    const CodeContext& cc = unit_.code;
+    region.consumed_end =
+        std::max(region.consumed_end, unit_.doc.offset(cc.sm, cc.end_of_token(item.decl->getEndLoc())));
+    const lowering::ItemDirectives directives = docblock_directives(item.decl, cc.sm);
+    const std::string nested     = rendered_namespace(item.decl, cc.ns_drop_set, unit_.specified_set).definition;
+    db::DocEvent      classified = classify_one(item);
+    if (auto* synopsis = std::get_if<db::SynopsisDecl>(&classified);
+        synopsis != nullptr && !synopsis->synopsis.code.text.empty()) {
+        fold_class_synopsis(region, *synopsis, nested);
+        return;
+    }
+    if (auto* ignored = std::get_if<db::Ignored>(&classified))
+        region.gathered.diagnostics.append_range(std::move(ignored->diagnostics));
+    if (auto* item_decl = std::get_if<db::ItemDecl>(&classified))
+        fold_entity_wording(region, *item_decl, item, directives, nested);
+    if (!suppresses_generated_entity(directives) && is_first_declaration(item.decl, cc.sm)) {
+        // The marker masks the declaration here exactly as it does outside
+        // the region (issue #55): a customization point object belongs in the
+        // header synopsis, so a masked variable is inside one by
+        // construction, and that is where the mask stopped being applied.
+        region.gathered_code = true;
+        AttachedItem marked;
+        attach_docblock(marked, item.decl, cc.sm);
+        const VariableMask mask = variable_seebelow_mask(item.decl, marked.directives, marked.grouping_line);
+        std::optional<clang::SourceRange> see_below;
+        if (marked.directives.seebelow && !marked.directives.seebelow_target)
+            see_below = definition_mask_range(item.decl, cc);
+        region.runs.append(
+            extract_header_declaration(item.decl,
+                                       cc,
+                                       {.indent             = nested.empty() ? kNamespaceIndent : 2 * kNamespaceIndent,
+                                        .constraints_stated = &unit_.synopsis.constraints_stated,
+                                        .omit               = omit_target(marked.directives),
+                                        .drop_parameter_names = drop_parameter_names_},
+                                       {.unspecified = mask.unspecified, .see_below = see_below}),
+            nested);
+    }
+}
+
+// A class defined in the region: its synopsis joins the region's code.
+void EventFold::fold_class_synopsis(Region& region, db::SynopsisDecl& synopsis, const std::string& nested) {
+    // A class defined inside a nested block is formatted for one enclosure
+    // and indented for two, so a line of its synopsis that reached the
+    // draft's width lands two columns past it; a declaration extracted in
+    // fold_declaration is formatted at the depth it will have. Classes a
+    // header synopsis defines are rare enough (the draft's are forward
+    // declarations) to take that rather than teach classify where it is
+    // being called from.
+    region.runs.append(std::move(synopsis.synopsis.code), nested);
+    region.gathered_code = true;
+    region.gathered.diagnostics.append_range(std::move(synopsis.diagnostics));
+    // The class's routed in-class members ride along. They are not part of
+    // the gathered synopsis -- build_tree scatters each to the `\rSec` its
+    // `\ref` names, the same as for a class outside the region -- but the
+    // fold owns the only event they can travel on, and taking the code alone
+    // dropped them and their descriptions with it (issue #34), leaving the
+    // target section empty.
+    region.gathered.pending.append_range(std::move(synopsis.pending));
+    // And the coverage roster, which the gathered node used to carry none
+    // of: a class folded into a region was not coverage-checked at all, and
+    // `--validate` could not say so because the evidence never reached it
+    // (issue #45). Each entry names the class that declared it, so several
+    // classes' entries share this node without a finding losing track of
+    // whose member it is about.
+    region.gathered.synopsis.roster.append_range(std::move(synopsis.synopsis.roster));
+    // Only the class's own *unrouted* wording travels this way, in an event
+    // built for it rather than the classified one with its taken fields left
+    // behind: append_range over an rvalue container copies, so forwarding the
+    // whole event would scatter every routed member and report every finding
+    // a second time. An `\at` on the class emptied both fields into `pending`
+    // before the fold saw them, so this pushes nothing then and the wording
+    // rides the gathered node's own pending list to the section it named
+    // (issue #98). build_tree pushes no node for the synopsis itself, whose
+    // code really has been moved out.
+    if (!synopsis.opening.empty() || synopsis.general || beman::specgen::ir::has_description(synopsis.descr) ||
+        synopsis.descr_as_draft) {
+        db::SynopsisDecl class_extra;
+        class_extra.offset         = synopsis.offset;
+        class_extra.opening        = std::move(synopsis.opening);
+        class_extra.general        = std::move(synopsis.general);
+        class_extra.descr          = std::move(synopsis.descr);
+        class_extra.descr_as_draft = synopsis.descr_as_draft;
+        class_extra.descr_covers   = std::move(synopsis.descr_covers);
+        region.extras.push_back(std::move(class_extra));
+    }
+}
+
+// A namespace entity's wording, when the region takes its declaration.
+void EventFold::fold_entity_wording(Region&                         region,
+                                    db::ItemDecl&                   item_decl,
+                                    const RawItem&                  item,
+                                    const lowering::ItemDirectives& directives,
+                                    const std::string&              nested) {
+    // A misspelled tag is a typo whether or not the wording it belongs to
+    // finds a home, and this is the only place left to report it from.
+    region.gathered.diagnostics.append_range(std::move(item_decl.diagnostics));
+    // The region takes the declaration. It used to take the description with
+    // it and drop it (issue #69) -- silently, and with no roster entry behind
+    // it, so coverage could not report the loss either. A described entity's
+    // wording travels instead, the way a folded-in class's members do: routed
+    // by `\at`, else by the `\ref` group header standing over it, to the
+    // section that should hold it. A range adaptor object is the case with no
+    // way around this -- a variable with an initializer has no out-of-line
+    // definition to carry its description into a later section, and moving
+    // its declaration out of the region would take it out of the header
+    // synopsis, where the draft puts it. Unrouted, the wording rides out
+    // beside the synopsis, which is where it lexically is. A declaration with
+    // nothing to say contributes only its declaration, exactly as before: a
+    // masked customization point object is the common case.
+    if (!beman::specgen::ir::has_description(item_decl.item.descr) && !item_decl.item.as_draft && !directives.also &&
+        !item_decl.group_id && !item_decl.also_target &&
+        !(item_decl.wants_join && function_or_template(item.decl) != nullptr))
+        return;
+    // An out-of-line member definition belongs to its class's group, not to
+    // whatever namespace-scope header was last seen (issue #77): in the house
+    // style the definition carries the wording, and its `\ref` group is
+    // written in the class body beside the declaration.
+    std::string inherited      = region.current_ref;
+    std::string grouping_scope = std::format("gathered:{}", nested);
+    if (const clang::FunctionDecl* fn = as_out_of_line_member(item.decl)) {
+        const clang::FunctionDecl* in_class = fn->getFirstDecl();
+        if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(in_class->getLexicalDeclContext())) {
+            grouping_scope =
+                std::format("gathered-record:{}", record->getCanonicalDecl()->getLocation().getRawEncoding());
+            inherited =
+                ClassRefGroups(record, unit_.code).section_for(unit_.code.file_offset(in_class->getBeginLoc()));
+        }
+    }
+    const std::string section = directives.at_anchor.value_or(inherited);
+    if (section.empty()) {
+        region.extras.push_back(std::move(item_decl));
+        return;
+    }
+    // The roster entry is what makes a route checkable: build_tree drops a
+    // pending item whose section no `\rSec` opens, and the entry is the only
+    // record that the request was made (§9's dangling-route rule, which reads
+    // exactly this). Without it a typo in an `\at` or a `\ref` header loses
+    // the wording as silently as not routing it at all did, and a namespace
+    // entity has no other roster entry to be caught by.
+    const auto* named = llvm::dyn_cast<clang::NamedDecl>(item.decl);
+    region.gathered.synopsis.roster.push_back(ir::SynopsisEntry{
+        named != nullptr ? named->getNameAsString() : std::string{},
+        ir::Disposition::Routed,
+        section,
+        llvm::isa<clang::FunctionDecl>(item.decl) ? ir::MemberKind::Function : ir::MemberKind::Data});
+    region.gathered.pending.push_back(db::PendingItem{section,
+                                                      item_decl.placement_key,
+                                                      std::move(item_decl.item),
+                                                      item_decl.wants_join,
+                                                      std::move(item_decl.group_id),
+                                                      std::move(item_decl.also_target),
+                                                      item_decl.grouping_line,
+                                                      std::move(grouping_scope)});
+}
+
+void EventFold::fold_comment(Region& region, const RawItem& item) {
+    if (item.comment_text.empty() || item.offset < region.consumed_end)
+        return;
+
+    db::DocEvent classified = classify_one(item);
+    if (auto* ignored = std::get_if<db::Ignored>(&classified))
+        region.gathered.diagnostics.append_range(std::move(ignored->diagnostics));
+    if (std::holds_alternative<db::SectionProse>(classified)) {
+        // Like class wording, detached prose follows the assembled synopsis
+        // and retains its source order among wording nodes.
+        region.extras.push_back(std::move(classified));
+        return;
+    }
+    if (auto* synopsis = std::get_if<db::SynopsisDecl>(&classified)) {
+        region.authored_synopsis = region.authored_synopsis || synopsis->exact;
+        region.gathered_code     = region.gathered_code || !synopsis->exact;
+        region.runs.append_comment(std::move(synopsis->synopsis.code));
+        region.gathered.diagnostics.append_range(std::move(synopsis->diagnostics));
+        return;
+    }
+    std::string refs     = region_comment_lines(item.comment_text, region.current_ref);
+    region.gathered_code = region.gathered_code || !refs.empty();
+    region.runs.append_comment(header_comment_code(std::move(refs)));
+}
+
 } // namespace
 
 std::expected<db::BuildResult, BuildFailure> build_document(std::string_view    header_path,
@@ -214,97 +772,10 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     std::vector<std::pair<std::string, std::string>>&        source_uses        = harvested->unextracted_uses;
     const SourceMarkupMap                                    source_markup =
         match_source_markup(decls, sm, header_path, source_items, source_diagnostics);
-    std::ranges::for_each(source_markup, [&](const auto& entry) {
-        const auto& [decl, markup] = entry;
-        if (suppresses_generated_entity(markup->attached.directives))
-            omit_set.insert(decl);
-        if (const std::optional<DeclarationMask> mask = declaration_mask(markup->attached.directives))
-            mask_map.emplace(decl, *mask);
-        if (markup->attached.directives.freestanding_deleted)
-            freestanding_map.emplace(decl, FreestandingKind::Deleted);
-        else if (markup->attached.directives.freestanding)
-            freestanding_map.emplace(decl, FreestandingKind::Freestanding);
-        // A definition in a source file gets its item like any other, and
-        // its itemdecl drops the clause on the same terms (issue #281).
-        if (!markup->attached.directives.constraints_in_decl &&
-            !suppresses_generated_entity(markup->attached.directives))
-            constraints_stated.insert(decl);
-    });
+    merge_source_markers(source_markup, omit_set, mask_map, freestanding_map, constraints_stated);
 
-    // The docblock ranges some declaration consumed — top-level decls and
-    // class members alike, since every comment in the file becomes a RawItem
-    // below. classify() leaves attached markup to its declaration's event,
-    // avoiding duplicate nodes and diagnostics (issues #4, #216).
-    AttachedCommentRanges attached_comments;
-    const auto            note_attached_docblock = [&](const clang::Decl* decl) {
-        const clang::RawComment* rc = attached_raw_comment(decl);
-        if (rc == nullptr || !is_docblock_comment(rc->getRawText(sm)))
-            return;
-        const auto [begin_file, begin] = sm.getDecomposedLoc(sm.getFileLoc(rc->getBeginLoc()));
-        const auto [end_file, end]     = sm.getDecomposedLoc(rc->getEndLoc());
-        if (begin_file == end_file && doc.contains(begin_file))
-            attached_comments.emplace_back(doc.offset_in(begin_file, begin), doc.offset_in(end_file, end));
-    };
-    AttachedCommentRanges body_ranges;
-    const auto            note_declaration = [&](const clang::Decl* decl) {
-        note_attached_docblock(decl);
-        const clang::FunctionDecl* fn = member_function_or_template(decl);
-        if (fn == nullptr)
-            return;
-        // A FriendDecl's template owns its markup even when Clang cannot
-        // attach that comment to the friend wrapper (requires-expressions).
-        note_attached_docblock(fn);
-        if (fn->getBody() == nullptr)
-            return;
-        const clang::Stmt* body        = fn->getBody();
-        const auto [begin_file, begin] = sm.getDecomposedLoc(sm.getFileLoc(body->getBeginLoc()));
-        const auto [end_file, end]     = sm.getDecomposedLoc(body->getEndLoc());
-        if (begin_file == end_file && doc.contains(begin_file))
-            body_ranges.emplace_back(doc.offset_in(begin_file, begin), doc.offset_in(end_file, end));
-    };
-    // substrate generic algorithm: record ownership for each processed declaration.
-    for (const clang::Decl* decl : decls) {
-        note_declaration(decl);
-        if (const clang::CXXRecordDecl* record = as_record_decl(decl);
-            record != nullptr && record->isThisDeclarationADefinition())
-            // substrate generic algorithm: class members feed the same ownership collector.
-            for (const RealRecordMember& member : real_record_members(record))
-                note_declaration(member.decl);
-    }
-    // substrate generic algorithm: namespace markup is consumed by the specified pre-pass.
-    for (const clang::NamespaceDecl* ns : specified.marked)
-        note_attached_docblock(ns);
-
-    std::vector<RawItem> raw_items;
-    raw_items.reserve(decls.size());
-    raw_items.append_range(decls | std::views::transform([&](clang::Decl* decl) {
-                               return RawItem{doc.offset(sm, decl->getBeginLoc()), decl, {}};
-                           }));
-    const auto collect_comments = [&](clang::FileID file) {
-        if (const std::map<unsigned, clang::RawComment*>* comments = ctx.Comments.getCommentsInFile(file)) {
-            // substrate generic algorithm: one RawComment expands to one or
-            // more RawItems, so this is a flat-map into the existing event
-            // buffer.
-            for (const auto& [offset, comment] : *comments) {
-                const unsigned position = doc.offset_in(file, offset);
-                // Body comments are deliberately stripped by extraction, not
-                // document wording awaiting an owner (design §1).
-                if (std::ranges::any_of(body_ranges, [position](const auto& r) {
-                        return position >= r.first && position <= r.second;
-                    }))
-                    continue;
-                append_structure_comment_items(raw_items, position, comment->getRawText(sm).str());
-            }
-        }
-    };
-    collect_comments(doc.main());
-    // substrate generic algorithm: a for_each-shaped walk driving
-    // collect_comments' side effect over the followed files.
-    for (const DocumentFiles::Part& part : doc.parts())
-        collect_comments(part.file);
-    // Same ordering contract as collect_interleaved (design §3.2).
-    std::stable_sort(
-        raw_items.begin(), raw_items.end(), [](const RawItem& a, const RawItem& b) { return a.offset < b.offset; });
+    const OwnedComments        owned     = owned_comments(decls, specified.marked, sm, doc);
+    const std::vector<RawItem> raw_items = collect_raw_items(decls, owned.bodies, ctx, sm, doc);
 
     // The qualifiers ns_drop_set did *not* cover, collected before the
     // pipeline goes clang-free below and attached to the finished document.
@@ -323,10 +794,6 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     // thing design §9's leakage checker needs that no node can hold.
     const std::vector<ir::BodyUse> body_uses = collect_unextracted_uses(decls, sm);
 
-    // A header synopsis is an ordinary .syn section whose source range
-    // is closed by an exact Doxygen `/// END [stable]` line. Fold that bounded
-    // range into one ordinary SynopsisDecl before the pipeline goes clang-free;
-    // no header-shaped IR node or backend path is needed.
     // Everything classify() takes about this translation unit, as one value.
     const UnitContext         unit{cc,
                                    {omit_set,
@@ -337,396 +804,9 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
                                     options.drop_synopsis_parameter_names},
                                    doc,
                                    specified_set,
-                                   attached_comments,
+                                   owned.attached,
                                    source_markup};
-    std::vector<db::DocEvent> events;
-    const auto                classify_one = [&](const RawItem& item) { return classify(item, unit); };
-    // The draft writes a class template's deduction guides in the class's
-    // synopsis, after the class and inside the same namespace (issue #384):
-    // the guides declared right after a class template, before the next
-    // declaration of anything else or the next structure comment, join its
-    // extracted synopsis. A gathered header synopsis writes them as its own
-    // declarations instead, and an authored synopsis is left as written.
-    const auto append_deduction_guides = [&](db::DocEvent& event, const clang::Decl* decl, std::span<RawItem> after) {
-        auto*       synopsis = std::get_if<db::SynopsisDecl>(&event);
-        const auto* tmpl     = llvm::dyn_cast_if_present<clang::ClassTemplateDecl>(decl);
-        if (synopsis == nullptr || synopsis->exact || synopsis->synopsis.code.text.empty() || tmpl == nullptr ||
-            synopsis->synopsis.declared)
-            return;
-        const auto guide_of = [&](const RawItem& item) {
-            const clang::Decl* candidate = item.decl;
-            if (const auto* fn_tmpl = llvm::dyn_cast_if_present<clang::FunctionTemplateDecl>(candidate))
-                candidate = fn_tmpl->getTemplatedDecl();
-            const auto* guide = llvm::dyn_cast_if_present<clang::CXXDeductionGuideDecl>(candidate);
-            return guide != nullptr && guide->getDeducedTemplate()->getCanonicalDecl() == tmpl->getCanonicalDecl();
-        };
-        const auto structure = [](const RawItem& item) {
-            return item.decl == nullptr &&
-                   (parse_rsec(item.comment_text).has_value() || section_end_fence(item.comment_text).has_value());
-        };
-        const auto run = std::ranges::find_if(
-            after, [&](const RawItem& item) { return item.decl != nullptr ? !guide_of(item) : structure(item); });
-        std::ranges::for_each(std::ranges::subrange(after.begin(), run), [&](const RawItem& item) {
-            if (item.decl != nullptr && !suppresses_generated_entity(docblock_directives(item.decl, sm)))
-                append_synopsis_code(
-                    synopsis->synopsis.code,
-                    extract_header_declaration(
-                        item.decl, cc, {.drop_parameter_names = options.drop_synopsis_parameter_names}));
-        });
-    };
-    const auto boundary_diagnostic = [&](const RawItem& opener, std::string message) {
-        const auto [file, local] = doc.locate(opener.offset);
-        events.push_back(db::Ignored{{db::Diagnostic{beman::specgen::Severity::Warning,
-                                                     sm.getLineNumber(file, local),
-                                                     std::move(message),
-                                                     diagnostic_file_name(sm, file)}}});
-    };
-
-    // substrate generic algorithm: a stateful source-order fold whose steps
-    // consume either one ordinary item or a complete bounded synopsis range.
-    for (std::size_t i = 0; i < raw_items.size();) {
-        const RawItem&               opener = raw_items[i];
-        std::optional<SectionHeader> header;
-        if (opener.decl == nullptr)
-            if (const auto parsed_header = parse_rsec(opener.comment_text))
-                header = parsed_header->value;
-        if (!header || !std::string_view(header->stable).ends_with(".syn")) {
-            events.push_back(classify_one(opener));
-            append_deduction_guides(events.back(), opener.decl, std::span(raw_items).subspan(i + 1));
-            ++i;
-            continue;
-        }
-
-        std::optional<std::size_t>     close_index;
-        std::optional<SectionEndFence> close;
-        std::optional<std::string>     boundary_error;
-        // substrate generic algorithm: bounded lookahead for the first
-        // structural conflict or exact matching END fence.
-        for (std::size_t j = i + 1; j < raw_items.size(); ++j) {
-            const RawItem& candidate = raw_items[j];
-            if (candidate.decl != nullptr)
-                continue;
-            if (const auto nested = parse_rsec(candidate.comment_text); nested) {
-                boundary_error = std::format(
-                    "header synopsis [{}] is not closed before section [{}]", header->stable, nested->value.stable);
-                break;
-            }
-            const auto end = section_end_fence(candidate.comment_text);
-            if (!end)
-                continue;
-            if (end->stable != header->stable) {
-                boundary_error =
-                    std::format("header synopsis [{}] has mismatched END [{}]", header->stable, end->stable);
-                break;
-            }
-            close_index = j;
-            close       = end;
-            break;
-        }
-
-        events.push_back(classify_one(opener));
-        if (!close_index) {
-            boundary_diagnostic(
-                opener,
-                boundary_error.value_or(std::format("header synopsis [{}] has no matching END", header->stable)));
-            ++i;
-            continue;
-        }
-
-        db::SynopsisDecl gathered;
-        gathered.offset = opener.offset + 1;
-        // The furthest end offset of any declaration this fold has consumed.
-        // A comment before it sits *inside* that declaration's extracted
-        // text — an in-class `\ref` group header, most commonly — and the
-        // extraction already carries it, so appending it again as a
-        // standalone group header rendered it twice (issue #31).
-        unsigned consumed_end = 0;
-        // What a folded-in declaration keeps that the gathered node cannot
-        // hold. For a class: its class-general paragraph (design §5.2) and its
-        // own description (issue #18), when an `\at` on the class has not
-        // routed them out through `pending` already (issue #98) -- unrouted,
-        // both belong beside their class's synopsis, in whatever section is
-        // open, and the gathered node has one slot for each while a region may
-        // hold several classes, so they travel on as their own events instead
-        // of being merged (issue #41). For a namespace entity: its whole
-        // wording, when nothing routes it elsewhere (issue #69). Pushed after
-        // the gathered node, in source order, which is where their offsets
-        // place them anyway.
-        std::vector<db::DocEvent> extras;
-        // The stable name of the `\ref` group header standing over the
-        // declaration being folded, or empty. The in-class equivalent
-        // (collect_inclass_items) reads the same headers out of the class
-        // body; here the fold walks past them in source order, so the last one
-        // seen is the one in force.
-        std::string current_ref;
-        // The region's code, by nested namespace (design §3.5, issue #209): a
-        // declaration in a specified namespace below the document's own goes
-        // into that namespace's block, and the blocks open and close in source
-        // order, which is what the enclosing `namespace std {` then indents.
-        NamespaceRuns runs;
-        // Whether the region holds an authored synopsis and nothing gathered
-        // (issue #284). A detached `\verbatim-synopsis` in an otherwise empty
-        // region *is* the header synopsis, the author's whole text with its
-        // own namespace, as it is in a section of any other name; it used to
-        // be wrapped in a second `namespace std {`. Beside gathered
-        // declarations it stays what it was, a payload appended to their code
-        // inside the one enclosure.
-        bool authored_synopsis = false;
-        bool gathered_code     = false;
-        // substrate generic algorithm: a source-order fold composing semantic
-        // CodeText fragments while the outer cursor skips the consumed range.
-        for (std::size_t j = i + 1; j <= *close_index; ++j) {
-            RawItem item = raw_items[j];
-            if (j == *close_index)
-                item.comment_text.resize(close->line_begin);
-
-            if (item.decl != nullptr) {
-                const clang::SourceLocation decl_end_tok =
-                    clang::Lexer::getLocForEndOfToken(item.decl->getEndLoc(), 0, sm, lang_opts);
-                consumed_end                              = std::max(consumed_end, doc.offset(sm, decl_end_tok));
-                const lowering::ItemDirectives directives = docblock_directives(item.decl, sm);
-                const std::string nested     = rendered_namespace(item.decl, ns_drop_set, specified_set).definition;
-                db::DocEvent      classified = classify_one(item);
-                if (auto* synopsis = std::get_if<db::SynopsisDecl>(&classified);
-                    synopsis != nullptr && !synopsis->synopsis.code.text.empty()) {
-                    // A class defined inside a nested block is formatted for
-                    // one enclosure and indented for two, so a line of its
-                    // synopsis that reached the draft's width lands two
-                    // columns past it; a declaration extracted below is
-                    // formatted at the depth it will have. Classes a header
-                    // synopsis defines are rare enough (the draft's are
-                    // forward declarations) to take that rather than teach
-                    // classify where it is being called from.
-                    runs.append(std::move(synopsis->synopsis.code), nested);
-                    gathered_code = true;
-                    gathered.diagnostics.append_range(std::move(synopsis->diagnostics));
-                    // The class's routed in-class members ride along. They
-                    // are not part of the gathered synopsis -- build_tree
-                    // scatters each to the `\rSec` its `\ref` names, the
-                    // same as for a class outside the region -- but the fold
-                    // owns the only event they can travel on, and taking the
-                    // code alone dropped them and their descriptions with it
-                    // (issue #34), leaving the target section empty.
-                    gathered.pending.append_range(std::move(synopsis->pending));
-                    // And the coverage roster, which the gathered node used to
-                    // carry none of: a class folded into a region was not
-                    // coverage-checked at all, and `--validate` could not say
-                    // so because the evidence never reached it (issue #45).
-                    // Each entry names the class that declared it, so several
-                    // classes' entries share this node without a finding
-                    // losing track of whose member it is about.
-                    gathered.synopsis.roster.append_range(std::move(synopsis->synopsis.roster));
-                    // Only the class's own *unrouted* wording travels this
-                    // way, in an event built for it rather than the classified
-                    // one with its taken fields left behind: append_range over
-                    // an rvalue container copies, so forwarding the whole event
-                    // would scatter every routed member and report every
-                    // finding a second time. An `\at` on the class emptied
-                    // both fields into `pending` before the fold saw them, so
-                    // this pushes nothing then and the wording rides the
-                    // gathered node's own pending list to the section it named
-                    // (issue #98). build_tree pushes no node for the synopsis
-                    // itself, whose code really has been moved out.
-                    if (!synopsis->opening.empty() || synopsis->general ||
-                        beman::specgen::ir::has_description(synopsis->descr) || synopsis->descr_as_draft) {
-                        db::SynopsisDecl class_extra;
-                        class_extra.offset         = synopsis->offset;
-                        class_extra.opening        = std::move(synopsis->opening);
-                        class_extra.general        = std::move(synopsis->general);
-                        class_extra.descr          = std::move(synopsis->descr);
-                        class_extra.descr_as_draft = synopsis->descr_as_draft;
-                        class_extra.descr_covers   = std::move(synopsis->descr_covers);
-                        extras.push_back(std::move(class_extra));
-                    }
-                } else {
-                    if (auto* ignored = std::get_if<db::Ignored>(&classified))
-                        gathered.diagnostics.append_range(std::move(ignored->diagnostics));
-                    if (auto* item_decl = std::get_if<db::ItemDecl>(&classified)) {
-                        // A misspelled tag is a typo whether or not the
-                        // wording it belongs to finds a home, and this is the
-                        // only place left to report it from.
-                        gathered.diagnostics.append_range(std::move(item_decl->diagnostics));
-                        // The region takes the declaration. It used to take
-                        // the description with it and drop it (issue #69) --
-                        // silently, and with no roster entry behind it, so
-                        // coverage could not report the loss either. A
-                        // described entity's wording travels instead, the way
-                        // a folded-in class's members do: routed by `\at`,
-                        // else by the `\ref` group header standing over it,
-                        // to the section that should hold it. A range adaptor
-                        // object is the case with no way around this -- a
-                        // variable with an initializer has no out-of-line
-                        // definition to carry its description into a later
-                        // section, and moving its declaration out of the
-                        // region would take it out of the header synopsis,
-                        // where the draft puts it. Unrouted, the wording rides
-                        // out beside the synopsis, which is where it lexically
-                        // is. A declaration with nothing to say contributes
-                        // only its declaration, exactly as before: a masked
-                        // customization point object is the common case.
-                        if (beman::specgen::ir::has_description(item_decl->item.descr) || item_decl->item.as_draft ||
-                            directives.also || item_decl->group_id || item_decl->also_target ||
-                            (item_decl->wants_join && function_or_template(item.decl) != nullptr)) {
-                            // An out-of-line member definition belongs to its
-                            // class's group, not to whatever namespace-scope
-                            // header was last seen (issue #77): in the house
-                            // style the definition carries the wording, and
-                            // its `\ref` group is written in the class body
-                            // beside the declaration.
-                            std::string inherited      = current_ref;
-                            std::string grouping_scope = std::format("gathered:{}", nested);
-                            if (const clang::FunctionDecl* fn = as_out_of_line_member(item.decl)) {
-                                const clang::FunctionDecl* in_class = fn->getFirstDecl();
-                                if (const auto* record =
-                                        llvm::dyn_cast<clang::CXXRecordDecl>(in_class->getLexicalDeclContext())) {
-                                    grouping_scope =
-                                        std::format("gathered-record:{}",
-                                                    record->getCanonicalDecl()->getLocation().getRawEncoding());
-                                    inherited =
-                                        ClassRefGroups(record, Source{sm, lang_opts})
-                                            .section_for(
-                                                sm.getDecomposedLoc(sm.getFileLoc(in_class->getBeginLoc())).second);
-                                }
-                            }
-                            const std::string section = directives.at_anchor.value_or(inherited);
-                            if (section.empty()) {
-                                extras.push_back(std::move(*item_decl));
-                            } else {
-                                // The roster entry is what makes a route
-                                // checkable: build_tree drops a pending item
-                                // whose section no `\rSec` opens, and the
-                                // entry is the only record that the request
-                                // was made (§9's dangling-route rule, which
-                                // reads exactly this). Without it a typo in an
-                                // `\at` or a `\ref` header loses the wording
-                                // as silently as not routing it at all did,
-                                // and a namespace entity has no other roster
-                                // entry to be caught by.
-                                const auto* named = llvm::dyn_cast<clang::NamedDecl>(item.decl);
-                                gathered.synopsis.roster.push_back(ir::SynopsisEntry{
-                                    named != nullptr ? named->getNameAsString() : std::string{},
-                                    ir::Disposition::Routed,
-                                    section,
-                                    llvm::isa<clang::FunctionDecl>(item.decl) ? ir::MemberKind::Function
-                                                                              : ir::MemberKind::Data});
-                                gathered.pending.push_back(db::PendingItem{section,
-                                                                           item_decl->placement_key,
-                                                                           std::move(item_decl->item),
-                                                                           item_decl->wants_join,
-                                                                           std::move(item_decl->group_id),
-                                                                           std::move(item_decl->also_target),
-                                                                           item_decl->grouping_line,
-                                                                           std::move(grouping_scope)});
-                            }
-                        }
-                    }
-                    if (!suppresses_generated_entity(directives) && is_first_declaration(item.decl, sm)) {
-                        // The marker masks the declaration here exactly as it
-                        // does outside the region (issue #55): a
-                        // customization point object belongs in the header
-                        // synopsis, so a masked variable is inside one by
-                        // construction, and that is where the mask stopped
-                        // being applied.
-                        gathered_code = true;
-                        AttachedItem marked;
-                        attach_docblock(marked, item.decl, sm);
-                        const VariableMask mask =
-                            variable_seebelow_mask(item.decl, marked.directives, marked.grouping_line);
-                        std::optional<clang::SourceRange> see_below;
-                        if (marked.directives.seebelow && !marked.directives.seebelow_target)
-                            see_below = definition_mask_range(item.decl, cc);
-                        runs.append(extract_header_declaration(
-                                        item.decl,
-                                        cc,
-                                        {.indent = nested.empty() ? kNamespaceIndent : 2 * kNamespaceIndent,
-                                         .constraints_stated   = &constraints_stated,
-                                         .omit                 = omit_target(marked.directives),
-                                         .drop_parameter_names = options.drop_synopsis_parameter_names},
-                                        {.unspecified = mask.unspecified, .see_below = see_below}),
-                                    nested);
-                    }
-                }
-                continue;
-            }
-            if (item.comment_text.empty() || item.offset < consumed_end)
-                continue;
-
-            db::DocEvent classified = classify_one(item);
-            if (auto* ignored = std::get_if<db::Ignored>(&classified))
-                gathered.diagnostics.append_range(std::move(ignored->diagnostics));
-            if (std::holds_alternative<db::SectionProse>(classified)) {
-                // Like class wording, detached prose follows the assembled
-                // synopsis and retains its source order among wording nodes.
-                extras.push_back(std::move(classified));
-                continue;
-            }
-            if (auto* synopsis = std::get_if<db::SynopsisDecl>(&classified)) {
-                authored_synopsis = authored_synopsis || synopsis->exact;
-                gathered_code     = gathered_code || !synopsis->exact;
-                runs.append_comment(std::move(synopsis->synopsis.code));
-                gathered.diagnostics.append_range(std::move(synopsis->diagnostics));
-                continue;
-            }
-
-            // Of ordinary comments, only draft synopsis group headers are
-            // semantic here. Markup, Doxygen, and namespace-closing comments
-            // are source scaffolding and do not enter the gathered node.
-            std::string refs;
-            std::size_t line_begin = 0;
-            // substrate generic algorithm: scan physical lines so only exact
-            // draft Ref headers survive from a possibly merged RawComment.
-            while (line_begin <= item.comment_text.size()) {
-                const std::size_t      newline  = item.comment_text.find('\n', line_begin);
-                const std::size_t      line_end = newline == std::string::npos ? item.comment_text.size() : newline;
-                const std::string_view line(item.comment_text.data() + line_begin, line_end - line_begin);
-                if (const llvm::StringRef comment = llvm::StringRef{line}.ltrim(" \t");
-                    line_vocabulary(comment) == CommentVocabulary::Draft) {
-                    if (const std::optional<std::string> ref = parse_ref(line)) {
-                        current_ref = *ref;
-                        if (!refs.empty())
-                            refs.push_back('\n');
-                        refs.append(line);
-                    } else if (const auto marker = synopsis_comment_marker(comment)) {
-                        // A comment the author marked for the synopsis
-                        // (issue #280), kept as in a class body, without its
-                        // marker. It heads no group, so the standing `\ref`
-                        // is unchanged.
-                        if (!refs.empty())
-                            refs.push_back('\n');
-                        refs.append(comment.substr(0, marker->first));
-                        refs.append(comment.substr(marker->second));
-                    }
-                }
-                if (newline == std::string::npos)
-                    break;
-                line_begin = newline + 1;
-            }
-            gathered_code = gathered_code || !refs.empty();
-            runs.append_comment(header_comment_code(std::move(refs)));
-        }
-        gathered.synopsis.code = runs.finish();
-        // An authored-only region is not a gathered one: it is the section it
-        // would be under any other name, so its synopsis is left exactly as
-        // written and its fence closes it (design §3.2). A helper written
-        // after `/// END [x.syn]` then returns to the enclosing frame instead
-        // of landing in the header synopsis's fragment. The gatherer consumed
-        // the fence, so the close is pushed here. A gathered region's fence
-        // only bounds the gather, as it always has: headers nest their class
-        // subclauses beneath a gathered `.syn` section, and closing it would
-        // lift every one of them out.
-        const bool authored_only = authored_synopsis && !gathered_code;
-        gathered.exact           = authored_only;
-        events.push_back(std::move(gathered));
-        events.append_range(std::move(extras));
-        if (authored_only) {
-            const RawItem& closer       = raw_items[*close_index];
-            const unsigned fence_offset = closer.offset + static_cast<unsigned>(close->line_begin);
-            const auto [file, local]    = doc.locate(fence_offset);
-            events.push_back(
-                db::SectionClose{header->stable, sm.getLineNumber(file, local), diagnostic_file_name(sm, file)});
-        }
-        i = *close_index + 1;
-    }
+    std::vector<db::DocEvent> events = EventFold(unit, options.drop_synopsis_parameter_names, raw_items).run();
 
     // Stages 2-3: build_tree() folds the `\rSec` frame stack into a tree,
     // grouping each frame's own `\also`/empty-descr followers onto their
