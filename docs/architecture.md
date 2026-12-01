@@ -1808,7 +1808,9 @@ The build assembles the tool from these components, each following the shared CM
   Each rule is a function of the item and the unit; a new entity rule is a new function
   and a line in the table.
 - **Header synopsis** — `frontend/header_synopsis.hpp`/`.cpp`. A gathered `.syn` region's
-  declarations and structure comments, assembled into one synopsis in `namespace std`.
+  declarations and structure comments, assembled into one synopsis in `namespace std`;
+  `extract_header_declaration` takes the masks and a `HeaderDeclarationForm`. The fold
+  that gathers a region is `build_document.cpp`'s, as part of stage 1 over the unit.
 - **Source files** — `frontend/source_files.hpp`/`.cpp`, with `frontend/source_file.hpp`.
   Issue #149: markup harvested from out-of-line definitions in a source file's own parse.
 - **Front-end parse** — `frontend/parse_header.hpp`/`.cpp`. §3.1's one parse path:
@@ -1842,12 +1844,15 @@ The build assembles the tool from these components, each following the shared CM
   `build_omit_set`, `build_expos_set`, `build_namespace_drop_set`, `build_seebelow_map`,
   `build_freestanding_map`, `build_specified_namespace_set`; and §3.5's namespace
   projections, `rendered_namespace` and `declarator_qualifier`.
-- **Code context** — `frontend/code_context.hpp`. `CodeContext`: the four things it takes
-  to turn a range of the source into the code the document shows, travelling as one value:
-  the `SourceManager` and `LangOptions` the text is read with, and the namespace drop set
-  and exposition-only set it is respelled by (§3.5, §4.1). Built once per translation unit
-  after the pre-passes; the derivations, the itemdecl and synopsis extractions and the
-  attach functions take it in place of the four (issue #447).
+- **Code context** — `frontend/code_context.hpp`. `Source`: the `SourceManager` and
+  `LangOptions` the text is read with, and the offset arithmetic over them (`offset`,
+  `file_offset`, `end_of_token`, `token_end`), taken by a function that reads source text
+  and respells nothing. `CodeContext` is a `Source` and the rest of what it takes to turn
+  a range of the source into the code the document shows, travelling as one value: the
+  namespace drop set and exposition-only set it is respelled by (§3.5, §4.1), and the
+  ranges the preprocessor skipped. Built once per translation unit after the pre-passes;
+  the derivations, the itemdecl and synopsis extractions and the attach functions take it
+  in place of its parts (issue #447).
 - **Coverage roster** — `frontend/coverage_roster.hpp`/`.cpp`. §9: `build_roster`, every
   entity a synopsis declares and its disposition.
 - **Foreign names** — `frontend/foreign_names.hpp`/`.cpp`. §9's leakage inputs: the
@@ -1873,7 +1878,11 @@ The build assembles the tool from these components, each following the shared CM
   `extract_namespace_expos_synopsis` for namespace-scope declarations, and
   `add_declaration_masks`. `SynopsisRules` is what a class synopsis shows of its class:
   the omit set, the mask and freestanding maps, the stated constraints and the two
-  rendering options, beside the `CodeContext` that says how the code is spelled.
+  rendering options, beside the `CodeContext` that says how the code is spelled. A class
+  synopsis is built by one rule per kind of member over the walk's state as one object.
+  `DeclarationMasks` is what a marker masks in a declaration's own spelling and
+  `FreestandingForm` how a free-standing declaration is written; `ExtractionEdits` is one
+  extraction's edits and sentinels, and the back-to-front apply.
 - **Merged twins** — `frontend/merged_twins.hpp`/`.cpp`. §4.3: which of a survivor's
   trailing conjuncts its `\merge`d twins cut, and the edits that cut them.
 - **Requires-clauses** — `frontend/requires_clauses.hpp`/`.cpp`. A declaration's

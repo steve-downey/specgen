@@ -3,7 +3,7 @@
 # is packaging/pypi/, which owns the name `beman-specgen` on PyPI.
 [project]
 name = "beman-specgen-dev"
-version = "0.58.8"
+version = "0.58.9"
 description = "Spec Generator"
 readme = "README.md"
 requires-python = ">=3.13"
