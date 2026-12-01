@@ -86,7 +86,6 @@ class ClassRefGroups {
 // section must not take its diagnostics down with it.
 void collect_inclass_items(const clang::CXXRecordDecl*                               record,
                            const CodeContext&                                        cc,
-                           const SkippedRanges&                                      skipped,
                            const SourceMarkupMap&                                    source_markup,
                            std::vector<beman::specgen::document_build::PendingItem>& pending,
                            std::vector<beman::specgen::document_build::Diagnostic>&  diagnostics);

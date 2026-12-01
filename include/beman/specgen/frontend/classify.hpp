@@ -67,7 +67,6 @@ struct UnitContext {
     const DocumentFiles& doc;
     // The nested namespaces that render as interface (design §3.5, issue #209).
     const std::set<std::string>& specified_set;
-    const SkippedRanges&         skipped;
     const AttachedCommentRanges& attached_comments;
     // The items built in the source files' parses (issue #149).
     const SourceMarkupMap& source_markup;

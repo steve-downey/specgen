@@ -22,18 +22,20 @@
 
 namespace frontend = beman::specgen::frontend;
 
-TEST_CASE("code_context - a context is a view of the four it was built from") {
+TEST_CASE("code_context - a context is a view of what it was built from") {
     const std::unique_ptr<clang::ASTUnit> ast = clang::tooling::buildASTFromCode("struct s {};", "snippet.hpp");
     REQUIRE(ast != nullptr);
     const std::set<std::string>                     ns_drop_set{"std"};
     const std::map<const clang::Decl*, std::string> expos_set;
+    const frontend::SkippedRanges                   skipped;
 
-    const frontend::CodeContext cc{{ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set};
+    const frontend::CodeContext cc{{ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set, skipped};
 
     CHECK(&cc.sm == &ast->getSourceManager());
     CHECK(&cc.lang_opts == &ast->getLangOpts());
     CHECK(&cc.ns_drop_set == &ns_drop_set);
     CHECK(&cc.expos_set == &expos_set);
+    CHECK(&cc.skipped == &skipped);
 }
 
 TEST_CASE("code_context - one built from another with a member replaced shares the rest") {
@@ -41,11 +43,12 @@ TEST_CASE("code_context - one built from another with a member replaced shares t
     REQUIRE(ast != nullptr);
     const std::set<std::string>                     ns_drop_set;
     const std::map<const clang::Decl*, std::string> expos_set;
-    const frontend::CodeContext cc{{ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set};
+    const frontend::SkippedRanges                   skipped;
+    const frontend::CodeContext cc{{ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set, skipped};
 
     // What attach_function does for a definition whose parameters are renamed.
     const std::map<const clang::Decl*, std::string> renamed{{nullptr, "renamed"}};
-    const frontend::CodeContext                     body_cc{cc, cc.ns_drop_set, renamed};
+    const frontend::CodeContext                     body_cc{cc, cc.ns_drop_set, renamed, cc.skipped};
 
     CHECK(&body_cc.sm == &cc.sm);
     CHECK(&body_cc.ns_drop_set == &cc.ns_drop_set);
@@ -78,7 +81,8 @@ TEST_CASE("code_context - a context is the source it reads from") {
     REQUIRE(ast != nullptr);
     const std::set<std::string>                     ns_drop_set;
     const std::map<const clang::Decl*, std::string> expos_set;
-    const frontend::CodeContext cc{{ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set};
+    const frontend::SkippedRanges                   skipped;
+    const frontend::CodeContext cc{{ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set, skipped};
 
     const frontend::Source& src = cc;
     CHECK(&src.sm == &cc.sm);

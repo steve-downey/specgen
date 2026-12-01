@@ -499,7 +499,7 @@ db::DocEvent record_event(const RawItem&              ev,
         out.synopsis.declared_bases = base_class_members(record, unit.code.lang_opts);
     }
     out.synopsis.code = block.synopsis ? ir::CodeText{std::move(*block.synopsis), {}} : std::move(extracted);
-    collect_inclass_items(record, unit.code, unit.skipped, unit.source_markup, out.pending, out.diagnostics);
+    collect_inclass_items(record, unit.code, unit.source_markup, out.pending, out.diagnostics);
     // After collection: the roster reads the routed sections
     // collect_inclass_items just decided.
     // Build the roster before core grouping so every declaration offset still
@@ -564,7 +564,7 @@ std::optional<db::DocEvent> omitted_class_member(const RawItem& ev, const UnitCo
 // SpecItem, is_function_def == false) can neither join nor act as a group
 // primary.
 db::DocEvent function_item(const RawItem& ev, const UnitContext& unit) {
-    AttachedItem attached = build_spec_item(ev.decl, unit.code, unit.skipped, unit.specified_set);
+    AttachedItem attached = build_spec_item(ev.decl, unit.code, unit.specified_set);
     if (!attached.is_function_def) {
         // A top-level decl no arm above turned into a node. Undocumented,
         // that is the ordinary fate of an unannotated entity (design §6),

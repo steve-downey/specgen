@@ -354,7 +354,6 @@ beman::specgen::ir::CodeText extract_equiv_body(const clang::CompoundStmt*      
                                                 const clang::ASTContext&                     ctx,
                                                 const CodeContext&                           cc,
                                                 const std::map<std::string, std::string>&    expos_names,
-                                                const SkippedRanges&                         skipped,
                                                 const std::map<std::string, std::string>&    let_bindings,
                                                 const std::set<const clang::TypeAliasDecl*>& derived_lets) {
     const MandatesPrologue prologue = mandates_prologue(body);
@@ -388,8 +387,8 @@ beman::specgen::ir::CodeText extract_equiv_body(const clang::CompoundStmt*      
     const llvm::StringRef                      buffer = file_buffer(cc.sm, cc.sm.getFileLoc(first->getBeginLoc()));
     std::vector<std::pair<unsigned, unsigned>> deletions =
         namespace_qualifier_edits(const_cast<clang::CompoundStmt*>(body), cc);
-    deletions.append_range(
-        conditional_body_edits(buffer, cc.sm.getFileID(cc.sm.getFileLoc(first->getBeginLoc())), begin, end, skipped));
+    deletions.append_range(conditional_body_edits(
+        buffer, cc.sm.getFileID(cc.sm.getFileLoc(first->getBeginLoc())), begin, end, cc.skipped));
     deletions.append_range(body_comment_edits(ctx, cc, buffer, cc.sm.getFileLoc(first->getBeginLoc()), begin, end));
     deletions.append_range(removed | std::views::transform([&](const clang::DeclStmt* statement) {
                                const unsigned statement_begin = cc.file_offset(statement->getBeginLoc());
@@ -449,7 +448,6 @@ void fill_equiv_bodies(const clang::FunctionDecl*                   fn,
                        beman::specgen::ir::ItemDescr&               descr,
                        const CodeContext&                           cc,
                        const std::map<std::string, std::string>&    expos_names,
-                       const SkippedRanges&                         skipped,
                        const std::set<const clang::TypeAliasDecl*>& derived_lets) {
     namespace ir = beman::specgen::ir;
 
@@ -466,8 +464,8 @@ void fill_equiv_bodies(const clang::FunctionDecl*                   fn,
     if (body == nullptr)
         return;
 
-    const ir::CodeText code = extract_equiv_body(
-        body, fn->getASTContext(), cc, expos_names, skipped, ir::let_bindings(descr.leading), derived_lets);
+    const ir::CodeText code =
+        extract_equiv_body(body, fn->getASTContext(), cc, expos_names, ir::let_bindings(descr.leading), derived_lets);
     // substrate generic algorithm: a for_each-shaped mutation of the elements
     // it iterates, not a container rebuild -- filtering states the predicate
     // up front instead of burying it in the loop body's if, but this tree
@@ -614,7 +612,6 @@ AttachedItem attach_function(const clang::FunctionDecl* def,
                              const clang::FunctionDecl* decl_form,
                              clang::SourceLocation      friend_begin,
                              const CodeContext&         cc,
-                             const SkippedRanges&       skipped,
                              std::string_view           declarator_qualifier) {
     namespace ir       = beman::specgen::ir;
     namespace grammar  = beman::specgen::grammar;
@@ -752,7 +749,7 @@ AttachedItem attach_function(const clang::FunctionDecl* def,
     // Constraints (design §5.1): derive from the definition's own trailing
     // requires-clause unless `\constraints-in-decl` leaves it in the itemdecl.
     const auto        body_expos = with_parameter_renames(def, decl_form, cc.expos_set);
-    const CodeContext body_cc{cc, cc.ns_drop_set, body_expos};
+    const CodeContext body_cc{cc, cc.ns_drop_set, body_expos, cc.skipped};
     if (strip_requires) {
         attach_derivation(derive_constraints(def, body_cc));
     }
@@ -789,7 +786,7 @@ AttachedItem attach_function(const clang::FunctionDecl* def,
                                            ir::BodyParagraph{.text = let_paragraph(lets)});
     const std::set<const clang::TypeAliasDecl*> derived_lets =
         lets | std::views::transform(&LetBinding::alias) | std::ranges::to<std::set<const clang::TypeAliasDecl*>>();
-    fill_equiv_bodies(def, attached.item.descr, body_cc, expos_names, skipped, derived_lets);
+    fill_equiv_bodies(def, attached.item.descr, body_cc, expos_names, derived_lets);
     // \returns-expr builds its Returns element from the same body, with the
     // same expos rewriting.
     if (attached.directives.returns_expr) {
@@ -942,10 +939,7 @@ attach_static_member(const clang::NamedDecl* decl, const clang::CXXRecordDecl* r
     return attached;
 }
 
-AttachedItem build_spec_item(clang::Decl*                 decl,
-                             const CodeContext&           cc,
-                             const SkippedRanges&         skipped,
-                             const std::set<std::string>& specified_set) {
+AttachedItem build_spec_item(clang::Decl* decl, const CodeContext& cc, const std::set<std::string>& specified_set) {
     const clang::FunctionDecl* fn = llvm::dyn_cast<clang::FunctionDecl>(decl);
     if (fn == nullptr) {
         if (const auto* fn_tmpl = llvm::dyn_cast<clang::FunctionTemplateDecl>(decl))
@@ -972,7 +966,6 @@ AttachedItem build_spec_item(clang::Decl*                 decl,
                                                           home,
                                                           /*friend_begin=*/{},
                                                           cc,
-                                                          skipped,
                                                           declarator_qualifier(home, cc.ns_drop_set, specified_set));
     if (documented_free)
         attached.inclass_offset = cc.file_offset(decl->getBeginLoc());

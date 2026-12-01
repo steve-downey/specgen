@@ -177,12 +177,12 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     FreestandingMap                                 freestanding_map   = build_freestanding_map(decls, sm);
     ConstraintsStated                               constraints_stated = build_constraints_stated(decls, sm);
     const std::set<std::string>                     ns_drop_set        = build_namespace_drop_set(decls);
-    const CodeContext                               cc{{sm, lang_opts}, ns_drop_set, expos_set};
+    const SkippedRanges                             skipped            = collect_skipped_ranges(*parsed.ast);
+    const CodeContext                               cc{{sm, lang_opts}, ns_drop_set, expos_set, skipped};
     // The nested namespaces that render as interface rather than flatten
     // (design §3.5, issue #209), with the findings their docblocks drew.
     const SpecifiedNamespaces    specified     = build_specified_namespace_set(decls, ctx, sm);
     const std::set<std::string>& specified_set = specified.paths;
-    const SkippedRanges          skipped       = collect_skipped_ranges(*parsed.ast);
 
     // The source files' items (issue #149), each built in its own parse and
     // matched here to the declaration it defines. Their markers act on the
@@ -337,7 +337,6 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
                                     options.drop_synopsis_parameter_names},
                                    doc,
                                    specified_set,
-                                   skipped,
                                    attached_comments,
                                    source_markup};
     std::vector<db::DocEvent> events;

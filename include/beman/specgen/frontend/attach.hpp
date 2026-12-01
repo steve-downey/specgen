@@ -146,7 +146,6 @@ AttachedItem attach_function(const clang::FunctionDecl* def,
                              const clang::FunctionDecl* decl_form,
                              clang::SourceLocation      friend_begin,
                              const CodeContext&         cc,
-                             const SkippedRanges&       skipped,
                              std::string_view           declarator_qualifier = {});
 
 // `head` is the enclosing TypeAliasTemplateDecl for a namespace-scope alias
@@ -212,10 +211,7 @@ attach_static_member(const clang::NamedDecl* decl, const clang::CXXRecordDecl* r
 // half excludes hidden friends, which are semantic namespace functions but
 // belong to collect_inclass_items because their source declaration is in a
 // class body. Ordinary in-class definitions are handled there too.
-AttachedItem build_spec_item(clang::Decl*                 decl,
-                             const CodeContext&           cc,
-                             const SkippedRanges&         skipped,
-                             const std::set<std::string>& specified_set);
+AttachedItem build_spec_item(clang::Decl* decl, const CodeContext& cc, const std::set<std::string>& specified_set);
 
 } // namespace beman::specgen::frontend
 

@@ -148,7 +148,6 @@ std::string ClassRefGroups::section_for(unsigned offset) const {
 
 void collect_inclass_items(const clang::CXXRecordDecl*                               record,
                            const CodeContext&                                        cc,
-                           const SkippedRanges&                                      skipped,
                            const SourceMarkupMap&                                    source_markup,
                            std::vector<beman::specgen::document_build::PendingItem>& pending,
                            std::vector<beman::specgen::document_build::Diagnostic>&  diagnostics) {
@@ -292,7 +291,7 @@ void collect_inclass_items(const clang::CXXRecordDecl*                          
         if (!has_docblock(fn, cc.sm))
             continue;
 
-        AttachedItem attached = attach_function(fn, fn, friend_begin, cc, skipped);
+        AttachedItem attached = attach_function(fn, fn, friend_begin, cc);
         // The member's docblock findings, taken before any of the
         // skip conditions below: whether this member ends up with wording is
         // a separate question from whether its markup parsed cleanly, and
