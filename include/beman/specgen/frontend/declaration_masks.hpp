@@ -8,14 +8,13 @@
 #ifndef BEMAN_SPECGEN_FRONTEND_DECLARATION_MASKS_HPP
 #define BEMAN_SPECGEN_FRONTEND_DECLARATION_MASKS_HPP
 
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/markers.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
 
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
-#include <clang/Basic/LangOptions.h>
 #include <clang/Basic/SourceLocation.h>
-#include <clang/Basic/SourceManager.h>
 
 #include <array>
 #include <map>
@@ -58,13 +57,9 @@ std::optional<AliasMask> alias_mask(const grammar::Markers& markers);
 // came out with the `const` cut off entirely, and the alias mask left it
 // standing beside the placeholder (issue #39, the alias twin of #33). Falls
 // back to what the AST said when no `;` follows, rather than running on.
-clang::SourceLocation alias_last_token(const clang::TypeAliasDecl* alias,
-                                       const clang::SourceManager& sm,
-                                       const clang::LangOptions&   lang_opts);
+clang::SourceLocation alias_last_token(const clang::TypeAliasDecl* alias, const Source& src);
 
-std::optional<clang::SourceRange> alias_rhs_source_range(const clang::TypeAliasDecl* alias,
-                                                         const clang::SourceManager& sm,
-                                                         const clang::LangOptions&   lang_opts);
+std::optional<clang::SourceRange> alias_rhs_source_range(const clang::TypeAliasDecl* alias, const Source& src);
 
 // What bare `\seebelow` masks on a namespace-scope entity that is not a
 // variable: the *definition*, not the declared type. An alias's right-hand
@@ -76,8 +71,7 @@ std::optional<clang::SourceRange> alias_rhs_source_range(const clang::TypeAliasD
 // had it nowhere, and neither had it on the `\expos` standalone-synopsis path,
 // so the two markers did not compose and the leak the mask was for was
 // reported against a declaration the author had already marked (issue #50).
-std::optional<clang::SourceRange>
-definition_mask_range(const clang::Decl* decl, const clang::SourceManager& sm, const clang::LangOptions& lang_opts);
+std::optional<clang::SourceRange> definition_mask_range(const clang::Decl* decl, const Source& src);
 
 std::optional<SeeBelowTarget> seebelow_target(const grammar::Markers& markers);
 std::optional<OmitTarget>     omit_target(const grammar::Markers& markers);
@@ -87,19 +81,15 @@ std::optional<DeclarationMask> declaration_mask(const grammar::Markers& markers)
 // The bytes of `fn`'s declaration, in its file, that `target` leaves out: the
 // exception specification, or `= default`, with the blanks before it on its
 // line. Nothing when the declaration has no such part.
-std::optional<std::pair<unsigned, unsigned>> omit_byte_range(const clang::FunctionDecl*  fn,
-                                                             OmitTarget                  target,
-                                                             const clang::SourceManager& sm,
-                                                             const clang::LangOptions&   lang_opts);
+std::optional<std::pair<unsigned, unsigned>>
+omit_byte_range(const clang::FunctionDecl* fn, OmitTarget target, const Source& src);
 
 // The bytes, in its file, of each parameter name of `fn` that
 // `--synopsis-parameter-names drop` leaves out (issue #385), with the blanks
 // before it on its line. A name the declaration uses again -- in a noexcept,
 // a trailing return type or a requires-clause -- stays, and so does every
 // name of a declaration spelled through a macro.
-std::vector<std::pair<unsigned, unsigned>> parameter_name_ranges(const clang::FunctionDecl*  fn,
-                                                                 const clang::SourceManager& sm,
-                                                                 const clang::LangOptions&   lang_opts);
+std::vector<std::pair<unsigned, unsigned>> parameter_name_ranges(const clang::FunctionDecl* fn, const Source& src);
 
 std::optional<clang::SourceRange> seebelow_source_range(const clang::FunctionDecl* fn, SeeBelowTarget target);
 

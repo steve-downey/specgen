@@ -25,7 +25,6 @@
 #include <clang/AST/TypeBase.h>
 #include <clang/AST/TypeLoc.h>
 #include <clang/Basic/SourceLocation.h>
-#include <clang/Basic/SourceManager.h>
 #include <clang/Lex/Lexer.h>
 #include <llvm/Support/Casting.h>
 
@@ -133,7 +132,7 @@ beman::specgen::ir::CodeText code_rewritten(const clang::Stmt*                  
     const std::size_t                 lead       = std::min(text.find_first_not_of(whitespace), text.size());
     text.erase(0, lead);
     text.erase(text.find_last_not_of(whitespace) + 1);
-    const unsigned text_begin = cc.sm.getDecomposedLoc(range.getBegin()).second + static_cast<unsigned>(lead);
+    const unsigned            text_begin = cc.offset(range.getBegin()) + static_cast<unsigned>(lead);
     std::vector<SynopsisEdit> edits =
         namespace_qualifier_edits(walked, cc) |
         std::views::transform([](const auto& p) { return SynopsisEdit{p.first, p.second, ""}; }) |
@@ -200,8 +199,8 @@ beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr* leaf, const Cod
             // is rewritten as the value form's code is, or a `std::` qualifier
             // and an exposition-only name survived into the subject (issue
             // #126).
-            const clang::CharSourceRange subject = clang::CharSourceRange::getCharRange(
-                clang::Lexer::getLocForEndOfToken(args->getLAngleLoc(), 0, cc.sm, cc.lang_opts), args->getRAngleLoc());
+            const clang::CharSourceRange subject =
+                clang::CharSourceRange::getCharRange(cc.end_of_token(args->getLAngleLoc()), args->getRAngleLoc());
             out.push_back(ir::CodeInline{code_rewritten(concept_expr, subject, cc)});
             out.push_back(ir::TextInline{" models "});
             if (const auto found = cc.expos_set.find(concept_decl->getCanonicalDecl()); found != cc.expos_set.end()) {
@@ -240,7 +239,7 @@ std::optional<beman::specgen::ir::DescriptionElement> derive_constraints(const c
         split_conjuncts(head_clause, leaves);
     // The trailing clause less what only tells `fn` apart from a merged twin.
     const std::vector<const clang::Expr*> trailing = trailing_conjuncts(fn);
-    const std::vector<bool>               cut      = twin_cut_mask(fn, cc.sm, cc.lang_opts);
+    const std::vector<bool>               cut      = twin_cut_mask(fn, cc);
     leaves.append_range(
         std::views::zip(trailing, std::views::iota(std::size_t{0})) |
         std::views::filter([&cut](const auto& leaf) { return cut.empty() || !cut[std::get<1>(leaf)]; }) |

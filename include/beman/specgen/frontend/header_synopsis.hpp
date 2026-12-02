@@ -20,6 +20,7 @@
 #include <beman/specgen/frontend/draft_format.hpp>
 #include <beman/specgen/frontend/file_views.hpp>
 #include <beman/specgen/frontend/classify.hpp>
+#include <beman/specgen/frontend/synopsis_extraction.hpp>
 
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
@@ -87,23 +88,30 @@ class NamespaceRuns {
     std::string                  current_;
 };
 
+// How a declaration gathered into a header synopsis is written, apart from
+// what it masks.
+struct HeaderDeclarationForm {
+    // How far the text is indented once enclosed (draft_format.hpp): one
+    // level inside `namespace std {`, two inside a nested namespace block.
+    unsigned indent = kNamespaceIndent;
+    // The functions whose requires-clauses the item declaration states as
+    // *Constraints*, which lose them here as a class member does and for the
+    // same reason (issue #281); none when null.
+    const ConstraintsStated* constraints_stated = nullptr;
+    // A targeted `\omit` (issue #385).
+    std::optional<OmitTarget> omit{};
+    // `--synopsis-parameter-names drop` (issue #385).
+    bool drop_parameter_names = false;
+};
+
 // A declaration that ordinary classification intentionally ignores still
 // belongs in a bounded header synopsis. Extract it through its semicolon,
 // applying the same qualifier, exposition-use, and index sentinel machinery
-// as the established class and namespace-exposition paths. `indent` is how
-// far the text is indented once enclosed (draft_format.hpp): one level
-// inside `namespace std {`, two inside a nested namespace block.
-// A function in `constraints_stated` loses its requires-clauses, as a class
-// member does and for the same reason (issue #281): its item declaration
-// states them as *Constraints*.
-beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*                      decl,
-                                                        const CodeContext&                cc,
-                                                        const clang::VarDecl*             unspecified = nullptr,
-                                                        std::optional<clang::SourceRange> see_below   = std::nullopt,
-                                                        unsigned                          indent = kNamespaceIndent,
-                                                        const ConstraintsStated&          constraints_stated = {},
-                                                        std::optional<OmitTarget>         omit = std::nullopt,
-                                                        bool drop_parameter_names              = false);
+// as the established class and namespace-exposition paths.
+beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*                 decl,
+                                                        const CodeContext&           cc,
+                                                        const HeaderDeclarationForm& form  = {},
+                                                        const DeclarationMasks&      masks = {});
 
 beman::specgen::ir::CodeText header_comment_code(std::string text);
 

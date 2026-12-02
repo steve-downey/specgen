@@ -21,6 +21,7 @@
 #ifndef BEMAN_SPECGEN_FRONTEND_MERGED_TWINS_HPP
 #define BEMAN_SPECGEN_FRONTEND_MERGED_TWINS_HPP
 
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/synopsis_edits.hpp>
 
 #include <clang/AST/Decl.h>
@@ -39,15 +40,13 @@ namespace beman::specgen::frontend {
 // made only on a clause that is a flat `&&` chain in the file's own text:
 // removing a conjunct from inside parentheses, or from a macro expansion,
 // would need more than deleting it and its `&&`.
-std::vector<bool>
-twin_cut_mask(const clang::FunctionDecl* fn, const clang::SourceManager& sm, const clang::LangOptions& lang_opts);
+std::vector<bool> twin_cut_mask(const clang::FunctionDecl* fn, const Source& src);
 
 // The source edits that make `fn`'s trailing requires-clause say what its
 // twin cut mask keeps: each cut conjunct goes with the `&&` joining it to its
 // neighbour, and when every conjunct is cut, the `requires` keyword goes too.
 // The edits are dominant over anything nested in what they remove.
-std::vector<synopsis_edits::SynopsisEdit>
-twin_cut_edits(const clang::FunctionDecl* fn, const clang::SourceManager& sm, const clang::LangOptions& lang_opts);
+std::vector<synopsis_edits::SynopsisEdit> twin_cut_edits(const clang::FunctionDecl* fn, const Source& src);
 
 } // namespace beman::specgen::frontend
 

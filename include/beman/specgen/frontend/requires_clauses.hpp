@@ -9,6 +9,7 @@
 #ifndef BEMAN_SPECGEN_FRONTEND_REQUIRES_CLAUSES_HPP
 #define BEMAN_SPECGEN_FRONTEND_REQUIRES_CLAUSES_HPP
 
+#include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/synopsis_edits.hpp>
 
 #include <clang/AST/Decl.h>
@@ -61,9 +62,7 @@ const clang::Expr* head_requires_clause(const clang::FunctionDecl* fn);
 // declaration does by truncation and excision, as edits, for a synopsis
 // (issue #281). A trailing clause whose keyword is not found directly before
 // the expression, across whitespace only, is left alone.
-std::vector<synopsis_edits::SynopsisEdit> requires_clause_removals(const clang::FunctionDecl*  fn,
-                                                                   const clang::SourceManager& sm,
-                                                                   const clang::LangOptions&   lang_opts);
+std::vector<synopsis_edits::SynopsisEdit> requires_clause_removals(const clang::FunctionDecl* fn, const Source& src);
 
 } // namespace beman::specgen::frontend
 

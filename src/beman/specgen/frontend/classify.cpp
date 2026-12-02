@@ -412,13 +412,14 @@ std::optional<db::DocEvent> namespace_expos_synopsis(const RawItem& ev, const Un
     // said so for the kinds it speaks for.
     std::optional<clang::SourceRange> see_below;
     if (marked.directives.seebelow && !marked.directives.seebelow_target)
-        see_below = definition_mask_range(ev.decl, unit.code.sm, unit.code.lang_opts);
+        see_below = definition_mask_range(ev.decl, unit.code);
 
     db::SynopsisDecl out;
     out.offset           = ev.offset;
     out.synopsis.name    = namespace_expos->getNameAsString();
     out.nested_namespace = rendered_namespace(namespace_expos, unit.code.ns_drop_set, unit.specified_set).definition;
-    out.synopsis.code    = extract_namespace_expos_synopsis(namespace_expos, unit.code, mask.unspecified, see_below);
+    out.synopsis.code    = extract_namespace_expos_synopsis(
+        namespace_expos, unit.code, {.unspecified = mask.unspecified, .see_below = see_below});
     // Its description renders beside that synopsis, the way a class's own
     // description does (design §4.3): the draft describes exposition-only
     // concepts and aliases in prose -- "the exposition-only concept ... is
@@ -499,7 +500,7 @@ db::DocEvent record_event(const RawItem&              ev,
         out.synopsis.declared_bases = base_class_members(record, unit.code.lang_opts);
     }
     out.synopsis.code = block.synopsis ? ir::CodeText{std::move(*block.synopsis), {}} : std::move(extracted);
-    collect_inclass_items(record, unit.code, unit.skipped, unit.source_markup, out.pending, out.diagnostics);
+    collect_inclass_items(record, unit.code, unit.source_markup, out.pending, out.diagnostics);
     // After collection: the roster reads the routed sections
     // collect_inclass_items just decided.
     // Build the roster before core grouping so every declaration offset still
@@ -534,10 +535,9 @@ std::optional<db::DocEvent> sourced_function_item(const RawItem& ev, const UnitC
     if (const clang::FunctionDecl* declared = declared_free_function(ev.decl)) {
         if (const auto sourced = unit.source_markup.find(declared->getCanonicalDecl());
             sourced != unit.source_markup.end()) {
-            AttachedItem attached = sourced->second->attached;
-            attached.inclass_offset =
-                unit.code.sm.getDecomposedLoc(unit.code.sm.getFileLoc(ev.decl->getBeginLoc())).second;
-            attached.file = unit.code.sm.getFileID(unit.code.sm.getFileLoc(ev.decl->getBeginLoc()));
+            AttachedItem attached   = sourced->second->attached;
+            attached.inclass_offset = unit.code.file_offset(ev.decl->getBeginLoc());
+            attached.file           = unit.code.sm.getFileID(unit.code.sm.getFileLoc(ev.decl->getBeginLoc()));
             if (suppresses_generated_entity(attached.directives))
                 return db::Ignored{std::move(attached.diagnostics)};
             return item_decl_event(std::move(attached), unit.doc);
@@ -565,7 +565,7 @@ std::optional<db::DocEvent> omitted_class_member(const RawItem& ev, const UnitCo
 // SpecItem, is_function_def == false) can neither join nor act as a group
 // primary.
 db::DocEvent function_item(const RawItem& ev, const UnitContext& unit) {
-    AttachedItem attached = build_spec_item(ev.decl, unit.code, unit.skipped, unit.specified_set);
+    AttachedItem attached = build_spec_item(ev.decl, unit.code, unit.specified_set);
     if (!attached.is_function_def) {
         // A top-level decl no arm above turned into a node. Undocumented,
         // that is the ordinary fate of an unannotated entity (design §6),

@@ -8,6 +8,8 @@
 #ifndef BEMAN_SPECGEN_FRONTEND_DECL_PROJECTIONS_HPP
 #define BEMAN_SPECGEN_FRONTEND_DECL_PROJECTIONS_HPP
 
+#include <beman/specgen/frontend/code_context.hpp>
+
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
@@ -41,8 +43,7 @@ clang::SourceLocation declared_name_location(const clang::NamedDecl* named);
 // it from a free function (issue #492). An attribute the declaration only
 // inherits from an earlier one is written there and not here, and does not
 // count.
-clang::SourceLocation
-declaration_begin(const clang::Decl* decl, const clang::SourceManager& sm, const clang::LangOptions& lang_opts);
+clang::SourceLocation declaration_begin(const clang::Decl* decl, const Source& src);
 
 // Is this the declaration of its entity that a synopsis should show?
 //

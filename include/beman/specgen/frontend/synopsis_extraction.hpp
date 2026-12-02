@@ -74,14 +74,53 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl* record
                                               const SynopsisRules&        rules,
                                               const clang::Decl*          head_decl = nullptr);
 
-// The masks a marked declaration's own spelling takes, applied to one
-// extraction's edit list. Two of them, and they are the same idea told about
-// different halves of a declaration: `unspecified` is the variable whose
-// declared *type* is the implementation (issue #24), `see_below` the range --
-// an alias's right-hand side, a concept's constraint-expression -- of an
-// entity whose *definition* is (issue #50). Both are dominant edits, so a
-// qualifier drop or expos-use rewrite inside the masked spelling loses to the
-// mask rather than tripping the watermark.
+// One extraction's accumulating output: the edits it makes to the source
+// text it was given, and the spans its sentinels stand for (design §3.4,
+// §3.6). Each extraction path used to declare the three side by side and
+// pass all three to anything that adds to them (issue #447).
+struct ExtractionEdits {
+    std::vector<synopsis_edits::SynopsisEdit>       edits;
+    std::map<std::string, span_sentinels::SpanInfo> sentinels;
+    unsigned                                        span_n = 0;
+
+    // A fresh sentinel, recorded as standing for `info`.
+    std::string sentinel(span_sentinels::SpanInfo info);
+
+    // `text` is the source from `text_begin` to `text_end`, possibly with
+    // more appended; apply the edits to it back to front under the overlap
+    // watermark (synopsis_edits.hpp), skipping an edit that reaches into
+    // text an edit further right has already replaced. The edits are sorted
+    // in place.
+    void apply(std::string& text, unsigned text_begin, unsigned text_end);
+};
+
+// What a marked declaration's own spelling masks, as one value; each is
+// absent unless the declaration's markers ask for it. `unspecified` and
+// `see_below` are the same idea told about different halves of a
+// declaration: the variable whose declared *type* is the implementation, and
+// the range of an entity whose *definition* is.
+struct DeclarationMasks {
+    // The variable whose declared type bare `\seebelow` masks as the draft's
+    // *unspecified* placeholder, with the initializer dropped (issue #24):
+    // the customization-point-object shape, `inline constexpr unspecified
+    // name;`.
+    const clang::VarDecl* unspecified = nullptr;
+    // An alias's right-hand side or a concept's constraint-expression,
+    // masked as *see below* (issue #50).
+    std::optional<clang::SourceRange> see_below{};
+    // The static data member whose bare `\seebelow` drops its initializer
+    // and nothing else (issue #148), as [numeric.limits.members] writes
+    // `static constexpr bool is_specialized;`.
+    const clang::VarDecl* uninitialized = nullptr;
+    // The exposition-only static member whose initializer reads `= see
+    // below` instead (issue #215), consistently with its class synopsis.
+    const clang::VarDecl* initialized_below = nullptr;
+};
+
+// The masks applied to one extraction's edits: `text_begin` to `text_end`
+// is the declaration's extent in `buffer`. Each is a dominant edit, so a
+// qualifier drop or expos-use rewrite inside the masked spelling loses to
+// the mask rather than tripping the watermark.
 //
 // Shared, because a declaration is extracted by more than one path and the
 // masks must not be one of the things that differ: a variable folded into a
@@ -89,49 +128,42 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl* record
 // extract_freestanding_declaration, and used to come out unmasked, initializer
 // and `detail::` and all, with the leak then reported against the marked
 // declaration (issue #55).
-void add_declaration_masks(std::vector<synopsis_edits::SynopsisEdit>&       edits,
-                           std::map<std::string, span_sentinels::SpanInfo>& sentinels,
-                           unsigned&                                        span_n,
-                           const clang::VarDecl*                            unspecified,
-                           std::optional<clang::SourceRange>                see_below,
-                           llvm::StringRef                                  buffer,
-                           unsigned                                         decl_begin,
-                           unsigned                                         decl_end,
-                           const clang::SourceManager&                      sm,
-                           const clang::LangOptions&                        lang_opts);
+void add_declaration_masks(ExtractionEdits&        out,
+                           const DeclarationMasks& masks,
+                           llvm::StringRef         buffer,
+                           unsigned                text_begin,
+                           unsigned                text_end,
+                           const Source&           src);
+
+// How a free-standing declaration is written, apart from what it masks.
+struct FreestandingForm {
+    // The `\expos` standalone synopsis (extract_namespace_expos_synopsis):
+    // the declared name rewritten as an `\exposid` span, the draft's
+    // exposition-only comment appended, and the text indented inside
+    // `namespace std {`.
+    bool exposition = false;
+    // A record declaration's tag, which keeps the draft's template-head line
+    // break the same way extract_synopsis does.
+    std::optional<std::string_view> record_tag{};
+    // The specified namespace an itemdecl's declarator writes before its
+    // name (design §3.5, issue #209); empty for none.
+    std::string_view declarator_qualifier{};
+    DraftContext     context = DraftContext::Synopsis;
+};
 
 // One free-standing namespace-scope declaration, extracted whole: the
 // template head and initializer/constraint through the trailing semicolon,
 // with the same qualifier drops and expos-use sentinels as class synopses.
 // A documented namespace entity's itemdecl and a documented static data
-// member's (attach_static_member) take it as written. The `\expos` standalone synopsis
-// (extract_namespace_expos_synopsis below) passes `exposition` to rewrite the
-// declared name as an `\exposid` span and append the draft's exposition-only
-// comment. A documented record declaration the header never defines (an
-// undefined class-template primary — classify_record_declaration below)
-// passes `record_tag` instead, keeping the draft's template-head line break
-// the same way extract_synopsis does, and takes the text verbatim: the
-// declaration *is* the wording, an itemdecl rather than a Synopsis.
-// `unspecified` (issue #24) is the variable whose declared type bare
-// `\seebelow` masks as the draft's *unspecified* placeholder, with the
-// initializer dropped — the customization-point-object shape,
-// `inline constexpr unspecified name;`. Null for every other caller.
-// `uninitialized` is the static data member whose bare `\seebelow` drops its
-// initializer and nothing else (issue #148), as [numeric.limits.members]
-// writes `static constexpr bool is_specialized;`.
-// `initialized_below` instead writes `= see below`, for exposition-only static
-// members (issue #215), consistently with their class synopsis.
-beman::specgen::ir::CodeText
-extract_freestanding_declaration(const clang::NamedDecl*           named,
-                                 const CodeContext&                cc,
-                                 bool                              exposition,
-                                 std::optional<std::string_view>   record_tag           = std::nullopt,
-                                 const clang::VarDecl*             unspecified          = nullptr,
-                                 std::optional<clang::SourceRange> see_below            = std::nullopt,
-                                 const clang::VarDecl*             uninitialized        = nullptr,
-                                 std::string_view                  declarator_qualifier = {},
-                                 const clang::VarDecl*             initialized_below    = nullptr,
-                                 DraftContext                      context              = DraftContext::Synopsis);
+// member's (attach_static_member) take it as written. A documented record
+// declaration the header never defines (an undefined class-template primary
+// -- classify_record_declaration) passes its `record_tag` and takes the text
+// verbatim: the declaration *is* the wording, an itemdecl rather than a
+// Synopsis.
+beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::NamedDecl* named,
+                                                              const CodeContext&      cc,
+                                                              const FreestandingForm& form,
+                                                              const DeclarationMasks& masks = {});
 
 // A free-standing exposition-only entity is already a complete
 // definition, so it uses the ordinary Synopsis IR rather than inventing an
@@ -140,16 +172,13 @@ extract_freestanding_declaration(const clang::NamedDecl*           named,
 // any references to other exposition-only entities with the same sentinels as
 // class synopses, and append the draft's exposition-only comment.
 //
-// `unspecified` is the variable whose bare `\seebelow` composes with the
+// `masks.unspecified` is the variable whose bare `\seebelow` composes with the
 // `\expos` that brought it here (issue #38): the declared type is masked and
 // the initializer dropped in the standalone synopsis, exactly as they are in an
-// unmarked variable's itemdecl. Null for every other kind, and for a variable
-// carrying no such marker.
-beman::specgen::ir::CodeText
-extract_namespace_expos_synopsis(const clang::NamedDecl*           named,
-                                 const CodeContext&                cc,
-                                 const clang::VarDecl*             unspecified = nullptr,
-                                 std::optional<clang::SourceRange> see_below   = std::nullopt);
+// unmarked variable's itemdecl.
+beman::specgen::ir::CodeText extract_namespace_expos_synopsis(const clang::NamedDecl* named,
+                                                              const CodeContext&      cc,
+                                                              const DeclarationMasks& masks = {});
 
 } // namespace beman::specgen::frontend
 

@@ -8,6 +8,8 @@
 #ifndef BEMAN_SPECGEN_FRONTEND_RECORD_MEMBERS_HPP
 #define BEMAN_SPECGEN_FRONTEND_RECORD_MEMBERS_HPP
 
+#include <beman/specgen/frontend/code_context.hpp>
+
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
@@ -85,8 +87,7 @@ unsigned spliced_tail_begin(const clang::FunctionDecl* fn, const clang::Stmt* bo
 // A member with no such tail keeps exactly the answer this returned before:
 // the `;` right past the recorded end, or the end of that token when even
 // that is not there (an in-class body, whose `}` no semicolon follows).
-unsigned
-member_declaration_end(const clang::Decl* decl, const clang::SourceManager& sm, const clang::LangOptions& lang_opts);
+unsigned member_declaration_end(const clang::Decl* decl, const Source& src);
 
 // What a deleted function writes between its `=` and its `;`: `delete`, or
 // P2573's `delete("reason")`, or a macro standing for either (issue #282).
@@ -107,8 +108,7 @@ struct DeletedTail {
     unsigned begin = 0; // just past the `=`
     unsigned end   = 0; // the `;`
 };
-std::optional<DeletedTail>
-deleted_tail(const clang::Decl* decl, const clang::SourceManager& sm, const clang::LangOptions& lang_opts);
+std::optional<DeletedTail> deleted_tail(const clang::Decl* decl, const Source& src);
 
 // The text a deleted tail is replaced with, leading space included.
 inline constexpr std::string_view kDeletedTail = " delete";

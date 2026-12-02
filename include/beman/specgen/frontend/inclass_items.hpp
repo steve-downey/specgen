@@ -45,9 +45,7 @@ namespace beman::specgen::frontend {
 // belongs to its class's group like every other member (issue #77).
 class ClassRefGroups {
   public:
-    ClassRefGroups(const clang::CXXRecordDecl* record,
-                   const clang::SourceManager& sm,
-                   const clang::LangOptions&   lang_opts);
+    ClassRefGroups(const clang::CXXRecordDecl* record, const Source& src);
 
     // Stable name of the nearest `\ref` group at or before `offset`, else "".
     // groups_ is ascending, so the answer is the element just before the
@@ -88,7 +86,6 @@ class ClassRefGroups {
 // section must not take its diagnostics down with it.
 void collect_inclass_items(const clang::CXXRecordDecl*                               record,
                            const CodeContext&                                        cc,
-                           const SkippedRanges&                                      skipped,
                            const SourceMarkupMap&                                    source_markup,
                            std::vector<beman::specgen::document_build::PendingItem>& pending,
                            std::vector<beman::specgen::document_build::Diagnostic>&  diagnostics);
