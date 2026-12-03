@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 name: Lint Check (pre-commit)
 
+# A pull request is checked on `pull_request`, not `pull_request_target`.
+# GitHub has blocked `pull_request_target` on public repositories by default
+# since 2026-12-02, and with reason: the shared beman workflow this file used
+# to call checked the pull request out under that event and ran its hooks
+# with a token that could write to the repository. `pull_request` runs the
+# pull request's own code with a read-only token, which is all a lint needs.
+# What it gives up is reviewdog posting pre-commit's fixes as review
+# suggestions; the job prints the diff instead.
 on:
-  # We have to use pull_request_target here as pull_request does not grant
-  # enough permission for reviewdog
-  pull_request_target:
+  pull_request:
   push:
     branches:
       - main
 
-# Read-only by default; the write grants reviewdog needs belong to the one job
-# that runs it, not to every job this file may ever hold (issue #474).
 permissions:
   contents: read
 
 jobs:
+  # Branch protection requires "pre-commit / Pre-Commit check on PR": this
+  # job's id, then the job name in the called workflow. Both names stay as
+  # they were when the shared workflow supplied them.
   pre-commit:
-    permissions:
-      contents: read
-      checks: write
-      issues: write
-      pull-requests: write
-    uses: bemanproject/infra-workflows/.github/workflows/reusable-beman-pre-commit.yml@38e1dc585a0a91f26217ec81eb3dea327586d231 # 1.7.4
+    uses: ./.github/workflows/pre-commit-run.yml
