@@ -45,6 +45,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # That merge is a detached HEAD, and beman-tidy asks git for the
+      # current branch and stops ("An error occurred while getting
+      # repository information") when there is none. The shared workflow
+      # never hit this because `gh pr checkout` leaves a branch.
+      - name: Put the merge on a branch
+        run: git switch --create pull-request
+
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
