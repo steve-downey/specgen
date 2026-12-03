@@ -54,6 +54,20 @@ uv run cmake --preset gcc-release -B build/static-tarball \
 Without `clang-tidy` beside that LLVM, `style.no-raw-loops` fails rather than
 passing silently; that is the gate working, not the build breaking.
 
+### How many links run at once
+
+Every link runs in a Ninja job pool, `beman_specgen_link`, sized by
+`BEMAN_SPECGEN_LINK_JOBS`. The default is one link per 8 GB of physical memory,
+and at least one; set the variable at configure time to change it. Compiles still
+run at the build's `-j`.
+
+The pool exists because a cold build ends with nearly every remaining edge a
+link, all ready at once. An Asan link of a test executable against `libclang-cpp`
+and `libLLVM` holds about 2.3 GB, and Ninja's default `-j` of cores + 2 started
+22 of them together, which exhausted a 48 GB WSL VM with no swap and took it
+down. A parent project that sets `CMAKE_JOB_POOL_LINK` keeps its own pool, and
+generators other than Ninja ignore job pools.
+
 ## The preset lane
 
 One preset, one configuration:
