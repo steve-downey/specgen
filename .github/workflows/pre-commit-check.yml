@@ -7,8 +7,15 @@ name: Lint Check (pre-commit)
 # to call checked the pull request out under that event and ran its hooks
 # with a token that could write to the repository. `pull_request` runs the
 # pull request's own code with a read-only token, which is all a lint needs.
-# What it gives up is reviewdog posting pre-commit's fixes as review
-# suggestions; the job prints the diff instead.
+#
+# When pre-commit fails on a pull request, the called workflow uploads its
+# fixes as an artifact, and pre-commit-suggest.yml posts them as review
+# suggestions from a separate, privileged `workflow_run` workflow that never
+# runs the pull request's code.
+#
+# The called workflow is the draft fix for bemanproject/infra-workflows#46,
+# on steve-downey/infra-workflows branch pre-commit-without-pull-request-target.
+# Move back to a bemanproject tag once that lands.
 on:
   pull_request:
   push:
@@ -21,6 +28,6 @@ permissions:
 jobs:
   # Branch protection requires "pre-commit / Pre-Commit check on PR": this
   # job's id, then the job name in the called workflow. Both names stay as
-  # they were when the shared workflow supplied them.
+  # they were.
   pre-commit:
-    uses: ./.github/workflows/pre-commit-run.yml
+    uses: steve-downey/infra-workflows/.github/workflows/reusable-beman-pre-commit.yml@97872c5a576f91a0b6d3b971e995c406540f4727 # pre-commit-without-pull-request-target

@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+name: Lint Check (pre-commit) suggestions
+
+# Posts pre-commit's fixes to a pull request as reviewdog suggestions, after
+# "Lint Check (pre-commit)" (pre-commit-check.yml) fails on it. That workflow
+# runs the pull request's code with a read-only token and uploads the fixes;
+# this one holds the write permission, runs from main's copy only, and never
+# checks out the pull request. The artifact is untrusted, and the called
+# workflow validates it before posting.
+#
+# A `workflow_run` workflow always runs from the default branch, so a change
+# here takes effect only once it is on main.
+#
+# zizmor flags every `workflow_run` trigger. Its danger is checking out or
+# executing the triggering run's code with this workflow's token; the called
+# workflow does neither, and treats the artifact only as data.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["Lint Check (pre-commit)"]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  suggest:
+    uses: steve-downey/infra-workflows/.github/workflows/reusable-beman-pre-commit-suggest.yml@97872c5a576f91a0b6d3b971e995c406540f4727 # pre-commit-without-pull-request-target
