@@ -33,17 +33,6 @@
 #include <beman/specgen/rsec.hpp>
 #include <beman/specgen/section_markers.hpp>
 
-// GCC reports -Wnonnull eight times from inside LLVM's own headers when it
-// inlines RecursiveASTVisitor::TraverseCXXRecordHelper for the visitors below:
-// LazyOffsetPtr::get performs a pointer-to-member call on an
-// ExternalASTSource* that is null whenever there is no PCH or module, which is
-// exactly when the branch is not taken -- a precondition GCC cannot see
-// through. -isystem does not silence it, because the diagnostic comes from the
-// middle end after inlining rather than from the parse, so the suppression is
-// scoped to the statements these headers contribute and our own code stays
-// fully checked.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wnonnull"
 #include <clang/AST/ASTConcept.h>
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
@@ -67,7 +56,6 @@
 #include <llvm/ADT/FoldingSet.h>
 #include <llvm/ADT/StringRef.h>
 #include <llvm/Support/Casting.h>
-#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <array>
