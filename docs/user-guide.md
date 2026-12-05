@@ -210,7 +210,8 @@ the form to run before any specgen markup is written: convert first, then
 document the definitions. For a header that already carries `//!` docblocks on
 in-class definitions, `--move-comments` carries each docblock to the
 definition it documents, places the definition under the `\rSec` section its
-`\ref` group names, and writes a `// \rSec3[stable]{Title}` header for a group
+`\ref` group names (in a later block of the namespace when that is where the
+section is, or in a new one when the section has none), and writes a `// \rSec3[stable]{Title}` header for a group
 that has none yet, so `specgen generate` renders the same wording from the
 converted header as from the original. Doxygen and plain `//` comments never
 move.
@@ -2021,7 +2022,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.58.12 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.58.13 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 
