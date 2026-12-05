@@ -461,3 +461,28 @@ TEST_CASE("draft_edit - a subclause added goes after its predecessor at its leve
     CHECK_FALSE(gone.contains("The size."));
     CHECK(gone.contains("The capacity is unspecified.\n\\end{itemdescr}\n"));
 }
+
+// Issue #513: a typed listing reads its `\` escapes as the importer reads the
+// draft's, as the differ does since issue #392. A `\verbatim-synopsis` that
+// says what the draft says, `\ref` comment and all, used to be an edit that
+// rewrote the line with the bytes it already had.
+TEST_CASE("draft_edit - a typed listing's unchanged \\ref comment is no edit") {
+    constexpr std::string_view draft = R"(\rSec2[w.syn]{Header synopsis}
+
+\begin{codeblock}
+namespace std {
+  // \ref{w}, class \tcode{wrapper}
+  class wrapper;
+}
+\end{codeblock}
+)";
+    const auto read = [&] { return import_sections(draft, {.sections = {"w.syn"}, .source_name = "w.tex"}).document; };
+    ir::Document paper = read();
+    auto&        code  = std::get<ir::Synopsis>(children(paper)[0]).code;
+    REQUIRE_FALSE(code.spans.empty()); // the draft's `\ref` is a span
+    code = ir::CodeText{.text  = "namespace std {\n  // \\ref{w}, class \\tcode{wrapper}\n  class wrapper;\n}",
+                        .spans = {}};
+    const draft_edit::Plan plan = draft_edit::plan(read(), paper);
+    CHECK(plan.findings.empty());
+    CHECK(plan.files.empty());
+}

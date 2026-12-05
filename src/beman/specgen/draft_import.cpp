@@ -1944,6 +1944,12 @@ Result import_sections(std::string_view tex, const Options& options) { return Im
 
 ir::CodeText parse_listing(std::string_view raw) { return Importer{}.parse_code(raw, true); }
 
+ir::CodeText read_typed_listing(const ir::CodeText& code) {
+    if (code.spans.empty() && (code.text.contains('@') || code.text.contains('\\')))
+        return parse_listing(code.text);
+    return code;
+}
+
 std::string declared_class_name(std::string_view code) { return declared_class(code); }
 
 namespace {

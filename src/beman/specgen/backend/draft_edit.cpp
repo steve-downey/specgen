@@ -95,12 +95,6 @@ struct SameToken {
     }
 };
 
-// Typed listing text has its escapes as written; read it as the importer
-// reads the draft's, so the two compare token for token.
-ir::CodeText as_imported(const ir::CodeText& code) {
-    return code.spans.empty() && code.text.contains('@') ? draft_import::parse_listing(code.text) : code;
-}
-
 // The paper's code [begin, end) as the draft writes it in a listing: a span in
 // its escape, whitespace with a line break in it one space, since the edit
 // sits in the draft's own layout. Nothing for a slice that cuts a span.
@@ -314,7 +308,7 @@ CodeScript code_script(const ir::CodeText&       draft,
 // so a declaration the paper adds among ones it changes goes on lines of its
 // own, as the paper lays it out, and not run onto the draft's (issue #397).
 void place_code(const ir::CodeText& draft, const ir::CodeText& paper_code, const std::string& where, Collector& out) {
-    const ir::CodeText       paper   = as_imported(paper_code);
+    const ir::CodeText       paper   = draft_import::read_typed_listing(paper_code);
     const std::vector<Token> dt      = tokens_of(draft);
     const std::vector<Token> pt      = tokens_of(paper);
     const CodeScript         aligned = code_script(draft, dt, paper, pt);
@@ -766,8 +760,8 @@ std::vector<std::string> names_of(const ir::SpecItem& item) {
 }
 
 double alike(const ir::CodeText& a, const ir::CodeText& b) {
-    const ir::CodeText x = as_imported(a);
-    const ir::CodeText y = as_imported(b);
+    const ir::CodeText x = draft_import::read_typed_listing(a);
+    const ir::CodeText y = draft_import::read_typed_listing(b);
     return ir::without_typesetting(x) == ir::without_typesetting(y) ? 1.0 : diff::declaration_similarity(x, y);
 }
 
@@ -781,7 +775,9 @@ double items_alike(const ir::SpecItem& a, const ir::SpecItem& b) {
 // The class a synopsis is of: its name, or, for a typed synopsis that has
 // none, the class its code declares, as the differ names one.
 std::string class_of(const ir::Synopsis& synopsis) {
-    return synopsis.name.empty() ? draft_import::declared_class_name(as_imported(synopsis.code).text) : synopsis.name;
+    return synopsis.name.empty()
+               ? draft_import::declared_class_name(draft_import::read_typed_listing(synopsis.code).text)
+               : synopsis.name;
 }
 
 // How alike two declarations must read to pair when one side names nothing:
@@ -920,7 +916,7 @@ bool place_declaration(const ir::CodeText& signature,
                        const ir::CodeText* after,
                        const ir::CodeText* before,
                        Collector&          out) {
-    const ir::CodeText               paper = as_imported(signature);
+    const ir::CodeText               paper = draft_import::read_typed_listing(signature);
     const std::optional<std::string> text  = listing_text(paper, 0, paper.text.size(), false);
     const auto                       lines = after != nullptr    ? declaration_lines(*after, out)
                                              : before != nullptr ? declaration_lines(*before, out)

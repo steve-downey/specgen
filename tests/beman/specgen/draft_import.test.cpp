@@ -265,6 +265,26 @@ TEST_CASE("draft_import - only the macro \\expos in a listing is the words expos
     CHECK(code.text == "int a; // exposition only\nint b; // exposition only.\nint c; // \\exposition\n");
 }
 
+// Issue #513: the one reading of a typed listing that the differ, inheritance
+// and the draft edit share.
+TEST_CASE("draft_import - a typed listing is read for its escapes, a backslash macro among them") {
+    const ir::CodeText cv = draft_import::read_typed_listing(ir::CodeText{.text = "R f() @\\cv{}@;", .spans = {}});
+    CHECK(cv == draft_import::parse_listing("R f() @\\cv{}@;"));
+
+    const ir::CodeText ref =
+        draft_import::read_typed_listing(ir::CodeText{.text = "// \\ref{x}\nclass x;", .spans = {}});
+    CHECK(ref == draft_import::parse_listing("// \\ref{x}\nclass x;"));
+    CHECK_FALSE(ref.spans.empty());
+}
+
+TEST_CASE("draft_import - a listing with spans, or nothing to read, is taken as it is") {
+    const ir::CodeText plain{.text = "class x;", .spans = {}};
+    CHECK(draft_import::read_typed_listing(plain) == plain);
+
+    const ir::CodeText spanned{.text = "// \\ref{x}", .spans = {{3, 10, ir::SpanKind::LibraryIndex, ""}}};
+    CHECK(draft_import::read_typed_listing(spanned) == spanned);
+}
+
 TEST_CASE("draft_import - elements, Equivalent to, lists, notes, and continuations") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \begin{itemdecl}

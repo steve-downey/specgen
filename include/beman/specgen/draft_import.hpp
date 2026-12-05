@@ -58,6 +58,15 @@ Result import_sections(std::string_view tex, const Options& options);
 // IR, which is what lets the differ compare them.
 ir::CodeText parse_listing(std::string_view raw);
 
+// A listing the author typed, read by parse_listing the way the draft's own
+// are, so the two compare token for token: one that has no spans yet and
+// something parse_listing reads, an `@...@` escape or a `\` macro such as a
+// comment's `\ref{x}` (issue #392). Any other listing as it is. The differ,
+// description inheritance and the draft edit all read typed listings with
+// this one function, and used to have a copy of it each, two of which had
+// not learned `\` (issue #513).
+ir::CodeText read_typed_listing(const ir::CodeText& code);
+
 // The class a synopsis declares, by the rule the importer names an imported one
 // by: the one class or struct its code declares, or empty for none or several.
 // An authored synopsis is named the same way when it is compared.

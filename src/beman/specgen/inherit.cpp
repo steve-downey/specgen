@@ -43,12 +43,9 @@ std::vector<std::string> sorted_entities(const ir::SpecItem& item) {
 
 // How alike two items' declarations read: the best match over their signatures,
 // so an overload set pairs with the one that reads most like it.
-// A signature typed in a header keeps its `@\exposid{x}@` escapes as written;
-// the draft's, imported, have them as spans. Read the typed one the way the
-// importer reads a listing, so the same declaration reads alike.
-ir::CodeText as_imported(const ir::CodeText& code) {
-    return code.spans.empty() && code.text.contains('@') ? draft_import::parse_listing(code.text) : code;
-}
+// A signature typed in a header keeps its escapes as written; the draft's,
+// imported, have them as spans, so the typed one is read the way the importer
+// reads a listing (draft_import::read_typed_listing).
 
 double declared_alike(const ir::SpecItem& a, const ir::SpecItem& b) {
     // A description with no declaration -- a class's own wording, or a
@@ -58,7 +55,9 @@ double declared_alike(const ir::SpecItem& a, const ir::SpecItem& b) {
     const auto scores = std::views::cartesian_product(a.decl.signatures, b.decl.signatures) |
                         std::views::transform([](const auto& pair) {
                             const auto& [x, y] = pair;
-                            return x == y ? 1.0 : diff::declaration_similarity(as_imported(x), as_imported(y));
+                            return x == y ? 1.0
+                                          : diff::declaration_similarity(draft_import::read_typed_listing(x),
+                                                                         draft_import::read_typed_listing(y));
                         });
     return std::ranges::fold_left(scores, 0.0, [](double best, double score) { return std::max(best, score); });
 }
@@ -159,7 +158,9 @@ void take_declaration_form(ir::SpecItem& item, const ir::SpecItem& from) {
         return;
     std::ranges::for_each(item.decl.signatures, [&](ir::CodeText& code) {
         const auto alike = [&](const ir::CodeText& other) {
-            return code == other ? 1.0 : diff::declaration_similarity(as_imported(code), as_imported(other));
+            return code == other ? 1.0
+                                 : diff::declaration_similarity(draft_import::read_typed_listing(code),
+                                                                draft_import::read_typed_listing(other));
         };
         take_form(code, *std::ranges::max_element(from.decl.signatures, std::ranges::less{}, alike));
     });
@@ -195,16 +196,16 @@ ir::CodeText declarations_of(const ir::CodeText& code) {
 std::optional<ir::SpecItem> describe_by_declaration(const ir::Synopsis&          synopsis,
                                                     const std::vector<ir::Node>& baseline,
                                                     std::vector<bool>&           claimed) {
-    const ir::CodeText ours  = as_imported(declarations_of(synopsis.code));
+    const ir::CodeText ours  = draft_import::read_typed_listing(declarations_of(synopsis.code));
     const auto         score = [&](std::size_t i) -> double {
         if (claimed[i])
             return 0.0;
         if (const auto* item = std::get_if<ir::SpecItem>(&baseline[i]))
             return std::ranges::fold_left(item->decl.signatures, 0.0, [&](double best, const ir::CodeText& sig) {
-                return std::max(best, diff::declaration_similarity(ours, as_imported(sig)));
+                return std::max(best, diff::declaration_similarity(ours, draft_import::read_typed_listing(sig)));
             });
         if (const auto* other = std::get_if<ir::Synopsis>(&baseline[i]))
-            return diff::declaration_similarity(ours, as_imported(declarations_of(other->code)));
+            return diff::declaration_similarity(ours, draft_import::read_typed_listing(declarations_of(other->code)));
         return 0.0;
     };
     const auto indices = std::views::iota(std::size_t{0}, baseline.size());
