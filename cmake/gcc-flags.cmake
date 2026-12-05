@@ -31,8 +31,11 @@ set(CMAKE_CXX_FLAGS_TSAN
     "C++ TSAN Flags"
     FORCE
 )
+# Under the sanitizers at -O3, GCC reports -Wmaybe-uninitialized from inside
+# libstdc++ (split_view's structured binding is the one seen), a false
+# positive: off here, for every toolchain that includes this file (#458).
 set(CMAKE_CXX_FLAGS_ASAN
-    "-O3 -g -fsanitize=address,undefined,leak"
+    "-O3 -g -fsanitize=address,undefined,leak -Wno-maybe-uninitialized"
     CACHE STRING
     "C++ ASAN Flags"
     FORCE
