@@ -28,8 +28,10 @@ TEST_CASE("code_context - a context is a view of what it was built from") {
     const std::set<std::string>                     ns_drop_set{"std"};
     const std::map<const clang::Decl*, std::string> expos_set;
     const frontend::SkippedRanges                   skipped;
+    const std::map<std::string, std::string>        macros;
 
-    const frontend::CodeContext cc{{ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set, skipped};
+    const frontend::CodeContext cc{
+        {ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set, skipped, macros};
 
     CHECK(&cc.sm == &ast->getSourceManager());
     CHECK(&cc.lang_opts == &ast->getLangOpts());
@@ -44,11 +46,13 @@ TEST_CASE("code_context - one built from another with a member replaced shares t
     const std::set<std::string>                     ns_drop_set;
     const std::map<const clang::Decl*, std::string> expos_set;
     const frontend::SkippedRanges                   skipped;
-    const frontend::CodeContext cc{{ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set, skipped};
+    const std::map<std::string, std::string>        macros;
+    const frontend::CodeContext                     cc{
+        {ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set, skipped, macros};
 
     // What attach_function does for a definition whose parameters are renamed.
     const std::map<const clang::Decl*, std::string> renamed{{nullptr, "renamed"}};
-    const frontend::CodeContext                     body_cc{cc, cc.ns_drop_set, renamed, cc.skipped};
+    const frontend::CodeContext body_cc{cc, cc.ns_drop_set, renamed, cc.skipped, cc.specifier_macros};
 
     CHECK(&body_cc.sm == &cc.sm);
     CHECK(&body_cc.ns_drop_set == &cc.ns_drop_set);
@@ -82,7 +86,9 @@ TEST_CASE("code_context - a context is the source it reads from") {
     const std::set<std::string>                     ns_drop_set;
     const std::map<const clang::Decl*, std::string> expos_set;
     const frontend::SkippedRanges                   skipped;
-    const frontend::CodeContext cc{{ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set, skipped};
+    const std::map<std::string, std::string>        macros;
+    const frontend::CodeContext                     cc{
+        {ast->getSourceManager(), ast->getLangOpts()}, ns_drop_set, expos_set, skipped, macros};
 
     const frontend::Source& src = cc;
     CHECK(&src.sm == &cc.sm);

@@ -36,6 +36,12 @@ std::map<std::string, std::string> specifier_macros(const clang::Preprocessor& p
 // each replacement move with the text.
 ir::CodeText expand_specifier_macros(ir::CodeText code, const std::map<std::string, std::string>& macros);
 
+// The same over a declaration's text before it is formatted, which has no
+// spans yet: its sentinels are names no macro has. Wrapping the text with
+// the macros still in it would measure the line at their width, not at the
+// expansion's, and break a line the wording fits on one (issue #488).
+std::string expand_specifier_macros(std::string code, const std::map<std::string, std::string>& macros);
+
 // The same over every declaration the document extracted: each extracted
 // synopsis, the declarations a synopsis is checked against, and each item's
 // signatures. A synopsis whose code is authored (`\verbatim-synopsis`) or

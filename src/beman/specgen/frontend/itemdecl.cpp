@@ -10,6 +10,7 @@
 #include <beman/specgen/synopsis_edits.hpp>
 #include <beman/specgen/frontend/declaration_masks.hpp>
 #include <beman/specgen/frontend/draft_format.hpp>
+#include <beman/specgen/frontend/macro_spellings.hpp>
 #include <beman/specgen/frontend/merged_twins.hpp>
 #include <beman/specgen/frontend/qualifiers.hpp>
 #include <beman/specgen/frontend/record_members.hpp>
@@ -215,7 +216,11 @@ beman::specgen::ir::CodeText extract_itemdecl(const clang::FunctionDecl*    in_c
         applied_begin = edit.begin;
     }
 
-    return format_and_recover(std::move(text), sentinels, std::nullopt, 0, DraftContext::ItemDecl);
+    return format_and_recover(expand_specifier_macros(std::move(text), cc.specifier_macros),
+                              sentinels,
+                              std::nullopt,
+                              0,
+                              DraftContext::ItemDecl);
 }
 
 beman::specgen::ir::CodeText extract_alias_itemdecl(const clang::TypeAliasDecl* alias,
@@ -282,7 +287,11 @@ beman::specgen::ir::CodeText extract_alias_itemdecl(const clang::TypeAliasDecl* 
         text.replace(begin, end - begin, edit.replacement);
         applied_begin = edit.begin;
     }
-    return format_and_recover(std::move(text), sentinels, std::nullopt, 0, DraftContext::ItemDecl);
+    return format_and_recover(expand_specifier_macros(std::move(text), cc.specifier_macros),
+                              sentinels,
+                              std::nullopt,
+                              0,
+                              DraftContext::ItemDecl);
 }
 
 } // namespace beman::specgen::frontend
