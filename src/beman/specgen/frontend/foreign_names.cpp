@@ -5,6 +5,7 @@
 
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
+#include <beman/specgen/frontend/directive_sets.hpp>
 #include <beman/specgen/frontend/docblock_lookup.hpp>
 #include <beman/specgen/frontend/document_files.hpp>
 #include <beman/specgen/frontend/qualifiers.hpp>
@@ -338,6 +339,31 @@ class DocumentNameCollector : public clang::RecursiveASTVisitor<DocumentNameColl
     std::set<std::string>&      out_;
 };
 
+// Every name a declaration among the document's has, those inside them
+// included, except the declarations `excluded` holds: the spellings of this run that are not an
+// implementation namespace's (collect_implementation_records).
+class OtherDeclarationNames : public clang::RecursiveASTVisitor<OtherDeclarationNames> {
+  public:
+    OtherDeclarationNames(const std::set<const clang::Decl*>& excluded, std::set<std::string>& out)
+        : excluded_(excluded), out_(out) {}
+
+    bool VisitNamedDecl(clang::NamedDecl* decl) {
+        if (decl == nullptr || decl->isImplicit() || excluded_.contains(decl->getCanonicalDecl()))
+            return true;
+        if (const auto* templated = llvm::dyn_cast<clang::TemplateDecl>(decl);
+            templated != nullptr && templated->getTemplatedDecl() != nullptr &&
+            excluded_.contains(templated->getTemplatedDecl()->getCanonicalDecl()))
+            return true;
+        if (const std::string name = decl->getNameAsString(); !name.empty())
+            out_.insert(name);
+        return true;
+    }
+
+  private:
+    const std::set<const clang::Decl*>& excluded_;
+    std::set<std::string>&              out_;
+};
+
 } // namespace
 
 std::optional<std::vector<std::string>> collect_paper_entities(const std::vector<clang::Decl*>& decls,
@@ -395,6 +421,50 @@ collect_foreign_declarations(const std::vector<clang::Decl*>&                 de
     return found | std::views::filter([&declared](const auto& kv) { return !declared.contains(kv.first); }) |
            std::views::transform(
                [](const auto& kv) { return beman::specgen::ir::ForeignDeclaration{kv.first, kv.second}; }) |
+           std::ranges::to<std::vector>();
+}
+
+std::vector<beman::specgen::ir::ImplementationRecord>
+collect_implementation_records(const std::vector<clang::Decl*>&                 decls,
+                               const std::set<std::string>&                     drop,
+                               const std::set<std::string>&                     specified,
+                               const std::map<const clang::Decl*, std::string>& expos,
+                               const std::set<const clang::Decl*>&              omitted,
+                               const clang::SourceManager&                      sm) {
+    // Marked, as the declaration itself or as the template that declares it.
+    const auto marked = [&](const clang::NamedDecl* named) {
+        const auto* tmpl   = llvm::dyn_cast<clang::TemplateDecl>(named);
+        const auto  any_of = [&](const clang::Decl* decl) {
+            return decl != nullptr && (expos.contains(decl->getCanonicalDecl()) || omitted.contains(decl) ||
+                                       omitted.contains(decl->getCanonicalDecl()) || has_docblock(decl, sm));
+        };
+        return any_of(named) || (tmpl != nullptr && any_of(tmpl->getTemplatedDecl()));
+    };
+    std::map<std::string, std::string> found;
+    std::set<const clang::Decl*>       recorded;
+    std::ranges::for_each(decls, [&](const clang::Decl* decl) {
+        const auto* named = llvm::dyn_cast<clang::NamedDecl>(decl);
+        if (named == nullptr || named->getName().empty() || !named->getDeclContext()->isFileContext())
+            return;
+        const std::optional<std::string> from = flattened_namespace(decl, drop, specified);
+        if (!from || marked(named))
+            return;
+        found.emplace(named->getNameAsString(), *from);
+        recorded.insert(named->getCanonicalDecl());
+        if (const auto* tmpl = llvm::dyn_cast<clang::TemplateDecl>(named); tmpl && tmpl->getTemplatedDecl())
+            recorded.insert(tmpl->getTemplatedDecl()->getCanonicalDecl());
+    });
+    // A spelling some other declaration has -- a class's member alias named
+    // like the implementation's class it aliases -- is evidence about
+    // neither, so it is withheld.
+    std::set<std::string> elsewhere;
+    OtherDeclarationNames others(recorded, elsewhere);
+    // substrate generic algorithm: a for_each-shaped RecursiveASTVisitor walk.
+    for (clang::Decl* decl : decls)
+        others.TraverseDecl(decl);
+    return found | std::views::filter([&](const auto& kv) { return !elsewhere.contains(kv.first); }) |
+           std::views::transform(
+               [](const auto& kv) { return beman::specgen::ir::ImplementationRecord{kv.first, kv.second}; }) |
            std::ranges::to<std::vector>();
 }
 

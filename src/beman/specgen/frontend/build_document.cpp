@@ -831,7 +831,9 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     built.document.paper_entities       = paper_entities;
     built.document.foreign_namespaces   = foreign;
     built.document.foreign_declarations = foreign_decls;
-    built.document.unextracted_uses     = body_uses;
+    built.document.implementation_records =
+        collect_implementation_records(decls, ns_drop_set, specified_set, expos_set, omit_set, sm);
+    built.document.unextracted_uses = body_uses;
     // A source file's bodies join the header's, sorted and deduplicated as
     // the header's own are (issue #176).
     built.document.unextracted_uses.append_range(

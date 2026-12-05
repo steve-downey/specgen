@@ -75,8 +75,9 @@ The full statements live in `docs/architecture.md`; headlines only:
 - Every corpus header must satisfy design §9's coverage invariant, its leakage
   rule, and the drift/`noexcept` cross-checks (`golden.<case>.validate` gates
   them). `spec_namespace.hpp`, `spec_foreign_include.hpp`,
-  `spec_private_alias.hpp`, `spec_optional.hpp`, and `spec_paper_main.hpp`
-  carry standing findings — pin the diagnostic, never just skip a case.
+  `spec_private_alias.hpp`, `spec_optional.hpp`, `spec_paper_main.hpp`, and
+  `spec_implementation_record.hpp` carry standing findings — pin the
+  diagnostic, never just skip a case.
 - A comment line is one of three things: specgen markup (`//!`, `/*!`),
   Doxygen (`///`, `/** */`, dropped from synopses), or draft-form (`//`,
   `/* */`, survives verbatim). See design §1.
