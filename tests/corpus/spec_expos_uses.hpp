@@ -17,6 +17,7 @@
 // record, so a traversal rooted at the record never reached them -- and the
 // same concept renamed correctly in a member's requires-clause kept its
 // `detail::` spelling one line above, in the same rendered block.
+// `box` names its exposition-only member type through the class (issue #487).
 // Self-contained (no #includes) under -std=c++2c.
 
 #ifndef BEMAN_SPECGEN_CORPUS_SPEC_EXPOS_USES_HPP
@@ -98,6 +99,47 @@ int gauge<U, T>::level() const
     requires detail::enabled_for<U>
 {
     return 0;
+}
+
+// \rSec3[counter.box]{Class template `box`}
+
+// An out-of-line member template's requires-clause comes before the
+// declarator-id, where the class is not in scope, so it names the class's
+// exposition-only member type through the class: `typename box<T>::value_kind`
+// (issue #487). The derived Constraints write the bare exposid, as the item's
+// own class's members are written everywhere else, and an authored Constraints
+// that names it unqualified is the derived conjunct's counterpart.
+template <class T>
+class box {
+    //! \expos
+    using value_kind = T;
+
+  public:
+    // \ref{counter.box}, access
+    template <class G>
+        requires(sizeof(G) == sizeof(value_kind))
+    value_kind get_or(G def) const;
+    template <class G>
+        requires(sizeof(G) == sizeof(value_kind))
+    value_kind get_or_else(G def) const;
+};
+
+//! \returns `def`.
+template <class T>
+template <class G>
+    requires(sizeof(G) == sizeof(typename box<T>::value_kind))
+typename box<T>::value_kind box<T>::get_or(G def) const {
+    return def;
+}
+
+//! \constraints `sizeof(G) == sizeof(value_kind)` is `true`.
+//!
+//! \returns `def`.
+template <class T>
+template <class G>
+    requires(sizeof(G) == sizeof(typename box<T>::value_kind))
+typename box<T>::value_kind box<T>::get_or_else(G def) const {
+    return def;
 }
 
 // The same concept and variable with their qualifier written in full, as a
