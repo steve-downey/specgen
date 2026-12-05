@@ -268,6 +268,34 @@ class ExposUseFinder : public clang::RecursiveASTVisitor<ExposUseFinder> {
         return true;
     }
 
+    // A class's exposition-only member type named through the class before
+    // the declarator-id, where the class is not yet in scope: an out-of-line
+    // member template's requires-clause writes `typename box<T>::value_kind`
+    // (issue #487). Clang leaves that a dependent name, with no declaration,
+    // so the member is looked up in the class the qualifier names. The use
+    // takes `typename` and the qualifier with it, as the item's own class's
+    // members are written everywhere else.
+    bool VisitDependentNameTypeLoc(clang::DependentNameTypeLoc tl) {
+        const clang::NestedNameSpecifier qualifier = tl.getTypePtr()->getQualifier();
+        if (qualifier.getKind() != clang::NestedNameSpecifier::Kind::Type)
+            return true;
+        const clang::CXXRecordDecl* record = qualifier.getAsType()->getAsCXXRecordDecl();
+        if (record == nullptr)
+            if (const auto* specialization = qualifier.getAsType()->getAs<clang::TemplateSpecializationType>())
+                if (const auto* tmpl = llvm::dyn_cast_or_null<clang::ClassTemplateDecl>(
+                        specialization->getTemplateName().getAsTemplateDecl()))
+                    record = tmpl->getTemplatedDecl();
+        if (record == nullptr || record->getDefinition() == nullptr)
+            return true;
+        const auto found = record->getDefinition()->lookup(tl.getTypePtr()->getIdentifier());
+        if (found.isSingleResult())
+            add(found.front(),
+                clang::SourceRange(tl.getNameLoc()),
+                tl.getQualifierLoc(),
+                tl.getElaboratedKeywordLoc());
+        return true;
+    }
+
     // An exposition-only enumeration or plain class is written as a
     // TagTypeLoc -- the type of a member, a parameter, or a variable (issues
     // #68, #142). Without this hook its own declaration rendered under its
@@ -303,7 +331,12 @@ class ExposUseFinder : public clang::RecursiveASTVisitor<ExposUseFinder> {
     }
 
   private:
-    void add(const clang::NamedDecl* decl, clang::SourceRange name_range, clang::NestedNameSpecifierLoc qualifier) {
+    // `keyword`, when valid, is a `typename` before the qualifier, which goes
+    // with it.
+    void add(const clang::NamedDecl*       decl,
+             clang::SourceRange            name_range,
+             clang::NestedNameSpecifierLoc qualifier,
+             clang::SourceLocation         keyword = {}) {
         if (decl == nullptr)
             return;
         const clang::NamedDecl* marked_decl = decl;
@@ -334,6 +367,8 @@ class ExposUseFinder : public clang::RecursiveASTVisitor<ExposUseFinder> {
                 qual_end   = offset_after(range.getEnd());
             }
         }
+        if (keyword.isValid() && sm_.getDecomposedLoc(keyword).second < qual_begin)
+            qual_begin = sm_.getDecomposedLoc(keyword).second;
         out_.push_back(ExposUse{
             name_begin, name_end, qual_begin, qual_end, found->second, llvm::isa<clang::ParmVarDecl>(marked_decl)});
     }
