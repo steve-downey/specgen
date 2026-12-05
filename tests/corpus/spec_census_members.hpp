@@ -16,9 +16,6 @@
 // function, its definition with a description in the matching section below.
 //
 // Known to be wrong today, and pinned as it is:
-//   - `befriended` is declared at namespace scope and befriended by the class
-//     template; the two are not recognized as one function, so the friend is
-//     omitted by hand (issue #489).
 //   - the empty declaration is kept as a line holding `;` (issue #494).
 //   - split_inline --move-comments writes a second `census.members.fns`
 //     section for the two functions defined in the class (issue #495).
@@ -113,10 +110,7 @@ class members : public base {
     friend T;
     template <class U>
     friend class cache;
-    // Declared at namespace scope too. In a class template the two are not
-    // yet recognized as one function (issue #489), so this one is omitted by
-    // hand.
-    //! \omit
+    // Declared at namespace scope too, and specified there (issue #489).
     friend void befriended(members<int>&);
     //! \omit
     template <class U>
