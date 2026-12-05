@@ -1504,6 +1504,18 @@ specgen_add_golden(
 # the namespace enclosing it (issue #482), and the class is the fixture.
 # NO_VALIDATE for that reason; `implementation_record_validate` (below the
 # Clang gate) pins the finding and its fixits.
+# `// exposition only` is never split, and goes where the draft puts it when
+# it does not fit after the `;` (issue #481).
+specgen_add_golden(
+    expos_comment_width
+    MODE generate
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_expos_comment_width.hpp"
+)
+specgen_add_golden(
+    expos_comment_width_latex
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/expos_comment_width/expected.json"
+)
+
 specgen_add_golden(
     implementation_record
     MODE generate
