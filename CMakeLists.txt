@@ -9,7 +9,7 @@ project(
     beman.specgen
     DESCRIPTION "Standard-library description wording generator"
     LANGUAGES CXX
-    VERSION 0.58.9
+    VERSION 0.58.10
 )
 
 # `specgen --version` identifies both the release and the exact source
@@ -138,6 +138,46 @@ option(BEMAN_SPECGEN_USE_MODULES "Provide beman.specgen as a C++ module" OFF)
 
 if(BEMAN_SPECGEN_USE_MODULES)
     set(CMAKE_CXX_SCAN_FOR_MODULES ON)
+endif()
+
+# Links run in a job pool of their own. A cold build reaches a point where
+# nearly every remaining edge is a link -- each test executable against
+# libclang-cpp and libLLVM, about 2.3 GB resident under Asan -- and the build
+# tool's default -j (cores + 2) starts them all at once: 22 links exhausted a
+# 48 GB WSL VM with no swap and took it down. The default is one link per
+# 8 GB of physical memory, at least one. Job pools are a Ninja feature; other
+# generators ignore them. A parent project that sets CMAKE_JOB_POOL_LINK
+# keeps its own pool.
+if(PROJECT_IS_TOP_LEVEL AND NOT DEFINED CMAKE_JOB_POOL_LINK)
+    cmake_host_system_information(
+        RESULT _specgen_memory_mib
+        QUERY TOTAL_PHYSICAL_MEMORY
+    )
+    math(EXPR _specgen_link_jobs "${_specgen_memory_mib} / 8192")
+    if(_specgen_link_jobs LESS 1)
+        set(_specgen_link_jobs 1)
+    endif()
+    set(BEMAN_SPECGEN_LINK_JOBS
+        ${_specgen_link_jobs}
+        CACHE STRING
+        "Links the build may run at once (Ninja job pool). Default: one per 8 GB of physical memory."
+    )
+    if(NOT BEMAN_SPECGEN_LINK_JOBS MATCHES "^[1-9][0-9]*$")
+        message(
+            FATAL_ERROR
+            "BEMAN_SPECGEN_LINK_JOBS must be a positive integer, not '${BEMAN_SPECGEN_LINK_JOBS}'"
+        )
+    endif()
+    set_property(
+        GLOBAL
+        APPEND
+        PROPERTY JOB_POOLS beman_specgen_link=${BEMAN_SPECGEN_LINK_JOBS}
+    )
+    set(CMAKE_JOB_POOL_LINK beman_specgen_link)
+    message(
+        STATUS
+        "beman.specgen: at most ${BEMAN_SPECGEN_LINK_JOBS} links at once (BEMAN_SPECGEN_LINK_JOBS)"
+    )
 endif()
 
 configure_file(
