@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/declaration_masks.hpp>
 
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/markers.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
@@ -23,7 +24,6 @@
 #include <llvm/ADT/StringRef.h>
 #include <llvm/Support/Casting.h>
 
-#include <cctype>
 #include <cstddef>
 #include <optional>
 #include <ranges>
@@ -171,14 +171,14 @@ std::vector<std::pair<unsigned, unsigned>> parameter_name_ranges(const clang::Fu
     const unsigned     decl_end = body != nullptr && body->getBeginLoc().isFileID() ? src.offset(body->getBeginLoc())
                                                                                     : src.token_end(fn->getEndLoc());
     const llvm::StringRef declaration = buffer.substr(decl_begin, decl_end - decl_begin);
-    const auto is_word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
     // How often `name` stands as a whole word in the declaration.
     const auto uses = [&](llvm::StringRef name) {
         std::size_t count = 0;
         // substrate generic algorithm: a cursor scan over the text for whole-word matches.
         for (std::size_t at = declaration.find(name); at != llvm::StringRef::npos; at = declaration.find(name, at + 1))
-            if ((at == 0 || !is_word(declaration[at - 1])) &&
-                (at + name.size() == declaration.size() || !is_word(declaration[at + name.size()])))
+            if ((at == 0 || !foundation::is_identifier_char(declaration[at - 1])) &&
+                (at + name.size() == declaration.size() ||
+                 !foundation::is_identifier_char(declaration[at + name.size()])))
                 ++count;
         return count;
     };

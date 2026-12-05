@@ -10,6 +10,7 @@
 
 #include <beman/specgen/validate/validate.hpp>
 
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
 #include <beman/specgen/foundation/monoid.hpp>
@@ -456,12 +457,7 @@ struct IdentifierRun {
     bool qualified = false;
 };
 
-// What this file calls an identifier character, for every scan below: the
-// ASCII letters, the digits and the underscore. Spelled out, not `isalnum`,
-// so the answer does not depend on the locale.
-constexpr bool is_identifier_char(char c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
-}
+using foundation::is_identifier_char;
 
 std::size_t ordinary_text_end(std::string_view text, std::size_t pos);
 

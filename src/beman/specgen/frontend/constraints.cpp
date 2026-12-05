@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/constraints.hpp>
 
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/conjuncts.hpp>
 #include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
@@ -77,7 +78,7 @@ std::string fold_lines(std::string_view text) {
         const char last = before.back();
         if (last == '(' || last == '[')
             return true;
-        return last == '<' && before.size() > 1 && is_ident_char(before[before.size() - 2]);
+        return last == '<' && before.size() > 1 && foundation::is_identifier_char(before[before.size() - 2]);
     };
     const auto closes = [](std::string_view after) {
         if (after.empty())

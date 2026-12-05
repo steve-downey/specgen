@@ -39,8 +39,6 @@ std::set<std::string> taken_names(const clang::CXXRecordDecl*                   
                                   const std::map<const clang::Decl*, std::string>& expos_set,
                                   const clang::FunctionDecl*                       function = nullptr);
 
-bool is_ident_char(char c);
-
 // Replace whole-identifier occurrences of an expos spelling with a sentinel, so
 // format_and_recover turns each into an `\exposid` span. Whole-word only: a
 // member named `val` must not rewrite the `val` inside `evaluate`.

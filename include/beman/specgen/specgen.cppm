@@ -24,6 +24,7 @@ export {
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/document_build.hpp>
 #include <beman/specgen/foundation/fold_left_short.hpp>
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/json/descriptor.hpp>
 #include <beman/specgen/json/reader.hpp>
 #include <beman/specgen/json/writer.hpp>

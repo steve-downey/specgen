@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/expos_spellings.hpp>
 
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/frontend/record_members.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/foundation/overloaded.hpp>
@@ -19,7 +20,6 @@
 #include <llvm/Support/Casting.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <functional>
 #include <map>
@@ -99,7 +99,7 @@ std::set<std::string> taken_names(const clang::CXXRecordDecl*                   
     return taken;
 }
 
-bool is_ident_char(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; }
+using foundation::is_identifier_char;
 
 std::string apply_expos_sentinels(std::string                               text,
                                   const std::map<std::string, std::string>& spellings,
@@ -115,12 +115,13 @@ std::string apply_expos_sentinels(std::string                               text
     // array-substitution primitive itself (the same shape backend/code_spans.hpp's
     // render_code_spans marks) -- there is no smaller unit to fold over.
     while (pos < text.size()) {
-        if (!is_ident_char(text[pos]) || (pos > 0 && is_ident_char(text[pos - 1]))) {
+        if (!is_identifier_char(text[pos]) || (pos > 0 && is_identifier_char(text[pos - 1]))) {
             out += text[pos++];
             continue;
         }
         const std::size_t end = static_cast<std::size_t>(
-            std::ranges::find_if_not(text.cbegin() + static_cast<std::ptrdiff_t>(pos), text.cend(), is_ident_char) -
+            std::ranges::find_if_not(
+                text.cbegin() + static_cast<std::ptrdiff_t>(pos), text.cend(), is_identifier_char) -
             text.cbegin());
         const std::string word = text.substr(pos, end - pos);
         if (const auto it = spellings.find(word); it != spellings.end()) {
@@ -228,7 +229,7 @@ ir::CodeText rename_expos_uses(std::string_view                          text,
     // A kebab-case exposition name is not one identifier, so it is matched as
     // text between boundaries: no identifier character and no `-` on either
     // side, which keeps `has-value` out of `not-has-value`.
-    const auto boundary     = [](char c) { return !is_ident_char(c) && c != '-'; };
+    const auto boundary     = [](char c) { return !is_identifier_char(c) && c != '-'; };
     const auto display_here = [&](std::size_t pos) -> std::optional<std::string_view> {
         if (pos > 0 && !boundary(text[pos - 1]))
             return std::nullopt;
@@ -270,12 +271,12 @@ ir::CodeText rename_expos_uses(std::string_view                          text,
             pos += name->first.size() + 2;
             continue;
         }
-        if (!is_ident_char(c) || (pos > 0 && is_ident_char(text[pos - 1]))) {
+        if (!is_identifier_char(c) || (pos > 0 && is_identifier_char(text[pos - 1]))) {
             out.text += text[pos++];
             continue;
         }
         const std::size_t end =
-            static_cast<std::size_t>(std::ranges::find_if_not(text.substr(pos), is_ident_char) - text.begin());
+            static_cast<std::size_t>(std::ranges::find_if_not(text.substr(pos), is_identifier_char) - text.begin());
         if (qualified(pos)) {
             out.text += text.substr(pos, end - pos);
             pos = end;
