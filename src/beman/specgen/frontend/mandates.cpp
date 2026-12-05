@@ -169,9 +169,7 @@ std::optional<beman::specgen::ir::DescriptionElement> derive_mandates(const clan
     if (leaves.empty())
         return std::nullopt;
 
-    const std::vector<ir::Paragraph> paragraphs =
-        leaves | std::views::transform([&](const clang::Expr* leaf) { return phrase_conjunct(leaf, cc); }) |
-        std::ranges::to<std::vector<ir::Paragraph>>();
+    const std::vector<ir::Paragraph> paragraphs = phrase_conjuncts(leaves, cc);
 
     ir::DescriptionElement element;
     element.kind      = ir::ElementKind::Mandates;

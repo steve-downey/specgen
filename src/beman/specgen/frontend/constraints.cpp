@@ -231,6 +231,17 @@ beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr* leaf, const Cod
     return out;
 }
 
+std::vector<beman::specgen::ir::Paragraph> phrase_conjuncts(const std::vector<const clang::Expr*>& leaves,
+                                                            const CodeContext&                     cc) {
+    return std::ranges::fold_left(
+        leaves, std::vector<beman::specgen::ir::Paragraph>{}, [&](auto phrased, const clang::Expr* leaf) {
+            beman::specgen::ir::Paragraph condition = phrase_conjunct(leaf, cc);
+            if (!std::ranges::contains(phrased, condition))
+                phrased.push_back(std::move(condition));
+            return phrased;
+        });
+}
+
 std::optional<beman::specgen::ir::DescriptionElement> derive_constraints(const clang::FunctionDecl* fn,
                                                                          const CodeContext&         cc) {
     namespace ir = beman::specgen::ir;
@@ -248,9 +259,7 @@ std::optional<beman::specgen::ir::DescriptionElement> derive_constraints(const c
     if (leaves.empty())
         return std::nullopt;
 
-    const std::vector<ir::Paragraph> paragraphs =
-        leaves | std::views::transform([&](const clang::Expr* leaf) { return phrase_conjunct(leaf, cc); }) |
-        std::ranges::to<std::vector<ir::Paragraph>>();
+    const std::vector<ir::Paragraph> paragraphs = phrase_conjuncts(leaves, cc);
 
     ir::DescriptionElement element;
     element.kind      = ir::ElementKind::Constraints;

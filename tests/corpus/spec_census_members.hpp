@@ -15,13 +15,12 @@
 // To add a kind, add the member in its group in the class and, if it is a
 // function, its definition with a description in the matching section below.
 //
-// Known to be wrong today, and pinned as it is:
-//   - the empty declaration is kept as a line holding `;` (issue #494).
-//
 // Self-contained (no #includes), so it parses standalone under -std=c++2c.
 
 #ifndef BEMAN_SPECGEN_CORPUS_SPEC_CENSUS_MEMBERS_HPP
 #define BEMAN_SPECGEN_CORPUS_SPEC_CENSUS_MEMBERS_HPP
+
+#define CENSUS_MEMBERS_NOTHING
 
 // \rSec2[census.syn]{Header `<census>` synopsis}
 
@@ -101,7 +100,9 @@ class members : public base {
     // assertions and an empty declaration
     static_assert(sizeof(int) >= 2);
     static_assert(sizeof(T*) >= 2, "pointers have a size");
+    static_assert(sizeof(int) >= 2, "said again");
     ;
+    CENSUS_MEMBERS_NOTHING;
 
     // \ref{census.friends}, friends
     friend class helper;

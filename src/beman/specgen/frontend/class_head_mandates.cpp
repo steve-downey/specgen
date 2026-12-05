@@ -114,9 +114,7 @@ std::optional<ClassMandates> derive_class_mandates(const clang::CXXRecordDecl* r
     if (leaves.empty())
         return std::nullopt;
 
-    std::vector<ir::Paragraph> conditions =
-        leaves | std::views::transform([&](const clang::Expr* leaf) { return phrase_conjunct(leaf, cc); }) |
-        std::ranges::to<std::vector<ir::Paragraph>>();
+    std::vector<ir::Paragraph> conditions = phrase_conjuncts(leaves, cc);
 
     ir::Paragraph text;
     text.push_back(ir::TextInline{"A program that instantiates "});
