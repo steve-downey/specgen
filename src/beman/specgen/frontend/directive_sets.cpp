@@ -128,7 +128,7 @@ std::set<const clang::Decl*> build_omit_set(const std::vector<clang::Decl*>& dec
 
     // Out-of-line function definitions, keyed to their in-class declaration.
     std::set<const clang::Decl*> omit =
-        decls | std::views::transform(as_out_of_line_function) | std::views::filter([](const clang::FunctionDecl* fn) {
+        decls | std::views::transform(function_or_template) | std::views::filter([](const clang::FunctionDecl* fn) {
             return fn != nullptr && fn->isThisDeclarationADefinition() && fn->isOutOfLine();
         }) |
         std::views::filter(is_marked) |
@@ -311,7 +311,7 @@ DeclarationMaskMap build_mask_map(const std::vector<clang::Decl*>& decls, const 
 
     // Out-of-line function definitions, keyed to their in-class declaration.
     DeclarationMaskMap result =
-        decls | std::views::transform(as_out_of_line_function) | std::views::filter([](const clang::FunctionDecl* fn) {
+        decls | std::views::transform(function_or_template) | std::views::filter([](const clang::FunctionDecl* fn) {
             return fn != nullptr && fn->isThisDeclarationADefinition() && fn->isOutOfLine();
         }) |
         std::views::filter([&](const clang::FunctionDecl* fn) { return marked_target(fn).has_value(); }) |
@@ -521,7 +521,7 @@ FreestandingMap build_freestanding_map(const std::vector<clang::Decl*>& decls, c
     };
 
     FreestandingMap result =
-        decls | std::views::transform(as_out_of_line_function) | std::views::filter([](const clang::FunctionDecl* fn) {
+        decls | std::views::transform(function_or_template) | std::views::filter([](const clang::FunctionDecl* fn) {
             return fn != nullptr && fn->isThisDeclarationADefinition() && fn->isOutOfLine();
         }) |
         std::views::filter([&](const clang::FunctionDecl* fn) { return marked_kind(fn).has_value(); }) |
@@ -581,7 +581,7 @@ ConstraintsStated build_constraints_stated(const std::vector<clang::Decl*>& decl
             return false;
         return states(docblock_directives(fn, sm));
     };
-    ConstraintsStated result = decls | std::views::transform(as_out_of_line_function) |
+    ConstraintsStated result = decls | std::views::transform(function_or_template) |
                                std::views::filter(stated_out_of_line) |
                                std::views::transform([](const clang::FunctionDecl* fn) -> const clang::Decl* {
                                    return fn->getFirstDecl()->getCanonicalDecl();
