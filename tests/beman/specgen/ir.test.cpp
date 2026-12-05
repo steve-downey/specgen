@@ -8,6 +8,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -311,4 +313,44 @@ TEST_CASE("ir - inline_text is what each kind says, and a paragraph's text is it
     CHECK(paragraph_text({TextInline{"A "}, ChangedInline{Change::Removed, {note}}, TextInline{"."}}) ==
           "A See valid T.");
     CHECK(paragraph_text({}).empty());
+}
+
+namespace {
+// The text of each code block or paragraph a walker returns, in order.
+std::vector<std::string> texts(const std::vector<const CodeText*>& found) {
+    std::vector<std::string> out;
+    std::ranges::transform(found, std::back_inserter(out), [](const CodeText* c) { return c->text; });
+    return out;
+}
+std::vector<std::string> texts(const std::vector<const Paragraph*>& found) {
+    std::vector<std::string> out;
+    std::ranges::transform(found, std::back_inserter(out), [](const Paragraph* p) { return paragraph_text(*p); });
+    return out;
+}
+
+// One list whose item holds, after its paragraph, prose, an authored code
+// block, an Equivalent to, and a note with prose and code of its own.
+DescriptionBody list_with_blocks() {
+    const auto prose = [](std::string text) { return Paragraph{TextInline{std::move(text)}}; };
+    const auto code  = [](std::string text) { return CodeText{.text = std::move(text), .spans = {}}; };
+    ListItem   item{
+        prose("item"),
+        DescriptionBody{BodyParagraph{prose("after")},
+                        AuthoredCode{code("authored();")},
+                        EquivalentTo{code("return equivalent();")},
+                        Note{InformativeBody{BodyParagraph{prose("noted")}, AuthoredCode{code("noted();")}}}}};
+    return DescriptionBody{Itemize{{std::move(item)}}};
+}
+} // namespace
+
+TEST_CASE("ir - body_code reads the code blocks after a list item's paragraph") {
+    const DescriptionBody body = list_with_blocks();
+    CHECK(texts(body_code(body)) == std::vector<std::string>{"authored();", "return equivalent();", "noted();"});
+    CHECK(texts(body_code(body, false)) == std::vector<std::string>{"authored();", "return equivalent();"});
+}
+
+TEST_CASE("ir - body_paragraphs leaves a note inside a list item out when told to") {
+    const DescriptionBody body = list_with_blocks();
+    CHECK(texts(body_paragraphs(body)) == std::vector<std::string>{"item", "after", "noted"});
+    CHECK(texts(body_paragraphs(body, false)) == std::vector<std::string>{"item", "after"});
 }
