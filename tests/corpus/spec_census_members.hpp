@@ -17,8 +17,6 @@
 //
 // Known to be wrong today, and pinned as it is:
 //   - the empty declaration is kept as a line holding `;` (issue #494).
-//   - split_inline --move-comments writes a second `census.members.fns`
-//     section for the two functions defined in the class (issue #495).
 //
 // Self-contained (no #includes), so it parses standalone under -std=c++2c.
 

@@ -1,6 +1,6 @@
 {
   "name": "beman-specgen",
-  "version-semver": "0.58.12",
+  "version-semver": "0.58.13",
   "dependencies": [
     {
       "name": "catch2",
