@@ -111,6 +111,10 @@ split_inline_add_case(comments MOVE_COMMENTS)
 # A class whose definition region already has sections and out-of-line
 # siblings on both sides of the moved members, and one group with no section.
 split_inline_add_case(sections MOVE_COMMENTS)
+# The usual layout, each section after a namespace block's closing brace and
+# its definitions in a reopening: moved members join those sections, inside a
+# block of the namespace, and a section with no block gets one (issue #495).
+split_inline_add_case(later_sections MOVE_COMMENTS SAME_WORDING)
 # What the tool refuses, each with its diagnostic.
 split_inline_add_case(refusals REFUSALS)
 # Corpus headers in specgen form with in-class definitions: converted with
@@ -137,14 +141,10 @@ split_inline_add_case(
 # The declaration census (issue #484): every kind of class member and of
 # namespace-scope declaration, so that the converter has run over each. The
 # headers are in specgen form, so the wording must come out unchanged too.
-#
-# Not yet for the members: the two in-class definitions land in a second
-# `census.members.fns` section, because the one the header has is in a later
-# namespace block (issue #495). The conversion is pinned as it is; add
-# SAME_WORDING when that is fixed.
 split_inline_add_case(
     census_members
     MOVE_COMMENTS
+    SAME_WORDING
     INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_census_members.hpp"
 )
 split_inline_add_case(

@@ -281,6 +281,9 @@ struct Insertion {
     unsigned                 offset = 0;
     PointKind                kind   = PointKind::AtLineStart;
     std::vector<std::string> blocks;
+    // Non-empty when the blocks land outside every block of their namespace,
+    // which they are then wrapped in a new one of: its qualified name.
+    std::string namespace_name;
 };
 
 // An existing `// \rSec<n>[stable]{...}` section after a class, and the
@@ -881,6 +884,8 @@ class Planner {
                 return;
             }
             const auto section = std::ranges::find(sections, m.group->stable, &Section::stable);
+            if (section == sections.end() && place_in_later_section(m, scope, scope_end))
+                return;
             if (section == sections.end()) {
                 if (!std::ranges::contains(fresh, *m.group)) {
                     fresh.push_back(*m.group);
@@ -900,11 +905,80 @@ class Planner {
         std::ranges::for_each(moved, place_one);
     }
 
-    Insertion& insertion(unsigned offset, PointKind kind) {
-        const auto found = std::ranges::find(insertions_, offset, &Insertion::offset);
+    // A group's section is often not inside the class's namespace block but
+    // after it, between that block's closing brace and a reopening of the
+    // namespace (issue #495). Place `m` in the first such section later in
+    // the file: among the section's definitions in class-body order, inside
+    // a block of the namespace when the section has one, else in a block of
+    // its own at the section's end. False when there is no such section, or
+    // when `scope` is no namespace that can be reopened by name.
+    bool place_in_later_section(const Moved& m, const clang::DeclContext* scope, unsigned scope_end) {
+        const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(scope);
+        if (ns == nullptr || ns->isAnonymousNamespace())
+            return false;
+        const std::vector<Section> later   = sections_after(scope_end, later_sections_end(ns, scope_end));
+        const auto                 section = std::ranges::find(later, m.group->stable, &Section::stable);
+        if (section == later.end())
+            return false;
+        const std::vector<const clang::NamespaceDecl*> blocks = blocks_in(*section, ns);
+        if (blocks.empty()) {
+            insertion(src_.trim_back(section->end), PointKind::AfterClass, ns->getQualifiedNameAsString())
+                .blocks.push_back(m.block);
+            return true;
+        }
+        std::vector<Sibling> siblings;
+        std::ranges::for_each(blocks, [&](const clang::NamespaceDecl* block) {
+            std::ranges::copy(siblings_in(*section, block), std::back_inserter(siblings));
+        });
+        std::ranges::sort(siblings, {}, &Sibling::begin);
+        const auto later_sibling =
+            std::ranges::find_if(siblings, [&](const Sibling& s) { return s.declared_at > m.order; });
+        if (later_sibling != siblings.end())
+            insertion(later_sibling->begin, PointKind::AtLineStart).blocks.push_back(m.block);
+        else // after the block's last text, keeping the spacing before its brace
+            insertion(src_.trim_back(src_.offset(blocks.back()->getRBraceLoc())), PointKind::AfterClass)
+                .blocks.push_back(m.block);
+        return true;
+    }
+
+    // Where the sections after the block of `ns` that ends at `scope_end` stop:
+    // at the end of the scope that block is in, or sooner at the `#endif` of a
+    // conditional around the block, an include guard's above all.
+    unsigned later_sections_end(const clang::NamespaceDecl* ns, unsigned scope_end) const {
+        const clang::DeclContext* parent = ns->getLexicalDeclContext();
+        unsigned                  end    = src_.size();
+        if (const auto* outer = llvm::dyn_cast<clang::NamespaceDecl>(parent))
+            end = src_.offset(outer->getRBraceLoc());
+        else if (const auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(parent);
+                 linkage != nullptr && linkage->hasBraces())
+            end = src_.offset(linkage->getRBraceLoc());
+        const auto around = [&](const Region& r) { return r.begin < scope_end && r.end > scope_end; };
+        std::ranges::for_each(regions_ | std::views::filter(around),
+                              [&](const Region& r) { end = std::min(end, src_.line_start(r.end - 1)); });
+        return end;
+    }
+
+    // The blocks of namespace `ns` that open inside `section`, in file order.
+    std::vector<const clang::NamespaceDecl*> blocks_in(const Section& section, const clang::NamespaceDecl* ns) const {
+        std::vector<const clang::NamespaceDecl*> blocks;
+        std::ranges::copy_if(ns->redecls(), std::back_inserter(blocks), [&](const clang::NamespaceDecl* block) {
+            if (!src_.in_main(block->getLocation()))
+                return false;
+            const unsigned begin = src_.offset(block->getBeginLoc());
+            return begin > section.header && begin < section.end;
+        });
+        std::ranges::sort(
+            blocks, {}, [&](const clang::NamespaceDecl* block) { return src_.offset(block->getBeginLoc()); });
+        return blocks;
+    }
+
+    Insertion& insertion(unsigned offset, PointKind kind, const std::string& namespace_name = {}) {
+        const auto found = std::ranges::find_if(insertions_, [&](const Insertion& point) {
+            return point.offset == offset && point.namespace_name == namespace_name;
+        });
         if (found != insertions_.end())
             return *found;
-        insertions_.push_back({offset, kind, {}});
+        insertions_.push_back({offset, kind, {}, namespace_name});
         return insertions_.back();
     }
 
@@ -980,6 +1054,14 @@ class Planner {
                                          foundation::when<PointKind::AfterClass>([&] { return "\n\n" + block; }),
                                          foundation::when<PointKind::AtLineStart>([&] { return block + "\n\n"; }));
             };
+            if (!point.namespace_name.empty())
+                return Edit{point.offset,
+                            point.offset,
+                            std::format("\n\nnamespace {} {{\n{}\n}} // namespace {}",
+                                        point.namespace_name,
+                                        point.blocks | std::views::join_with(std::string_view("\n\n")) |
+                                            std::ranges::to<std::string>(),
+                                        point.namespace_name)};
             return Edit{point.offset,
                         point.offset,
                         point.blocks | std::views::transform(piece) | std::views::join |

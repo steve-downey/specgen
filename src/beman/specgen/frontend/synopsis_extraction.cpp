@@ -11,6 +11,7 @@
 #include <beman/specgen/frontend/draft_format.hpp>
 #include <beman/specgen/frontend/expos_spellings.hpp>
 #include <beman/specgen/frontend/file_views.hpp>
+#include <beman/specgen/frontend/macro_spellings.hpp>
 #include <beman/specgen/frontend/merged_twins.hpp>
 #include <beman/specgen/frontend/qualifiers.hpp>
 #include <beman/specgen/frontend/record_members.hpp>
@@ -992,10 +993,11 @@ beman::specgen::ir::CodeText ClassSynopsis::extract() {
     // ever computed against already-formatted text, never the other way
     // around.
     const llvm::StringRef record_tag = record_->getKindName();
-    return format_and_recover(drop_blank_lines_before_close(std::move(text)),
-                              out_.sentinels,
-                              std::string_view(record_tag.data(), record_tag.size()),
-                              kNamespaceIndent);
+    return format_and_recover(
+        drop_blank_lines_before_close(expand_specifier_macros(std::move(text), cc_.specifier_macros)),
+        out_.sentinels,
+        std::string_view(record_tag.data(), record_tag.size()),
+        kNamespaceIndent);
 }
 
 } // namespace
@@ -1151,8 +1153,11 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
     out.apply(text, decl_begin, decl_end);
     // An exposition-only declaration is a standalone synopsis, indented inside
     // `namespace std {` once formatted; every other caller's is an itemdecl.
-    return format_and_recover(
-        std::move(text), out.sentinels, form.record_tag, form.exposition ? kNamespaceIndent : 0, form.context);
+    return format_and_recover(expand_specifier_macros(std::move(text), cc.specifier_macros),
+                              out.sentinels,
+                              form.record_tag,
+                              form.exposition ? kNamespaceIndent : 0,
+                              form.context);
 }
 
 beman::specgen::ir::CodeText

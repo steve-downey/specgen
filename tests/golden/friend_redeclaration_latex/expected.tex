@@ -18,6 +18,16 @@ namespace std {
   thing @\libglobal{make_thing}@(int v);
 
   thing @\libglobal{make_other}@(int v);
+
+  // \ref{demo.box}, box
+
+  template<class T> class @\libglobal{box}@;
+
+  // \ref{demo.box}, looking in a box
+
+  void @\libglobal{peek_int}@(box<int>& b);
+
+  template<class U> void @\libglobal{peek}@(box<U>& b);
 }
 \end{codeblock}
 
@@ -69,4 +79,42 @@ thing make_other(int v);
 \pnum
 \returns
 Another thing made from \tcode{v}.
+\end{itemdescr}
+
+\rSec3[demo.box]{Class template \tcode{box}}
+
+\begin{codeblock}
+namespace std {
+  template<class T>
+  class @\libglobal{box}@ {
+  public:
+  };
+}
+\end{codeblock}
+
+\pnum
+\remarks
+A box.
+
+\indexlibraryglobal{peek_int}%
+\begin{itemdecl}
+void peek_int(box<int>& b);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{peek}%
+\begin{itemdecl}
+template<class U>
+  void peek(box<U>& b);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
 \end{itemdescr}

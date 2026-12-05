@@ -736,7 +736,8 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     ConstraintsStated                               constraints_stated = build_constraints_stated(decls, sm);
     const std::set<std::string>                     ns_drop_set        = build_namespace_drop_set(decls);
     const SkippedRanges                             skipped            = collect_skipped_ranges(*parsed.ast);
-    const CodeContext                               cc{{sm, lang_opts}, ns_drop_set, expos_set, skipped};
+    const std::map<std::string, std::string>        macros = specifier_macros(parsed.ast->getPreprocessor());
+    const CodeContext                               cc{{sm, lang_opts}, ns_drop_set, expos_set, skipped, macros};
     // The nested namespaces that render as interface rather than flatten
     // (design §3.5, issue #209), with the findings their docblocks drew.
     const SpecifiedNamespaces    specified     = build_specified_namespace_set(decls, ctx, sm);
@@ -830,7 +831,9 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     built.document.paper_entities       = paper_entities;
     built.document.foreign_namespaces   = foreign;
     built.document.foreign_declarations = foreign_decls;
-    built.document.unextracted_uses     = body_uses;
+    built.document.implementation_records =
+        collect_implementation_records(decls, ns_drop_set, specified_set, expos_set, omit_set, sm);
+    built.document.unextracted_uses = body_uses;
     // A source file's bodies join the header's, sorted and deduplicated as
     // the header's own are (issue #176).
     built.document.unextracted_uses.append_range(
@@ -846,7 +849,9 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     // A specifier spelled through a macro is written as what it expands to in
     // this translation unit, as a deleted tail is (issue #349). Whether that is
     // the expansion the wording wants is the author's to settle with a `-D`.
-    expand_specifier_macros(built.document, specifier_macros(parsed.ast->getPreprocessor()));
+    // Declarations were formatted with them expanded already (issue #488);
+    // this catches what was not formatted here.
+    expand_specifier_macros(built.document, macros);
     built.diagnostics.insert(built.diagnostics.begin(), source_diagnostics.begin(), source_diagnostics.end());
     built.diagnostics.insert(built.diagnostics.begin(), specified.diagnostics.begin(), specified.diagnostics.end());
     std::vector<std::string> sources = parse_sources(header_path, *parsed.ast);

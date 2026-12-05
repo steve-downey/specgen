@@ -1159,6 +1159,24 @@ struct ForeignDeclaration {
     friend bool operator==(const ForeignDeclaration&, const ForeignDeclaration&) = default;
 };
 
+// A name the header declares in an unmarked nested namespace -- an
+// implementation `detail` -- with no `\expos`, no `\omit` and no docblock
+// (issue #482). The namespace flattens into the one that encloses it (design
+// §3.5), so wherever the name renders -- a class's own synopsis, a header
+// synopsis, an alias naming it -- it reads as a public name there. A qualifier
+// naming the namespace is a leak the validator finds by its text; a use inside
+// the namespace needs no qualifier, so the front end has to say which names
+// came from one.
+//
+// A name some other declaration of this run also declares is not recorded,
+// for the reason `ForeignDeclaration` gives.
+struct ImplementationRecord {
+    std::string name;      // as declared: `unwrap`
+    std::string qualified; // the namespace it is declared in: `demo::detail`
+
+    friend bool operator==(const ImplementationRecord&, const ImplementationRecord&) = default;
+};
+
 // A class member named by the body of a documented function whose body the
 // tool never renders (design §9): one with no `\effects-equiv` /
 // `\returns-expr` marker, so nothing it does reaches the wording.
@@ -1199,6 +1217,10 @@ struct Document {
     // The same validator-only side channel one more time, for the bare-name
     // case `foreign_namespaces` cannot express (see `ForeignDeclaration`).
     std::vector<ForeignDeclaration> foreign_declarations = {};
+    // And again, for a name published out of an implementation namespace
+    // (see `ImplementationRecord`). Omitted from the JSON when empty, so a
+    // document without one serializes as it did before the field existed.
+    std::vector<ImplementationRecord> implementation_records = {};
     // The same validator-only side channel one more time, and
     // document-level for the same reason `foreign_namespaces` is — no node
     // owns a body the tool did not render, so there is nowhere else to hang

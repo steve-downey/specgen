@@ -150,12 +150,17 @@ a `namespace views { … }` block inside the header synopsis, a
 `views::name` on a function's or variable's item declaration. An unmarked
 nested namespace flattens into the one that encloses it, and a qualifier
 naming one is reported as a leak, so an implementation `detail` needs no
-marker.
+marker. What it declares does: a class or alias defined there renders as a
+public name of the enclosing namespace, so `--validate` reports one that
+appears in the output without being `\expos`, `\omit`ted or documented.
 
 Generated item declarations keep each template head on its own line and indent
 the declaration beneath it by two spaces. Item declarations and synopses wrap
 at 97 columns, the width of a code block on the draft's page, so the wording
-breaks its lines where the draft would.
+breaks its lines where the draft would. An exposition-only declaration is laid
+out without its `// exposition only`, which is never split: it follows the `;`
+when it fits there, else ends the line that breaks after `=`, as the draft
+usually writes it, else takes a line of its own, right-aligned.
 
 The mpark/wg21 PDF uses the draft's page but sets code a size larger, and holds
 89 columns between its margins. When a fragment has a code block wider than
@@ -210,7 +215,8 @@ the form to run before any specgen markup is written: convert first, then
 document the definitions. For a header that already carries `//!` docblocks on
 in-class definitions, `--move-comments` carries each docblock to the
 definition it documents, places the definition under the `\rSec` section its
-`\ref` group names, and writes a `// \rSec3[stable]{Title}` header for a group
+`\ref` group names (in a later block of the namespace when that is where the
+section is, or in a new one when the section has none), and writes a `// \rSec3[stable]{Title}` header for a group
 that has none yet, so `specgen generate` renders the same wording from the
 converted header as from the original. Doxygen and plain `//` comments never
 move.
@@ -1469,7 +1475,8 @@ exclusive, and `\asdraft-synopsis` applies only to a class definition.
   this translation unit, in a synopsis and in an item declaration:
   `inline DEMO_CONSTEXPR int f();` with `#define DEMO_CONSTEXPR constexpr` reads
   `inline constexpr int f();`, and a macro that expands to nothing is dropped
-  with the space beside it. This covers an object-like macro whose expansion is
+  with the space beside it. A long declaration is wrapped where the expansion
+  puts it, not where the macro's name would. This covers an object-like macro whose expansion is
   keywords alone, or nothing, or another such macro. A function-like macro, or
   one whose expansion holds a number, a name that is not such a macro, or an
   attribute, is left as written. The expansion is the one in effect where the
@@ -2021,7 +2028,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.58.11 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.60.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 

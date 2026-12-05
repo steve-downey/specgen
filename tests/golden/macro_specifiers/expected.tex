@@ -10,6 +10,7 @@ namespace std {
     int k() const;
     int m() const noexcept;
     int v(int x = DEMO_VALUE) const;
+    constexpr int wide(int, int, int, int, int, int, int, int, int, int, int, int) const;
   };
 }
 \end{codeblock}
@@ -81,6 +82,17 @@ int v(int x = DEMO_VALUE) const;
 \pnum
 \returns
 \tcode{x}.
+\end{itemdescr}
+
+\indexlibrarymember{wide}{thing}%
+\begin{itemdecl}
+constexpr int wide(int, int, int, int, int, int, int, int, int, int, int, int) const;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+6.
 \end{itemdescr}
 
 \rSec3[w.box]{Class template \tcode{box}}

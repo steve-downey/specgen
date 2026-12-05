@@ -20,6 +20,7 @@
 #include <clang/Basic/SourceManager.h>
 
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -177,6 +178,17 @@ struct RenderedNamespace {
 RenderedNamespace rendered_namespace(const clang::Decl*           decl,
                                      const std::set<std::string>& ns_drop_set,
                                      const std::set<std::string>& specified);
+
+// The namespace `decl` flattens out of, when it does not render where it is
+// declared: the qualified path of the first component past the drop-set
+// prefix that is neither specified nor inline -- `demo::detail` for a class
+// in an unmarked `detail` under the document's namespace (issue #482). An
+// unmarked inline namespace flattens too, but its names are its parent's
+// already, so it is not an implementation namespace. Nothing for a
+// declaration that renders where it is.
+std::optional<std::string> flattened_namespace(const clang::Decl*           decl,
+                                               const std::set<std::string>& ns_drop_set,
+                                               const std::set<std::string>& specified);
 
 // The qualifier an itemdecl's declarator-id takes, or empty: the rendered
 // namespace of a namespace-scope function or variable (template), the way

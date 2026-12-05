@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <format>
+#include <functional>
 #include <map>
 #include <optional>
 #include <ranges>
@@ -102,6 +103,115 @@ clang::format::FormatStyle qualifier_style() {
 
 constexpr std::string_view expr_context_prefix = "auto beman_specgen_expr = ";
 
+constexpr std::string_view expos_comment = "// exposition only";
+
+// The `;`s of `code` outside its line comments, as offsets.
+std::vector<std::size_t> semicolons(std::string_view code) {
+    std::vector<std::size_t> out;
+    std::size_t              line_begin = 0;
+    std::ranges::for_each(std::views::split(code, '\n'), [&](auto piece) {
+        const std::string_view line(piece.begin(), piece.end());
+        const std::string_view live = line.substr(0, line.find("//"));
+        std::ranges::for_each(std::views::iota(std::size_t{0}, live.size()) |
+                                  std::views::filter([&](std::size_t at) { return live[at] == ';'; }),
+                              [&](std::size_t at) { out.push_back(line_begin + at); });
+        line_begin += line.size() + 1;
+    });
+    return out;
+}
+
+// `code` without its ` // exposition only` comments, and for each, how many
+// `;`s precede it, its own included: the declaration it ends, which
+// formatting keeps.
+std::pair<std::string, std::vector<std::size_t>> take_expos_comments(std::string code) {
+    const std::string        tail = std::format(" {}", expos_comment);
+    std::vector<std::size_t> after;
+    std::size_t              at = code.find(tail);
+    // substrate generic algorithm: a find-and-erase scan whose position is its state.
+    while (at != std::string::npos) {
+        after.push_back(semicolons(std::string_view(code).substr(0, at)).size());
+        code.erase(at, tail.size());
+        at = code.find(tail, at);
+    }
+    return {std::move(code), std::move(after)};
+}
+
+// Put each comment back after its declaration's `;`, where the draft puts it
+// (issue #481). The code was laid out without it, as the draft lays out an
+// exposition-only declaration, and the comment is never split: after the
+// `;` when it fits there; else on the declaration's line that ends in `=`,
+// for an alias, variable or concept whose definition breaks there, when it
+// fits on that line; else on a line of its own after the declaration,
+// right-aligned to `limit`. Sentinels are the width of what they stand for,
+// so a line's length is its rendered width.
+std::string restore_expos_comments(const std::string& text, const std::vector<std::size_t>& after, unsigned limit) {
+    if (after.empty())
+        return text;
+    std::vector<std::string> lines =
+        std::views::split(text, '\n') |
+        std::views::transform([](auto line) { return std::string(line.begin(), line.end()); }) |
+        std::ranges::to<std::vector>();
+    // The line holding each `;`.
+    const std::vector<std::size_t> semis   = semicolons(text);
+    const auto                     line_of = [&](std::size_t offset) {
+        return static_cast<std::size_t>(std::ranges::count(std::string_view(text).substr(0, offset), '\n'));
+    };
+    const auto ends_before = [&](std::size_t index) {
+        const std::string& code  = lines[index];
+        const std::size_t  first = code.find_first_not_of(" \t");
+        const std::size_t  last  = code.find_last_not_of(" \t");
+        return first == std::string::npos || code.substr(first).starts_with("//") ||
+               std::string_view(";{}:").contains(code[last]);
+    };
+    // Lines to add, each after the line it follows, last first so that the
+    // indices of the others hold.
+    std::vector<std::pair<std::size_t, std::string>> own_lines;
+    // The lines whose comment went after the `;`, which consecutive ones
+    // align, as clang-format aligns trailing comments.
+    std::vector<std::size_t> trailing;
+    std::ranges::for_each(
+        after | std::views::filter([&](std::size_t k) { return k > 0 && k <= semis.size(); }), [&](std::size_t k) {
+            const std::size_t index   = line_of(semis[k - 1]);
+            std::string&      closing = lines[index];
+            if (closing.size() + 1 + expos_comment.size() <= limit) {
+                trailing.push_back(index);
+                return;
+            }
+            const auto starts       = std::views::iota(std::size_t{0}, index) | std::views::reverse |
+                                      std::views::take_while([&](std::size_t before) { return !ends_before(before); });
+            const std::size_t first = std::ranges::empty(starts) ? index : std::ranges::min(starts);
+            const auto        range = std::views::iota(first, index);
+            const auto        equals = std::ranges::find_if(range, [&](std::size_t at) {
+                const std::size_t last = lines[at].find_last_not_of(" \t");
+                return last != std::string::npos && lines[at][last] == '=';
+            });
+            if (equals != range.end() && lines[*equals].size() + 1 + expos_comment.size() <= limit) {
+                lines[*equals] += std::format(" {}", expos_comment);
+                return;
+            }
+            const std::size_t pad = limit > expos_comment.size() ? limit - expos_comment.size() : 0;
+            own_lines.emplace_back(index, std::string(pad, ' ') + std::string(expos_comment));
+        });
+    // Each run of consecutive lines takes its comments at one column, past
+    // its longest line, where that leaves them within the limit.
+    std::ranges::sort(trailing);
+    std::ranges::for_each(
+        trailing | std::views::chunk_by([](std::size_t a, std::size_t b) { return b == a + 1; }), [&](auto run) {
+            const std::size_t widest =
+                std::ranges::max(run | std::views::transform([&](std::size_t at) { return lines[at].size(); }));
+            const bool aligned = widest + 1 + expos_comment.size() <= limit;
+            std::ranges::for_each(run, [&](std::size_t at) {
+                const std::size_t column = aligned ? widest : lines[at].size();
+                lines[at] += std::string(column - lines[at].size() + 1, ' ') + std::string(expos_comment);
+            });
+        });
+    std::ranges::sort(own_lines, std::ranges::greater{}, &std::pair<std::size_t, std::string>::first);
+    std::ranges::for_each(own_lines, [&](auto& own) {
+        lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(own.first) + 1, std::move(own.second));
+    });
+    return lines | std::views::join_with('\n') | std::ranges::to<std::string>();
+}
+
 // clang-format leaves a template's declaration at column zero, after its
 // head and any indented requires-clause. Indent that declaration as a unit;
 // the formatter has already resolved nested parameter and expression syntax.
@@ -141,18 +251,21 @@ std::string format_draft(std::string_view code, unsigned indent, DraftContext co
         if (code.starts_with("template"))
             indent += 2;
     }
-    style.ColumnLimit = style.ColumnLimit > indent ? style.ColumnLimit - indent : 1;
-    const auto finish = [itemdecl](std::string text) {
+    style.ColumnLimit             = style.ColumnLimit > indent ? style.ColumnLimit - indent : 1;
+    const unsigned column         = style.ColumnLimit;
+    auto [code_only, expos_after] = take_expos_comments(std::string(code));
+    const auto finish             = [itemdecl, column, &expos_after](std::string text) {
+        text = restore_expos_comments(text, expos_after, column);
         return itemdecl ? indent_template_declaration(std::move(text)) : text;
     };
-    const std::string formatted = format_code(code, style);
+    const std::string formatted = format_code(code_only, style);
     if (!has_lone_semicolon(formatted))
         return finish(formatted);
     const unsigned limit = style.ColumnLimit;
     // substrate generic algorithm: a bounded retry whose every attempt is a full reformat.
     for (unsigned narrower = 1; narrower <= 8 && narrower < limit; ++narrower) {
         style.ColumnLimit = limit - narrower;
-        std::string again = format_code(code, style);
+        std::string again = format_code(code_only, style);
         if (!has_lone_semicolon(again))
             return finish(std::move(again));
     }

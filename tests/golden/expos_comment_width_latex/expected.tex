@@ -1,0 +1,50 @@
+\rSec3[width.helpers]{Exposition-only helpers}
+
+\begin{codeblock}
+namespace std {
+  template<class HANDLER, class VALUE, class GRADE, class... HANDLED>
+  using @\exposid{recover-return-t}@ = // \expos
+      first_of_t<VALUE, first_of_t<HANDLER, VALUE, GRADE, HANDLED...>, GRADE, HANDLED...>;
+}
+\end{codeblock}
+
+\begin{codeblock}
+namespace std {
+  template<class TARGET, class HANDLER, class... ERRORS>
+  constexpr bool @\exposid{collapse-nothrow-v}@ = // \expos
+      all_of_v<first_of_t<TARGET, HANDLER, ERRORS...>, TARGET, HANDLER> && true;
+}
+\end{codeblock}
+
+\rSec3[width.holder]{Class \tcode{holder}}
+
+\begin{codeblock}
+namespace std {
+  class @\libglobal{holder}@ {
+  public:
+    // \ref{width.holder}, observers
+    int get() const;
+
+  private:
+    int @\exposid{value}@ = 0;        // \expos
+    bool @\exposid{engaged}@ = false; // \expos
+    int @\exposid{a-member-name-long-enough-that-its-exposition-only-comment-cannot-follow-its-semicolon}@;
+                                                                               // \expos
+  };
+}
+\end{codeblock}
+
+\pnum
+\remarks
+A holder.
+
+\indexlibrarymember{get}{holder}%
+\begin{itemdecl}
+int get() const;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+\tcode{0}.
+\end{itemdescr}

@@ -5,6 +5,7 @@
 
 #include <beman/specgen/frontend/code_context.hpp>
 
+#include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
@@ -80,6 +81,46 @@ clang::SourceLocation specifier_opening(clang::SourceLocation attribute, const S
     return {};
 }
 
+// Does `candidate`, a namespace-scope declaration, declare the same function
+// as `befriended`, a friend declaration in a class template? A function
+// matches as Clang would merge it. A function template cannot be asked that
+// way: the friend's template parameters sit one level deeper than the
+// namespace's, so no two are ever the same entity. It matches when its
+// template parameter list is as long and its function type is spelled the
+// same, which holds when both declarations name their parameters alike.
+bool same_befriended_entity(const clang::NamedDecl* candidate, const clang::NamedDecl* befriended) {
+    if (candidate == befriended || candidate->getFriendObjectKind() != clang::Decl::FOK_None ||
+        candidate->getKind() != befriended->getKind())
+        return false;
+    const auto* candidate_template  = llvm::dyn_cast<clang::FunctionTemplateDecl>(candidate);
+    const auto* befriended_template = llvm::dyn_cast<clang::FunctionTemplateDecl>(befriended);
+    if (candidate_template == nullptr || befriended_template == nullptr)
+        return candidate->getASTContext().isSameEntity(candidate, befriended);
+    return candidate_template->getTemplateParameters()->size() ==
+               befriended_template->getTemplateParameters()->size() &&
+           candidate_template->getTemplatedDecl()->getType().getAsString() ==
+               befriended_template->getTemplatedDecl()->getType().getAsString();
+}
+
+// A friend declaration inside a class template is in a dependent context, and
+// Clang does not join it to the redeclaration chain of the namespace-scope
+// function it names until the class is instantiated (issue #489). So when the
+// chain says the friend is the only declaration, ask the namespace for a
+// declaration of the same function. Null when there is none: a hidden friend.
+const clang::FunctionDecl* dependent_friend_home(const clang::FunctionDecl* friend_fn) {
+    if (!friend_fn->getLexicalDeclContext()->isDependentContext())
+        return nullptr;
+    const clang::NamedDecl* as_written =
+        friend_fn->getDescribedFunctionTemplate() != nullptr
+            ? static_cast<const clang::NamedDecl*>(friend_fn->getDescribedFunctionTemplate())
+            : friend_fn;
+    const auto found = friend_fn->getDeclContext()->getRedeclContext()->lookup(friend_fn->getDeclName());
+    const auto match = std::find_if(found.begin(), found.end(), [&](const clang::NamedDecl* candidate) {
+        return same_befriended_entity(candidate, as_written);
+    });
+    return match == found.end() ? nullptr : function_or_template(*match);
+}
+
 } // namespace
 
 clang::SourceLocation declaration_begin(const clang::Decl* decl, const Source& src) {
@@ -118,7 +159,10 @@ const clang::FunctionDecl* home_declaration(const clang::FunctionDecl* fn, const
         std::ranges::min_element(homes, [&](const clang::FunctionDecl* a, const clang::FunctionDecl* b) {
             return sm.isBeforeInTranslationUnit(a->getLocation(), b->getLocation());
         });
-    return earliest == homes.end() ? first : *earliest;
+    if (earliest != homes.end())
+        return *earliest;
+    const clang::FunctionDecl* elsewhere = dependent_friend_home(first);
+    return elsewhere == nullptr ? first : home_declaration(elsewhere, sm);
 }
 
 bool redeclared_friend(const clang::Decl* member, const clang::SourceManager& sm) {

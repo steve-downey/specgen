@@ -50,8 +50,8 @@ namespace std {
 namespace std {
   template<typename MODEL_GRADE_PARAMETER, typename OPERAND_PARAMETER,
            typename FALLBACK_PARAMETER>
-  concept @\exposid{mixes-with-model}@ = @\exposid{same-model-impl}@<MODEL_GRADE_PARAMETER, OPERAND_PARAMETER,
-                                             FALLBACK_PARAMETER>::value; // \expos
+  concept @\exposid{mixes-with-model}@ = // \expos
+      @\exposid{same-model-impl}@<MODEL_GRADE_PARAMETER, OPERAND_PARAMETER, FALLBACK_PARAMETER>::value;
 }
 \end{codeblock}
 

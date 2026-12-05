@@ -60,6 +60,11 @@ struct CodeContext : Source {
     // The ranges the preprocessor skipped, which an `\effects-equiv` body
     // keeps as written (file_views.hpp).
     const SkippedRanges& skipped;
+    // The specifier macros, each mapped to its expansion
+    // (macro_spellings.hpp). A declaration is written with them expanded
+    // before it is formatted, so that its line is wrapped at the width the
+    // wording has (issue #488).
+    const std::map<std::string, std::string>& specifier_macros;
 };
 
 } // namespace beman::specgen::frontend
