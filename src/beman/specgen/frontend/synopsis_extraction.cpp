@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/synopsis_extraction.hpp>
 
+#include <beman/specgen/frontend/declaration_trace.hpp>
 #include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/frontend/decl_projections.hpp>
@@ -704,6 +705,7 @@ void ClassSynopsis::member_function(const clang::Decl* member, const clang::Func
 // exposition, not interface). An expos member renders its name as an
 // `\exposid` span; anything shown marks its access label as surviving.
 void ClassSynopsis::walk_member(const clang::Decl* member) {
+    const DeclarationTrace trace("placing in its class synopsis", member, cc_.sm);
     if (!member->isImplicit() && member->getBeginLoc().isValid())
         open_groups_before(cc_.file_offset(member->getBeginLoc()));
     if (const auto* access = llvm::dyn_cast<clang::AccessSpecDecl>(member)) {
@@ -1007,6 +1009,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl* record
                                               const CodeContext&          cc,
                                               const SynopsisRules&        rules,
                                               const clang::Decl*          head_decl) {
+    const DeclarationTrace trace("extracting the synopsis of", record, cc.sm);
     return ClassSynopsis(record, cc, rules, head_decl).extract();
 }
 

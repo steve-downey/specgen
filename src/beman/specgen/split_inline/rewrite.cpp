@@ -3,6 +3,7 @@
 
 #include <beman/specgen/split_inline/rewrite.hpp>
 
+#include <beman/specgen/frontend/declaration_trace.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
 #include <beman/specgen/frontend/docblock_lookup.hpp>
 #include <beman/specgen/frontend/record_members.hpp>
@@ -384,6 +385,7 @@ class Planner {
     void visit_decl(const clang::Decl* decl, const clang::DeclContext* scope, unsigned scope_end) {
         if (decl->isImplicit() || !src_.in_main(decl->getLocation()))
             return;
+        const frontend::DeclarationTrace trace("splitting out", decl, src_.sm());
         if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(decl)) {
             visit_scope(ns, src_.offset(ns->getRBraceLoc()));
             return;
@@ -439,6 +441,7 @@ class Planner {
         const auto member = [&](const clang::Decl* decl) {
             if (decl->isImplicit() || llvm::isa<clang::FriendDecl>(decl))
                 return; // a hidden friend stays, by construction
+            const frontend::DeclarationTrace trace("moving out of its class", decl, src_.sm());
             if (const auto* nested = llvm::dyn_cast<clang::CXXRecordDecl>(decl)) {
                 if (nested->isInjectedClassName() || !nested->isThisDeclarationADefinition())
                     return;

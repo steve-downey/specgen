@@ -4,6 +4,7 @@
 #include <beman/specgen/frontend/crash_handler.hpp>
 
 #include <llvm/ADT/StringRef.h>
+#include <llvm/Support/PrettyStackTrace.h>
 #include <llvm/Support/Signals.h>
 
 #include <string>
@@ -28,6 +29,12 @@ void install_crash_handler(std::string_view argv0, std::string banner) {
         },
         nullptr);
     llvm::sys::PrintStackTraceOnErrorSignal(llvm::StringRef(argv0.data(), argv0.size()));
+    // And the front end's DeclarationTrace entries, which say which
+    // declaration it was working on (issue #485); LLVM prints none unless
+    // asked to. LLVM's own request to report the crash to LLVM goes: the
+    // banner says where a specgen crash is reported.
+    llvm::EnablePrettyStackTrace();
+    llvm::setBugReportMsg("");
 }
 
 } // namespace beman::specgen::frontend

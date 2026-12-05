@@ -26,6 +26,7 @@ target_sources(
         crash_handler.cpp
         decl_projections.cpp
         declaration_masks.cpp
+        declaration_trace.cpp
         directive_sets.cpp
         docblock_lookup.cpp
         document_files.cpp
@@ -67,6 +68,7 @@ target_sources(
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/constraints.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/coverage_roster.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/crash_handler.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/declaration_trace.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/decl_projections.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/declaration_masks.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/directive_sets.hpp"

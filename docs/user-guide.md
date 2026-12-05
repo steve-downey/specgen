@@ -98,6 +98,10 @@ specgen generate header.hpp -- \
 A release binary is stripped, so a crash report from it shows offsets rather
 than function names. The same release's `specgen.debug.xz` asset restores the
 names: decompress it and run `llvm-symbolizer --obj=specgen.debug <offset>`.
+The report ends with a numbered *Stack dump* naming the declarations specgen
+was working on, outermost first, each with its line and column in the header;
+the last one is where to start cutting the header down to a reproduction.
+`split_inline` reports a crash the same way.
 
 ## Start with one header
 
@@ -2028,7 +2032,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.61.0 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.61.1 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 
