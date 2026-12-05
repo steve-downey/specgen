@@ -241,8 +241,10 @@ written against exactly one LLVM, not a range. There is no Clang-free configurat
   A class's friend declaration of the function does not count as its first declaration: a
   class that befriends a factory to reach a private constructor is not the factory's home. The
   namespace-scope declaration supplies the signature and the synopsis line, without `friend`,
-  and the friend declaration has no synopsis line and no roster entry (issue #441). A hidden
-  friend, declared nowhere else, keeps its friend declaration.
+  and the friend declaration has no synopsis line and no roster entry (issue #441). The same
+  holds in a class template, whose friend declarations Clang leaves off the function's
+  redeclaration chain; there the friend is matched to the namespace-scope declaration by name
+  and type (issue #489). A hidden friend, declared nowhere else, keeps its friend declaration.
 - **Marked in-class function templates follow the ordinary member path.** A template with an
   authored description attaches to its routed section, and `\merge`/`\omit` removes a template
   declaration from the synopsis just as it does a non-template member. This also holds when
