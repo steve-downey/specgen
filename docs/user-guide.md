@@ -157,7 +157,10 @@ appears in the output without being `\expos`, `\omit`ted or documented.
 Generated item declarations keep each template head on its own line and indent
 the declaration beneath it by two spaces. Item declarations and synopses wrap
 at 97 columns, the width of a code block on the draft's page, so the wording
-breaks its lines where the draft would.
+breaks its lines where the draft would. An exposition-only declaration is laid
+out without its `// exposition only`, which is never split: it follows the `;`
+when it fits there, else ends the line that breaks after `=`, as the draft
+usually writes it, else takes a line of its own, right-aligned.
 
 The mpark/wg21 PDF uses the draft's page but sets code a size larger, and holds
 89 columns between its margins. When a fragment has a code block wider than
@@ -2025,7 +2028,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.59.0 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.60.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 
