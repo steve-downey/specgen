@@ -14,6 +14,7 @@
 #include <beman/specgen/frontend/docblock_lookup.hpp>
 #include <beman/specgen/frontend/document_files.hpp>
 #include <beman/specgen/frontend/file_views.hpp>
+#include <beman/specgen/frontend/macro_spellings.hpp>
 #include <beman/specgen/frontend/parse_header.hpp>
 #include <beman/specgen/frontend/source_file.hpp>
 #include <beman/specgen/frontend/record_members.hpp>
@@ -162,7 +163,8 @@ std::expected<SourceHarvest, BuildFailure> harvest_source_file(const SourceFile&
     const std::map<const clang::Decl*, std::string> expos_set   = build_expos_set(expos_decls, sm);
     const std::set<std::string>                     ns_drop_set = build_namespace_drop_set(header_decls);
     const SkippedRanges                             skipped     = collect_skipped_ranges(*parsed.ast);
-    const CodeContext                               cc{{sm, lang_opts}, ns_drop_set, expos_set, skipped};
+    const std::map<std::string, std::string>        macros      = specifier_macros(parsed.ast->getPreprocessor());
+    const CodeContext                               cc{{sm, lang_opts}, ns_drop_set, expos_set, skipped, macros};
     // The specified namespaces too (issue #209), so a function the source
     // file defines in one spells its itemdecl as the header's parse would.
     // Its findings are the header's parse's to report, which reads the same

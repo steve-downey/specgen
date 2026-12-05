@@ -749,7 +749,7 @@ AttachedItem attach_function(const clang::FunctionDecl* def,
     // Constraints (design §5.1): derive from the definition's own trailing
     // requires-clause unless `\constraints-in-decl` leaves it in the itemdecl.
     const auto        body_expos = with_parameter_renames(def, decl_form, cc.expos_set);
-    const CodeContext body_cc{cc, cc.ns_drop_set, body_expos, cc.skipped};
+    const CodeContext body_cc{cc, cc.ns_drop_set, body_expos, cc.skipped, cc.specifier_macros};
     if (strip_requires) {
         attach_derivation(derive_constraints(def, body_cc));
     }

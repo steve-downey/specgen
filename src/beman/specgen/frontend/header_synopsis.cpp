@@ -15,6 +15,7 @@
 #include <beman/specgen/frontend/draft_format.hpp>
 #include <beman/specgen/frontend/expos_spellings.hpp>
 #include <beman/specgen/frontend/file_views.hpp>
+#include <beman/specgen/frontend/macro_spellings.hpp>
 #include <beman/specgen/frontend/qualifiers.hpp>
 #include <beman/specgen/frontend/record_members.hpp>
 #include <beman/specgen/frontend/requires_clauses.hpp>
@@ -328,7 +329,8 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
     }
 
     out.apply(text, decl_begin, decl_end);
-    return format_and_recover(std::move(text), out.sentinels, std::nullopt, form.indent);
+    return format_and_recover(
+        expand_specifier_macros(std::move(text), cc.specifier_macros), out.sentinels, std::nullopt, form.indent);
 }
 
 beman::specgen::ir::CodeText header_comment_code(std::string text) {

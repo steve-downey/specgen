@@ -1470,7 +1470,8 @@ exclusive, and `\asdraft-synopsis` applies only to a class definition.
   this translation unit, in a synopsis and in an item declaration:
   `inline DEMO_CONSTEXPR int f();` with `#define DEMO_CONSTEXPR constexpr` reads
   `inline constexpr int f();`, and a macro that expands to nothing is dropped
-  with the space beside it. This covers an object-like macro whose expansion is
+  with the space beside it. A long declaration is wrapped where the expansion
+  puts it, not where the macro's name would. This covers an object-like macro whose expansion is
   keywords alone, or nothing, or another such macro. A function-like macro, or
   one whose expansion holds a number, a name that is not such a macro, or an
   attribute, is left as written. The expansion is the one in effect where the
@@ -2022,7 +2023,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.58.13 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.58.14 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 
