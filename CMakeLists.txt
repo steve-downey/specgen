@@ -9,7 +9,7 @@ project(
     beman.specgen
     DESCRIPTION "Standard-library description wording generator"
     LANGUAGES CXX
-    VERSION 0.64.0
+    VERSION 0.65.0
 )
 
 # `specgen --version` identifies both the release and the exact source

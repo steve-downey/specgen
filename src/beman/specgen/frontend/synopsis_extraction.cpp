@@ -921,8 +921,7 @@ void ClassSynopsis::respell_names() {
     for (const ExposUse& use : uses) {
         if (use.name_begin < class_begin_ || use.name_end > class_end_ || inside_removed(use.name_begin, use.name_end))
             continue;
-        const std::string sentinel =
-            out_.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display});
+        const std::string sentinel = out_.sentinel(SpanInfo{use.kind, use.display, use.display});
         out_.edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
             out_.edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});
@@ -1201,16 +1200,20 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
         const std::string sentinel =
             out.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ExposId, marked->second, marked->second});
         out.edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
-    } else if (!form.declarator_qualifier.empty() && name_begin >= decl_begin && name_end <= decl_end &&
-               name_end > name_begin) {
+    } else if (name_begin >= decl_begin && name_end <= decl_end && name_end > name_begin) {
         // An itemdecl's declarator takes its specified namespace (design
         // §3.5, issue #209), the way the draft writes `ranges::copy`; an
         // exposition-only declaration is a synopsis enclosed in that
-        // namespace instead, so the two never combine.
-        out.edits.push_back(SynopsisEdit{name_begin,
-                                         name_end,
-                                         std::string(form.declarator_qualifier) +
-                                             "::" + text.substr(name_begin - decl_begin, name_end - name_begin)});
+        // namespace instead, so the two never combine. A concept's own name
+        // is the defining entry of the concept index, as the draft writes
+        // `concept @\deflibconcept{range}@` (issue #539).
+        std::string name = text.substr(name_begin - decl_begin, name_end - name_begin);
+        if (llvm::isa<clang::ConceptDecl>(named))
+            name = out.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ConceptDefinition, name, name});
+        if (!form.declarator_qualifier.empty())
+            name = std::string(form.declarator_qualifier) + "::" + name;
+        if (llvm::isa<clang::ConceptDecl>(named) || !form.declarator_qualifier.empty())
+            out.edits.push_back(SynopsisEdit{name_begin, name_end, std::move(name)});
     }
 
     out.edits.append_range(
@@ -1222,8 +1225,7 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
     for (const ExposUse& use : expos_uses(const_cast<clang::NamedDecl*>(named), cc)) {
         if (use.name_begin < decl_begin || use.name_end > decl_end)
             continue;
-        const std::string sentinel =
-            out.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display});
+        const std::string sentinel = out.sentinel(SpanInfo{use.kind, use.display, use.display});
         out.edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
             out.edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});

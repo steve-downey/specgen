@@ -82,6 +82,8 @@ inline constexpr auto kSpanKindNames =
                                 foundation::is<SpanKind::CodeSubscript>("code-subscript"sv),
                                 foundation::is<SpanKind::Math>("math"sv),
                                 foundation::is<SpanKind::Ordinal>("ordinal"sv),
+                                foundation::is<SpanKind::ConceptName>("concept"sv),
+                                foundation::is<SpanKind::ConceptDefinition>("concept-definition"sv),
                                 foundation::is<SpanKind::Ellipsis>("ellipsis"sv));
 
 inline constexpr auto kLayoutHintNames =

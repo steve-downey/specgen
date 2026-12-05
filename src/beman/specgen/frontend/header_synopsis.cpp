@@ -262,7 +262,7 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
             continue;
         if (!outside_body(use.name_begin, use.name_end))
             continue;
-        const std::string sentinel = out.sentinel(SpanInfo{ir::SpanKind::ExposId, use.display, use.display});
+        const std::string sentinel = out.sentinel(SpanInfo{use.kind, use.display, use.display});
         edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
             edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});

@@ -4,6 +4,7 @@
 #include <beman/specgen/frontend/qualifiers.hpp>
 
 #include <beman/specgen/frontend/code_context.hpp>
+#include <beman/specgen/ir.hpp>
 
 #include <clang/AST/ASTConcept.h>
 #include <clang/AST/Decl.h>
@@ -225,9 +226,31 @@ class ExposUseFinder : public clang::RecursiveASTVisitor<ExposUseFinder> {
     // hangs off the TemplateTypeParmDecl (issue #48). Visiting the reference
     // rather than the expression covers both from one hook, and covers each
     // exactly once.
+    //
+    // A concept that is not exposition-only is marked too, as the draft marks
+    // every concept it names in code (issue #539); its qualifier stays.
     bool VisitConceptReference(clang::ConceptReference* ref) {
-        if (ref != nullptr)
-            add(ref->getNamedConcept(), ref->getConceptNameInfo().getSourceRange(), ref->getNestedNameSpecifierLoc());
+        if (ref == nullptr)
+            return true;
+        const clang::NamedDecl* named = ref->getNamedConcept();
+        if (named != nullptr && !expos_.contains(named->getCanonicalDecl())) {
+            const clang::SourceRange name_range = ref->getConceptNameInfo().getSourceRange();
+            if (name_range.isValid() && !name_range.getBegin().isMacroID()) {
+                const unsigned name_begin = sm_.getDecomposedLoc(name_range.getBegin()).second;
+                const unsigned name_end =
+                    sm_.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(name_range.getEnd(), 0, sm_, lang_opts_))
+                        .second;
+                const std::string name = named->getNameAsString();
+                out_.push_back(ExposUse{.name_begin      = name_begin,
+                                        .name_end        = name_end,
+                                        .qualifier_begin = name_begin,
+                                        .qualifier_end   = name_begin,
+                                        .display         = name,
+                                        .kind            = beman::specgen::ir::SpanKind::ConceptName});
+            }
+            return true;
+        }
+        add(named, ref->getConceptNameInfo().getSourceRange(), ref->getNestedNameSpecifierLoc());
         return true;
     }
 
@@ -376,7 +399,7 @@ template <class AstNode>
 std::vector<ExposUse>
 find_expos_uses(AstNode* root, const std::map<const clang::Decl*, std::string>& expos, const Source& src) {
     std::vector<ExposUse> out;
-    if (root != nullptr && !expos.empty()) {
+    if (root != nullptr) {
         ExposUseFinder finder(expos, src, out);
         if constexpr (std::derived_from<AstNode, clang::Decl>)
             finder.TraverseDecl(root);

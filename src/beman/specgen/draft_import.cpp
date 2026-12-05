@@ -395,6 +395,10 @@ std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeB
 
     if (name == "exposid" || name == "exposidnc")
         return named(ir::SpanKind::ExposId, written(name == "exposidnc"));
+    if (name == "libconcept")
+        return named(ir::SpanKind::ConceptName);
+    if (name == "deflibconcept")
+        return named(ir::SpanKind::ConceptDefinition);
     if (name == "placeholder" || name == "placeholdernc")
         return named(ir::SpanKind::Placeholder, written(name == "placeholdernc"));
     if (name == "cvqual")
