@@ -923,6 +923,11 @@ the enumeration as written, enumerator list included, and its description
 states what the enumerators mean. A docblock on any other kind of entity, or on
 a namespace-scope function declaration rather than its definition, is reported
 as an error, because it would otherwise produce no wording and do so silently.
+A function with a linkage specification and an explicit specialization of a
+function template are namespace-scope functions like any other.
+`extern "C" void f();` keeps its `extern "C"`, in the synopsis and in its
+item; a function declared inside a braced `extern "C" { ... }` block is written
+without it.
 In a class body, a member's markup is read from its definition. A docblock on
 the declaration of a member defined out of line is reported as an error that
 names the definition, as is one on a member whose definition is not in the
@@ -2032,7 +2037,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.61.1 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.62.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 

@@ -615,7 +615,7 @@ const clang::FunctionDecl* declared_free_function(const clang::Decl* decl) {
             fn = tmpl->getTemplatedDecl();
     }
     if (fn == nullptr || llvm::isa<clang::CXXMethodDecl>(fn) || fn->isThisDeclarationADefinition() ||
-        !fn->getDeclContext()->isFileContext() || !fn->getLexicalDeclContext()->isFileContext())
+        !namespace_scope(fn->getDeclContext()) || !namespace_scope(fn->getLexicalDeclContext()))
         return nullptr;
     return fn;
 }

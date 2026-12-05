@@ -830,7 +830,7 @@ attach_alias(const clang::TypeAliasDecl* alias, const CodeContext& cc, const cla
     if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(alias->getDeclContext())) {
         attached.item.decl.index.push_back(
             {ir::IndexKind::Member, alias->getNameAsString(), record->getNameAsString()});
-    } else if (alias->getDeclContext()->isFileContext()) {
+    } else if (namespace_scope(alias->getDeclContext())) {
         attached.item.decl.index.push_back({ir::IndexKind::Global, alias->getNameAsString(), {}});
     }
     const auto* alias_record = llvm::dyn_cast<clang::CXXRecordDecl>(alias->getDeclContext());
@@ -932,8 +932,8 @@ AttachedItem build_spec_item(clang::Decl* decl, const CodeContext& cc, const std
 
     const auto* method             = llvm::dyn_cast<clang::CXXMethodDecl>(fn);
     const bool  out_of_line_member = method != nullptr && method->isOutOfLine();
-    const bool  documented_free    = method == nullptr && fn->getDeclContext()->isFileContext() &&
-                                     fn->getLexicalDeclContext()->isFileContext() && has_docblock(fn, cc.sm);
+    const bool  documented_free    = method == nullptr && namespace_scope(fn->getDeclContext()) &&
+                                     namespace_scope(fn->getLexicalDeclContext()) && has_docblock(fn, cc.sm);
     if (!out_of_line_member && !documented_free)
         return {};
 

@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/document_files.hpp>
 
+#include <beman/specgen/frontend/decl_projections.hpp>
 #include <beman/specgen/rsec.hpp>
 #include <beman/specgen/section_markers.hpp>
 
@@ -170,10 +171,16 @@ void collect_top_level_decl(clang::Decl*                decl,
     // namespace scope and is exactly what this file's house style puts there;
     // its semantic context is the class, which is what an instantiation
     // reports too.
-    if (!decl->getLexicalDeclContext()->isFileContext())
+    // A linkage specification is no scope of its own: `extern "C"` writes a
+    // namespace-scope declaration, so the question is asked of what the
+    // specification is written in (issue #493).
+    if (!namespace_scope(decl->getLexicalDeclContext()))
         return;
+    // An explicit specialization is authored, as for class and variable
+    // templates below (issue #493); an instantiation is not.
     if (const auto* fn = llvm::dyn_cast<clang::FunctionDecl>(decl);
-        fn != nullptr && fn->getTemplateSpecializationKind() != clang::TSK_Undeclared)
+        fn != nullptr && fn->getTemplateSpecializationKind() != clang::TSK_Undeclared &&
+        fn->getTemplateSpecializationKind() != clang::TSK_ExplicitSpecialization)
         return;
     if (llvm::isa<clang::ClassTemplateSpecializationDecl>(decl) &&
         llvm::cast<clang::ClassTemplateSpecializationDecl>(decl)->getSpecializationKind() !=

@@ -26,6 +26,12 @@ namespace beman::specgen::frontend {
 // in-class declaration to inherit a group from.
 const clang::FunctionDecl* as_out_of_line_member(const clang::Decl* decl);
 
+// Whether `context` is namespace scope, as a declaration written in it is
+// declared at namespace scope. A linkage specification (`extern "C"`) is a
+// context of its own in Clang's AST but no scope of its own in the language,
+// so it is looked through, as an export declaration is (issue #493).
+bool namespace_scope(const clang::DeclContext* context);
+
 // The function a declaration is, looking through a function template, or
 // null; null in is null out, as from a FriendDecl naming a type.
 const clang::FunctionDecl* function_or_template(const clang::Decl* decl);

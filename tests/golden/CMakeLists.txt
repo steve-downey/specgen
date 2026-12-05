@@ -3291,13 +3291,6 @@ specgen_add_golden(
     namespace_attributes_latex
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/namespace_attributes/expected.json"
 )
-# The kinds that cannot be described at all (issue #493): their reports.
-specgen_add_golden(
-    census_unattached
-    MODE diagnose
-    EXPECT_EXIT 1
-    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_census_unattached.hpp"
-)
 
 # Specifiers spelled through macros are written as they expand (issue #349).
 specgen_add_golden(
