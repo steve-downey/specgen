@@ -233,6 +233,10 @@ ir::CodeText expand_specifier_macros(ir::CodeText code, const std::map<std::stri
     return code;
 }
 
+std::string expand_specifier_macros(std::string code, const std::map<std::string, std::string>& macros) {
+    return expand_specifier_macros(ir::CodeText{std::move(code), {}}, macros).text;
+}
+
 void expand_specifier_macros(ir::Document& document, const std::map<std::string, std::string>& macros) {
     if (macros.empty())
         return;

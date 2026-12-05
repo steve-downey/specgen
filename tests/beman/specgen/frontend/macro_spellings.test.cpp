@@ -36,6 +36,13 @@ TEST_CASE("macro_spellings - a specifier macro is written as it expands") {
           "int MY_DEMO_CONSTEXPR(); int DEMO_CONSTEXPRx;");
 }
 
+// A declaration's text before formatting has no spans, only sentinel names,
+// which no macro has (issue #488).
+TEST_CASE("macro_spellings - a declaration is expanded before it is formatted") {
+    CHECK(frontend::expand_specifier_macros(std::string("DEMO_CONSTEXPR int f(__specgen_span_0__) DEMO_NOTHING;"),
+                                            kMacros) == "constexpr int f(__specgen_span_0__);");
+}
+
 TEST_CASE("macro_spellings - a comment, a literal and a span are not code to expand") {
     ir::CodeText code{
         "DEMO_CONSTEXPR int @x@; // DEMO_NOTHING\nconst char* s = \"DEMO_NOTHING\"; /* DEMO_CONSTEXPR */", {}};
