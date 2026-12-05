@@ -469,6 +469,27 @@ RenderedNamespace rendered_namespace(const clang::Decl*           decl,
     return out;
 }
 
+std::optional<std::string> flattened_namespace(const clang::Decl*           decl,
+                                               const std::set<std::string>& ns_drop_set,
+                                               const std::set<std::string>& specified) {
+    const std::vector<const clang::NamespaceDecl*> chain = namespace_chain(decl);
+    if (!chain.empty() && chain.front()->getName() == "std")
+        return std::nullopt;
+    const auto prefix_path = [&chain](std::size_t count) {
+        return join_namespace_names(std::span(chain).first(count));
+    };
+    const auto counts = std::views::iota(std::size_t{1}, chain.size() + 1);
+    const auto dropped =
+        std::ranges::find_last_if(counts, [&](std::size_t count) { return ns_drop_set.contains(prefix_path(count)); });
+    const std::size_t first     = dropped.empty() ? 0 : *dropped.begin();
+    const auto        flattened = std::ranges::find_if(std::views::iota(first, chain.size()), [&](std::size_t index) {
+        return !chain[index]->isInline() && !specified.contains(prefix_path(index + 1));
+    });
+    if (flattened == std::views::iota(first, chain.size()).end())
+        return std::nullopt;
+    return prefix_path(*flattened + 1);
+}
+
 std::string declarator_qualifier(const clang::NamedDecl*      decl,
                                  const std::set<std::string>& ns_drop_set,
                                  const std::set<std::string>& specified) {

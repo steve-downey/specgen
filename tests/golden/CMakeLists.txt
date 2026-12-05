@@ -1500,6 +1500,17 @@ specgen_add_golden(
     INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_private_alias.hpp"
 )
 
+# A class defined in an unmarked nested namespace renders as a public name of
+# the namespace enclosing it (issue #482), and the class is the fixture.
+# NO_VALIDATE for that reason; `implementation_record_validate` (below the
+# Clang gate) pins the finding and its fixits.
+specgen_add_golden(
+    implementation_record
+    MODE generate
+    NO_VALIDATE
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_implementation_record.hpp"
+)
+
 # An in-class body is never synopsis content, whether or not it names an
 # entity the drop set rewrites — the qualifier edit inside the body used to
 # suppress the body splice through the overlap watermark, keeping the
@@ -2804,6 +2815,15 @@ specgen_add_golden(
     private_alias_validate
     MODE validate
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/private_alias/expected.json"
+)
+
+# `spec_implementation_record.hpp`'s standing finding, read off its own
+# generate golden the same way, and registered here for the same reason: the
+# class `detail::unwrap`, published as `std::unwrap` (issue #482).
+specgen_add_golden(
+    implementation_record_validate
+    MODE validate
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/implementation_record/expected.json"
 )
 
 # `spec_optional.hpp`'s standing note, read off its own generate golden

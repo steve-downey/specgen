@@ -1,16 +1,3 @@
-#+begin_codeblock
-namespace std {
-  struct adaptor {};
-}
-#+end_codeblock
-
-#+begin_codeblock
-namespace std {
-  template<typename T>
-  struct tagger {};
-}
-#+end_codeblock
-
 #+begin_itemdecl
 inline constexpr @\placeholder{unspecified}@ thing;
 #+end_itemdecl

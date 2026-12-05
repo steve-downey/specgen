@@ -324,6 +324,10 @@ struct NameVisibility {
     // a name used with no qualifier at all, mapped to the header that actually
     // declares it. Seeded the same way and for the same reason.
     std::map<std::string, std::string> foreign_decl;
+    // The names published out of an implementation namespace
+    // (ir::ImplementationRecord), each mapped to that namespace. Seeded the
+    // same way as the two above, for the same reason.
+    std::map<std::string, std::string> implementation;
 };
 
 const auto visibility_monoid = foundation::monoid{
@@ -334,6 +338,7 @@ const auto visibility_monoid = foundation::monoid{
         a.hidden.insert(b.hidden.begin(), b.hidden.end());
         a.foreign.insert(b.foreign.begin(), b.foreign.end());
         a.foreign_decl.insert(b.foreign_decl.begin(), b.foreign_decl.end());
+        a.implementation.insert(b.implementation.begin(), b.implementation.end());
         return a;
     },
     NameVisibility{},
@@ -447,6 +452,8 @@ struct IdentifierRun {
     bool        namespace_qualifier = false;
     bool        standard_qualified  = false;
     bool        ordinary_text       = false;
+    // Written after a `::`: `storage` in `detail::storage`.
+    bool qualified = false;
 };
 
 // What this file calls an identifier character, for every scan below: the
@@ -538,7 +545,7 @@ std::vector<IdentifierRun> identifier_runs(std::string_view text) {
             !runs.empty() && first != std::string_view::npos && gap.substr(first, last - first + 1) == "::";
         const bool        standard = connected && previous_standard;
         const std::string name(text.substr(begin, pos - begin));
-        runs.push_back(IdentifierRun{name, text.substr(after).starts_with("::"), standard, ordinary});
+        runs.push_back(IdentifierRun{name, text.substr(after).starts_with("::"), standard, ordinary, connected});
         previous_standard = standard || (name == "std" && !connected);
         previous_end      = pos;
     }
@@ -592,6 +599,23 @@ std::optional<std::string> foreign_decl_message(const IdentifierRun& run, const 
            "and validates across their union), or rewrite the wording in documented terms";
 }
 
+// A name the header declares in an implementation namespace with no marker
+// (issue #482; ir::ImplementationRecord). The namespace flattens, so the name
+// reads as a public one of the namespace enclosing it, and a use inside the
+// namespace writes no qualifier for `foreign_message` to find. A qualified
+// use is that check's, and draws no second finding here. Not guarded by
+// `documented`: a class's own synopsis puts its name there, and that synopsis
+// is the leak.
+std::optional<std::string> implementation_message(const IdentifierRun& run, const NameVisibility& visible) {
+    const auto entry = visible.implementation.find(run.name);
+    if (run.qualified || run.ordinary_text || entry == visible.implementation.end())
+        return std::nullopt;
+    return "`" + run.name + "` is declared in `" + entry->second +
+           "`, an unmarked nested namespace, so it appears in rendered output as a public name of the "
+           "namespace enclosing it: mark it `\\expos` to make it exposition-only, `\\omit` it to leave "
+           "it out, or document it to specify it";
+}
+
 // Design §9's leakage checker over one name: everything in rendered output
 // must resolve to something the reader can see. Three of §9's four
 // resolutions are answerable here -- the roster says whether a class-body
@@ -615,6 +639,8 @@ std::optional<std::string> leak_message(const IdentifierRun& run, const NameVisi
                std::string(invisibility_reason(visible.hidden.at(run.name).disposition)) +
                "): mark it `\\expos`, rewrite the wording in documented terms, or demote it to authored prose";
     if (auto msg = foreign_message(run, visible))
+        return msg;
+    if (auto msg = implementation_message(run, visible))
         return msg;
     return foreign_decl_message(run, visible);
 }
@@ -685,6 +711,8 @@ Diagnostics check_synopsis_leakage(const std::string& context, const ir::Synopsi
                    "): mark it `\\expos` so it can be named, or mask the declaration that names it (bare "
                    "`\\seebelow`, or `\\impdef` on an alias)";
         if (auto msg = foreign_message(run, visible))
+            return msg;
+        if (auto msg = implementation_message(run, visible))
             return msg;
         return foreign_decl_message(run, visible);
     });
@@ -1963,6 +1991,11 @@ Diagnostics validate(const ir::Document& document, const std::set<std::string>& 
         document.foreign_declarations |
         std::views::transform([](const ir::ForeignDeclaration& d) { return std::pair{d.name, d.header}; }) |
         std::ranges::to<std::map<std::string, std::string>>();
+    visible.implementation = document.implementation_records |
+                             std::views::transform([](const ir::ImplementationRecord& record) {
+                                 return std::pair{record.name, record.qualified};
+                             }) |
+                             std::ranges::to<std::map<std::string, std::string>>();
     if (document.paper_entities)
         visible.documented.insert(document.paper_entities->begin(), document.paper_entities->end());
     // A paper is generated one document per header, and the caller who holds
