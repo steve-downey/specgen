@@ -756,7 +756,9 @@ Draft-form section markers build the document tree:
 ```
 
 The depth determines nesting, the bracketed value is the stable name, and the
-braced value is the title. A numbered draft-style heading that ends in a stable
+braced value is the title. A stable name is spelled as the draft spells its
+labels, in lowercase letters, digits and dots; validation warns about any other
+character, since the draft's own build rejects it. A numbered draft-style heading that ends in a stable
 name, such as `// 22.5.3.3 Destructor[optional.dtor]`, is insufficient because
 it states no depth; specgen warns and suggests the `\rSec<depth>[stable]{title}`
 form. A title too long for one line may continue on the immediately following
@@ -2037,7 +2039,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.63.0 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.64.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 
