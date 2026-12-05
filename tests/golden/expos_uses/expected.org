@@ -123,6 +123,53 @@ int level() const;
 /Returns/: ~0~.
 #+end_pnum
 
+** Class template ~box~ [counter.box]
+:PROPERTIES:
+:CUSTOM_ID: counter.box
+:UNNUMBERED: t
+:WG21_WORDING: t
+:END:
+
+#+begin_codeblock
+namespace std {
+  template<class T>
+  class box {
+    using @\exposid{value-kind}@ = T; // exposition only
+
+  public:
+    // \ref{counter.box}, access
+    template<class G> @\exposid{value-kind}@ get_or(G def) const;
+    template<class G> @\exposid{value-kind}@ get_or_else(G def) const;
+  };
+}
+#+end_codeblock
+
+#+begin_itemdecl
+template<class G>
+  @\exposid{value-kind}@ get_or(G def) const;
+#+end_itemdecl
+
+#+begin_pnum
+/Constraints/: @@latex:\tcode{sizeof(G) == sizeof(\exposid{value-kind})}@@@@html:<code>sizeof(G) == sizeof(<var>value-kind</var>)</code>@@ is ~true~.
+#+end_pnum
+
+#+begin_pnum
+/Returns/: ~def~.
+#+end_pnum
+
+#+begin_itemdecl
+template<class G>
+  @\exposid{value-kind}@ get_or_else(G def) const;
+#+end_itemdecl
+
+#+begin_pnum
+/Constraints/: @@latex:\tcode{sizeof(G) == sizeof(\exposid{value-kind})}@@@@html:<code>sizeof(G) == sizeof(<var>value-kind</var>)</code>@@ is ~true~.
+#+end_pnum
+
+#+begin_pnum
+/Returns/: ~def~.
+#+end_pnum
+
 #+begin_itemdecl
 template<class T>
   bool fully_qualified_use();
