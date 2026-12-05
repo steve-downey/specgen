@@ -24,8 +24,13 @@
 
 namespace demo {
 
+// The implementation's own classes are `\omit`ted: unmarked, they flattened
+// into the wording as `std::adaptor` and `std::tagger`, which the validator now
+// reports (issue #482).
 namespace detail {
+//! \omit
 struct adaptor {};
+//! \omit
 template <typename T>
 struct tagger {};
 inline constexpr adaptor instance{};

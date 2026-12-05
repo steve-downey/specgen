@@ -1092,14 +1092,16 @@ have no independent item description.
   [visitation-rules](decisions/visitation-rules.md)).
 - A `Synopsis` carries a **coverage roster**: its class's name plus one `SynopsisEntry`
   (disposition + `MemberKind`) per declaration. The roster is the validator's input for the
-  coverage invariant and the hidden-name checks (§9). The document additionally carries three
+  coverage invariant and the hidden-name checks (§9). The document additionally carries four
   validator channels the front end alone can populate: `foreign_namespaces` (the
   implementation namespaces whose qualifiers survive the mapping, wherever their
   declarations live — only a `std`-rooted qualifier like `std::ranges::` is exempt, being
   the standard's own vocabulary), `foreign_declarations` (`ForeignDeclaration` records naming
   a *bare* reference whose declaration this run never documents — the unqualified complement
-  of `foreign_namespaces`, issue #84), and `unextracted_uses` (`BodyUse`
-  records naming the members reached by bodies that never become wording).
+  of `foreign_namespaces`, issue #84), `implementation_records` (`ImplementationRecord`
+  records naming a class defined in an implementation namespace with no marker, issue #482),
+  and `unextracted_uses` (`BodyUse` records naming the members reached by bodies that never
+  become wording).
 - Itemdecl index entries are optional metadata with the draft's eight editorial
   kinds: global, constructor, destructor, member, memberx, memberexpos, zombie,
   and misc. The draft backend expands them to `\indexlibrary…`; others drop
@@ -1546,6 +1548,14 @@ Warning stop the render as an Error does, and a Note never fails a run.
      header — generated there, marked `\elsewhere`, or introduced by an exposition-only
      namespace `using` declaration — is therefore not foreign; a name no document specifies
      remains an Error (issues #109 and #113).
+   - **Error** for an unqualified name the header declares in an implementation namespace —
+     an unmarked, non-inline nested namespace, which flattens (§3.5) — with no `\expos`, no
+     `\omit` and no docblock (issue #482; `ir::ImplementationRecord`). Wherever it renders —
+     a class's own synopsis, a header synopsis, an alias that names it — it reads as a public
+     name of the enclosing namespace, and a use inside the namespace writes no qualifier for
+     the qualifier clause above to find, so the front end records the name. A qualified use
+     is that clause's alone, and a spelling some other declaration of the run has is
+     withheld, as for `ForeignDeclaration`.
    - **Note** if an undocumented helper **function** appears only in bodies the tool never
      extracts: a documented function without `\effects-equiv` is never printed, so the front
      end records what such bodies name (`unextracted_uses`, §7) and the validator notes any

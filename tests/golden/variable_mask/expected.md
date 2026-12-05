@@ -1,16 +1,3 @@
-```cpp
-namespace std {
-  struct adaptor {};
-}
-```
-
-```cpp
-namespace std {
-  template<typename T>
-  struct tagger {};
-}
-```
-
 ::: wording
 
 ```cpp

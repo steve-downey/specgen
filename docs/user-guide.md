@@ -150,7 +150,9 @@ a `namespace views { … }` block inside the header synopsis, a
 `views::name` on a function's or variable's item declaration. An unmarked
 nested namespace flattens into the one that encloses it, and a qualifier
 naming one is reported as a leak, so an implementation `detail` needs no
-marker.
+marker. What it declares does: a class or alias defined there renders as a
+public name of the enclosing namespace, so `--validate` reports one that
+appears in the output without being `\expos`, `\omit`ted or documented.
 
 Generated item declarations keep each template head on its own line and indent
 the declaration beneath it by two spaces. Item declarations and synopses wrap
@@ -2023,7 +2025,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.58.15 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.59.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 

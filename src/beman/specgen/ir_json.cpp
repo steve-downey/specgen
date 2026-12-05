@@ -64,6 +64,7 @@ using beman::specgen::ir::FootnotePiece;
 using beman::specgen::ir::ForeignDeclaration;
 using beman::specgen::ir::ForeignNamespace;
 using beman::specgen::ir::FreeParagraph;
+using beman::specgen::ir::ImplementationRecord;
 using beman::specgen::ir::index_kind_from_name;
 using beman::specgen::ir::index_kind_name;
 using beman::specgen::ir::IndexEntry;
@@ -644,12 +645,21 @@ struct json_descriptor<BodyUse> {
 };
 
 template <>
+struct json_descriptor<ImplementationRecord> {
+    static constexpr auto members = std::tuple{
+        field("name", &ImplementationRecord::name),
+        field("qualified", &ImplementationRecord::qualified),
+    };
+};
+
+template <>
 struct json_descriptor<Document> {
     static constexpr auto members = std::tuple{
         field("nodes", &Document::nodes),
         optional_field("paper_entities", &Document::paper_entities),
         field("foreign", &Document::foreign_namespaces),
         field("foreign_decls", &Document::foreign_declarations),
+        defaulted_field("impl_records", &Document::implementation_records),
         field("body_uses", &Document::unextracted_uses),
     };
 };

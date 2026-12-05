@@ -1,0 +1,2 @@
+specgen: unwrap/synopsis: error: `unwrap` is declared in `demo::detail`, an unmarked nested namespace, so it appears in rendered output as a public name of the namespace enclosing it: mark it `\expos` to make it exposition-only, `\omit` it to leave it out, or document it to specify it
+specgen: unwrapped_t/synopsis: error: `unwrap` is declared in `demo::detail`, an unmarked nested namespace, so it appears in rendered output as a public name of the namespace enclosing it: mark it `\expos` to make it exposition-only, `\omit` it to leave it out, or document it to specify it

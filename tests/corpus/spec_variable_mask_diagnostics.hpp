@@ -21,7 +21,9 @@
 
 namespace demo {
 
+// `\omit`ted, as an implementation class has to be (issue #482).
 namespace detail {
+//! \omit
 struct adaptor {};
 } // namespace detail
 

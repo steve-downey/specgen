@@ -44,6 +44,19 @@ collect_foreign_declarations(const std::vector<clang::Decl*>&                 de
                              const clang::SourceManager&                      sm,
                              const DocumentFiles&                             doc);
 
+// Every name the header declares in an implementation namespace (see
+// flattened_namespace) without `\expos`, `\omit` or a docblock: a name the
+// mapping publishes under the enclosing namespace (issue #482). A name some
+// declaration outside such a namespace also has is left out, as
+// collect_foreign_declarations leaves out a shared spelling.
+std::vector<beman::specgen::ir::ImplementationRecord>
+collect_implementation_records(const std::vector<clang::Decl*>&                 decls,
+                               const std::set<std::string>&                     drop,
+                               const std::set<std::string>&                     specified,
+                               const std::map<const clang::Decl*, std::string>& expos,
+                               const std::set<const clang::Decl*>&              omitted,
+                               const clang::SourceManager&                      sm);
+
 } // namespace beman::specgen::frontend
 
 #endif // BEMAN_SPECGEN_FRONTEND_FOREIGN_NAMES_HPP
