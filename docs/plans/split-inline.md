@@ -139,7 +139,12 @@ own class body (a nested class owns its own groups, §3.4). When the same namesp
 `// \rSec<n>[stable]{...}` section after the class for that stable name, the definition goes into that section,
 ordered among the definitions already there by the file offset of each one's in-class declaration (the chain is
 `getCanonicalDecl()`); that is the order §3.3 already infers for in-class items relative to out-of-line siblings,
-so the itemdescrs come out where they were. When no section exists for the group, the tool writes
+so the itemdescrs come out where they were. A section later in the file, after the block's closing brace and
+before the end of the enclosing scope or of the include guard, counts as well: that is how the corpus lays its
+sections out, each followed by a reopening of the namespace. There the definition is ordered among the
+definitions of every block of the namespace in the section, and goes at the end of the last one; a section
+with no block of the namespace gets one of its own, `namespace N { ... } // namespace N` (issue #495). When no
+section exists for the group, the tool writes
 `// \rSec<n>[stable]{Title}` after the last section already present, in class-body group order, with `n` taken
 from the sibling sections (3 when there are none, `--section-depth` to override) and the title from the `\ref`
 comment with its first letter capitalized; the author reviews the titles, which is a smaller edit than writing
