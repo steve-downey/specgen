@@ -142,7 +142,7 @@ beman::specgen::ir::CodeText code_rewritten(const clang::Stmt*                  
     unsigned                        span_n = 0;
     // substrate generic algorithm: build a sentinel table and one-or-two edits
     // per resolved use; the shared counter couples both output collections.
-    for (const ExposUse& use : expos_uses(walked, cc)) {
+    for (const MarkedUse& use : marked_uses(walked, cc)) {
         if (use.plain) {
             edits.push_back(SynopsisEdit{use.name_begin, use.name_end, use.display});
             continue;

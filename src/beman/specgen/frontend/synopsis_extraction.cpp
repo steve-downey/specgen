@@ -894,11 +894,11 @@ void ClassSynopsis::respell_names() {
     // no single AST node spans both without spanning the record twice.
     std::vector<std::pair<unsigned, unsigned>> qualifier_edits =
         namespace_qualifier_edits(const_cast<clang::CXXRecordDecl*>(record_), cc_);
-    std::vector<ExposUse> uses = expos_uses(const_cast<clang::CXXRecordDecl*>(record_), cc_);
+    std::vector<MarkedUse> uses = marked_uses(const_cast<clang::CXXRecordDecl*>(record_), cc_);
     if (const clang::TemplateParameterList* head_params = head_parameters(head_decl_)) {
         const auto gather = [&](auto* node) {
             qualifier_edits.append_range(namespace_qualifier_edits(node, cc_));
-            uses.append_range(expos_uses(node, cc_));
+            uses.append_range(marked_uses(node, cc_));
         };
         // substrate generic algorithm: a for_each-shaped walk driving the
         // gather's side effect over two unlike roots -- the parameters, then
@@ -918,7 +918,7 @@ void ClassSynopsis::respell_names() {
     // substrate generic algorithm: each use allocates a unique sentinel while
     // conditionally emitting its qualifier deletion, so this is a stateful
     // flat-map into two coupled outputs rather than a transform.
-    for (const ExposUse& use : uses) {
+    for (const MarkedUse& use : uses) {
         if (use.name_begin < class_begin_ || use.name_end > class_end_ || inside_removed(use.name_begin, use.name_end))
             continue;
         const std::string sentinel = out_.sentinel(SpanInfo{use.kind, use.display, use.display});
@@ -1222,7 +1222,7 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
         std::views::transform([](const auto& range) { return SynopsisEdit{range.first, range.second, ""}; }));
     // substrate generic algorithm: the declaration's resolved uses allocate
     // sentinels while scattering name and optional qualifier edits.
-    for (const ExposUse& use : expos_uses(const_cast<clang::NamedDecl*>(named), cc)) {
+    for (const MarkedUse& use : marked_uses(const_cast<clang::NamedDecl*>(named), cc)) {
         if (use.name_begin < decl_begin || use.name_end > decl_end)
             continue;
         const std::string sentinel = out.sentinel(SpanInfo{use.kind, use.display, use.display});

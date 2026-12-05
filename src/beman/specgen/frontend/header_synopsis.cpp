@@ -256,8 +256,8 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
         }) |
         std::views::transform([](const auto& range) { return SynopsisEdit{range.first, range.second, ""}; }));
     // substrate generic algorithm: a conditional edit fold over resolved
-    // exposition uses; each accepted use can contribute two source edits.
-    for (const ExposUse& use : expos_uses(decl, cc)) {
+    // marked uses; each accepted use can contribute two source edits.
+    for (const MarkedUse& use : marked_uses(decl, cc)) {
         if (use.name_begin < decl_begin || use.name_end > decl_end)
             continue;
         if (!outside_body(use.name_begin, use.name_end))

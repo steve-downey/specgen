@@ -396,11 +396,11 @@ beman::specgen::ir::CodeText extract_equiv_body(const clang::CompoundStmt*      
                                return std::pair{statement_begin, statement_end};
                            }));
 
-    const std::vector<ExposUse> semantic_uses = expos_uses(const_cast<clang::CompoundStmt*>(body), cc);
+    const std::vector<MarkedUse> semantic_uses = marked_uses(const_cast<clang::CompoundStmt*>(body), cc);
     deletions.append_range(
         semantic_uses |
-        std::views::filter([](const ExposUse& use) { return use.qualifier_end > use.qualifier_begin; }) |
-        std::views::transform([](const ExposUse& use) { return std::pair{use.qualifier_begin, use.qualifier_end}; }));
+        std::views::filter([](const MarkedUse& use) { return use.qualifier_end > use.qualifier_begin; }) |
+        std::views::transform([](const MarkedUse& use) { return std::pair{use.qualifier_begin, use.qualifier_end}; }));
     deletions = normalize_body_deletions(begin, end - begin, std::move(deletions));
 
     unsigned                        span_n = 0;
@@ -412,7 +412,7 @@ beman::specgen::ir::CodeText extract_equiv_body(const clang::CompoundStmt*      
     };
     // substrate generic algorithm: each surviving semantic use allocates a
     // unique sentinel and appends its coordinated replacement metadata.
-    for (const ExposUse& use : semantic_uses) {
+    for (const MarkedUse& use : semantic_uses) {
         if (use.name_begin < begin || use.name_end > end || is_deleted(use.name_begin, use.name_end))
             continue;
         if (use.plain) {

@@ -1854,8 +1854,9 @@ The build assembles the tool from these components, each following the shared CM
 - **Section markers** — `section_markers.hpp`/`.cpp`. The `/// END [stable]` fence and
   the `// \ref{stable}` group comment, as scans over raw comment text. Clang-free.
 - **Qualifiers** — `frontend/qualifiers.hpp`/`.cpp`. §3.5's reference-resolved namespace
-  mapping: `namespace_qualifier_edits`, and `expos_uses` for the uses of namespace-scope
-  exposition-only declarations.
+  mapping: `namespace_qualifier_edits`, and `marked_uses` for the uses of namespace-scope
+  exposition-only declarations and of every other concept, each with the span kind it
+  takes.
 - **Docblock lookup** — `frontend/docblock_lookup.hpp`/`.cpp`. A line's comment vocabulary
   (§1), where markup starts in a merged comment, the comment attached to a declaration,
   and its directives and findings.
