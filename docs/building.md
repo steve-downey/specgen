@@ -7,9 +7,11 @@ artifacts the tests compare against. Rationale for the toolchain choices lives u
 ## Prerequisites
 
 - **GCC 16.** The language floor is C++26 (see
-  [decisions/cxx26-baseline.md](decisions/cxx26-baseline.md)); if the default `g++` is
-  older, point the build at a newer one (the Makefile lane resolves
-  `make TOOLCHAIN=<name>` to `cmake/<name>-toolchain.cmake`).
+  [decisions/cxx26-baseline.md](decisions/cxx26-baseline.md)), and configuring with an
+  older GCC fails rather than going ahead. If the default `g++` is older, point the
+  build at a newer one: the Makefile lane resolves `make TOOLCHAIN=gcc-16` to
+  `cmake/gcc-16-toolchain.cmake`, and a preset takes the same file as
+  `-DCMAKE_TOOLCHAIN_FILE=cmake/gcc-16-toolchain.cmake`, in a fresh build directory.
 - **LLVM/Clang development packages.** The Clang front end is required:
   `find_package(Clang REQUIRED)` is unconditional, and there is no Clang-free
   configuration.
