@@ -200,6 +200,7 @@ class ClassSynopsis {
     bool     inside_direct_declaration(unsigned pos) const;
     void     collect_ref_groups();
     void     omit_line(const clang::Decl* outer);
+    void     omit_empty_declarations();
     void     finish_group();
     void     open_groups_before(unsigned offset);
     void     mark_survivor();
@@ -404,6 +405,80 @@ void ClassSynopsis::omit_line(const clang::Decl* outer) {
     const unsigned remove_end   = past_newline(member_declaration_end(outer, cc_));
     out_.edits.push_back(SynopsisEdit{remove_begin, remove_end, ""});
     removed_ranges_.emplace_back(remove_begin, remove_end);
+}
+
+// An empty member-declaration, a `;` where no member is, gets no declaration
+// from Clang, so no member edit removes it and the class's own text kept it
+// as a line of its own (issue #494). So does a macro use that expands to
+// nothing before its `;`. Every `;` in the class body that no member's span
+// holds goes, with the macro names before it; the line goes too when nothing
+// else is on it.
+void ClassSynopsis::omit_empty_declarations() {
+    const clang::SourceRange braces = record_->getBraceRange();
+    if (braces.isInvalid())
+        return;
+    const unsigned                             body_end = cc_.file_offset(braces.getEnd());
+    std::vector<std::pair<unsigned, unsigned>> owned;
+    std::ranges::for_each(record_->decls(), [&](const clang::Decl* member) {
+        if (member->isImplicit() || member->getBeginLoc().isInvalid() || member->getEndLoc().isInvalid())
+            return;
+        const unsigned end = llvm::isa<clang::AccessSpecDecl>(member)
+                                 ? cc_.token_end(cc_.sm.getFileLoc(member->getEndLoc()))
+                                 : member_declaration_end(member, cc_);
+        owned.emplace_back(cc_.file_offset(member->getBeginLoc()), end);
+    });
+    const auto is_owned = [&](unsigned at) {
+        return std::ranges::any_of(owned, [at](const auto& span) { return at >= span.first && at < span.second; });
+    };
+    // Where the current run of unowned tokens began: macro names waiting to
+    // learn whether a `;` ends them. A run starts only where a declaration
+    // can, after a `;`, a brace or an access label's `:`. Elsewhere an
+    // unowned word is part of the declaration before it, as `const` is in
+    // `using U = T const;`, whose recorded end is `T`.
+    std::optional<unsigned> run_begin;
+    bool                    at_boundary    = true;
+    unsigned                directive_line = 0;
+    // substrate generic algorithm: a token-at-a-time scan of the class body,
+    // as deleted_tail makes, carrying the run of unowned tokens, whether a
+    // declaration could start here, and the line of a preprocessing directive
+    // from one token to the next.
+    for (std::optional<clang::Token> tok =
+             clang::Lexer::findNextToken(cc_.sm.getFileLoc(braces.getBegin()), cc_.sm, cc_.lang_opts);
+         tok.has_value() && cc_.file_offset(tok->getLocation()) < body_end;
+         tok = clang::Lexer::findNextToken(tok->getLocation(), cc_.sm, cc_.lang_opts)) {
+        const unsigned at   = cc_.file_offset(tok->getLocation());
+        const unsigned line = cc_.sm.getSpellingLineNumber(tok->getLocation());
+        if (tok->is(clang::tok::hash) && buffer_.substr(line_start(at), at - line_start(at)).trim().empty())
+            directive_line = line;
+        if (line == directive_line)
+            continue;
+        const bool could_start = at_boundary || run_begin.has_value();
+        at_boundary = tok->isOneOf(clang::tok::semi, clang::tok::l_brace, clang::tok::r_brace, clang::tok::colon);
+        if (is_owned(at) || !could_start) {
+            run_begin.reset();
+            continue;
+        }
+        if (tok->is(clang::tok::raw_identifier)) {
+            if (!run_begin)
+                run_begin = at;
+            continue;
+        }
+        if (!tok->is(clang::tok::semi)) {
+            run_begin.reset();
+            continue;
+        }
+        const unsigned begin = run_begin.value_or(at);
+        run_begin.reset();
+        const unsigned line_begin = line_start(begin);
+        const unsigned end        = at + 1;
+        const unsigned line_end   = static_cast<unsigned>(std::min<std::size_t>(buffer_.find('\n', end), class_end_));
+        const bool     alone      = buffer_.substr(line_begin, begin - line_begin).trim().empty() &&
+                                    buffer_.substr(end, line_end - end).trim().empty();
+        const unsigned remove_begin = alone ? line_begin : begin;
+        const unsigned remove_end   = alone ? past_newline(line_end) : end;
+        out_.edits.push_back(SynopsisEdit{remove_begin, remove_end, ""});
+        removed_ranges_.emplace_back(remove_begin, remove_end);
+    }
 }
 
 void ClassSynopsis::finish_group() {
@@ -959,6 +1034,7 @@ beman::specgen::ir::CodeText ClassSynopsis::extract() {
     // siblings later.
     for (const clang::Decl* member : record_->decls())
         walk_member(member);
+    omit_empty_declarations();
     open_groups_before(class_end_);
     finish_group();
 

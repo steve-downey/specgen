@@ -65,6 +65,13 @@ beman::specgen::ir::CodeText range_code_rewritten(const clang::Stmt*            
 //     reads "`X` is `true`" (or "is satisfied" for a many-arg concept).
 beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr* leaf, const CodeContext& cc);
 
+// Each of `leaves` phrased as phrase_conjunct phrases it, in order, with a
+// condition that reads the same as one before it left out: the source can
+// state a condition twice, as `static_assert(C); static_assert(C, "why");`
+// does, and the wording says it once (issue #494).
+std::vector<beman::specgen::ir::Paragraph> phrase_conjuncts(const std::vector<const clang::Expr*>& leaves,
+                                                            const CodeContext&                     cc);
+
 // Derive a Constraints element from `fn`'s own requires-clauses -- the one on
 // its template parameter list first, then the trailing one, the order
 // [temp.constr.decl]/3 conjoins them in -- or nullopt if it has neither (or

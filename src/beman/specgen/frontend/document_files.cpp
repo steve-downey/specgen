@@ -145,6 +145,10 @@ void collect_top_level_decl(clang::Decl*                decl,
     // authored declarations are document-tree items.
     if (decl->isImplicit())
         return;
+    // An empty declaration, a `;` alone or after a macro that expands to
+    // nothing, declares nothing (issue #494).
+    if (llvm::isa<clang::EmptyDecl>(decl))
+        return;
 
     // A declaration whose first token comes from a macro is where the macro is
     // used (issue #348). One whose name comes from a macro too is the macro's
