@@ -62,12 +62,21 @@ agrees docs/user-guide.md "$(sed -n 's/.*`specgen \([0-9][0-9.]*\) (git <commit>
 # changes the binary, bump it anyway: that is the author's call, as patch or
 # minor is.
 #
+# tools/tidy/ is on the list because it is the clang-tidy plugin and the
+# gates built on it: nothing there has an install rule, the release stages
+# only the specgen_Runtime component (stage.sh), and the release image has no
+# clang-tidy to build the plugin with. The rest of tools/ is not on it:
+# tools/specgen/ and tools/split_inline/ are the programs a release ships, and
+# the other scripts here build the release. This script is the exception among
+# those, since it only checks; were it not listed, a change to this list could
+# not pass the check it changes.
+#
 # The change is the working tree against where the branch left the base, so a
 # branch behind the base is not charged with what landed there meanwhile, and
 # an edit not yet committed counts.
 ships_nothing() {
     if git diff --name-only "$(git merge-base "$1" HEAD)" |
-        grep -v -E '^(docs/.*|[^/]*\.md|\.gitignore|\.pre-commit-config\.yaml|\.github/.*|\.emacs\.d/.*)$' |
+        grep -v -E '^(docs/.*|[^/]*\.md|\.gitignore|\.pre-commit-config\.yaml|\.github/.*|\.emacs\.d/.*|tools/tidy/.*|tools/release/check-version\.sh)$' |
         grep -q .; then
         return 1
     fi
@@ -82,7 +91,7 @@ if [ $# -gt 0 ]; then
     elif ships_nothing "$1"; then
         # CMakeLists.txt is not on that list, so the version is unchanged.
         echo "check-version: $version unchanged; the change touches only" \
-             "documentation and repository configuration, which no release ships"
+             "documentation, repository configuration and lint tooling, which no release ships"
     else
         echo "check-version: PROJECT_VERSION $version is not greater than $base on $1;" \
              "bump it (patch or minor) in CMakeLists.txt, pyproject.toml," \
