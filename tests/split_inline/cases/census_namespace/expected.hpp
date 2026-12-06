@@ -10,8 +10,9 @@
 //   - the empty declaration, the unnamed namespace's function, and the
 //     comment before `namespace nested` (issue #494).
 //
-// Two kinds are not here because they cannot be described at all, and have
-// spec_census_unattached.hpp to themselves (issue #493).
+// The explicit specialization of a function template and the functions with
+// a linkage specification were not specified at all until issue #493; a
+// function in a braced `extern "C"` block is written without its linkage.
 //
 // Self-contained (no #includes), so it parses standalone under -std=c++2c.
 
@@ -52,6 +53,8 @@ void overloaded(int);
 void overloaded(double);
 template <class T>
 void function_template(T);
+template <>
+void function_template<int>(int);
 template <class T>
     requires any<T>
 void              constrained(T);
@@ -66,11 +69,15 @@ auto              deduced();
 auto              trailing() -> int;
 void              no_throw() noexcept;
 static void       internal();
-constexpr int     constexpr_function();
-consteval int     immediate();
-bool              operator==(const empty&, const empty&);
-bool              operator<(const empty&, const empty&);
-int               operator""_census(unsigned long long);
+extern "C" void   c_linkage();
+extern "C" {
+void c_block_function();
+}
+constexpr int constexpr_function();
+consteval int immediate();
+bool          operator==(const empty&, const empty&);
+bool          operator<(const empty&, const empty&);
+int           operator""_census(unsigned long long);
 template <class T>
 class_template(T) -> class_template<T>;
 
@@ -175,6 +182,10 @@ inline void overloaded(double) {}
 template <class T>
 void function_template(T) {}
 
+//! \effects None, for `int`.
+template <>
+inline void function_template<int>(int) {}
+
 //! \effects None.
 template <class T>
     requires any<T>
@@ -209,6 +220,12 @@ inline void no_throw() noexcept {}
 
 //! \effects None.
 static void internal() {}
+
+//! \effects None.
+extern "C" inline void c_linkage() {}
+
+//! \effects None.
+extern "C" inline void c_block_function() {}
 
 //! \returns Zero.
 constexpr int constexpr_function() { return 0; }

@@ -45,6 +45,8 @@ namespace std {
 
   template<class T> void @\libglobal{function_template}@(T);
 
+  template<> void @\libglobal{function_template}@<int>(int);
+
   template<class T> void @\libglobal{constrained}@(T);
 
   void @\libglobal{abbreviated}@(any auto);
@@ -68,6 +70,10 @@ namespace std {
   void @\libglobal{no_throw}@() noexcept;
 
   static void @\libglobal{internal}@();
+
+  extern "C" void @\libglobal{c_linkage}@();
+
+  void @\libglobal{c_block_function}@();
 
   constexpr int @\libglobal{constexpr_function}@();
 
@@ -263,6 +269,18 @@ template<class T>
 None.
 \end{itemdescr}
 
+\indexlibraryglobal{function_template}%
+\begin{itemdecl}
+template<>
+  void function_template<int>(int);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None, for \tcode{int}.
+\end{itemdescr}
+
 \indexlibraryglobal{constrained}%
 \begin{itemdecl}
 template<class T>
@@ -370,6 +388,28 @@ None.
 \indexlibraryglobal{internal}%
 \begin{itemdecl}
 static void internal();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{c_linkage}%
+\begin{itemdecl}
+extern "C" void c_linkage();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{c_block_function}%
+\begin{itemdecl}
+void c_block_function();
 \end{itemdecl}
 
 \begin{itemdescr}

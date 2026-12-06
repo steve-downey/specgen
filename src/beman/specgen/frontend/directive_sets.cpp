@@ -166,7 +166,7 @@ bool is_namespace_expos_candidate(const clang::Decl* decl) {
     // which made it an `\also` follower and folded its declaration into
     // whatever item preceded it.
     if (const auto* enumeration = llvm::dyn_cast<clang::EnumDecl>(decl))
-        return enumeration->getDeclContext()->isFileContext();
+        return namespace_scope(enumeration->getDeclContext());
     // A specialization of one, which is the same entity as its primary and so
     // shares its disposition (issue #49). The variable-template kinds reach
     // the VarDecl test below on their own; a class-template specialization is
@@ -182,11 +182,11 @@ bool is_namespace_expos_candidate(const clang::Decl* decl) {
     // unnamed class has no name to rewrite.
     if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(decl))
         return record->getIdentifier() != nullptr && record->getDescribedClassTemplate() == nullptr &&
-               record->getDeclContext()->isFileContext();
+               namespace_scope(record->getDeclContext());
     if (const auto* alias = llvm::dyn_cast<clang::TypeAliasDecl>(decl))
-        return alias->getDeclContext()->isFileContext();
+        return namespace_scope(alias->getDeclContext());
     const auto* variable = llvm::dyn_cast<clang::VarDecl>(decl);
-    return variable != nullptr && variable->getDeclContext()->isFileContext();
+    return variable != nullptr && namespace_scope(variable->getDeclContext());
 }
 
 bool is_defined_record(const clang::Decl* decl) {
@@ -202,7 +202,7 @@ const clang::NamedDecl* as_namespace_entity(const clang::Decl* decl) {
     const bool entity_kind = llvm::isa<clang::ConceptDecl>(decl) || llvm::isa<clang::VarTemplateDecl>(decl) ||
                              llvm::isa<clang::TypeAliasTemplateDecl>(decl) || llvm::isa<clang::TypeAliasDecl>(decl) ||
                              llvm::isa<clang::VarDecl>(decl) || llvm::isa<clang::EnumDecl>(decl);
-    if (!entity_kind || !decl->getDeclContext()->isFileContext())
+    if (!entity_kind || !namespace_scope(decl->getDeclContext()))
         return nullptr;
     return llvm::cast<clang::NamedDecl>(decl);
 }
@@ -503,7 +503,7 @@ std::string declarator_qualifier(const clang::NamedDecl*      decl,
         return {};
     // A hidden friend is a namespace function declared in a class body, and
     // the draft writes its itemdecl bare under the class.
-    if (!declared->getDeclContext()->isFileContext() || !declared->getLexicalDeclContext()->isFileContext())
+    if (!namespace_scope(declared->getDeclContext()) || !namespace_scope(declared->getLexicalDeclContext()))
         return {};
     if (static_cast<bool>(declared->getQualifierLoc()))
         return {};
@@ -576,8 +576,8 @@ ConstraintsStated build_constraints_stated(const std::vector<clang::Decl*>& decl
             return false;
         const auto* method = llvm::dyn_cast<clang::CXXMethodDecl>(fn);
         if (method != nullptr ? !method->isOutOfLine()
-                              : !(fn->getDeclContext()->isFileContext() &&
-                                  fn->getLexicalDeclContext()->isFileContext() && has_docblock(fn, sm)))
+                              : !(namespace_scope(fn->getDeclContext()) &&
+                                  namespace_scope(fn->getLexicalDeclContext()) && has_docblock(fn, sm)))
             return false;
         return states(docblock_directives(fn, sm));
     };

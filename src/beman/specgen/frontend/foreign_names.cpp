@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/foreign_names.hpp>
 
+#include <beman/specgen/frontend/decl_projections.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
 #include <beman/specgen/frontend/directive_sets.hpp>
@@ -446,7 +447,7 @@ collect_implementation_records(const std::vector<clang::Decl*>&                 
         const auto* named = llvm::dyn_cast<clang::NamedDecl>(decl);
         // getNameAsString, not getName: an operator's or a constructor's name
         // is no identifier, and getName asserts that it is.
-        if (named == nullptr || named->getNameAsString().empty() || !named->getDeclContext()->isFileContext())
+        if (named == nullptr || named->getNameAsString().empty() || !namespace_scope(named->getDeclContext()))
             return;
         const std::optional<std::string> from = flattened_namespace(decl, drop, specified);
         if (!from || marked(named))
