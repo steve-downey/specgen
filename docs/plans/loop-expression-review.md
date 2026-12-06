@@ -1,0 +1,257 @@
+<!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+<!-- markdownlint-disable MD013 -->
+
+# Plan: review of how loops are expressed under the no-raw-loops gate
+
+**Status.** PROPOSED (2026-12-06). Nothing here is executed; the open questions at the end want rulings first.
+
+## Question
+
+`style.no-raw-loops` gates the `for`, `while` and `do` statements.
+The doctrine in `docs/CODING_RULES.md` ("No raw loops") asks for more than that: name the algorithm the loop is.
+Is the tree meeting the doctrine, or only the gate?
+
+The suspicion that started this is `views::iota` and `views::iota | views::reverse`: an index range fed to an algorithm, with subscripts inside the lambda, is the same position arithmetic a `for (i = 0; ...)` does.
+The survey below says the suspicion is right and that `iota` is the smallest of three ways around the rule.
+
+## What the tree looks like today
+
+Measured on `main` at `013df12` with `grep` over `src/`, `tools/` and `examples/`.
+These are text counts, good for sizing the work and not for citing as findings; [Stage 1](#stage-1--census) replaces them with an AST census.
+
+| What | Count |
+| --- | --- |
+| `views::iota` sites | 25, in 11 files |
+| `ranges::for_each` calls | 86, of which 53 take a `[&]` lambda |
+| Loops carrying `// substrate generic algorithm` | 360 |
+| The same count when the gate landed (2026-09-12, per [no-raw-loops-tidy-plugin](no-raw-loops-tidy-plugin.md)) | 133 |
+| Marked loops whose reason is a cursor or position scan over text | roughly 90 |
+| `std::vector<bool> claimed(n)` style claim tables | 10, in 5 files |
+
+Three routes around the doctrine, in increasing size:
+
+1. **An index range in place of the sequence.** 25 sites. Passes the gate unmarked.
+2. **`ranges::for_each` with a mutating lambda.** The doctrine already rules on this: "it hides the loop instead of removing it, and the gate would then be satisfied by a costume."
+   The gate cannot see it, because it matches statements.
+   `split_inline/rewrite.cpp` has 19, `diff.cpp` 12, `frontend/macro_spellings.cpp` 7.
+   Three of the `iota` sites are both at once: `for_each(iota(0, n), [&](size_t k) { ... script[k + 1] ... })`.
+3. **The marker as a toll.** The marker was written for "a genuine scatter, or a loop that implements one of the primitives".
+   Marked loops have nearly tripled in three months, and the commonest reason by far is one sentence repeated about forty times: "a cursor scan over the text; the position is the loop's state."
+   `draft_import.cpp` has 57 marked loops, `synopsis_check.cpp` 41, `backend/draft_edit.cpp` 36.
+   Each is honest about what it is. Together they are a hand-written scanner, which [parser-combinators](../decisions/parser-combinators.md) says this tree does not write.
+
+The review covers all three, because fixing only the first moves code from route 1 to route 2.
+
+## The shapes
+
+Every site the census finds is classified as one of these.
+Each shape has a slug, is named for what the loop is doing, and has one ruling to reach: what it should be written as, and where that algorithm comes from.
+The sites listed are the ones read so far, as exemplars, not the full membership.
+
+### position-as-element
+
+The index is used only as `xs[i]`, perhaps alongside `ys[i]`.
+
+- `frontend/constraints.cpp:244`, `tools/specgen/main.cpp:1127`: `zip(xs, iota(0))` is `views::enumerate`.
+- `tools/specgen/main.cpp:1952`: `fold_left_short` over `iota(0, headers.size())` reading `headers[index]` and `source_files_for(index)` is a zip of two sequences.
+  It is also a `traverse`: a vector of fallible builds collected into an `expected<vector>`. See [what typeclass offers](#what-typeclass-offers).
+- `frontend/draft_format.cpp:115`: positions of `;` in a line, as `iota | filter(live[at] == ';')` inside `for_each` inside `for_each`, pushing into a captured vector.
+
+The doctrine already says "Two sequences walked together is `views::zip`, not `iota` plus two subscripts."
+These are plain violations and need no new ruling, only fixing.
+
+### neighbour-read
+
+The body reads `xs[i - 1]` or `xs[i + 1]` behind a bounds test.
+
+- `diff.cpp:272`, `:508`, `:564`: "a removal directly followed by an addition is a replacement", written three times as `k + 1 < script.size() && script[k + 1].op == Op::Insert`.
+- `frontend/merged_twins.cpp:153`: a cut conjunct takes the `&&` on its left or its right, by `leaves[i - 1]` and `leaves[i + 1]`.
+- About twenty more `[i ± 1]` reads inside marked loops in `draft_edit.cpp`, `synopsis_check.cpp`, `draft_import.cpp`.
+
+The doctrine calls a read at another position "ordinary random access and is fine".
+That is the clause being leaned on, and the review should decide whether it stays.
+Candidates: `views::pairwise` (which drops the last element's view of "nothing follows", so the three `diff.cpp` sites want an element-with-optional-successor adaptor); `views::chunk_by` where the real unit is the run (a removed-then-added pair is a group, and so is "a leading run of cut conjuncts").
+
+### prefix-walk
+
+The index is a length: the body takes `span.first(count)`.
+
+- `frontend/directive_sets.cpp:481` and `:485`: the longest dropped prefix of a namespace chain, then the first non-inline unspecified one after it. Two `iota`s, three `prefix_path(n)` calls, and one `iota(first, n).end()` built a second time to compare against.
+- `frontend/draft_format.cpp:180`: `iota(0, index) | reverse | take_while(...)` followed by `ranges::min` of the result, to find how far back a declaration starts. This is the `iota | reverse` case: a backward scan for a boundary, expressed as the minimum of a reversed, truncated list of integers.
+- `docblock.cpp:1074`: the deepest open list item a code block is indented past, as `find_last_if` over depths.
+
+Candidates: a prefixes (`inits`) view over the chain itself; `find_last_if` over the elements with `enumerate`; for the backward scan, `find_if` on `subrange(begin, at) | reverse` with `.base()`.
+
+### pairing-claims
+
+A `std::vector<bool> claimed(n)` or `pair_a(n, unpaired)` is written at an index chosen by a search over the other side.
+
+- `inherit.cpp:85`, `:137`, `:211`; `backend/draft_edit.cpp:791`, `:936`, `:944`, `:1020`; `diff.cpp:995`, `:1082`; `synopsis_check.cpp:407`.
+
+By the letter these are the doctrine's scatter, and the index is real.
+By the spirit they are one algorithm written ten times: assign each left item its best unclaimed right item, best-first or in document order.
+Issue #452 found the same thing from the other direction (the threshold `0.5` written three times, and two different pairing orders that could disagree).
+The ruling here is not a range adaptor; it is whether pairing becomes one named function from two sequences and a score to a list of pairs, with the claim table inside it and marked once.
+
+### text-cursor
+
+`while (pos < text.size())` with `text[pos]`, `find`, `substr`.
+Roughly 90 marked loops and most of the 381 `find`/`substr` calls.
+
+This is where `iota` is least used and the doctrine is most stretched.
+`validate/validate.cpp:1588` is the one `iota` example: the matching `)` found by `find_if` over indices into a precomputed depth table.
+
+The review does not re-decide [parser-combinators](../decisions/parser-combinators.md).
+It measures the gap between that record and the tree, per file, and classifies each scanner as: a token-level lexer (one exists twice, #452), a balanced-delimiter reader (`read_braced` and its relatives), a line-oriented block reader (#449), or a one-off search that `std::ranges::search` or a `parse::` primitive already covers.
+Issue #457 (seven identifier-character predicates) falls out of the same inventory.
+
+### effect-walk
+
+`ranges::for_each(xs, [&](...) { out.push_back(...); total += ...; })`.
+
+Split by what the lambda writes:
+
+- Appends one thing per element to one captured container: `transform | to<vector>`.
+- Appends zero or more: `transform | join`, or `fold_map` with the vector monoid.
+- Updates a captured scalar or struct: a fold. Where the state is a small state machine (`frontend/draft_format.cpp:108` carries `line_begin`; `draft_edit.cpp:258` carries two cursors `a` and `b` through `push`), the question is whether a fold with a named state type reads better than the loop, or whether this is the side-effect case the doctrine says to keep as a marked `for`.
+- Really is an effect per element with no result: by the doctrine, a marked range-`for`, not `for_each`.
+
+`draft_edit.cpp:265`, `for_each(iota(0, count), [&](size_t i) { push(op, i == 0); })`, is a counted repeat with a first-time flag: the element is not used at all.
+
+### tree-walk
+
+Marked loops whose reason is a recursive descent, a walk up a parent chain, or a `RecursiveASTVisitor` drive (about 25).
+
+For the IR, [node-base-functor](../decisions/node-base-functor.md) already supplies `fold_with`; the review lists the IR recursions that do not go through it.
+For Clang declarations there is no base functor, and #483 (classify a member once, as a sum type) is the precondition for one; the review records which walks would become algebras if #483 went ahead, and takes no position on #483 itself.
+A parent-chain walk is an unfold (`namespace_chain` already materializes one); whether that deserves a named primitive is a small ruling.
+
+## What typeclass offers
+
+Read against the three libraries in `steve-downey/typeclass` at `939e69f`.
+[no-typeclass-objects](../decisions/no-typeclass-objects.md) stands: explicit operation parameters, no lookup tier.
+Everything below is available in that tier or is a few lines in `foundation/`.
+
+| Need | Shape | Facility |
+| --- | --- | --- |
+| Collect fallible results, stop at the first failure | position-as-element, effect-walk | `transpose::traverse` over `expected`; today spelled `fold_left_short` with a hand-built vector accumulator |
+| Accumulate through a monoid | effect-walk | `tree_algorithms::fold_map` (vendored); `transpose` monoids (`any`, `all`, `first`, vector, `induced_monoid`) as a reference for which monoids to name in `foundation/monoid.hpp` |
+| Two sequences in step, differing lengths | position-as-element | `transpose::zip_list` as the applicative reading; `views::zip` in practice |
+| Recursion over the IR | tree-walk | `fold_with`, `unfold_with`, `refold` (vendored); a paramorphism is not there and the IR walks that need the original subtree should say so in `foundation/DIVERGENCES.md` |
+| Offset to line, running depth, "how many `;` precede this" | text-cursor, prefix-walk | A monoidal measure. `fingertree` is that idea as a data structure; specgen's documents are small, so the likely answer is a `partial_sum`-style scan and `ranges::upper_bound`, and the review should say so and not vendor a tree |
+| Element with its successor, prefixes of a sequence | neighbour-read, prefix-walk | Not in typeclass. `views::pairwise`, `views::slide`, `views::chunk_by` from the standard; a prefixes view would be new in `foundation/` |
+
+Per [subtree-consumption](../decisions/subtree-consumption.md), every place where a typeclass verb nearly fits and does not is an entry in `foundation/DIVERGENCES.md`.
+That is a product of this review in its own right: specgen is those libraries' largest real consumer.
+
+## Overlap with the open design questions
+
+The review feeds these; it does not settle them.
+Each gets a comment with the relevant slice of the census when [Stage 1](#stage-1--census) is done.
+
+| Issue | What the census adds |
+| --- | --- |
+| #449 one block grammar for docblock and draft import | The text-cursor inventory for `docblock.cpp` and `draft_import.cpp`, by scanner kind |
+| #452 export pairing, the code tokenizer, listing normalization | The ten pairing-claims sites side by side, with which order each uses; the two tokenizers' loops |
+| #457 seven identifier-character predicates | Which cursor loops call which predicate |
+| #483 classify a class member once | The tree-walk loops over `clang::Decl` whose body is a `dyn_cast` ladder |
+| #448 the cost of a new inline kind | Any loop over `ir::Inline` that dispatches by kind outside a visitor |
+| #450 where the generate pipeline lives | The eleven folds in `tools/specgen/main.cpp`, most of them option or pipeline state threaded by hand |
+
+## Stages
+
+Cross-references are by slug; the numbers are reading order only.
+
+### Stage 1 — census
+
+Produce the inventory mechanically, from the AST, so it can be regenerated.
+The cheapest carrier is the existing plugin in `tools/tidy/` with report-only checks, not registered in the `style` target:
+
+- every `views::iota` call, with whether its element is used other than as a subscript;
+- every `ranges::for_each` whose callable captures by reference and returns `void`;
+- every subscript `xs[i ± k]` where `i` is a loop variable or a lambda parameter fed from `iota`;
+- every marked loop with its reason text.
+
+Output: one table, `file:line`, shape slug, one line on what it does.
+Committed as `docs/plans/loop-expression-census.md`, with the command that regenerates it.
+Classification by shape is by reading; expect a week of it at 360 marked loops plus about 110 unmarked sites, less if text-cursor loops are classified per function and not per loop.
+
+### Stage 2 — one exemplar per shape
+
+For each shape, rewrite the clearest site two or three ways on a scratch branch and compare: does it say the algorithm, is it shorter, do the goldens hold, does it compile on GCC 16 and Clang 23.
+Proposed exemplars:
+
+- position-as-element: `tools/specgen/main.cpp:1952`.
+- neighbour-read: the three `diff.cpp` replacement tests, as one helper.
+- prefix-walk: `frontend/directive_sets.cpp:481`, and `frontend/draft_format.cpp:180` for the reversed case.
+- pairing-claims: `inherit.cpp:85` against `draft_edit.cpp:944`.
+- text-cursor: `validate/validate.cpp:1588`, and one whole small scanner from `synopsis_check.cpp`.
+- effect-walk: `frontend/draft_format.cpp:108` and `backend/draft_edit.cpp:258`.
+- tree-walk: one IR recursion not through `fold_with`.
+
+Per the house rule on taste-sensitive output, these are shown for sign-off and not merged.
+
+### Stage 3 — rulings
+
+One ruling per shape, written into `docs/CODING_RULES.md` beside the existing bullets, each in the doctrine's form: what the loop is, what to write.
+Expected additions, subject to stage 2:
+
+- An index range whose element is only a subscript is the sequence itself, or `enumerate` where the index is also needed.
+- A neighbour read is `pairwise`, `slide`, `chunk_by` or the named successor adaptor. The "read at another position is fine" clause narrows to non-adjacent, data-dependent positions.
+- `ranges::for_each` with a capturing `void` lambda is a loop and is held to the loop rule.
+- A marker's reason names what the loop implements. "The position is the loop's state" describes every loop and stops being accepted as a reason.
+
+Substrate additions to `foundation/` (each with its one marked loop, tests, and a `DIVERGENCES.md` entry where typeclass nearly had it) are listed here and built in stage 5.
+
+### Stage 4 — the gate
+
+Decide which rulings become checks ([gate-extent](#gate-extent)).
+The census checks from stage 1 are the candidates; each one promoted to `style` needs zero findings first, so it lands after the rewrites for its shape.
+A marker budget is worth weighing as well: the count per file is printed by the gate, and a rise is visible in review.
+
+### Stage 5 — rewrites
+
+Outside this review; listed so its size is known.
+One pull request per shape, smallest first: position-as-element, prefix-walk, neighbour-read, effect-walk, then pairing-claims (with #452) and text-cursor (with #449), which are design work and not cleanups.
+Each changes `src/` and so bumps the version; none should move a golden, and one that does has found a bug.
+These depend on each other little, so they can go straight to `main` singly; pairing-claims and text-cursor are large enough to want a feature branch each.
+
+## Open questions
+
+### deliverable-form
+
+**Question.** Is the review's product a point-in-time document like [header-discipline-review](header-discipline-review.md), or a census file that is regenerated plus rulings in `CODING_RULES.md`?
+**Status.** OPEN.
+**Recommendation.** The second. A point-in-time list of 470 sites is stale in a week.
+
+### gate-extent
+
+**Question.** Which of the rulings should `style` enforce, and which stay review-only?
+**Status.** OPEN.
+**Recommendation.** Gate `for_each` with a capturing `void` lambda, since the doctrine already forbids it in words and it is the widest hole.
+Gate `iota(0, xs.size())` whose element is only ever a subscript of `xs`.
+Leave neighbour reads and marker reasons to review; a check for either would be easy to satisfy with another costume.
+
+### random-access-clause
+
+**Question.** Does "a read at another position is ordinary random access and is fine" stay as written?
+**Status.** OPEN.
+**Recommendation.** Narrow it to exclude `i ± constant`. Decide after the neighbour-read exemplar.
+
+### text-cursor-scope
+
+**Question.** Does this review rule on the hand scanners, or hand its inventory to #449 and stop?
+**Status.** OPEN.
+**Recommendation.** Hand over. The inventory is this review's; the grammar is #449's.
+
+### typeclass-tier
+
+**Question.** Does anything found here reopen [no-typeclass-objects](../decisions/no-typeclass-objects.md)?
+**Status.** OPEN.
+**Recommendation.** No. `traverse` for `expected` is the one verb specgen visibly wants, and it can be ported at the explicit-parameter tier as `fold_left_short` was.
+
+### test-scope
+
+**Question.** Are `tests/` in the census?
+**Status.** OPEN.
+**Recommendation.** No. The gate's scope is `src/`, `tools/`, `examples/` and the header TUs; keep the review to the same.
