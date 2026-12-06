@@ -9,7 +9,7 @@ project(
     beman.specgen
     DESCRIPTION "Standard-library description wording generator"
     LANGUAGES CXX
-    VERSION 0.65.2
+    VERSION 0.66.0
 )
 
 # The language floor is C++26, and the GCC that builds it is 16 (decision

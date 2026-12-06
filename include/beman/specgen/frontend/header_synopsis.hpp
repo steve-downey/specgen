@@ -75,17 +75,21 @@ class NamespaceRuns {
     // A declaration's code, in the nested namespace `definition` names;
     // empty for `std` itself.
     void append(beman::specgen::ir::CodeText part, std::string_view definition);
-    void append_comment(beman::specgen::ir::CodeText part);
+    // A comment, written in the nested namespace `definition` names. It waits
+    // for the next declaration, and then goes where it was written: into the
+    // block that is closing, into the one that is opening, or between them
+    // (issue #494).
+    void append_comment(beman::specgen::ir::CodeText part, std::string_view definition);
     // The assembled code; the runs are closed and the object is spent.
     beman::specgen::ir::CodeText finish();
 
   private:
     void flush();
 
-    beman::specgen::ir::CodeText out_;
-    beman::specgen::ir::CodeText run_;
-    beman::specgen::ir::CodeText deferred_;
-    std::string                  current_;
+    beman::specgen::ir::CodeText                                      out_;
+    beman::specgen::ir::CodeText                                      run_;
+    std::vector<std::pair<beman::specgen::ir::CodeText, std::string>> deferred_;
+    std::string                                                       current_;
 };
 
 // How a declaration gathered into a header synopsis is written, apart from

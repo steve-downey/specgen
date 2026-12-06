@@ -7,8 +7,7 @@
 // companion it tests no feature; it is the kinds no feature has needed yet.
 //
 // Known to be wrong today, and pinned as it is:
-//   - the unnamed namespace's function, and the comment before
-//     `namespace nested` (issue #494).
+//   - the unnamed namespace's function (issue #494).
 //
 // The explicit specialization of a function template and the functions with
 // a linkage specification were not specified at all until issue #493; a

@@ -178,6 +178,11 @@ struct RenderedNamespace {
 RenderedNamespace rendered_namespace(const clang::Decl*           decl,
                                      const std::set<std::string>& ns_drop_set,
                                      const std::set<std::string>& specified);
+// The same, for what is written directly in `context`: a comment, which has
+// no declaration to ask (issue #494).
+RenderedNamespace rendered_namespace_in(const clang::DeclContext*    context,
+                                        const std::set<std::string>& ns_drop_set,
+                                        const std::set<std::string>& specified);
 
 // The namespace `decl` flattens out of, when it does not render where it is
 // declared: the qualified path of the first component past the drop-set

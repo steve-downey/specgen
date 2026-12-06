@@ -320,15 +320,16 @@ class EventFold {
     void append_deduction_guides(db::DocEvent& event, const clang::Decl* decl, std::span<const RawItem> after) const;
     void boundary_diagnostic(const RawItem& opener, std::string message);
     std::expected<RegionEnd, std::string> region_end(std::size_t open, const SectionHeader& header) const;
-    void gather_region(std::size_t open, const SectionHeader& header, const RegionEnd& end);
-    void fold_declaration(Region& region, const RawItem& item);
-    void fold_class_synopsis(Region& region, db::SynopsisDecl& synopsis, const std::string& nested);
-    void fold_entity_wording(Region&                         region,
-                             db::ItemDecl&                   item_decl,
-                             const RawItem&                  item,
-                             const lowering::ItemDirectives& directives,
-                             const std::string&              nested);
-    void fold_comment(Region& region, const RawItem& item);
+    void        gather_region(std::size_t open, const SectionHeader& header, const RegionEnd& end);
+    void        fold_declaration(Region& region, const RawItem& item);
+    void        fold_class_synopsis(Region& region, db::SynopsisDecl& synopsis, const std::string& nested);
+    void        fold_entity_wording(Region&                         region,
+                                    db::ItemDecl&                   item_decl,
+                                    const RawItem&                  item,
+                                    const lowering::ItemDirectives& directives,
+                                    const std::string&              nested);
+    void        fold_comment(Region& region, const RawItem& item);
+    std::string comment_namespace(const RawItem& item) const;
 
     const UnitContext&        unit_;
     bool                      drop_parameter_names_;
@@ -625,6 +626,35 @@ void EventFold::fold_entity_wording(Region&                         region,
                                                       std::move(grouping_scope)});
 }
 
+// The nested namespace a comment is written in, as its block renders: a
+// comment has no declaration whose context says so, so the namespaces are
+// searched from the translation unit for the innermost one whose braces hold
+// it. A linkage specification is searched through, as a namespace is.
+std::string EventFold::comment_namespace(const RawItem& item) const {
+    const auto with_decl = std::ranges::find_if(raw_items_, [](const RawItem& raw) { return raw.decl != nullptr; });
+    if (with_decl == raw_items_.end())
+        return {};
+    const clang::SourceManager& sm       = unit_.code.sm;
+    const auto [file, local]             = unit_.doc.locate(item.offset);
+    const clang::SourceLocation at       = sm.getComposedLoc(file, local);
+    const clang::DeclContext*   context  = with_decl->decl->getASTContext().getTranslationUnitDecl();
+    const auto                  holds_at = [&](const clang::Decl* decl) {
+        return llvm::isa<clang::NamespaceDecl, clang::LinkageSpecDecl>(decl) &&
+               sm.isBeforeInTranslationUnit(decl->getBeginLoc(), at) &&
+               sm.isBeforeInTranslationUnit(at, decl->getEndLoc());
+    };
+    // substrate generic algorithm: a descent through nested scopes, one level
+    // a step, until no scope at this level holds the comment.
+    for (;;) {
+        const auto decls = context->decls();
+        const auto inner = std::ranges::find_if(decls, holds_at);
+        if (inner == decls.end())
+            break;
+        context = llvm::cast<clang::DeclContext>(*inner);
+    }
+    return rendered_namespace_in(context, unit_.code.ns_drop_set, unit_.specified_set).definition;
+}
+
 void EventFold::fold_comment(Region& region, const RawItem& item) {
     if (item.comment_text.empty() || item.offset < region.consumed_end)
         return;
@@ -641,13 +671,13 @@ void EventFold::fold_comment(Region& region, const RawItem& item) {
     if (auto* synopsis = std::get_if<db::SynopsisDecl>(&classified)) {
         region.authored_synopsis = region.authored_synopsis || synopsis->exact;
         region.gathered_code     = region.gathered_code || !synopsis->exact;
-        region.runs.append_comment(std::move(synopsis->synopsis.code));
+        region.runs.append_comment(std::move(synopsis->synopsis.code), comment_namespace(item));
         region.gathered.diagnostics.append_range(std::move(synopsis->diagnostics));
         return;
     }
     std::string refs     = region_comment_lines(item.comment_text, region.current_ref);
     region.gathered_code = region.gathered_code || !refs.empty();
-    region.runs.append_comment(header_comment_code(std::move(refs)));
+    region.runs.append_comment(header_comment_code(std::move(refs)), comment_namespace(item));
 }
 
 } // namespace

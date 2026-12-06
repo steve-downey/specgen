@@ -423,7 +423,10 @@ back to name match within the class's fragments only):
   - a gathered header synopsis (§3.4) opens a `namespace views { ... }` block for a run of
     declarations in one rendered namespace and closes it when source order leaves it, the
     shape of [ranges.syn] and of [time.syn]'s re-opened `chrono` blocks; a `\ref` group
-    header between declarations goes with the declaration it heads; a rendered path of
+    header between declarations goes into the block it was written in, so one written
+    above `namespace views {` heads the block from outside it, as [range.all]'s does in
+    [ranges.syn], and one written as the block's first line is inside it, as most of the
+    draft's are (issue #494); a rendered path of
     several components writes one `namespace a::b {` block, an inline namespace keeps its
     `inline`;
   - a class synopsis in a rendered namespace encloses as `namespace std::whatwg {`, the

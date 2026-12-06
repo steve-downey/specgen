@@ -89,17 +89,21 @@ const clang::NamedDecl* as_field_or_method(const clang::Decl* member) {
 // third spelling -- a bare `"::"` literal would drag its NUL terminator into
 // the join).
 // The named namespaces enclosing `decl`, outermost first.
-std::vector<const clang::NamespaceDecl*> namespace_chain(const clang::Decl* decl) {
+std::vector<const clang::NamespaceDecl*> namespace_chain_from(const clang::DeclContext* context) {
     std::vector<const clang::NamespaceDecl*> chain;
     // substrate generic algorithm: DeclContext parent-chain walk -- an
     // unfold over a linked structure, not a fold over a range that already
     // exists, same shape as qualifier_namespace_name's NestedNameSpecifier
     // walk (step 07).
-    for (const clang::DeclContext* ctx = decl->getDeclContext(); ctx != nullptr; ctx = ctx->getParent())
+    for (const clang::DeclContext* ctx = context; ctx != nullptr; ctx = ctx->getParent())
         if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(ctx); ns != nullptr && !ns->isAnonymousNamespace())
             chain.push_back(ns);
     std::reverse(chain.begin(), chain.end());
     return chain;
+}
+
+std::vector<const clang::NamespaceDecl*> namespace_chain(const clang::Decl* decl) {
+    return namespace_chain_from(decl->getDeclContext());
 }
 
 std::string join_namespace_names(std::span<const clang::NamespaceDecl* const> chain) {
@@ -432,7 +436,13 @@ SpecifiedNamespaces build_specified_namespace_set(const std::vector<clang::Decl*
 RenderedNamespace rendered_namespace(const clang::Decl*           decl,
                                      const std::set<std::string>& ns_drop_set,
                                      const std::set<std::string>& specified) {
-    const std::vector<const clang::NamespaceDecl*> chain       = namespace_chain(decl);
+    return rendered_namespace_in(decl->getDeclContext(), ns_drop_set, specified);
+}
+
+RenderedNamespace rendered_namespace_in(const clang::DeclContext*    context,
+                                        const std::set<std::string>& ns_drop_set,
+                                        const std::set<std::string>& specified) {
+    const std::vector<const clang::NamespaceDecl*> chain       = namespace_chain_from(context);
     const auto                                     prefix_path = [&chain](std::size_t count) {
         return join_namespace_names(std::span(chain).first(count));
     };
