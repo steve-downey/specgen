@@ -70,3 +70,8 @@ ignored_paths:
   # directory.docs/directory.papers root-file restriction does not apply.
   - AGENTS.md
   - CLAUDE.md
+  # Snapshots of the headers specgen's consumers write (issue #534), copied as
+  # they are at a commit and refreshed only by consumers/refresh.sh. They are
+  # the consumers' code in the consumers' namespaces, not this project's.
+  - tools/release/consumers/constexpr_callables/
+  - tools/release/consumers/transcode/

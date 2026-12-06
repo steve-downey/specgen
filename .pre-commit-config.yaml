@@ -75,4 +75,4 @@ repos:
 
 # docs/optional-ref-monadic/rendered/ holds pages typeset by paper frameworks,
 # committed as they were written, so no hook may rewrite them.
-exclude: 'infra/|port/|vendor/|docs/optional-ref-monadic/rendered/'
+exclude: 'infra/|port/|vendor/|docs/optional-ref-monadic/rendered/|tools/release/consumers/[^/]+/'
