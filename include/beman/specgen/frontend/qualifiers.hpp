@@ -40,7 +40,9 @@ bool imported_qualifier_is_droppable(const clang::NamedDecl*       decl,
                                      clang::NestedNameSpecifierLoc qualifier,
                                      const std::set<std::string>&  drop);
 
-struct ExposUse {
+// A written use of a name that code marks with a span: an exposition-only
+// declaration's, or a concept's.
+struct MarkedUse {
     unsigned    name_begin;
     unsigned    name_end;
     unsigned    qualifier_begin;
@@ -59,8 +61,8 @@ struct ExposUse {
 // under a declaration or a statement, and of every other concept. `cc.expos_set`
 // maps a marked declaration's canonical decl to its exposition-only display
 // name.
-std::vector<ExposUse> expos_uses(clang::Decl* root, const CodeContext& cc);
-std::vector<ExposUse> expos_uses(clang::Stmt* root, const CodeContext& cc);
+std::vector<MarkedUse> marked_uses(clang::Decl* root, const CodeContext& cc);
+std::vector<MarkedUse> marked_uses(clang::Stmt* root, const CodeContext& cc);
 
 // The source ranges of droppable namespace qualifiers under a statement or
 // expression subtree (a requires-clause condition, a static_assert condition,
