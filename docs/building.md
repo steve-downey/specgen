@@ -172,6 +172,19 @@ Makefile lane) is reduced to one entry per file, so the gates give one answer
 per lane and parse each TU once. `ctest -R tidy.` runs the checks' own probe
 battery.
 
+### The loop-expression census
+
+`cmake --build --preset gcc-release --target census` rewrites `docs/plans/loop-expression-census.md`.
+It is not a gate, and neither `style` nor `make test` builds it.
+It runs the report-only plugin check `specgen-census` over the same TUs as the gates, as the same kind of edge.
+Each edge keeps what clang-tidy printed; `tools/tidy/census-report.py` reads those files and writes the census.
+The check lists every `views::iota`, every `for_each`, every subscript at a literal offset, and every loop with
+its marker's reason.
+Each site's shape comes from `docs/plans/loop-expression-shapes.tsv` where a person has read the site, and is
+the generator's guess otherwise; the census says which.
+The plan it serves is [plans/loop-expression-review.md](plans/loop-expression-review.md).
+The target exists only where configure finds a Python 3 interpreter.
+
 Two pre-commit gotchas:
 
 - It **reformats and then fails on its first run** — that is the auto-fix landing.

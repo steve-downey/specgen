@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** ACCEPTED (2026-12-06). The questions at the end are ruled on; [random-access-clause](#random-access-clause) alone waits, on its exemplar. Nothing is executed yet.
+**Status.** IN PROGRESS (2026-12-06). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. The questions at the end are ruled on; [random-access-clause](#random-access-clause) alone waits, on its exemplar.
 
 ## Question
 
@@ -42,9 +42,32 @@ Three routes around the doctrine, in increasing size:
 
 The review covers all three, because fixing only the first moves code from route 1 to route 2.
 
+### What the census measured
+
+[loop-expression-census](loop-expression-census.md) replaces the counts above with what the AST says, over the gate's own scope.
+
+| What | Count |
+| --- | --- |
+| Sites in all | 563 |
+| Loop statements, every one marked | 392 |
+| `for_each` calls, every one taking a lambda that returns `void` | 83 |
+| Subscripts at a literal offset from an index | 62 |
+| `views::iota` uses | 26 |
+| Markers with no reason after them | 13 |
+
+The text count of loops was low by 32 because it did not look under `include/`.
+Three things the text counts could not show:
+
+- **Thirteen loops carry the bare marker.** The doctrine asks for the marker "plus a one-line reason", and the gate checks only the marker. Eight of them are the substrate itself (`fold_left_short`, `mconcat`, the parser primitives), where the reason is the function's name; five are not.
+- **Of the 83 `for_each` calls, 17 append to exactly one captured variable**, which is a `transform` or `filter` into a container spelled as a loop. Another 17 write one to three captured variables without being a plain append, and 5 only call captured callables.
+- **Seventeen of the 130 loops read so far name, in their own reason, the algorithm they are**: "a filter-map", "a flat-map", "a fold with two accumulators", "a short-circuiting transform", "a sum". The marker was written for a loop that has no name.
+
+By shape, text-cursor is 241 of the 563 sites, effect-walk 186, and the four index shapes this review started from (position-as-element, neighbour-read, prefix-walk, pairing-claims) 72 together.
+Those totals are firm only for the 190 rows read so far; the census's own Read column says how many of each that is.
+
 ## The shapes
 
-Every site the census finds is classified as one of these.
+Every site the census finds is classified as one of these, or as `primitive` (the loop implements a substrate algorithm) or `not-a-finding` (the check's pattern matched and nothing is wrong).
 Each shape has a slug, is named for what the loop is doing, and has one ruling to reach: what it should be written as, and where that algorithm comes from.
 The sites listed are the ones read so far, as exemplars, not the full membership.
 
@@ -92,6 +115,17 @@ By the letter these are the doctrine's scatter, and the index is real.
 By the spirit they are one algorithm written ten times: assign each left item its best unclaimed right item, best-first or in document order.
 Issue #452 found the same thing from the other direction (the threshold `0.5` written three times, and two different pairing orders that could disagree).
 The ruling here is not a range adaptor; it is whether pairing becomes one named function from two sequences and a score to a list of pairs, with the claim table inside it and marked once.
+
+### scatter
+
+A write at a position the data chooses, which is not a claim on a partner: edits applied to a text in descending order under a watermark, members distributed into buckets keyed by their section.
+
+- `frontend/synopsis_extraction.cpp:1025`, `frontend/itemdecl.cpp:208`, `frontend/attach.cpp:309`, `frontend/constraints.cpp:159`: the same descending-offset edit applier, four times.
+- `document_build.cpp:358`, `frontend/expos_spellings.cpp:59`: a scatter into a map keyed by data.
+
+Added on 2026-12-06 from the census: the first classification filed these under pairing-claims because their reasons say "scatter", and they are a different thing.
+This is the doctrine's own exception and mostly stays a loop.
+The ruling to reach is narrower: whether the edit applier is one function.
 
 ### text-cursor
 
@@ -164,17 +198,34 @@ Cross-references are by slug; the numbers are reading order only.
 
 ### Stage 1 — census
 
-Produce the inventory mechanically, from the AST, so it can be regenerated.
-The cheapest carrier is the existing plugin in `tools/tidy/` with report-only checks, not registered in the `style` target:
+**Status.** The census exists and regenerates; the reading is a third done.
 
-- every `views::iota` call, with whether its element is used other than as a subscript;
-- every `ranges::for_each` whose callable captures by reference and returns `void`;
-- every subscript `xs[i ± k]` where `i` is a loop variable or a lambda parameter fed from `iota`;
-- every marked loop with its reason text.
+The inventory is mechanical, from the AST, so it can be regenerated.
+Its carrier is the existing plugin in `tools/tidy/`: one report-only check, `specgen-census`, that no gate names (`tools/tidy/specgen_census_check.cpp`).
+It reports:
 
-Output: one table, `file:line`, shape slug, one line on what it does.
-Committed as `docs/plans/loop-expression-census.md`, with the command that regenerates it.
-Classification by shape is by reading; expect a week of it at 360 marked loops plus about 110 unmarked sites, less if text-cursor loops are classified per function and not per loop.
+- every `views::iota`, with how each integer lambda parameter the range reaches is used: mentions, subscripts, subscripts at an offset;
+- every `for_each`, with what its lambda writes through the variables it captures, through its own parameter, and through `this`;
+- every subscript `xs[i ± n]` for a literal `n`, with what kind of variable `i` is and whether the element is a character;
+- every loop statement with its marker's reason.
+
+`cmake --build --preset gcc-release --target census` runs it as build edges over the gates' TUs and writes [loop-expression-census](loop-expression-census.md) (`docs/building.md`, "The loop-expression census").
+A site's shape comes from `docs/plans/loop-expression-shapes.tsv` where a person has read it, and is otherwise a guess from the marker's reason or from what the check saw; every row says which.
+The shapes file names a site by kind, file, function and ordinal, not by line, so it survives edits elsewhere in the file.
+
+What is left of this stage:
+
+- Read the 373 guessed rows. The 171 guessed text-cursor loops are best read per function, and that reading is the inventory [text-cursor-scope](#text-cursor-scope) hands to #449.
+- Post each design issue its slice ([overlap](#overlap-with-the-open-design-questions)).
+
+What the check cannot see, so that nobody reads the census as more than it is:
+
+- An expression in a template that nothing instantiates. A dependent call is not yet a call of `iota` or `for_each`, so the expression kinds are matched in instantiations and reported once.
+- A write through a callable the lambda calls. `for_each(xs, [&](x) { push(x); })` is reported as calling `push`, not as what `push` writes.
+- A non-const accessor (`back`, `begin`) counts as a write.
+
+**Log.**
+2026-12-06: census built and run at `013df12` plus this branch. 563 sites; 190 read. Shape `scatter` added. Thirteen bare markers found, which [marker-gate](#marker-gate) now has to cover.
 
 ### Stage 2 — one exemplar per shape
 
@@ -210,7 +261,7 @@ Four checks join `style`, as ruled in [gate-extent](#gate-extent) and [marker-ga
 - `ranges::for_each` whose callable captures by reference and returns `void` is held to the loop rule.
 - `views::iota(0, xs.size())` whose element is used only as a subscript of `xs` is a finding.
 - A subscript `xs[i ± constant]`, with `i` a loop variable or a lambda parameter fed from `iota`, is a finding.
-- A marker's reason opens with one of a closed set of kinds, and the count of `cursor scan` markers per file is a checked-in baseline that may fall and may not rise without the baseline changing in the same pull request.
+- A marker has a reason, and the reason opens with one of a closed set of kinds, and the count of `cursor scan` markers per file is a checked-in baseline that may fall and may not rise without the baseline changing in the same pull request.
 
 Each of the first three takes the substrate marker as its escape, exactly as a loop statement does.
 Each lands with zero findings, so after the rewrites for its shape; the fourth lands first, since rewording 360 reasons into the vocabulary is mechanical and the ratchet starts from whatever the count then is.
