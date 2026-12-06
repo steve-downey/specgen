@@ -231,7 +231,10 @@ minor as the change deserves, and the same version in `pyproject.toml`,
 that touches only documentation and repository configuration (`docs/`, the
 top-level Markdown, `.gitignore`, `.pre-commit-config.yaml`, `.github/` and
 `.emacs.d/`, the Emacs setup the documentation is exported with) ships nothing
-new and does not bump; it lands as a GitHub Release of the version already
+new and does not bump. Neither does one that touches the lint tooling:
+`tools/tidy/`, the clang-tidy plugin and its gates, which has no install rule
+and which the release image cannot even build, and
+`tools/release/check-version.sh` itself. Such a change does not bump; it lands as a GitHub Release of the version already
 out, and PyPI, which has that version, skips it. `.github/` is
 on that list so that Dependabot's pull requests, which move an action's pin
 and cannot move a version, pass the check; a hand edit to
