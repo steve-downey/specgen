@@ -85,6 +85,19 @@ TEST_CASE("validate - a Document is a forest: findings from every root, in root 
     CHECK(diags[1].context == "synopsis");
 }
 
+// The draft's build fails on a label it does not spell, and a stable name is
+// a label in the LaTeX backend (issue #467).
+TEST_CASE("validate - a stable name the draft cannot spell as a label is a warning") {
+    ir::Node   bad   = ir::Section{"Demo.Bad_Name", "Bad", {}};
+    ir::Node   good  = ir::Section{"demo.good2", "Good", {}};
+    const auto diags = validate(bad);
+    REQUIRE(diags.size() == 1);
+    CHECK(diags[0].severity == Severity::Warning);
+    CHECK(diags[0].context == "Demo.Bad_Name/section");
+    CHECK(diags[0].message.contains("`Demo.Bad_Name`"));
+    CHECK(validate(good).empty());
+}
+
 TEST_CASE("validate - a FreeParagraph is the monoid identity") {
     ir::Node node = ir::FreeParagraph{{ir::TextInline{"hello"}}};
     CHECK(validate(node).empty());

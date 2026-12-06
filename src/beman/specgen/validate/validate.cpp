@@ -744,6 +744,21 @@ check_paragraph_leakage(const std::string& context, const ir::Paragraph& paragra
         diagnostics_monoid);
 }
 
+// Whether `name` is spelled as the draft spells a label: lowercase letters,
+// digits and dots. The draft's own build fails on any other (its
+// tools/check-output.sh, "bad label"), and a stable name becomes a `\label`
+// in the LaTeX backend, so a paper that pastes the wording in fails there
+// (issue #467).
+bool draft_label_spelling(std::string_view name) {
+    return std::ranges::all_of(name,
+                               [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.'; });
+}
+
+std::string bad_label_message(std::string_view what, std::string_view name) {
+    return std::format(
+        "{} `{}` is not spelled as the draft's labels are, in lowercase letters, digits and dots", what, name);
+}
+
 // Whether a paragraph says anything: some inline of it, at any depth, has
 // text that is not whitespace. A phrase always does, since it prints words.
 bool paragraph_has_content(const ir::Paragraph& paragraph) {
@@ -767,6 +782,8 @@ Diagnostics check_leaf_table_block(const std::string& label, const Block& block)
         };
 
         require(paragraph_has_content({ir::TextInline{table.stable_name}}), "table stable name is empty");
+        if (!draft_label_spelling(table.stable_name))
+            out.push_back({Severity::Warning, context, bad_label_message("table stable name", table.stable_name)});
         require(paragraph_has_content(table.caption), "table caption is empty");
         require(paragraph_has_content(table.column1), "table first column header is empty");
         require(paragraph_has_content(table.column2), "table second column header is empty");
@@ -799,6 +816,8 @@ Diagnostics check_leaf_table_block(const std::string& label, const Block& block)
         };
 
         require(paragraph_has_content({ir::TextInline{table.stable_name}}), "flat table stable name is empty");
+        if (!draft_label_spelling(table.stable_name))
+            out.push_back({Severity::Warning, context, bad_label_message("table stable name", table.stable_name)});
         require(paragraph_has_content(table.caption), "flat table caption is empty");
         require(paragraph_has_content(table.column1), "flat table first column header is empty");
         require(paragraph_has_content(table.column2), "flat table second column header is empty");
@@ -1792,6 +1811,9 @@ struct ValidationAlgebra {
         Diagnostics combined = foundation::mconcat(s.children, diagnostics_monoid);
         if (s.stable_name.empty())
             return combined;
+        if (!draft_label_spelling(s.stable_name))
+            combined.insert(combined.begin(),
+                            Diagnostic{Severity::Warning, "section", bad_label_message("stable name", s.stable_name)});
         return combined | std::views::transform([&](Diagnostic d) {
                    d.context = s.stable_name + "/" + d.context;
                    return d;

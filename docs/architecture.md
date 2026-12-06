@@ -1606,6 +1606,10 @@ Warning stop the render as an Error does, and a Note never fails a run.
    and one with no description is the ordinary undescribed itemdecl; carrying neither renders
    as nothing at all, which is the same silent drop as the check above in the shape that
    leaves no blank box to notice it by.
+9. **Label spelling** (Warning): a section's or table's stable name holding anything but
+   lowercase letters, digits and dots. It becomes a `\label` in the LaTeX backend, and the
+   draft's own build (`tools/check-output.sh`, "bad label") fails on any other spelling, so the
+   wording would not survive being pasted into the draft (issue #467).
 
 Validator metadata on a Constraints or Mandates element may include explicit
 `\covers [!]predicate` claims (decision `explicit-constraint-coverage`).
