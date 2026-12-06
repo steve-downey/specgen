@@ -32,6 +32,13 @@ const clang::FunctionDecl* as_out_of_line_member(const clang::Decl* decl);
 // so it is looked through, as an export declaration is (issue #493).
 bool namespace_scope(const clang::DeclContext* context);
 
+// Whether `decl` is written with internal linkage: in an unnamed namespace, or
+// `static` at namespace scope. Nothing outside the header can name it, so it
+// is the header's own business and the draft specifies none (issue #494).
+// Not Clang's linkage, which also gives a non-inline namespace-scope
+// `constexpr` variable internal linkage; the draft specifies those.
+bool written_internal_linkage(const clang::Decl* decl);
+
 // The function a declaration is, looking through a function template, or
 // null; null in is null out, as from a FriendDecl naming a type.
 const clang::FunctionDecl* function_or_template(const clang::Decl* decl);

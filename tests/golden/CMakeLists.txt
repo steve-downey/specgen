@@ -1361,6 +1361,15 @@ specgen_add_golden(
     EXPECTED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/nested_namespace"
 )
 
+# A declaration written with internal linkage, `static` or in an unnamed
+# namespace, is not specified (issue #494): the synopsis leaves it out, and a
+# description on one is dropped with a Warning.
+specgen_add_golden(
+    internal_linkage_diagnostics
+    MODE diagnose
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_internal_linkage.hpp"
+)
+
 # `\specified` misplaced (issue #209): on a function, beside another marker
 # on a namespace, and with description text on a namespace -- each an Error
 # naming what the marker accepts, in file order.

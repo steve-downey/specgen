@@ -486,7 +486,8 @@ void EventFold::fold_declaration(Region& region, const RawItem& item) {
         region.gathered.diagnostics.append_range(std::move(ignored->diagnostics));
     if (auto* item_decl = std::get_if<db::ItemDecl>(&classified))
         fold_entity_wording(region, *item_decl, item, directives, nested);
-    if (!suppresses_generated_entity(directives) && is_first_declaration(item.decl, cc.sm)) {
+    if (!suppresses_generated_entity(directives) && !written_internal_linkage(item.decl) &&
+        is_first_declaration(item.decl, cc.sm)) {
         // The marker masks the declaration here exactly as it does outside
         // the region (issue #55): a customization point object belongs in the
         // header synopsis, so a masked variable is inside one by

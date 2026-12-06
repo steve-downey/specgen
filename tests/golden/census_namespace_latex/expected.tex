@@ -71,8 +71,6 @@ namespace std {
 
   void @\libglobal{no_throw}@() noexcept;
 
-  static void @\libglobal{internal}@();
-
   extern "C" void @\libglobal{c_linkage}@();
 
   void @\libglobal{c_block_function}@();
@@ -103,8 +101,6 @@ namespace std {
 
   inline thread_local int @\libglobal{thread_variable}@ = 0;
 
-  static int @\libglobal{internal_variable}@ = 0;
-
   inline int @\libglobal{array_variable}@[3] = {1, 2, 3};
 
   inline int* @\libglobal{pointer_variable}@ = nullptr;
@@ -128,8 +124,6 @@ namespace std {
   }
 
   void @\libglobal{in_inline}@();
-
-  void @\libglobal{in_anonymous}@();
 
   namespace @\libglobal{shorthand}@ = nested;
 
@@ -397,17 +391,6 @@ void no_throw() noexcept;
 None.
 \end{itemdescr}
 
-\indexlibraryglobal{internal}%
-\begin{itemdecl}
-static void internal();
-\end{itemdecl}
-
-\begin{itemdescr}
-\pnum
-\effects
-None.
-\end{itemdescr}
-
 \indexlibraryglobal{c_linkage}%
 \begin{itemdecl}
 extern "C" void c_linkage();
@@ -514,17 +497,6 @@ None.
 \indexlibraryglobal{in_inline}%
 \begin{itemdecl}
 void in_inline();
-\end{itemdecl}
-
-\begin{itemdescr}
-\pnum
-\effects
-None.
-\end{itemdescr}
-
-\indexlibraryglobal{in_anonymous}%
-\begin{itemdecl}
-void in_anonymous();
 \end{itemdecl}
 
 \begin{itemdescr}

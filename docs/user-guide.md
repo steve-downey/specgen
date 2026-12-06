@@ -930,6 +930,12 @@ function template are namespace-scope functions like any other.
 `extern "C" void f();` keeps its `extern "C"`, in the synopsis and in its
 item; a function declared inside a braced `extern "C" { ... }` block is written
 without it.
+A declaration written with internal linkage, `static` at namespace scope or
+inside an unnamed namespace, is not specified at all: nothing outside the
+header can name it, so it is left out of the synopsis and gets no item. A
+description on one is dropped with a warning. A namespace-scope `constexpr`
+variable that is not `inline` also has internal linkage, but it is specified
+as written.
 In a class body, a member's markup is read from its definition. A docblock on
 the declaration of a member defined out of line is reported as an error that
 names the definition, as is one on a member whose definition is not in the
@@ -2039,7 +2045,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.66.0 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.67.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 
