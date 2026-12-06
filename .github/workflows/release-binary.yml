@@ -132,6 +132,17 @@ jobs:
           tools/release/check-portable.sh "$STAGE" "$GITHUB_SHA"
           "--gcc-install-dir=$(dirname "$(g++ -print-libgcc-file-name)")"
 
+      # The headers specgen's consumers write, snapshotted under
+      # tools/release/consumers/ (issue #534): a signal from either tool fails
+      # the build, a finding does not. Here and not on the smoke matrix,
+      # because the headers need this image's C++26 standard library.
+      - name: Consumer headers
+        env:
+          STAGE: ${{ steps.stage.outputs.stage }}
+        run: >
+          tools/release/consumers.sh "$STAGE"
+          "--gcc-install-dir=$(dirname "$(g++ -print-libgcc-file-name)")"
+
       # The wheel packages the tree just checked; build-wheel.sh fails unless
       # auditwheel tags it manylinux_2_34_x86_64, and its version is CMake's.
       - name: Build the wheel
