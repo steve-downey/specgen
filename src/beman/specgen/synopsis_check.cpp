@@ -3,6 +3,7 @@
 
 #include <beman/specgen/synopsis_check.hpp>
 
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/diff.hpp>
 #include <beman/specgen/ir.hpp>
@@ -25,7 +26,7 @@ namespace beman::specgen::synopsis_check {
 
 namespace {
 
-bool is_word(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; }
+using foundation::is_identifier_char;
 
 // One member function declaration of a synopsis, with where its parts are.
 struct Decl {
@@ -127,7 +128,8 @@ std::size_t past_close(std::string_view s, std::size_t open, char left, char rig
 }
 
 bool starts_with_word(std::string_view s, std::size_t at, std::string_view word) {
-    return s.substr(at, word.size()) == word && (at + word.size() >= s.size() || !is_word(s[at + word.size()]));
+    return s.substr(at, word.size()) == word &&
+           (at + word.size() >= s.size() || !is_identifier_char(s[at + word.size()]));
 }
 
 std::string folded(std::string_view s) {
@@ -179,7 +181,7 @@ std::optional<Decl> read_decl(std::string_view                                  
                 k = closed;
             } else {
                 // substrate generic algorithm: a cursor scan over an id-expression.
-                while (k < end && (is_word(w[k]) || w[k] == ':'))
+                while (k < end && (is_identifier_char(w[k]) || w[k] == ':'))
                     ++k;
                 if (k < end && w[k] == '<') {
                     const std::size_t closed = past_close(w, k, '<', '>');
@@ -224,7 +226,7 @@ std::optional<Decl> read_decl(std::string_view                                  
                 while (pos < end) {
                     if (w[pos] == '(')
                         return std::string_view::npos;
-                    if (starts_with_word(w, pos, "operator") && (pos == at || !is_word(w[pos - 1])))
+                    if (starts_with_word(w, pos, "operator") && (pos == at || !is_identifier_char(w[pos - 1])))
                         return pos;
                     ++pos;
                 }
@@ -253,7 +255,7 @@ std::optional<Decl> read_decl(std::string_view                                  
             --k;
         std::size_t e = k;
         // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
-        while (k > at && (is_word(w[k - 1]) || w[k - 1] == '~'))
+        while (k > at && (is_identifier_char(w[k - 1]) || w[k - 1] == '~'))
             --k;
         if (k == e)
             return std::nullopt;
@@ -270,13 +272,13 @@ std::optional<Decl> read_decl(std::string_view                                  
     // The decl-specifier words before the name.
     // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
     for (std::size_t i = at; i < name_begin;) {
-        if (!is_word(w[i])) {
+        if (!is_identifier_char(w[i])) {
             ++i;
             continue;
         }
         std::size_t j = i;
         // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
-        while (j < name_begin && is_word(w[j]))
+        while (j < name_begin && is_identifier_char(w[j]))
             ++j;
         Decl::Word word{std::string(w.substr(i, j - i)), i, j};
         if (word.word == "explicit" && skip_space(w, j) < name_begin && w[skip_space(w, j)] == '(') {
@@ -300,7 +302,7 @@ std::optional<Decl> read_decl(std::string_view                                  
     d.tail_insert = end;
     // substrate generic algorithm: a word scan of the tail.
     for (std::size_t i = d.params_end; i < end;) {
-        if (starts_with_word(w, i, "noexcept") && (i == 0 || !is_word(w[i - 1]))) {
+        if (starts_with_word(w, i, "noexcept") && (i == 0 || !is_identifier_char(w[i - 1]))) {
             d.is_noexcept    = true;
             d.noexcept_begin = i;
             d.noexcept_end   = i + 8;

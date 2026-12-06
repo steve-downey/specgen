@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/synopsis_extraction.hpp>
 
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/frontend/decl_projections.hpp>
 #include <beman/specgen/frontend/declaration_masks.hpp>
@@ -105,7 +106,7 @@ unsigned cv_run_begin(llvm::StringRef buffer, unsigned begin, unsigned floor) {
                 return false;
             const std::size_t start = last + 1 - keyword.size();
             return std::string_view(buffer.substr(start, keyword.size())) == keyword &&
-                   (start == 0 || !is_ident_char(buffer[start - 1]));
+                   (start == 0 || !foundation::is_identifier_char(buffer[start - 1]));
         };
         const auto* const found = std::ranges::find_if(qualifiers, written);
         if (found == std::ranges::end(qualifiers))

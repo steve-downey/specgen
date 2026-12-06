@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/macro_spellings.hpp>
 
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/foundation/overloaded.hpp>
 #include <beman/specgen/ir.hpp>
 
@@ -17,7 +18,6 @@
 #include <llvm/Support/Casting.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <map>
 #include <set>
@@ -33,7 +33,7 @@ namespace beman::specgen::frontend {
 
 namespace {
 
-bool is_word(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; }
+using foundation::is_identifier_char;
 bool is_blank(char c) { return c == ' ' || c == '\t'; }
 
 // One token of an object-like macro's body: a keyword, or a name, which may be
@@ -103,13 +103,13 @@ std::vector<Edit> edits_of(const ir::CodeText& code, const std::map<std::string,
             i = past;
             continue;
         }
-        if (!is_word(text[i]) || (i > 0 && is_word(text[i - 1]))) {
+        if (!is_identifier_char(text[i]) || (i > 0 && is_identifier_char(text[i - 1]))) {
             ++i;
             continue;
         }
         std::size_t end = i;
         // substrate generic algorithm: a cursor scan to the end of a word.
-        while (end < text.size() && is_word(text[end]))
+        while (end < text.size() && is_identifier_char(text[end]))
             ++end;
         const auto found = macros.find(std::string(text.substr(i, end - i)));
         const bool spanned =
