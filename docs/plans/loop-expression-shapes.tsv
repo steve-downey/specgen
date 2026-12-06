@@ -139,6 +139,7 @@ loop	src/beman/specgen/frontend/foreign_names.cpp	ForeignDeclCollector::VisitUnr
 loop	src/beman/specgen/frontend/foreign_names.cpp	ForeignQualifierCollector::record	1	tree-walk	a nested-name-specifier unfold
 loop	src/beman/specgen/frontend/foreign_names.cpp	collect_foreign_declarations	1	effect-walk	bare marker, no reason
 loop	src/beman/specgen/frontend/foreign_names.cpp	collect_foreign_declarations	2	effect-walk	bare marker, no reason
+loop	src/beman/specgen/frontend/header_synopsis.cpp	extract_header_declaration	1	effect-walk	a fold that adds up to two edits per use, by its own reason
 loop	src/beman/specgen/frontend/inclass_items.cpp	collect_inclass_items	1	effect-walk	a filter-map with adjacency state, by its own reason
 loop	src/beman/specgen/frontend/itemdecl.cpp	extract_alias_itemdecl	1	effect-walk	a flat-map
 loop	src/beman/specgen/frontend/itemdecl.cpp	extract_alias_itemdecl	2	effect-walk
@@ -153,9 +154,10 @@ iota	src/beman/specgen/frontend/merged_twins.cpp	twin_cut_edits	1	neighbour-read
 neighbour	src/beman/specgen/frontend/merged_twins.cpp	twin_cut_edits	1	neighbour-read	a cut conjunct and the one after it
 neighbour	src/beman/specgen/frontend/merged_twins.cpp	twin_cut_edits	2	neighbour-read	a cut conjunct and the one before it
 loop	src/beman/specgen/frontend/parse_header.cpp	parse_sources	1	effect-walk	a filter-map over a DenseMap
-loop	src/beman/specgen/frontend/qualifiers.cpp	ExposUseFinder::VisitUnresolvedLookupExpr	1	effect-walk	bare marker, no reason
+loop	src/beman/specgen/frontend/qualifiers.cpp	MarkedUseFinder::VisitUnresolvedLookupExpr	1	effect-walk	bare marker, no reason
 loop	src/beman/specgen/frontend/qualifiers.cpp	declaration_namespace_name	1	tree-walk	the declaration-context ancestry: an unfold
 loop	src/beman/specgen/frontend/source_files.cpp	harvest_source_file	2	effect-walk	a filter-map with three rejections, by its own reason
+loop	src/beman/specgen/frontend/specified_macros.cpp	collect_specified_macros	1	effect-walk	a filter, by its own reason
 loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::anonymous_aggregate	1	effect-walk
 loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::drop_orphaned_labels	1	effect-walk
 loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::extract	1	effect-walk	a fold into three outputs

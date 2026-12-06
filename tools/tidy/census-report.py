@@ -135,7 +135,7 @@ def guess(row):
         ("pairing-claims", r"claim|unpaired|\bpairs each|pairing"),
         ("scatter", r"scatter|watermark|descending position"),
         ("tree-walk", r"recursive|descent|parent.chain|ancestor|astvisitor|walk up|linked structure|linked history"),
-        ("text-cursor", r"cursor|position|\bscan|\boffset|character|variable-width|consume|skipping|lexer|token"),
+        ("text-cursor", r"cursor|\bposition|\bscan|\boffset|character|variable-width|consume|skipping|lexer|token"),
         ("effect-walk", r"side effect|effect|formatted output|for_each-shaped|not a fold|in place|mutat|appends? "),
     ]
     for shape, pattern in rules:

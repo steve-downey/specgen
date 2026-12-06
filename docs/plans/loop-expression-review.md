@@ -48,22 +48,22 @@ The review covers all three, because fixing only the first moves code from route
 
 | What | Count |
 | --- | --- |
-| Sites in all | 563 |
-| Loop statements, every one marked | 392 |
-| `for_each` calls, every one taking a lambda that returns `void` | 83 |
+| Sites in all | 574 |
+| Loop statements, every one marked | 395 |
+| `for_each` calls, every one taking a lambda that returns `void` | 91 |
 | Subscripts at a literal offset from an index | 62 |
 | `views::iota` uses | 26 |
 | Markers with no reason after them | 13 |
 
-The text count of loops was low by 32 because it did not look under `include/`.
+The text count of loops was low because it did not look under `include/`.
 Three things the text counts could not show:
 
 - **Thirteen loops carry the bare marker.** The doctrine asks for the marker "plus a one-line reason", and the gate checks only the marker. Eight of them are the substrate itself (`fold_left_short`, `mconcat`, the parser primitives), where the reason is the function's name; five are not.
-- **Of the 83 `for_each` calls, 17 append to exactly one captured variable**, which is a `transform` or `filter` into a container spelled as a loop. Another 17 write one to three captured variables without being a plain append, and 5 only call captured callables.
-- **Seventeen of the 130 loops read so far name, in their own reason, the algorithm they are**: "a filter-map", "a flat-map", "a fold with two accumulators", "a short-circuiting transform", "a sum". The marker was written for a loop that has no name.
+- **Of the 91 `for_each` calls, 18 append to exactly one captured variable**, which is a `transform` or `filter` into a container spelled as a loop. Another 20 write one to three captured variables without being a plain append, and 5 only call captured callables.
+- **Nineteen of the 141 loops read so far name, in their own reason, the algorithm they are**: "a filter-map", "a flat-map", "a fold with two accumulators", "a short-circuiting transform", "a sum". The marker was written for a loop that has no name.
 
-By shape, text-cursor is 241 of the 563 sites, effect-walk 186, and the four index shapes this review started from (position-as-element, neighbour-read, prefix-walk, pairing-claims) 72 together.
-Those totals are firm only for the 190 rows read so far; the census's own Read column says how many of each that is.
+By shape, text-cursor is 240 of the 574 sites, effect-walk 196, and the four index shapes this review started from (position-as-element, neighbour-read, prefix-walk, pairing-claims) 72 together.
+Those totals are firm only for the 192 rows read so far; the census's own Read column says how many of each that is.
 
 ## The shapes
 
@@ -215,7 +215,7 @@ The shapes file names a site by kind, file, function and ordinal, not by line, s
 
 What is left of this stage:
 
-- Read the 373 guessed rows. The 171 guessed text-cursor loops are best read per function, and that reading is the inventory [text-cursor-scope](#text-cursor-scope) hands to #449.
+- Read the 382 guessed rows. The 170 guessed text-cursor loops are best read per function, and that reading is the inventory [text-cursor-scope](#text-cursor-scope) hands to #449.
 - Post each design issue its slice ([overlap](#overlap-with-the-open-design-questions)).
 
 What the check cannot see, so that nobody reads the census as more than it is:
@@ -226,6 +226,7 @@ What the check cannot see, so that nobody reads the census as more than it is:
 
 **Log.**
 2026-12-06: census built and run at `013df12` plus this branch. 563 sites; 190 read. Shape `scatter` added. Thirteen bare markers found, which [marker-gate](#marker-gate) now has to cover.
+2026-12-07: `main` merged at `124b16a` (0.69.0, 19 merges on from the first run) and the census run again. 574 sites, 11 more: eight `for_each` (four in `NamespaceRuns` in `frontend/header_synopsis.cpp`, three in `split_inline/rewrite.cpp`) and three loops. Five sites were renamed or reworded, which orphaned one row of the shapes file; no read shape moved to a different site, checked by comparing the two censuses row by row. The shape totals moved by a handful and the proportions did not. Nothing the stack added is unmarked or an `iota`. A guess rule that read "exposition" as "position" is fixed.
 
 ### Stage 2 — one exemplar per shape
 
