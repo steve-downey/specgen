@@ -420,7 +420,7 @@ beman::specgen::ir::CodeText extract_equiv_body(const clang::CompoundStmt*      
             continue;
         }
         const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display};
+        sentinels[sentinel]        = SpanInfo{use.kind, use.display, use.display};
         replacements.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
     }
     const std::string text =
@@ -882,7 +882,9 @@ attach_namespace_entity(const clang::NamedDecl* decl, const CodeContext& cc, std
             {.declarator_qualifier = declarator_qualifier, .context = DraftContext::ItemDecl},
             {.unspecified = mask.unspecified, .see_below = see_below}));
     attached.item.decl.entities.push_back(decl->getNameAsString());
-    attached.item.decl.index.push_back({ir::IndexKind::Global, decl->getNameAsString(), {}});
+    // A concept's `\deflibconcept` in the declaration is its index entry.
+    if (!llvm::isa<clang::ConceptDecl>(decl) || attached.verbatim_itemdecl)
+        attached.item.decl.index.push_back({ir::IndexKind::Global, decl->getNameAsString(), {}});
     return attached;
 }
 

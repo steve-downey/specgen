@@ -49,7 +49,9 @@ namespace std {
 
   template<class T> void @\libglobal{constrained}@(T);
 
-  void @\libglobal{abbreviated}@(any auto);
+  template<@\libconcept{any}@ T> void @\libglobal{constrained_parameter}@(T);
+
+  void @\libglobal{abbreviated}@(@\libconcept{any}@ auto);
 
   void @\libglobal{deleted}@() = delete;
 
@@ -295,9 +297,21 @@ template<class T>
 None.
 \end{itemdescr}
 
+\indexlibraryglobal{constrained_parameter}%
+\begin{itemdecl}
+template<@\libconcept{any}@ T>
+  void constrained_parameter(T);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
 \indexlibraryglobal{abbreviated}%
 \begin{itemdecl}
-void abbreviated(any auto);
+void abbreviated(@\libconcept{any}@ auto);
 \end{itemdecl}
 
 \begin{itemdescr}

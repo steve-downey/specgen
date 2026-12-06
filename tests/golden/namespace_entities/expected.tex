@@ -59,10 +59,9 @@ inline constexpr int max_links = 8;
 The registration limit.
 \end{itemdescr}
 
-\indexlibraryglobal{usable}%
 \begin{itemdecl}
 template<class T>
-  concept usable = requires { typename T::type; };
+  concept @\deflibconcept{usable}@ = requires { typename T::type; };
 \end{itemdecl}
 
 \begin{itemdescr}
@@ -71,10 +70,9 @@ template<class T>
 A type is usable if it names a member type.
 \end{itemdescr}
 
-\indexlibraryglobal{masked}%
 \begin{itemdecl}
 template<class T>
-  concept masked = @\seebelow@;
+  concept @\deflibconcept{masked}@ = @\seebelow@;
 \end{itemdecl}
 
 \begin{itemdescr}

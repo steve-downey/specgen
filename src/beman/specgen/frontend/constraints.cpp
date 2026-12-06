@@ -148,7 +148,7 @@ beman::specgen::ir::CodeText code_rewritten(const clang::Stmt*                  
             continue;
         }
         const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display};
+        sentinels[sentinel]        = SpanInfo{use.kind, use.display, use.display};
         edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
             edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});

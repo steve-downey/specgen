@@ -58,7 +58,9 @@ template <>
 void function_template<int>(int);
 template <class T>
     requires any<T>
-void              constrained(T);
+void constrained(T);
+template <any T>
+void              constrained_parameter(T);
 void              abbreviated(any auto);
 void              deleted()             = delete;
 void              deleted_with_reason() = delete ("a reason");
@@ -192,6 +194,10 @@ inline void function_template<int>(int) {}
 template <class T>
     requires any<T>
 void constrained(T) {}
+
+//! \effects None.
+template <census::any T>
+void constrained_parameter(T) {}
 
 //! \effects None.
 inline void abbreviated(any auto) {}

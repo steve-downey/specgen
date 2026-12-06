@@ -1109,6 +1109,12 @@ have no independent item description.
   migrating draft form both prints and indexes the covered name: an empty
   payload renders `\libglobal`, and an enclosing-class payload renders
   `\libmember`. Non-draft backends preserve the covered name and drop the index.
+- A concept named in code is a `concept` span, which the draft backend renders
+  `\libconcept`, and a concept's own name in its itemdecl is a
+  `concept-definition` span, rendered `\deflibconcept`, which is the concept's
+  index entry, so that item has no `\indexlibraryglobal` (issue #539). The
+  draft's build fails on a concept name in code without one. An
+  exposition-only concept stays an `exposid` span.
 - Derive only editorial categories determined by AST identity. Constructors and
   destructors use their enclosing class; ordinary methods and documented
   in-class aliases are members; namespace functions, including hidden friends,
@@ -1288,7 +1294,8 @@ There are exactly three backends, and **adding wording to one means adding it to
   list item's blocks (`ir::ListItem::blocks`, a description body, so a nested list, a note
   and an example among them) directly after its
   `\item` line; all eight
-  `\indexlibrary…` itemdecl forms and the `\libglobal`/`\libmember` synopsis spans.
+  `\indexlibrary…` itemdecl forms and the `\libglobal`/`\libmember` synopsis spans,
+  and `\libconcept`/`\deflibconcept` in code.
   A change mark (§7) renders in `macros.tex`'s own vocabulary: a marked node or element in
   `addedblock` / `removedblock`, a prose run as `\added{...}` / `\removed{...}` with the mark
   inside each `\tcode` in it (`\tcode{\removed{x}}`, since wg21-latex's marks are ulem's and
@@ -1430,10 +1437,11 @@ written against ([backend-direct-algebra](decisions/backend-direct-algebra.md),
   writing one convention have to write it once. The blocks are not org src blocks: a src
   block's text is the exporter's to route rather than to read, and `{{{macro}}}` or `@…@`
   inside one would break `c++-ts-mode`.
-- `LibraryIndex` is the sole byte-level exception to that block-interior identity: org
-  preserves the covered name without the LaTeX `\libglobal`/`\libmember` wrapper, because
-  paper fragments do not build the draft index. Mpark likewise keeps the covered name and
-  drops the index effect.
+- `LibraryIndex` and the two concept spans are the byte-level exceptions to that
+  block-interior identity: org preserves the covered name without the LaTeX
+  `\libglobal`/`\libmember`/`\libconcept`/`\deflibconcept` wrapper, because paper
+  fragments do not build the draft index and wg21org's code escapes model none of them.
+  Mpark likewise keeps the covered name and drops the index effect.
 - Out in org prose `@…@` is inert (it is a listings option), so a code inline carrying a
   span (or a literal `~`, which org's `~code~` cannot escape) leaves org for an
   paired `@@latex:…@@@@html:…@@` export snippets; every other inline is org-native.

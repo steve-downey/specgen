@@ -17,6 +17,7 @@
 #define BEMAN_SPECGEN_FRONTEND_QUALIFIERS_HPP
 
 #include <beman/specgen/frontend/code_context.hpp>
+#include <beman/specgen/ir.hpp>
 
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/Decl.h>
@@ -48,11 +49,16 @@ struct ExposUse {
     // A parameter use renamed to the first declaration's spelling (issue
     // #160): the name is replaced by `display` as plain text, not an exposid.
     bool plain = false;
+    // What the name becomes: an exposid, or a concept's name as written,
+    // which the draft marks in code too (issue #539) and whose qualifier
+    // range is empty, since nothing about it is respelled.
+    beman::specgen::ir::SpanKind kind = beman::specgen::ir::SpanKind::ExposId;
 };
 
 // Reference-resolved uses of namespace-scope exposition-only declarations
-// under a declaration or a statement. `cc.expos_set` maps a marked
-// declaration's canonical decl to its exposition-only display name.
+// under a declaration or a statement, and of every other concept. `cc.expos_set`
+// maps a marked declaration's canonical decl to its exposition-only display
+// name.
 std::vector<ExposUse> expos_uses(clang::Decl* root, const CodeContext& cc);
 std::vector<ExposUse> expos_uses(clang::Stmt* root, const CodeContext& cc);
 
