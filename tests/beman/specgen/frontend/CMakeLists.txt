@@ -54,6 +54,7 @@ foreach(
     body_uses
     classify
     code_context
+    declaration_trace
     source_files
     source_file
 )

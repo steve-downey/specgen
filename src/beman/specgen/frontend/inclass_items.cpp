@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/inclass_items.hpp>
 
+#include <beman/specgen/frontend/declaration_trace.hpp>
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/document_build.hpp>
@@ -185,6 +186,7 @@ void collect_inclass_items(const clang::CXXRecordDecl*                          
     bool previous_was_routed_alias = false;
     // substrate generic algorithm: the alias adjacency state is part of this filter-map.
     for (const clang::Decl* member : record->decls()) {
+        const DeclarationTrace trace("attaching the description of", member, cc.sm);
         if (const auto* alias = llvm::dyn_cast<clang::TypeAliasDecl>(member)) {
             const bool adjacent_to_alias = previous_was_routed_alias;
             previous_was_routed_alias    = false;

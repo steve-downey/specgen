@@ -1912,8 +1912,13 @@ The build assembles the tool from these components, each following the shared CM
 - **Front-end link probe** — `frontend/smoke_check.hpp`/`.cpp`. `smoke_check` parses a
   snippet and runs clang-format, proving both LLVM surfaces are in the binary.
 - **Crash handler** — `frontend/crash_handler.hpp`/`.cpp`. `install_crash_handler` puts
-  LLVM's stack trace behind a banner naming the build. In the front-end library because
-  that is where LLVM is reachable.
+  LLVM's stack trace behind a banner naming the build, and switches on LLVM's pretty
+  stack trace. In the front-end library because that is where LLVM is reachable.
+- **Declaration trace** — `frontend/declaration_trace.hpp`/`.cpp`. A `DeclarationTrace`
+  on the stack says, in a crash report, which declaration the front end was working on
+  and what it was doing to it. One is live in `classify`, in `extract_synopsis` and per
+  member in class synopsis extraction, the roster and in-class attachment, and in
+  split_inline's walks.
 - **Driver** — `tools/specgen/main.cpp`. The §2 CLI: `generate` (`--emit-ir` or the
   single-pass render), `render` (`--from-ir`), the wording options both share
   (`--backend`, `--validate`, `--split`/`--root`, `--paper`, `--depfile`/`--dep-target`,

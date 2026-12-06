@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/classify.hpp>
 
+#include <beman/specgen/frontend/declaration_trace.hpp>
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/document_build.hpp>
@@ -622,6 +623,7 @@ const clang::FunctionDecl* declared_free_function(const clang::Decl* decl) {
 db::DocEvent classify(const RawItem& ev, const UnitContext& unit) {
     if (ev.decl == nullptr)
         return comment_event(ev, unit);
+    const DeclarationTrace trace("classifying", ev.decl, unit.code.sm);
 
     // The declaration rules, in the order they are asked. The order is part
     // of the rules: a marked exposition-only entity is a synopsis before it
