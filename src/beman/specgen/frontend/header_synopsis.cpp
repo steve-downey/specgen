@@ -164,24 +164,50 @@ void NamespaceRuns::flush() {
 }
 
 void NamespaceRuns::append(beman::specgen::ir::CodeText part, std::string_view definition) {
-    if (definition != current_) {
+    // The waiting comments are in source order, so those written in the
+    // block that is open come first, then those between the blocks, then
+    // those in the block that `part` opens.
+    auto       waiting = std::ranges::subrange(deferred_);
+    const auto take    = [&waiting](std::string_view in) {
+        const auto end   = std::ranges::find_if(waiting, [in](const auto& comment) { return comment.second != in; });
+        const auto taken = std::ranges::subrange(waiting.begin(), end);
+        waiting          = std::ranges::subrange(end, waiting.end());
+        return taken;
+    };
+    const auto into = [](beman::specgen::ir::CodeText& code, auto comments) {
+        std::ranges::for_each(comments,
+                              [&code](auto& comment) { append_synopsis_code(code, std::move(comment.first)); });
+    };
+    if (definition == current_) {
+        into(run_, std::ranges::subrange(deferred_));
+    } else {
+        into(run_, take(current_));
         flush();
         current_ = std::string(definition);
+        const auto opening =
+            std::ranges::find_if(waiting, [definition](const auto& comment) { return comment.second == definition; });
+        into(out_, std::ranges::subrange(waiting.begin(), opening));
+        into(run_, std::ranges::subrange(opening, waiting.end()));
     }
-    append_synopsis_code(run_, std::move(deferred_));
-    deferred_ = {};
+    deferred_.clear();
     append_synopsis_code(run_, std::move(part));
 }
 
-void NamespaceRuns::append_comment(beman::specgen::ir::CodeText part) {
-    append_synopsis_code(deferred_, std::move(part));
+void NamespaceRuns::append_comment(beman::specgen::ir::CodeText part, std::string_view definition) {
+    deferred_.emplace_back(std::move(part), std::string(definition));
 }
 
 beman::specgen::ir::CodeText NamespaceRuns::finish() {
+    auto       waiting = std::ranges::subrange(deferred_);
+    const auto closing =
+        std::ranges::find_if(waiting, [this](const auto& comment) { return comment.second != current_; });
+    std::ranges::for_each(std::ranges::subrange(waiting.begin(), closing),
+                          [this](auto& comment) { append_synopsis_code(run_, std::move(comment.first)); });
     flush();
     current_.clear();
-    append_synopsis_code(out_, std::move(deferred_));
-    deferred_ = {};
+    std::ranges::for_each(std::ranges::subrange(closing, waiting.end()),
+                          [this](auto& comment) { append_synopsis_code(out_, std::move(comment.first)); });
+    deferred_.clear();
     return std::move(out_);
 }
 

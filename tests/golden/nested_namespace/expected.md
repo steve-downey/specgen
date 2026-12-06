@@ -12,9 +12,9 @@ namespace std {
 
   template<class T> class buffer;
 
-  namespace views {
-    // @[demo.views](){.sref}@, range adaptor objects
+  // @[demo.views](){.sref}@, range adaptor objects
 
+  namespace views {
     inline constexpr $unspecified$ adapt;
   }
 

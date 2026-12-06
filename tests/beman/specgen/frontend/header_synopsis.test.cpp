@@ -302,17 +302,17 @@ TEST_CASE("header_synopsis - enclosures compose into nested, doubly indented blo
 
 // The gathered region's runs (issue #209): a change of nested namespace
 // closes the open block and opens the next, in source order, the way
-// [time.syn] re-opens `namespace chrono`; a group header comment is deferred
-// to the declaration it heads, so it lands inside that declaration's block.
+// [time.syn] re-opens `namespace chrono`; a group header comment waits for the
+// declaration it heads, and goes in the block it was written in.
 TEST_CASE("header_synopsis - NamespaceRuns opens a block per run and defers comments to the next declaration") {
     frontend::NamespaceRuns runs;
     runs.append(ir::CodeText{"int a;", {}}, "");
-    runs.append_comment(ir::CodeText{"// [x], group", {}});
+    runs.append_comment(ir::CodeText{"// [x], group", {}}, "views");
     runs.append(ir::CodeText{"int b;", {}}, "views");
     runs.append(ir::CodeText{"int c;", {}}, "views");
     runs.append(ir::CodeText{"int d;", {}}, "proto");
     runs.append(ir::CodeText{"int e;", {}}, "");
-    runs.append_comment(ir::CodeText{"// tail", {}});
+    runs.append_comment(ir::CodeText{"// tail", {}}, "");
     const ir::CodeText code = runs.finish();
     CHECK(code.text == "int a;\n\n"
                        "namespace views {\n  // [x], group\n\n  int b;\n\n  int c;\n}\n\n"
@@ -321,10 +321,31 @@ TEST_CASE("header_synopsis - NamespaceRuns opens a block per run and defers comm
                        "// tail");
 }
 
+// A comment written before a namespace block opens stays outside it, and one
+// written at the end of a block stays inside it (issue #494).
+TEST_CASE("header_synopsis - NamespaceRuns puts a waiting comment in the block it was written in") {
+    frontend::NamespaceRuns runs;
+    runs.append(ir::CodeText{"int a;", {}}, "");
+    runs.append_comment(ir::CodeText{"// [n], namespaces", {}}, "");
+    runs.append(ir::CodeText{"int b;", {}}, "nested");
+    runs.append_comment(ir::CodeText{"// end of nested", {}}, "nested");
+    runs.append_comment(ir::CodeText{"// between", {}}, "");
+    runs.append_comment(ir::CodeText{"// in other", {}}, "other");
+    runs.append(ir::CodeText{"int c;", {}}, "other");
+    runs.append_comment(ir::CodeText{"// end of other", {}}, "other");
+    runs.append_comment(ir::CodeText{"// tail", {}}, "");
+    CHECK(runs.finish().text == "int a;\n\n"
+                                "// [n], namespaces\n\n"
+                                "namespace nested {\n  int b;\n\n  // end of nested\n}\n\n"
+                                "// between\n\n"
+                                "namespace other {\n  // in other\n\n  int c;\n\n  // end of other\n}\n\n"
+                                "// tail");
+}
+
 TEST_CASE("header_synopsis - NamespaceRuns with no nested namespace is the plain concatenation") {
     frontend::NamespaceRuns runs;
     runs.append(ir::CodeText{"int a;", {}}, "");
-    runs.append_comment(ir::CodeText{"// [x], group", {}});
+    runs.append_comment(ir::CodeText{"// [x], group", {}}, "");
     runs.append(ir::CodeText{"int b;", {}}, "");
     CHECK(runs.finish().text == "int a;\n\n// [x], group\n\nint b;");
 }
@@ -353,8 +374,9 @@ TEST_CASE("build_document renders specified nested namespaces as blocks, enclosu
     // A `views::` qualifier written in code survives, fully qualified or not.
     CHECK(code.contains("sizeof(views::adapt)"));
     CHECK_FALSE(code.contains("demo::"));
-    // The group header above a nested declaration lands in its block.
-    CHECK(code.contains("  namespace views {\n    // [demo.views], range adaptor objects\n"));
+    // The group header written above a nested namespace stays above its block,
+    // as [range.all]'s does in the draft's [ranges.syn] (issue #494).
+    CHECK(code.contains("  // [demo.views], range adaptor objects\n\n  namespace views {\n"));
     // The two `decode`s are in different blocks, not siblings.
     CHECK(code.contains("    template<encoding E> decoder<E> decode(const char* text);\n  }\n"));
     CHECK(code.contains("\n  template<class D> D decode(D d);\n"));
