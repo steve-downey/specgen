@@ -28,6 +28,7 @@ target_sources(
         declaration_masks.cpp
         declaration_trace.cpp
         directive_sets.cpp
+        specified_macros.cpp
         docblock_lookup.cpp
         document_files.cpp
         draft_format.cpp
@@ -72,6 +73,7 @@ target_sources(
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/decl_projections.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/declaration_masks.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/directive_sets.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/specified_macros.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/docblock_lookup.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/document_files.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/draft_format.hpp"

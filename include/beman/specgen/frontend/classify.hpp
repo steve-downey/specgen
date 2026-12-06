@@ -18,6 +18,7 @@
 #include <beman/specgen/frontend/directive_sets.hpp>
 #include <beman/specgen/frontend/document_files.hpp>
 #include <beman/specgen/frontend/file_views.hpp>
+#include <beman/specgen/frontend/specified_macros.hpp>
 #include <beman/specgen/frontend/synopsis_extraction.hpp>
 
 #include <clang/AST/Decl.h>
@@ -47,6 +48,9 @@ struct RawItem {
     unsigned     offset = 0;
     clang::Decl* decl   = nullptr; // non-null: a decl event
     std::string  comment_text;     // decl == nullptr: a comment event
+    // Non-null: a `#define` the header specifies (issue #494), neither a
+    // declaration nor a comment.
+    const SpecifiedMacro* macro = nullptr;
 };
 
 // The main-file byte ranges of raw comments some processed declaration

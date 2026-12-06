@@ -11,6 +11,10 @@
 // a linkage specification were not specified at all until issue #493; a
 // function in a braced `extern "C"` block is written without its linkage.
 //
+// A macro is in the synopsis when a `//! \specified` docblock marks it, and
+// written outside `namespace std`, in source order (issue #494);
+// CENSUS_NOTHING is the header's own helper and stays out.
+//
 // Self-contained (no #includes), so it parses standalone under -std=c++2c.
 
 #ifndef BEMAN_SPECGEN_CORPUS_SPEC_CENSUS_NAMESPACE_HPP
@@ -18,7 +22,9 @@
 
 // \rSec2[census.syn]{Header `<census>` synopsis}
 
+//! \specified
 #define CENSUS_VERSION 202611L
+//! \specified
 #define CENSUS_WRAP(x) (x)
 #define CENSUS_NOTHING
 
@@ -125,6 +131,10 @@ static_assert(sizeof(int) >= 2, "with a message");
 ;
 CENSUS_NOTHING;
 } // namespace census
+
+//! \specified
+#define CENSUS_ADD(first_operand, second_operand) \
+    ((first_operand) + (second_operand) + (first_operand) * (second_operand) - (second_operand) / (first_operand))
 
 /// END [census.syn]
 

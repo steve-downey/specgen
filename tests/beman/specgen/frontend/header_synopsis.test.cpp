@@ -350,6 +350,26 @@ TEST_CASE("header_synopsis - NamespaceRuns with no nested namespace is the plain
     CHECK(runs.finish().text == "int a;\n\n// [x], group\n\nint b;");
 }
 
+// A macro stands outside the outer namespace, which closes before it and
+// opens again after it; consecutive macros share their lines, and the name's
+// span moves with its line (issue #494).
+TEST_CASE("header_synopsis - NamespaceRuns writes a macro outside the outer namespace") {
+    frontend::NamespaceRuns runs;
+    runs.append_macro(ir::CodeText{"#define A 1", {{8, 9, ir::SpanKind::Macro, "A"}}});
+    runs.append_macro(ir::CodeText{"#define B 2", {{8, 9, ir::SpanKind::Macro, "B"}}});
+    runs.append(ir::CodeText{"int a;", {}}, "");
+    runs.append(ir::CodeText{"int b;", {}}, "views");
+    runs.append_macro(ir::CodeText{"#define C 3", {}});
+    runs.append(ir::CodeText{"int c;", {}}, "");
+    const ir::CodeText code = runs.finish("std");
+    CHECK(code.text == "#define A 1\n#define B 2\n\n"
+                       "namespace std {\n  int a;\n\n  namespace views {\n    int b;\n  }\n}\n\n"
+                       "#define C 3\n\n"
+                       "namespace std {\n  int c;\n}");
+    REQUIRE(code.spans.size() == 2);
+    CHECK(code.text.substr(code.spans[1].begin, code.spans[1].end - code.spans[1].begin) == "B");
+}
+
 // End to end on the corpus header written for it: the blocks the region
 // opens, the enclosure a nested class takes, and the declarators the
 // itemdecls qualify (issue #209).

@@ -1,6 +1,9 @@
 \rSec3[census.syn]{Header \tcode{<census>} synopsis}
 
 \begin{codeblock}
+#define @\libmacro{CENSUS_VERSION}@ 202611L
+#define @\libmacro{CENSUS_WRAP}@(x) (x)
+
 namespace std {
   // \ref{census.types}, types
 
@@ -133,6 +136,8 @@ namespace std {
 
   using enum @\libglobal{scoped}@;
 }
+
+#define @\libmacro{CENSUS_ADD}@(first_operand, second_operand) ((first_operand) + (second_operand) + (first_operand) * (second_operand) - (second_operand) / (first_operand))
 \end{codeblock}
 
 \rSec3[census.types]{Types}

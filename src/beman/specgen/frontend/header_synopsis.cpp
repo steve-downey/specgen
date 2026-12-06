@@ -197,7 +197,7 @@ void NamespaceRuns::append_comment(beman::specgen::ir::CodeText part, std::strin
     deferred_.emplace_back(std::move(part), std::string(definition));
 }
 
-beman::specgen::ir::CodeText NamespaceRuns::finish() {
+void NamespaceRuns::close_runs() {
     auto       waiting = std::ranges::subrange(deferred_);
     const auto closing =
         std::ranges::find_if(waiting, [this](const auto& comment) { return comment.second != current_; });
@@ -208,7 +208,40 @@ beman::specgen::ir::CodeText NamespaceRuns::finish() {
     std::ranges::for_each(std::ranges::subrange(closing, waiting.end()),
                           [this](auto& comment) { append_synopsis_code(out_, std::move(comment.first)); });
     deferred_.clear();
-    return std::move(out_);
+}
+
+void NamespaceRuns::append_macro(beman::specgen::ir::CodeText part) {
+    close_runs();
+    if (!out_.text.empty())
+        closed_.push_back(Segment{std::exchange(out_, {}), false});
+    if (closed_.empty() || !closed_.back().macro) {
+        closed_.push_back(Segment{std::move(part), true});
+        return;
+    }
+    // One more line of the macros already written.
+    ir::CodeText& lines = closed_.back().code;
+    lines.text.push_back('\n');
+    const std::size_t base = lines.text.size();
+    lines.text += part.text;
+    lines.spans.append_range(part.spans | std::views::transform([base](ir::Span span) {
+                                 span.begin += base;
+                                 span.end += base;
+                                 return span;
+                             }));
+}
+
+beman::specgen::ir::CodeText NamespaceRuns::finish(std::string_view outer) {
+    close_runs();
+    if (!out_.text.empty())
+        closed_.push_back(Segment{std::move(out_), false});
+    ir::CodeText assembled;
+    std::ranges::for_each(closed_, [&](Segment& segment) {
+        if (!segment.macro && !outer.empty())
+            enclose_in_namespace(segment.code, outer);
+        append_synopsis_code(assembled, std::move(segment.code));
+    });
+    closed_.clear();
+    return assembled;
 }
 
 void append_synopsis_code(beman::specgen::ir::CodeText& out, beman::specgen::ir::CodeText part) {
