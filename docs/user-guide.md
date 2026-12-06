@@ -941,7 +941,9 @@ inside an unnamed namespace, is not specified at all: nothing outside the
 header can name it, so it is left out of the synopsis and gets no item. A
 description on one is dropped with a warning. A namespace-scope `constexpr`
 variable that is not `inline` also has internal linkage, but it is specified
-as written.
+as written. A `static_assert` at namespace scope is the implementation checking
+itself, and the header synopsis leaves it out too; one in a class becomes the
+class's *Mandates*.
 In a class body, a member's markup is read from its definition. A docblock on
 the declaration of a member defined out of line is reported as an error that
 names the definition, as is one on a member whose definition is not in the
@@ -2051,7 +2053,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.67.2 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.68.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 

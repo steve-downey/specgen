@@ -486,8 +486,12 @@ void EventFold::fold_declaration(Region& region, const RawItem& item) {
         region.gathered.diagnostics.append_range(std::move(ignored->diagnostics));
     if (auto* item_decl = std::get_if<db::ItemDecl>(&classified))
         fold_entity_wording(region, *item_decl, item, directives, nested);
+    // Neither a declaration with internal linkage nor a namespace-scope
+    // static_assert is the library's to specify: the first is the header's
+    // own, and the second is the implementation checking itself, which the
+    // draft's synopses never show (issue #494).
     if (!suppresses_generated_entity(directives) && !written_internal_linkage(item.decl) &&
-        is_first_declaration(item.decl, cc.sm)) {
+        !llvm::isa<clang::StaticAssertDecl>(item.decl) && is_first_declaration(item.decl, cc.sm)) {
         // The marker masks the declaration here exactly as it does outside
         // the region (issue #55): a customization point object belongs in the
         // header synopsis, so a masked variable is inside one by
