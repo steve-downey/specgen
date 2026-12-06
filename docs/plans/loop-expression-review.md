@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** PROPOSED (2026-12-06). Nothing here is executed; the open questions at the end want rulings first.
+**Status.** ACCEPTED (2026-12-06). The questions at the end are ruled on; [random-access-clause](#random-access-clause) alone waits, on its exemplar. Nothing is executed yet.
 
 ## Question
 
@@ -205,9 +205,16 @@ Substrate additions to `foundation/` (each with its one marked loop, tests, and 
 
 ### Stage 4 — the gate
 
-Decide which rulings become checks ([gate-extent](#gate-extent)).
-The census checks from stage 1 are the candidates; each one promoted to `style` needs zero findings first, so it lands after the rewrites for its shape.
-A marker budget is worth weighing as well: the count per file is printed by the gate, and a rise is visible in review.
+Four checks join `style`, as ruled in [gate-extent](#gate-extent) and [marker-gate](#marker-gate):
+
+- `ranges::for_each` whose callable captures by reference and returns `void` is held to the loop rule.
+- `views::iota(0, xs.size())` whose element is used only as a subscript of `xs` is a finding.
+- A subscript `xs[i ± constant]`, with `i` a loop variable or a lambda parameter fed from `iota`, is a finding.
+- A marker's reason opens with one of a closed set of kinds, and the count of `cursor scan` markers per file is a checked-in baseline that may fall and may not rise without the baseline changing in the same pull request.
+
+Each of the first three takes the substrate marker as its escape, exactly as a loop statement does.
+Each lands with zero findings, so after the rewrites for its shape; the fourth lands first, since rewording 360 reasons into the vocabulary is mechanical and the ratchet starts from whatever the count then is.
+The vocabulary itself is settled in stage 3 from what the census finds; the expected kinds are scatter, implements a named primitive, effect walk, tree walk, and cursor scan.
 
 ### Stage 5 — rewrites
 
@@ -216,42 +223,68 @@ One pull request per shape, smallest first: position-as-element, prefix-walk, ne
 Each changes `src/` and so bumps the version; none should move a golden, and one that does has found a bug.
 These depend on each other little, so they can go straight to `main` singly; pairing-claims and text-cursor are large enough to want a feature branch each.
 
-## Open questions
+## Questions
+
+All decided by the user on 2026-12-06, in an interview against this plan's recommendations.
 
 ### deliverable-form
 
 **Question.** Is the review's product a point-in-time document like [header-discipline-review](header-discipline-review.md), or a census file that is regenerated plus rulings in `CODING_RULES.md`?
-**Status.** OPEN.
-**Recommendation.** The second. A point-in-time list of 470 sites is stale in a week.
+**Status.** DECIDED.
+**Decision.** A regenerable census and rulings in `CODING_RULES.md`. No point-in-time review document.
+**Why.** A list of 470 sites is stale in a week; a census that a command reproduces is not.
+**Decided by.** The user.
 
 ### gate-extent
 
 **Question.** Which of the rulings should `style` enforce, and which stay review-only?
-**Status.** OPEN.
-**Recommendation.** Gate `for_each` with a capturing `void` lambda, since the doctrine already forbids it in words and it is the widest hole.
-Gate `iota(0, xs.size())` whose element is only ever a subscript of `xs`.
-Leave neighbour reads and marker reasons to review; a check for either would be easy to satisfy with another costume.
+**Status.** DECIDED.
+**Decision.** All four candidates are gated: `for_each` with a capturing `void` lambda, `iota` used only as a subscript, neighbour reads, and marker reason text.
+**Why.** The plan recommended the first two and leaving the others to review, for fear of a further costume. The ruling is that a rule nothing checks is the situation this review was opened to fix.
+**Decided by.** The user, against the recommendation on the last two.
+**Log.**
+2026-12-06: how the marker check works is its own question, [marker-gate](#marker-gate); what happens when a neighbour read reads better indexed is [neighbour-read-escape](#neighbour-read-escape).
+
+### marker-gate
+
+**Question.** About 90 cursor-scan loops carry one boilerplate reason and cannot be rewritten before #449 settles the grammar. How does a gate on marker reasons work meanwhile?
+**Status.** DECIDED.
+**Decision.** Both mechanisms: a closed vocabulary of reason kinds that every marker opens with, and a per-file ratchet on the `cursor scan` kind so that it only shrinks.
+**Why.** The vocabulary turns the boilerplate into an explicit, greppable category; the ratchet makes a new hand scanner a reviewed change to a baseline and not one more marker.
+**Decided by.** The user.
+
+### neighbour-read-escape
+
+**Question.** Neighbour reads are gated, and [random-access-clause](#random-access-clause) is decided only after an exemplar. If the adaptor form reads worse at some site, what gives?
+**Status.** DECIDED.
+**Decision.** The check lands regardless. A site where the indexed read is clearer carries the substrate marker and a reason, as any loop does.
+**Decided by.** The user.
 
 ### random-access-clause
 
 **Question.** Does "a read at another position is ordinary random access and is fine" stay as written?
-**Status.** OPEN.
-**Recommendation.** Narrow it to exclude `i ± constant`. Decide after the neighbour-read exemplar.
+**Status.** OPEN, by decision: ruled after the neighbour-read exemplar in [stage 2](#stage-2--one-exemplar-per-shape).
+**Recommendation.** Narrow it to exclude `i ± constant`.
+**Log.**
+2026-12-06: the user deferred this to the exemplar. Since [gate-extent](#gate-extent) gates neighbour reads either way, what remains open is the doctrine's wording, not whether the check exists.
 
 ### text-cursor-scope
 
 **Question.** Does this review rule on the hand scanners, or hand its inventory to #449 and stop?
-**Status.** OPEN.
-**Recommendation.** Hand over. The inventory is this review's; the grammar is #449's.
+**Status.** DECIDED.
+**Decision.** Inventory and hand over: each scanner classified by kind, posted to #449, #452 and #457. The grammar stays with those issues.
+**Decided by.** The user.
 
 ### typeclass-tier
 
 **Question.** Does anything found here reopen [no-typeclass-objects](../decisions/no-typeclass-objects.md)?
-**Status.** OPEN.
-**Recommendation.** No. `traverse` for `expected` is the one verb specgen visibly wants, and it can be ported at the explicit-parameter tier as `fold_left_short` was.
+**Status.** DECIDED.
+**Decision.** No. `traverse` for `expected` is ported into `foundation/` at the explicit-parameter tier, as `fold_left_short` was, with a `DIVERGENCES.md` entry.
+**Decided by.** The user.
 
 ### test-scope
 
 **Question.** Are `tests/` in the census?
-**Status.** OPEN.
-**Recommendation.** No. The gate's scope is `src/`, `tools/`, `examples/` and the header TUs; keep the review to the same.
+**Status.** DECIDED.
+**Decision.** No. The census and the new checks keep the existing gate's scope: `src/`, `tools/`, `examples/` and the header TUs.
+**Decided by.** The user.
