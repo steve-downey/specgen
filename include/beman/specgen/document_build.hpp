@@ -244,6 +244,10 @@ struct SynopsisDecl {
     // class's attached `\verbatim-synopsis`, or a gathered header region --
     // is declarations at namespace scope and gets the enclosure.
     bool exact = false;
+    // A gathered header region that enclosed its own code: it wrote each
+    // stretch between the macros it specifies in `namespace std {` and the
+    // macros outside it (issue #494), so it takes no second enclosure.
+    bool enclosed = false;
     // The specified namespace below `std` the enclosure names (design §3.5,
     // issue #209), as a nested-namespace-definition writes it after `std::`:
     // `whatwg` encloses as `namespace std::whatwg {`, the draft's shape for

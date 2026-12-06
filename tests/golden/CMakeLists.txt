@@ -1370,6 +1370,15 @@ specgen_add_golden(
     INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_internal_linkage.hpp"
 )
 
+# A `\specified` docblock on a `#define` that says more than `\specified`, and
+# a specified macro outside every header synopsis region (issue #494).
+specgen_add_golden(
+    specified_macro_diagnostics
+    MODE diagnose
+    EXPECT_EXIT 1
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_specified_macro_diagnostics.hpp"
+)
+
 # `\specified` misplaced (issue #209): on a function, beside another marker
 # on a namespace, and with description text on a namespace -- each an Error
 # naming what the marker accepts, in file order.

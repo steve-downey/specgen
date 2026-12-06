@@ -51,6 +51,8 @@ std::string bracket_escape(const Span& span, std::string_view spelling) {
         return "[concept:" + std::string(spelling) + ']';
     case SpanKind::ConceptDefinition:
         return "[defconcept:" + std::string(spelling) + ']';
+    case SpanKind::Macro:
+        return "[macro:" + std::string(spelling) + ']';
     }
     return {};
 }

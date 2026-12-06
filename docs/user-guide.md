@@ -944,6 +944,14 @@ variable that is not `inline` also has internal linkage, but it is specified
 as written. A `static_assert` at namespace scope is the implementation checking
 itself, and the header synopsis leaves it out too; one in a class becomes the
 class's *Mandates*.
+
+A `#define` is in the header synopsis when a `//! \specified` docblock is on
+the line directly above it; every other macro is the header's own and stays
+out. The synopsis writes it outside `namespace std`, in source order, as the
+draft writes `#define NULL` in [cstddef.syn], with its replacement as written
+and a continued line joined. A macro has no wording, so its docblock says
+`\specified` and nothing else, and a marked macro outside a header synopsis
+region is reported, since nothing shows it.
 In a class body, a member's markup is read from its definition. A docblock on
 the declaration of a member defined out of line is reported as an error that
 names the definition, as is one on a member whose definition is not in the
@@ -2053,7 +2061,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.68.0 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.69.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 

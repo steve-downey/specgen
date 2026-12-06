@@ -28,6 +28,7 @@
 #include <beman/specgen/frontend/record_members.hpp>
 #include <beman/specgen/frontend/source_file.hpp>
 #include <beman/specgen/frontend/source_files.hpp>
+#include <beman/specgen/frontend/specified_macros.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
 #include <beman/specgen/rsec.hpp>
@@ -177,15 +178,19 @@ OwnedComments owned_comments(const std::vector<clang::Decl*>&                dec
 
 // Every declaration and every comment of the document, in document order
 // (design §3.2): stage 1's input.
-std::vector<RawItem> collect_raw_items(const std::vector<clang::Decl*>& decls,
-                                       const AttachedCommentRanges&     body_ranges,
-                                       const clang::ASTContext&         ctx,
-                                       const clang::SourceManager&      sm,
-                                       const DocumentFiles&             doc) {
+std::vector<RawItem> collect_raw_items(const std::vector<clang::Decl*>&   decls,
+                                       const std::vector<SpecifiedMacro>& macros,
+                                       const AttachedCommentRanges&       body_ranges,
+                                       const clang::ASTContext&           ctx,
+                                       const clang::SourceManager&        sm,
+                                       const DocumentFiles&               doc) {
     std::vector<RawItem> raw_items;
     raw_items.reserve(decls.size());
     raw_items.append_range(decls | std::views::transform([&](clang::Decl* decl) {
                                return RawItem{doc.offset(sm, decl->getBeginLoc()), decl, {}};
+                           }));
+    raw_items.append_range(macros | std::views::transform([](const SpecifiedMacro& macro) {
+                               return RawItem{macro.offset, nullptr, {}, &macro};
                            }));
     const auto collect_comments = [&](clang::FileID file) {
         if (const std::map<unsigned, clang::RawComment*>* comments = ctx.Comments.getCommentsInFile(file)) {
@@ -408,7 +413,17 @@ std::vector<db::DocEvent> EventFold::run() && {
     // substrate generic algorithm: a stateful source-order fold whose steps
     // consume either one ordinary item or a complete bounded synopsis range.
     for (std::size_t i = 0; i < raw_items_.size();) {
-        const RawItem&               opener = raw_items_[i];
+        const RawItem& opener = raw_items_[i];
+        if (opener.macro != nullptr) {
+            events_.push_back(db::Ignored{{db::Diagnostic{
+                beman::specgen::Severity::Warning,
+                opener.macro->line,
+                "a \\specified macro outside a header synopsis region is written nowhere: only a `.syn` region "
+                "shows a macro",
+                opener.macro->file}}});
+            ++i;
+            continue;
+        }
         std::optional<SectionHeader> header;
         if (opener.decl == nullptr)
             if (const auto parsed_header = parse_rsec(opener.comment_text))
@@ -442,12 +457,20 @@ void EventFold::gather_region(std::size_t open, const SectionHeader& header, con
         RawItem item = raw_items_[j];
         if (j == end.index)
             item.comment_text.resize(end.fence.line_begin);
-        if (item.decl != nullptr)
+        if (item.macro != nullptr) {
+            region.runs.append_macro(item.macro->code);
+            region.gathered_code = true;
+        } else if (item.decl != nullptr) {
             fold_declaration(region, item);
-        else
+        } else {
             fold_comment(region, item);
+        }
     }
-    region.gathered.synopsis.code = region.runs.finish();
+    // A gathered region is enclosed here, so a macro it specifies stands
+    // outside the enclosure; an authored-only one is the author's own text.
+    const bool authored_only      = region.authored_synopsis && !region.gathered_code;
+    region.gathered.synopsis.code = region.runs.finish(authored_only ? std::string_view{} : "std");
+    region.gathered.enclosed      = !authored_only;
     // An authored-only region is not a gathered one: it is the section it
     // would be under any other name, so its synopsis is left exactly as
     // written and its fence closes it (design §3.2). A helper written after
@@ -457,8 +480,7 @@ void EventFold::gather_region(std::size_t open, const SectionHeader& header, con
     // bounds the gather, as it always has: headers nest their class
     // subclauses beneath a gathered `.syn` section, and closing it would lift
     // every one of them out.
-    const bool authored_only = region.authored_synopsis && !region.gathered_code;
-    region.gathered.exact    = authored_only;
+    region.gathered.exact = authored_only;
     events_.push_back(std::move(region.gathered));
     events_.append_range(std::move(region.extras));
     if (authored_only) {
@@ -798,8 +820,13 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
         match_source_markup(decls, sm, header_path, source_items, source_diagnostics);
     merge_source_markers(source_markup, omit_set, mask_map, freestanding_map, constraints_stated);
 
-    const OwnedComments        owned     = owned_comments(decls, specified.marked, sm, doc);
-    const std::vector<RawItem> raw_items = collect_raw_items(decls, owned.bodies, ctx, sm, doc);
+    // The macros the header specifies (issue #494), whose marker docblocks
+    // are theirs and nobody's wording.
+    const SpecifiedMacros specified_macros = collect_specified_macros(parsed.ast->getPreprocessor(), ctx, sm, doc);
+    OwnedComments         owned            = owned_comments(decls, specified.marked, sm, doc);
+    owned.attached.append_range(specified_macros.docblocks);
+    const std::vector<RawItem> raw_items =
+        collect_raw_items(decls, specified_macros.macros, owned.bodies, ctx, sm, doc);
 
     // The qualifiers ns_drop_set did *not* cover, collected before the
     // pipeline goes clang-free below and attached to the finished document.
@@ -844,7 +871,8 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     // A class in a specified nested namespace encloses as the draft writes
     // [fs.class.path]: `namespace std::filesystem {` (issue #209).
     std::ranges::for_each(events, [](db::DocEvent& event) {
-        if (auto* synopsis = std::get_if<db::SynopsisDecl>(&event); synopsis != nullptr && !synopsis->exact)
+        if (auto* synopsis = std::get_if<db::SynopsisDecl>(&event);
+            synopsis != nullptr && !synopsis->exact && !synopsis->enclosed)
             enclose_in_namespace(synopsis->synopsis.code,
                                  synopsis->nested_namespace.empty() ? std::string("std")
                                                                     : "std::" + synopsis->nested_namespace);
@@ -877,6 +905,8 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     expand_specifier_macros(built.document, macros);
     built.diagnostics.insert(built.diagnostics.begin(), source_diagnostics.begin(), source_diagnostics.end());
     built.diagnostics.insert(built.diagnostics.begin(), specified.diagnostics.begin(), specified.diagnostics.end());
+    built.diagnostics.insert(
+        built.diagnostics.begin(), specified_macros.diagnostics.begin(), specified_macros.diagnostics.end());
     std::vector<std::string> sources = parse_sources(header_path, *parsed.ast);
     sources.append_range(std::move(source_reads));
     return DocumentBuild{std::move(built), std::move(sources)};

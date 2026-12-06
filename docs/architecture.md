@@ -1118,6 +1118,12 @@ have no independent item description.
   index entry, so that item has no `\indexlibraryglobal` (issue #539). The
   draft's build fails on a concept name in code without one. An
   exposition-only concept stays an `exposid` span.
+- A macro a header synopsis specifies, a `#define` with a `//! \specified`
+  docblock directly above it, is a `macro` span on its name, which the draft
+  backend renders `\libmacro`. The region writes it outside `namespace std`
+  in source order, closing the enclosure before it and opening it again after
+  it, as [cstddef.syn] writes `#define NULL`; every macro without the marker
+  is the implementation's own and stays out (issue #494).
 - Derive only editorial categories determined by AST identity. Constructors and
   destructors use their enclosing class; ordinary methods and documented
   in-class aliases are members; namespace functions, including hidden friends,
@@ -1298,7 +1304,7 @@ There are exactly three backends, and **adding wording to one means adding it to
   and an example among them) directly after its
   `\item` line; all eight
   `\indexlibrary…` itemdecl forms and the `\libglobal`/`\libmember` synopsis spans,
-  and `\libconcept`/`\deflibconcept` in code.
+  and `\libconcept`/`\deflibconcept`/`\libmacro` in code.
   A change mark (§7) renders in `macros.tex`'s own vocabulary: a marked node or element in
   `addedblock` / `removedblock`, a prose run as `\added{...}` / `\removed{...}` with the mark
   inside each `\tcode` in it (`\tcode{\removed{x}}`, since wg21-latex's marks are ulem's and
@@ -1440,9 +1446,9 @@ written against ([backend-direct-algebra](decisions/backend-direct-algebra.md),
   writing one convention have to write it once. The blocks are not org src blocks: a src
   block's text is the exporter's to route rather than to read, and `{{{macro}}}` or `@…@`
   inside one would break `c++-ts-mode`.
-- `LibraryIndex` and the two concept spans are the byte-level exceptions to that
+- `LibraryIndex`, the two concept spans and the macro span are the byte-level exceptions to that
   block-interior identity: org preserves the covered name without the LaTeX
-  `\libglobal`/`\libmember`/`\libconcept`/`\deflibconcept` wrapper, because paper
+  `\libglobal`/`\libmember`/`\libconcept`/`\deflibconcept`/`\libmacro` wrapper, because paper
   fragments do not build the draft index and wg21org's code escapes model none of them.
   Mpark likewise keeps the covered name and drops the index effect.
 - Out in org prose `@…@` is inert (it is a listings option), so a code inline carrying a

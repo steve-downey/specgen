@@ -399,6 +399,8 @@ std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeB
         return named(ir::SpanKind::ConceptName);
     if (name == "deflibconcept")
         return named(ir::SpanKind::ConceptDefinition);
+    if (name == "libmacro")
+        return named(ir::SpanKind::Macro);
     if (name == "placeholder" || name == "placeholdernc")
         return named(ir::SpanKind::Placeholder, written(name == "placeholdernc"));
     if (name == "cvqual")
