@@ -232,7 +232,13 @@ leaves the inserted text as copied.
 
 A member the tool will not move is reported on standard error with its line
 and left in the class: one spelled through a macro, one inside an `#if` the
-class is not inside, or one of an unnamed class. The rest of the header is
+class is not inside, one of an unnamed class, or a member template whose own
+template head names a member of the class, or names its class when that is a
+partial specialization; out of line, that head comes before the qualified
+name and is outside the class's scope, and no spelling of it matches the
+declaration left in the class. The class's own name in such a head, when the
+class is a class template, is written as the class's template-id instead. The
+rest of the header is
 still converted, and the exit status is then 1. Before writing, the tool
 parses its own output again under the same arguments and refuses to write a
 result that no longer parses; `--unchecked` writes it anyway for inspection.
@@ -2045,7 +2051,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.67.1 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.67.2 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 

@@ -1,0 +1,2 @@
+split_inline: input.hpp:34: refused: its template head names a member of the class, which no out-of-line template head can name so that the definition matches
+split_inline: input.hpp:45: refused: its template head names its class, a partial specialization, which Clang does not match out of line when written as the class's template-id

@@ -117,6 +117,11 @@ split_inline_add_case(sections MOVE_COMMENTS)
 split_inline_add_case(later_sections MOVE_COMMENTS SAME_WORDING)
 # What the tool refuses, each with its diagnostic.
 split_inline_add_case(refusals REFUSALS)
+# A member template's own head, out of the class's scope once moved: the
+# class's own name is written as its template-id, and a head that names a
+# member, or a partial specialization's own name, keeps the member in class
+# (issue #547).
+split_inline_add_case(class_scope_heads REFUSALS)
 # Corpus headers in specgen form with in-class definitions: converted with
 # their docblocks, they render the same wording.
 split_inline_add_case(
