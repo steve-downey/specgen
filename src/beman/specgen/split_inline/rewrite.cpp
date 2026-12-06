@@ -10,12 +10,6 @@
 #include <beman/specgen/section_markers.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
 
-// GCC reports -Wnonnull from inside LLVM's own headers when it inlines
-// RecursiveASTVisitor::TraverseCXXRecordHelper for ClassScopeMention below;
-// frontend/build_document.cpp explains the false positive. The suppression
-// is scoped to the statements these headers contribute.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wnonnull"
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclCXX.h>
@@ -35,7 +29,6 @@
 #include <llvm/ADT/StringRef.h>
 #include <llvm/Support/Casting.h>
 #include <llvm/Support/Error.h>
-#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <array>

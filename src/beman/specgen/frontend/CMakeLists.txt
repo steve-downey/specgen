@@ -197,3 +197,13 @@ target_link_libraries(
     PUBLIC beman::specgen
     PRIVATE ${specgen_clang_libraries}
 )
+
+# Every translation unit that links the front end, its own and its
+# consumers', reads ExternalASTSource.h first under a suppression of GCC's
+# -Wnonnull false positive from inside it; the header says why, and why it
+# has to be the build that includes it (issue #462).
+target_compile_options(
+    beman.specgen.frontend
+    PUBLIC
+        "$<BUILD_INTERFACE:$<$<CXX_COMPILER_ID:GNU>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/external_ast_source_nonnull.hpp>>"
+)

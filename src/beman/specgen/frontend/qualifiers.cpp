@@ -5,12 +5,6 @@
 
 #include <beman/specgen/frontend/code_context.hpp>
 
-// GCC reports -Wnonnull from inside LLVM's own headers when it inlines
-// RecursiveASTVisitor::TraverseCXXRecordHelper for the visitors below;
-// build_document.cpp explains the false positive. The suppression is scoped
-// to the statements these headers contribute.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wnonnull"
 #include <clang/AST/ASTConcept.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
@@ -28,7 +22,6 @@
 #include <clang/Basic/SourceManager.h>
 #include <clang/Lex/Lexer.h>
 #include <llvm/Support/Casting.h>
-#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <concepts>
