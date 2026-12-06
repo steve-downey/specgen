@@ -226,6 +226,48 @@ Within subclause~\ref{y}, a type that satisfies \exposconcept{constexpr-param} f
         "Within subclause~\\ref{y}, a type that satisfies \\exposconcept{constexpr-param} for some \\cvqual{cv2}."));
 }
 
+// A concept the draft names in code is a span of its own, its use and its
+// definition apart, in a listing and in a \tcode alike (issue #539).
+TEST_CASE("draft_import - a concept marked in code is a concept span") {
+    constexpr std::string_view tex  = R"(\rSec3[x]{X}
+\begin{itemdecl}
+template<class T>
+  concept @\deflibconcept{same_as}@ = @\libconcept{copyable}@<T>;
+\end{itemdecl}
+\begin{itemdescr}
+\pnum
+\tcode{\libconcept{same_as}<T, U>} holds.
+\end{itemdescr}
+)";
+    const auto                 r    = import_sections(tex, Options{{"x"}});
+    const auto&                item = item_at(only_section(r), 0);
+    const auto&                sig  = item.decl.signatures.at(0);
+    CHECK(sig.text == "template<class T>\n  concept same_as = copyable<T>;");
+    REQUIRE(sig.spans.size() == 2);
+    CHECK(sig.spans[0].kind == ir::SpanKind::ConceptDefinition);
+    CHECK(sig.spans[1].kind == ir::SpanKind::ConceptName);
+    CHECK(sig.text.substr(sig.spans[1].begin, sig.spans[1].end - sig.spans[1].begin) == "copyable");
+}
+
+// A macro a synopsis specifies is a span of its own (issue #494).
+TEST_CASE("draft_import - a macro marked in code is a macro span") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\begin{itemdecl}
+#define @\libmacro{errno}@ 0
+\end{itemdecl}
+\begin{itemdescr}
+\pnum
+Expands to zero.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    const auto&                sig = item_at(only_section(r), 0).decl.signatures.at(0);
+    CHECK(sig.text == "#define errno 0");
+    REQUIRE(sig.spans.size() == 1);
+    CHECK(sig.spans[0].kind == ir::SpanKind::Macro);
+    CHECK(sig.text.substr(sig.spans[0].begin, sig.spans[0].end - sig.spans[0].begin) == "errno");
+}
+
 TEST_CASE("draft_import - escapes in a listing become spans, and an unknown escape stays the author's") {
     constexpr std::string_view tex  = R"(\rSec3[x]{X}
 \begin{itemdecl}

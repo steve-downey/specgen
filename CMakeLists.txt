@@ -9,8 +9,26 @@ project(
     beman.specgen
     DESCRIPTION "Standard-library description wording generator"
     LANGUAGES CXX
-    VERSION 0.60.0
+    VERSION 0.69.0
 )
+
+# The language floor is C++26, and the GCC that builds it is 16 (decision
+# cxx26-baseline). An older GCC is rejected rather than used: GCC 15 still
+# compiles the tree, but it is no lane in CI and nobody fixes what only it
+# reports, such as the -Wmaybe-uninitialized it prints for ir.cpp (issue
+# #530). The presets name plain `g++`, which on a box with several GCCs may
+# be any of them.
+if(
+    CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+    AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16
+)
+    message(
+        FATAL_ERROR
+        "beman.specgen needs GCC 16 or later; ${CMAKE_CXX_COMPILER} is GCC ${CMAKE_CXX_COMPILER_VERSION}. "
+        "In a fresh build directory, add -DCMAKE_TOOLCHAIN_FILE=cmake/gcc-16-toolchain.cmake to the preset, "
+        "or run `make TOOLCHAIN=gcc-16`."
+    )
+endif()
 
 # `specgen --version` identifies both the release and the exact source
 # revision. The cache entry is an escape hatch for source archives, which do

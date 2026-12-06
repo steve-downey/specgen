@@ -131,7 +131,16 @@ inline std::string draft_span_macro(const ir::Span& span, std::string_view spell
         foundation::when<ir::SpanKind::Math>([&] { return '$' + span.payload + '$'; }),
         // An ordinal suffix, `$i^\text{th}$`: the variable or code before it
         // opens the mathematics, and this closes it.
-        foundation::when<ir::SpanKind::Ordinal>([&] { return "$^\\text{" + span.payload + "}$"; }));
+        foundation::when<ir::SpanKind::Ordinal>([&] { return "$^\\text{" + span.payload + "}$"; }),
+        // A concept named in code is marked as the draft marks it, and its
+        // build fails on one that is not (tools/check-output.sh, issue #539);
+        // the definition's own name is the index's defining entry.
+        foundation::when<ir::SpanKind::ConceptName>([&] { return std::format("\\libconcept{{{}}}", spelling); }),
+        foundation::when<ir::SpanKind::ConceptDefinition>(
+            [&] { return std::format("\\deflibconcept{{{}}}", spelling); }),
+        // A macro a header synopsis specifies, in the code font and indexed
+        // as a global name, as the draft writes `#define @\libmacro{errno}@`.
+        foundation::when<ir::SpanKind::Macro>([&] { return std::format("\\libmacro{{{}}}", spelling); }));
 }
 
 // Outside a codeblock we are already in LaTeX, so the macro is written

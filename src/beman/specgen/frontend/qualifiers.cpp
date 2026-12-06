@@ -4,13 +4,8 @@
 #include <beman/specgen/frontend/qualifiers.hpp>
 
 #include <beman/specgen/frontend/code_context.hpp>
+#include <beman/specgen/ir.hpp>
 
-// GCC reports -Wnonnull from inside LLVM's own headers when it inlines
-// RecursiveASTVisitor::TraverseCXXRecordHelper for the visitors below;
-// build_document.cpp explains the false positive. The suppression is scoped
-// to the statements these headers contribute.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wnonnull"
 #include <clang/AST/ASTConcept.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
@@ -28,7 +23,6 @@
 #include <clang/Basic/SourceManager.h>
 #include <clang/Lex/Lexer.h>
 #include <llvm/Support/Casting.h>
-#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <concepts>
@@ -212,11 +206,11 @@ class QualifierDropper : public clang::RecursiveASTVisitor<QualifierDropper> {
 // Reference-resolved uses of namespace-scope exposition-only declarations.
 // Each use carries its own qualifier range: marking detail::helper does not
 // make the detail namespace globally visible or globally droppable.
-class ExposUseFinder : public clang::RecursiveASTVisitor<ExposUseFinder> {
+class MarkedUseFinder : public clang::RecursiveASTVisitor<MarkedUseFinder> {
   public:
-    ExposUseFinder(const std::map<const clang::Decl*, std::string>& expos,
-                   const Source&                                    src,
-                   std::vector<ExposUse>&                           out)
+    MarkedUseFinder(const std::map<const clang::Decl*, std::string>& expos,
+                    const Source&                                    src,
+                    std::vector<MarkedUse>&                          out)
         : expos_(expos), sm_(src.sm), lang_opts_(src.lang_opts), out_(out) {}
 
     bool VisitDeclRefExpr(clang::DeclRefExpr* expr) {
@@ -232,9 +226,31 @@ class ExposUseFinder : public clang::RecursiveASTVisitor<ExposUseFinder> {
     // hangs off the TemplateTypeParmDecl (issue #48). Visiting the reference
     // rather than the expression covers both from one hook, and covers each
     // exactly once.
+    //
+    // A concept that is not exposition-only is marked too, as the draft marks
+    // every concept it names in code (issue #539); its qualifier stays.
     bool VisitConceptReference(clang::ConceptReference* ref) {
-        if (ref != nullptr)
-            add(ref->getNamedConcept(), ref->getConceptNameInfo().getSourceRange(), ref->getNestedNameSpecifierLoc());
+        if (ref == nullptr)
+            return true;
+        const clang::NamedDecl* named = ref->getNamedConcept();
+        if (named != nullptr && !expos_.contains(named->getCanonicalDecl())) {
+            const clang::SourceRange name_range = ref->getConceptNameInfo().getSourceRange();
+            if (name_range.isValid() && !name_range.getBegin().isMacroID()) {
+                const unsigned name_begin = sm_.getDecomposedLoc(name_range.getBegin()).second;
+                const unsigned name_end =
+                    sm_.getDecomposedLoc(clang::Lexer::getLocForEndOfToken(name_range.getEnd(), 0, sm_, lang_opts_))
+                        .second;
+                const std::string name = named->getNameAsString();
+                out_.push_back(MarkedUse{.name_begin      = name_begin,
+                                         .name_end        = name_end,
+                                         .qualifier_begin = name_begin,
+                                         .qualifier_end   = name_begin,
+                                         .display         = name,
+                                         .kind            = beman::specgen::ir::SpanKind::ConceptName});
+            }
+            return true;
+        }
+        add(named, ref->getConceptNameInfo().getSourceRange(), ref->getNestedNameSpecifierLoc());
         return true;
     }
 
@@ -369,22 +385,22 @@ class ExposUseFinder : public clang::RecursiveASTVisitor<ExposUseFinder> {
         }
         if (keyword.isValid() && sm_.getDecomposedLoc(keyword).second < qual_begin)
             qual_begin = sm_.getDecomposedLoc(keyword).second;
-        out_.push_back(ExposUse{
+        out_.push_back(MarkedUse{
             name_begin, name_end, qual_begin, qual_end, found->second, llvm::isa<clang::ParmVarDecl>(marked_decl)});
     }
 
     const std::map<const clang::Decl*, std::string>& expos_;
     const clang::SourceManager&                      sm_;
     const clang::LangOptions&                        lang_opts_;
-    std::vector<ExposUse>&                           out_;
+    std::vector<MarkedUse>&                          out_;
 };
 
 template <class AstNode>
-std::vector<ExposUse>
-find_expos_uses(AstNode* root, const std::map<const clang::Decl*, std::string>& expos, const Source& src) {
-    std::vector<ExposUse> out;
-    if (root != nullptr && !expos.empty()) {
-        ExposUseFinder finder(expos, src, out);
+std::vector<MarkedUse>
+find_marked_uses(AstNode* root, const std::map<const clang::Decl*, std::string>& expos, const Source& src) {
+    std::vector<MarkedUse> out;
+    if (root != nullptr) {
+        MarkedUseFinder finder(expos, src, out);
         if constexpr (std::derived_from<AstNode, clang::Decl>)
             finder.TraverseDecl(root);
         else
@@ -412,11 +428,11 @@ find_expos_uses(AstNode* root, const std::map<const clang::Decl*, std::string>& 
 // Only exposition-only uses are filtered. A qualifier on anything else is the
 // leakage checker's business, and `std::ranges::` must still lose its `std::`.
 void drop_edits_inside_expos_qualifiers(std::vector<std::pair<unsigned, unsigned>>& edits,
-                                        const std::vector<ExposUse>&                uses) {
+                                        const std::vector<MarkedUse>&               uses) {
     std::erase_if(edits, [&uses](const std::pair<unsigned, unsigned>& edit) {
         // substrate generic algorithm: a containment search over the uses, not
         // an index into them -- the qualifier ranges do not nest in each other.
-        return std::ranges::any_of(uses, [&edit](const ExposUse& use) {
+        return std::ranges::any_of(uses, [&edit](const MarkedUse& use) {
             return use.qualifier_end > use.qualifier_begin && edit.first >= use.qualifier_begin &&
                    edit.second <= use.qualifier_end;
         });
@@ -460,12 +476,12 @@ bool imported_qualifier_is_droppable(const clang::NamedDecl*       decl,
     return written && owner && !drop.contains(*written) && drop.contains(*owner);
 }
 
-std::vector<ExposUse> expos_uses(clang::Decl* root, const CodeContext& cc) {
-    return find_expos_uses(root, cc.expos_set, cc);
+std::vector<MarkedUse> marked_uses(clang::Decl* root, const CodeContext& cc) {
+    return find_marked_uses(root, cc.expos_set, cc);
 }
 
-std::vector<ExposUse> expos_uses(clang::Stmt* root, const CodeContext& cc) {
-    return find_expos_uses(root, cc.expos_set, cc);
+std::vector<MarkedUse> marked_uses(clang::Stmt* root, const CodeContext& cc) {
+    return find_marked_uses(root, cc.expos_set, cc);
 }
 
 std::vector<std::pair<unsigned, unsigned>> namespace_qualifier_edits(clang::Stmt* root, const CodeContext& cc) {
@@ -474,7 +490,7 @@ std::vector<std::pair<unsigned, unsigned>> namespace_qualifier_edits(clang::Stmt
         QualifierDropper dropper(cc.ns_drop_set, cc, out);
         dropper.TraverseStmt(root);
         dropper.drop_kept();
-        drop_edits_inside_expos_qualifiers(out, expos_uses(root, cc));
+        drop_edits_inside_expos_qualifiers(out, marked_uses(root, cc));
     }
     return out;
 }
@@ -485,7 +501,7 @@ std::vector<std::pair<unsigned, unsigned>> namespace_qualifier_edits(clang::Decl
         QualifierDropper dropper(cc.ns_drop_set, cc, out);
         dropper.TraverseDecl(root);
         dropper.drop_kept();
-        drop_edits_inside_expos_qualifiers(out, expos_uses(root, cc));
+        drop_edits_inside_expos_qualifiers(out, marked_uses(root, cc));
     }
     return out;
 }

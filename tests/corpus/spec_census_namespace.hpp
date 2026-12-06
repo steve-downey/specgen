@@ -3,15 +3,17 @@
 
 // A census of namespace-scope declarations (issue #484), the companion of
 // spec_census_members.hpp: one of every kind of declaration a namespace can
-// hold, in a header synopsis, with each function described. Like its
-// companion it tests no feature; it is the kinds no feature has needed yet.
+// hold, in a header synopsis, with each function a program can name from
+// another translation unit described. Like its companion it tests no
+// feature; it is the kinds no feature has needed yet.
 //
-// Known to be wrong today, and pinned as it is:
-//   - the empty declaration, the unnamed namespace's function, and the
-//     comment before `namespace nested` (issue #494).
+// The explicit specialization of a function template and the functions with
+// a linkage specification were not specified at all until issue #493; a
+// function in a braced `extern "C"` block is written without its linkage.
 //
-// Two kinds are not here because they cannot be described at all, and have
-// spec_census_unattached.hpp to themselves (issue #493).
+// A macro is in the synopsis when a `//! \specified` docblock marks it, and
+// written outside `namespace std`, in source order (issue #494);
+// CENSUS_NOTHING is the header's own helper and stays out.
 //
 // Self-contained (no #includes), so it parses standalone under -std=c++2c.
 
@@ -20,8 +22,11 @@
 
 // \rSec2[census.syn]{Header `<census>` synopsis}
 
+//! \specified
 #define CENSUS_VERSION 202611L
+//! \specified
 #define CENSUS_WRAP(x) (x)
+#define CENSUS_NOTHING
 
 namespace census {
 // \ref{census.types}, types
@@ -52,9 +57,13 @@ void overloaded(int);
 void overloaded(double);
 template <class T>
 void function_template(T);
+template <>
+void function_template<int>(int);
 template <class T>
     requires any<T>
-void              constrained(T);
+void constrained(T);
+template <any T>
+void              constrained_parameter(T);
 void              abbreviated(any auto);
 void              deleted()             = delete;
 void              deleted_with_reason() = delete ("a reason");
@@ -66,11 +75,15 @@ auto              deduced();
 auto              trailing() -> int;
 void              no_throw() noexcept;
 static void       internal();
-constexpr int     constexpr_function();
-consteval int     immediate();
-bool              operator==(const empty&, const empty&);
-bool              operator<(const empty&, const empty&);
-int               operator""_census(unsigned long long);
+extern "C" void   c_linkage();
+extern "C" {
+void c_block_function();
+}
+constexpr int constexpr_function();
+consteval int immediate();
+bool          operator==(const empty&, const empty&);
+bool          operator<(const empty&, const empty&);
+int           operator""_census(unsigned long long);
 template <class T>
 class_template(T) -> class_template<T>;
 
@@ -116,7 +129,12 @@ using enum scoped;
 static_assert(sizeof(int) >= 2);
 static_assert(sizeof(int) >= 2, "with a message");
 ;
+CENSUS_NOTHING;
 } // namespace census
+
+//! \specified
+#define CENSUS_ADD(first_operand, second_operand) \
+    ((first_operand) + (second_operand) + (first_operand) * (second_operand) - (second_operand) / (first_operand))
 
 /// END [census.syn]
 
@@ -175,10 +193,18 @@ inline void overloaded(double) {}
 template <class T>
 void function_template(T) {}
 
+//! \effects None, for `int`.
+template <>
+inline void function_template<int>(int) {}
+
 //! \effects None.
 template <class T>
     requires any<T>
 void constrained(T) {}
+
+//! \effects None.
+template <census::any T>
+void constrained_parameter(T) {}
 
 //! \effects None.
 inline void abbreviated(any auto) {}
@@ -207,8 +233,14 @@ inline auto trailing() -> int { return 0; }
 //! \effects None.
 inline void no_throw() noexcept {}
 
-//! \effects None.
+// Internal linkage: not specified, so not described (issue #494).
 static void internal() {}
+
+//! \effects None.
+extern "C" inline void c_linkage() {}
+
+//! \effects None.
+extern "C" inline void c_block_function() {}
 
 //! \returns Zero.
 constexpr int constexpr_function() { return 0; }
@@ -250,7 +282,7 @@ inline void in_inline() {}
 } // namespace v1
 
 namespace {
-//! \effects None.
+// Internal linkage: not specified, so not described (issue #494).
 void in_anonymous() {}
 } // namespace
 } // namespace census

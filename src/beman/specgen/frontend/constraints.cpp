@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/constraints.hpp>
 
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/conjuncts.hpp>
 #include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/ir.hpp>
@@ -77,7 +78,7 @@ std::string fold_lines(std::string_view text) {
         const char last = before.back();
         if (last == '(' || last == '[')
             return true;
-        return last == '<' && before.size() > 1 && is_ident_char(before[before.size() - 2]);
+        return last == '<' && before.size() > 1 && foundation::is_identifier_char(before[before.size() - 2]);
     };
     const auto closes = [](std::string_view after) {
         if (after.empty())
@@ -141,13 +142,13 @@ beman::specgen::ir::CodeText code_rewritten(const clang::Stmt*                  
     unsigned                        span_n = 0;
     // substrate generic algorithm: build a sentinel table and one-or-two edits
     // per resolved use; the shared counter couples both output collections.
-    for (const ExposUse& use : expos_uses(walked, cc)) {
+    for (const MarkedUse& use : marked_uses(walked, cc)) {
         if (use.plain) {
             edits.push_back(SynopsisEdit{use.name_begin, use.name_end, use.display});
             continue;
         }
         const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display};
+        sentinels[sentinel]        = SpanInfo{use.kind, use.display, use.display};
         edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
             edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});
@@ -230,6 +231,17 @@ beman::specgen::ir::Paragraph phrase_conjunct(const clang::Expr* leaf, const Cod
     return out;
 }
 
+std::vector<beman::specgen::ir::Paragraph> phrase_conjuncts(const std::vector<const clang::Expr*>& leaves,
+                                                            const CodeContext&                     cc) {
+    return std::ranges::fold_left(
+        leaves, std::vector<beman::specgen::ir::Paragraph>{}, [&](auto phrased, const clang::Expr* leaf) {
+            beman::specgen::ir::Paragraph condition = phrase_conjunct(leaf, cc);
+            if (!std::ranges::contains(phrased, condition))
+                phrased.push_back(std::move(condition));
+            return phrased;
+        });
+}
+
 std::optional<beman::specgen::ir::DescriptionElement> derive_constraints(const clang::FunctionDecl* fn,
                                                                          const CodeContext&         cc) {
     namespace ir = beman::specgen::ir;
@@ -247,9 +259,7 @@ std::optional<beman::specgen::ir::DescriptionElement> derive_constraints(const c
     if (leaves.empty())
         return std::nullopt;
 
-    const std::vector<ir::Paragraph> paragraphs =
-        leaves | std::views::transform([&](const clang::Expr* leaf) { return phrase_conjunct(leaf, cc); }) |
-        std::ranges::to<std::vector<ir::Paragraph>>();
+    const std::vector<ir::Paragraph> paragraphs = phrase_conjuncts(leaves, cc);
 
     ir::DescriptionElement element;
     element.kind      = ir::ElementKind::Constraints;

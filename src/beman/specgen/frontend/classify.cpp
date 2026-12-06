@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/classify.hpp>
 
+#include <beman/specgen/frontend/declaration_trace.hpp>
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/document_build.hpp>
@@ -156,7 +157,7 @@ beman::specgen::document_build::DocEvent classify_record_declaration(const clang
 // they arrived as items of their own, an undocumented run of them as one
 // empty item of everyone's signatures.
 bool member_of_omitted_class(const clang::Decl* decl, const clang::SourceManager& sm) {
-    const clang::FunctionDecl* fn = as_out_of_line_function(decl);
+    const clang::FunctionDecl* fn = function_or_template(decl);
     if (fn == nullptr)
         return false;
     // substrate generic algorithm: a walk up a parent chain, which no range
@@ -548,6 +549,26 @@ std::optional<db::DocEvent> sourced_function_item(const RawItem& ev, const UnitC
 
 // An out-of-line member of an `\omit`ted class is left out with its class
 // (issue #433).
+// A declaration written with internal linkage is not specified at all (issue
+// #494). Its description is dropped, and saying so is a Warning: the author
+// wrote it, and only the author knows whether the linkage or the description
+// is the mistake.
+std::optional<db::DocEvent> internal_linkage_entity(const RawItem& ev, const UnitContext& unit) {
+    if (!written_internal_linkage(ev.decl))
+        return std::nullopt;
+    if (!has_docblock(ev.decl, unit.code.sm) ||
+        suppresses_generated_entity(docblock_directives(ev.decl, unit.code.sm)))
+        return db::Ignored{};
+    const auto* named = llvm::dyn_cast<clang::NamedDecl>(ev.decl);
+    return db::Ignored{{db::Diagnostic{
+        beman::specgen::Severity::Warning,
+        document_line(unit.code.sm, unit.doc, ev.offset),
+        std::format("`{}` has internal linkage, so nothing outside the header can name it: it is not specified, "
+                    "and its description is dropped",
+                    named != nullptr ? named->getNameAsString() : std::string(ev.decl->getDeclKindName())),
+        diagnostic_file_name(unit.code.sm, unit.code.sm.getFileID(unit.code.sm.getFileLoc(ev.decl->getBeginLoc())))}}};
+}
+
 std::optional<db::DocEvent> omitted_class_member(const RawItem& ev, const UnitContext& unit) {
     if (member_of_omitted_class(ev.decl, unit.code.sm))
         return db::Ignored{};
@@ -586,7 +607,7 @@ db::DocEvent function_item(const RawItem& ev, const UnitContext& unit) {
                 // function's wording (design §3.3). A deduction guide is a
                 // FunctionDecl that can never have one, so it stays with the
                 // unsupported-kind report.
-                const clang::FunctionDecl* fn = as_out_of_line_function(ev.decl);
+                const clang::FunctionDecl* fn = function_or_template(ev.decl);
                 std::string message = fn != nullptr && !llvm::isa<clang::CXXDeductionGuideDecl>(fn)
                                           ? "a documented function declaration produces no wording; markup belongs at "
                                             "the definition, which places a function's wording (design §3.3)"
@@ -608,13 +629,9 @@ db::DocEvent function_item(const RawItem& ev, const UnitContext& unit) {
 } // namespace
 
 const clang::FunctionDecl* declared_free_function(const clang::Decl* decl) {
-    const clang::FunctionDecl* fn = llvm::dyn_cast_or_null<clang::FunctionDecl>(decl);
-    if (fn == nullptr) {
-        if (const auto* tmpl = llvm::dyn_cast_or_null<clang::FunctionTemplateDecl>(decl))
-            fn = tmpl->getTemplatedDecl();
-    }
+    const clang::FunctionDecl* fn = function_or_template(decl);
     if (fn == nullptr || llvm::isa<clang::CXXMethodDecl>(fn) || fn->isThisDeclarationADefinition() ||
-        !fn->getDeclContext()->isFileContext() || !fn->getLexicalDeclContext()->isFileContext())
+        !namespace_scope(fn->getDeclContext()) || !namespace_scope(fn->getLexicalDeclContext()))
         return nullptr;
     return fn;
 }
@@ -622,14 +639,16 @@ const clang::FunctionDecl* declared_free_function(const clang::Decl* decl) {
 db::DocEvent classify(const RawItem& ev, const UnitContext& unit) {
     if (ev.decl == nullptr)
         return comment_event(ev, unit);
+    const DeclarationTrace trace("classifying", ev.decl, unit.code.sm);
 
     // The declaration rules, in the order they are asked. The order is part
     // of the rules: a marked exposition-only entity is a synopsis before it
     // can be a documented item, and a class is a synopsis before anything
     // that reads it as an ordinary declaration.
     using Rule = std::optional<db::DocEvent> (*)(const RawItem&, const UnitContext&);
-    static constexpr std::array<Rule, 6> rules{
+    static constexpr std::array<Rule, 7> rules{
         namespace_expos_synopsis,
+        internal_linkage_entity,
         namespace_entity_item,
         record_synopsis,
         class_template_synopsis,

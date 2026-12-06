@@ -26,7 +26,9 @@ target_sources(
         crash_handler.cpp
         decl_projections.cpp
         declaration_masks.cpp
+        declaration_trace.cpp
         directive_sets.cpp
+        specified_macros.cpp
         docblock_lookup.cpp
         document_files.cpp
         draft_format.cpp
@@ -67,9 +69,11 @@ target_sources(
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/constraints.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/coverage_roster.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/crash_handler.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/declaration_trace.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/decl_projections.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/declaration_masks.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/directive_sets.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/specified_macros.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/docblock_lookup.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/document_files.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/frontend/draft_format.hpp"
@@ -196,4 +200,14 @@ target_link_libraries(
     beman.specgen.frontend
     PUBLIC beman::specgen
     PRIVATE ${specgen_clang_libraries}
+)
+
+# Every translation unit that links the front end, its own and its
+# consumers', reads ExternalASTSource.h first under a suppression of GCC's
+# -Wnonnull false positive from inside it; the header says why, and why it
+# has to be the build that includes it (issue #462).
+target_compile_options(
+    beman.specgen.frontend
+    PUBLIC
+        "$<BUILD_INTERFACE:$<$<CXX_COMPILER_ID:GNU>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/external_ast_source_nonnull.hpp>>"
 )

@@ -49,6 +49,9 @@ enum class SpanKind {
                    // text is the payload
     Ordinal,       // payload = "th", "st", "nd" or "rd", an ordinal suffix on what precedes it (the draft's
                    // $i^\text{th}$); the text is the payload
+    ConceptName,   // payload = the name of a concept a use of it writes (the draft's \libconcept in code)
+    ConceptDefinition, // payload = the name of a concept its own definition declares (the draft's \deflibconcept)
+    Macro,             // payload = the name of a library macro its `#define` declares (the draft's \libmacro)
 };
 
 } // namespace beman::specgen::ir
@@ -69,6 +72,9 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::SpanKind::CodeSubscript,
     beman::specgen::ir::SpanKind::Math,
     beman::specgen::ir::SpanKind::Ordinal,
+    beman::specgen::ir::SpanKind::ConceptName,
+    beman::specgen::ir::SpanKind::ConceptDefinition,
+    beman::specgen::ir::SpanKind::Macro,
 };
 
 namespace beman::specgen::ir {

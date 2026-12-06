@@ -1,0 +1,10 @@
+# The headers beman.constexpr_callables writes wording from, as of the commit
+# below. They mark descriptions \asdraft, which needs a baseline from the
+# working draft; the draft is not vendored (decision hermetic-corpus), so
+# generate stops there, after the front end has built the whole document.
+repository https://github.com/steve-downey/constexpr_callables
+commit 99abd1bee732f644f2f3565650faa948fcb3a42d
+args -std=c++2c -Iinclude
+header include/beman/constexpr_callables/move_only_function.hpp
+header include/beman/constexpr_callables/copyable_function.hpp
+header include/beman/constexpr_callables/function_ref.hpp

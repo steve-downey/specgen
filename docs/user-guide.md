@@ -98,6 +98,10 @@ specgen generate header.hpp -- \
 A release binary is stripped, so a crash report from it shows offsets rather
 than function names. The same release's `specgen.debug.xz` asset restores the
 names: decompress it and run `llvm-symbolizer --obj=specgen.debug <offset>`.
+The report ends with a numbered *Stack dump* naming the declarations specgen
+was working on, outermost first, each with its line and column in the header;
+the last one is where to start cutting the header down to a reproduction.
+`split_inline` reports a crash the same way.
 
 ## Start with one header
 
@@ -228,7 +232,13 @@ leaves the inserted text as copied.
 
 A member the tool will not move is reported on standard error with its line
 and left in the class: one spelled through a macro, one inside an `#if` the
-class is not inside, or one of an unnamed class. The rest of the header is
+class is not inside, one of an unnamed class, or a member template whose own
+template head names a member of the class, or names its class when that is a
+partial specialization; out of line, that head comes before the qualified
+name and is outside the class's scope, and no spelling of it matches the
+declaration left in the class. The class's own name in such a head, when the
+class is a class template, is written as the class's template-id instead. The
+rest of the header is
 still converted, and the exit status is then 1. Before writing, the tool
 parses its own output again under the same arguments and refuses to write a
 result that no longer parses; `--unchecked` writes it anyway for inspection.
@@ -752,7 +762,9 @@ Draft-form section markers build the document tree:
 ```
 
 The depth determines nesting, the bracketed value is the stable name, and the
-braced value is the title. A numbered draft-style heading that ends in a stable
+braced value is the title. A stable name is spelled as the draft spells its
+labels, in lowercase letters, digits and dots; validation warns about any other
+character, since the draft's own build rejects it. A numbered draft-style heading that ends in a stable
 name, such as `// 22.5.3.3 Destructor[optional.dtor]`, is insufficient because
 it states no depth; specgen warns and suggests the `\rSec<depth>[stable]{title}`
 form. A title too long for one line may continue on the immediately following
@@ -919,6 +931,27 @@ the enumeration as written, enumerator list included, and its description
 states what the enumerators mean. A docblock on any other kind of entity, or on
 a namespace-scope function declaration rather than its definition, is reported
 as an error, because it would otherwise produce no wording and do so silently.
+A function with a linkage specification and an explicit specialization of a
+function template are namespace-scope functions like any other.
+`extern "C" void f();` keeps its `extern "C"`, in the synopsis and in its
+item; a function declared inside a braced `extern "C" { ... }` block is written
+without it.
+A declaration written with internal linkage, `static` at namespace scope or
+inside an unnamed namespace, is not specified at all: nothing outside the
+header can name it, so it is left out of the synopsis and gets no item. A
+description on one is dropped with a warning. A namespace-scope `constexpr`
+variable that is not `inline` also has internal linkage, but it is specified
+as written. A `static_assert` at namespace scope is the implementation checking
+itself, and the header synopsis leaves it out too; one in a class becomes the
+class's *Mandates*.
+
+A `#define` is in the header synopsis when a `//! \specified` docblock is on
+the line directly above it; every other macro is the header's own and stays
+out. The synopsis writes it outside `namespace std`, in source order, as the
+draft writes `#define NULL` in [cstddef.syn], with its replacement as written
+and a continued line joined. A macro has no wording, so its docblock says
+`\specified` and nothing else, and a marked macro outside a header synopsis
+region is reported, since nothing shows it.
 In a class body, a member's markup is read from its definition. A docblock on
 the declaration of a member defined out of line is reported as an error that
 names the definition, as is one on a member whose definition is not in the
@@ -2028,7 +2061,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.60.0 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.69.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 

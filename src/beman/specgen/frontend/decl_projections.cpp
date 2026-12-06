@@ -16,6 +16,7 @@
 #include <clang/AST/Attr.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
+#include <clang/Basic/Specifiers.h>
 #include <clang/Basic/TokenKinds.h>
 #include <clang/Lex/Lexer.h>
 #include <clang/Lex/Token.h>
@@ -37,6 +38,23 @@ const clang::FunctionDecl* as_out_of_line_member(const clang::Decl* decl) {
         return nullptr;
     const clang::FunctionDecl* first = fn->getFirstDecl();
     return first != fn && llvm::isa<clang::CXXRecordDecl>(first->getLexicalDeclContext()) ? fn : nullptr;
+}
+
+bool namespace_scope(const clang::DeclContext* context) { return context->getRedeclContext()->isFileContext(); }
+
+bool written_internal_linkage(const clang::Decl* decl) {
+    if (decl->isInAnonymousNamespace())
+        return true;
+    if (!namespace_scope(decl->getDeclContext()))
+        return false;
+    if (const clang::FunctionDecl* fn = function_or_template(decl))
+        return fn->getStorageClass() == clang::SC_Static;
+    const clang::Decl* templated = decl;
+    if (const auto* var_template = llvm::dyn_cast<clang::VarTemplateDecl>(decl))
+        templated = var_template->getTemplatedDecl();
+    if (const auto* var = llvm::dyn_cast<clang::VarDecl>(templated))
+        return var->getStorageClass() == clang::SC_Static;
+    return false;
 }
 
 const clang::FunctionDecl* function_or_template(const clang::Decl* decl) {
@@ -121,10 +139,34 @@ const clang::FunctionDecl* dependent_friend_home(const clang::FunctionDecl* frie
     return match == found.end() ? nullptr : function_or_template(*match);
 }
 
+// The first declaration of `fn` that the header writes. An explicit
+// specialization of a function template is chained after a declaration Clang
+// made itself, for the implicit specialization the explicit one replaces,
+// and that one has the primary template's source range: the template's text
+// and its body (issue #493). It is not an authored declaration, so it is
+// passed over.
+const clang::FunctionDecl* first_written_declaration(const clang::FunctionDecl* fn, const clang::SourceManager& sm) {
+    if (fn->getTemplateSpecializationKind() != clang::TSK_ExplicitSpecialization)
+        return fn->getFirstDecl();
+    std::vector<const clang::FunctionDecl*> written;
+    std::ranges::copy_if(fn->redecls(), std::back_inserter(written), [](const clang::FunctionDecl* redecl) {
+        return redecl->getTemplateSpecializationKind() == clang::TSK_ExplicitSpecialization;
+    });
+    return *std::ranges::min_element(written, [&](const clang::FunctionDecl* a, const clang::FunctionDecl* b) {
+        return sm.isBeforeInTranslationUnit(a->getLocation(), b->getLocation());
+    });
+}
+
 } // namespace
 
 clang::SourceLocation declaration_begin(const clang::Decl* decl, const Source& src) {
-    const clang::SourceLocation own = src.sm.getFileLoc(decl->getBeginLoc());
+    // `extern "C" void f();` is one declaration as written, though Clang
+    // hangs the function under a LinkageSpecDecl whose range holds the
+    // `extern "C"`: the declaration starts there (issue #493). One in a
+    // braced block starts at its own first token.
+    const auto*                 linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(decl->getLexicalDeclContext());
+    const clang::SourceLocation own =
+        src.sm.getFileLoc(linkage != nullptr && !linkage->hasBraces() ? linkage->getBeginLoc() : decl->getBeginLoc());
     if (!decl->hasAttrs())
         return own;
     return std::ranges::fold_left(decl->attrs(), own, [&](clang::SourceLocation begin, const clang::Attr* attr) {
@@ -142,7 +184,7 @@ clang::SourceLocation declaration_begin(const clang::Decl* decl, const Source& s
 }
 
 const clang::FunctionDecl* home_declaration(const clang::FunctionDecl* fn, const clang::SourceManager& sm) {
-    const clang::FunctionDecl* first = fn->getFirstDecl();
+    const clang::FunctionDecl* first = first_written_declaration(fn, sm);
     if (first->getFriendObjectKind() == clang::Decl::FOK_None)
         return first;
     const auto befriended = [](const clang::FunctionDecl* redecl) {
@@ -181,14 +223,6 @@ bool is_first_declaration(const clang::Decl* decl, const clang::SourceManager& s
     if (const auto* var = llvm::dyn_cast<clang::VarDecl>(decl))
         return var->getFirstDecl() == var;
     return true;
-}
-
-const clang::FunctionDecl* as_out_of_line_function(const clang::Decl* decl) {
-    if (const auto* fn = llvm::dyn_cast<clang::FunctionDecl>(decl))
-        return fn;
-    if (const auto* ft = llvm::dyn_cast<clang::FunctionTemplateDecl>(decl))
-        return ft->getTemplatedDecl();
-    return nullptr;
 }
 
 std::pair<const clang::Decl*, const clang::Decl*> specialized_primary(const clang::Decl* decl) {

@@ -159,11 +159,11 @@ beman::specgen::ir::CodeText extract_itemdecl(const clang::FunctionDecl*    in_c
     }
     // substrate generic algorithm: the same stateful sentinel/edit flat-map
     // as the synopsis path above, scoped to this declaration fragment.
-    for (const ExposUse& use : expos_uses(const_cast<clang::Decl*>(range_decl), cc)) {
+    for (const MarkedUse& use : marked_uses(const_cast<clang::Decl*>(range_decl), cc)) {
         if (use.name_begin < decl_begin)
             continue;
         const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel]        = SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display};
+        sentinels[sentinel]        = SpanInfo{use.kind, use.display, use.display};
         edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
             edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});
@@ -249,11 +249,11 @@ beman::specgen::ir::CodeText extract_alias_itemdecl(const clang::TypeAliasDecl* 
 
     unsigned span_n = 0;
     // substrate generic algorithm: one AST-use rewrite may emit two ordered edits.
-    for (const ExposUse& use : expos_uses(const_cast<clang::TypeAliasDecl*>(alias), cc)) {
+    for (const MarkedUse& use : marked_uses(const_cast<clang::TypeAliasDecl*>(alias), cc)) {
         if (use.name_begin < decl_begin)
             continue;
         const std::string sentinel = span_sentinel(span_n++);
-        sentinels[sentinel]        = SpanInfo{ir::SpanKind::ExposId, use.display, use.display};
+        sentinels[sentinel]        = SpanInfo{use.kind, use.display, use.display};
         edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
             edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});

@@ -3,6 +3,7 @@
 
 #include <beman/specgen/diff.hpp>
 
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/diff/sequence.hpp>
 #include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
@@ -10,7 +11,6 @@
 #include <beman/specgen/ir.hpp>
 
 #include <algorithm>
-#include <cctype>
 #include <concepts>
 #include <cstddef>
 #include <format>
@@ -356,7 +356,7 @@ std::vector<Line> lines_of(const ir::CodeText& code) {
     return out;
 }
 
-bool is_word_char(char ch) { return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_'; }
+using foundation::is_identifier_char;
 
 // One token of a code line: a span, whole, or a lexical token -- an
 // identifier or number, or one punctuation character -- with the whitespace
@@ -406,10 +406,10 @@ std::vector<CodeToken> code_tokens(const Line& line) {
         std::size_t end = pos;
         if (is_space(line.text[pos])) {
             end = take_space(pos);
-        } else if (is_word_char(line.text[pos])) {
+        } else if (is_identifier_char(line.text[pos])) {
             // substrate generic algorithm: the lexer's inner step, to the end
             // of an identifier or number, stopping short of a span.
-            while (end < line.text.size() && is_word_char(line.text[end]) &&
+            while (end < line.text.size() && is_identifier_char(line.text[end]) &&
                    (span == line.spans.end() || end < span->begin))
                 ++end;
             end = take_space(end);

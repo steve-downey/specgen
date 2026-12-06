@@ -3,6 +3,8 @@
 
 #include <beman/specgen/frontend/synopsis_extraction.hpp>
 
+#include <beman/specgen/frontend/declaration_trace.hpp>
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/frontend/code_context.hpp>
 #include <beman/specgen/frontend/decl_projections.hpp>
 #include <beman/specgen/frontend/declaration_masks.hpp>
@@ -105,7 +107,7 @@ unsigned cv_run_begin(llvm::StringRef buffer, unsigned begin, unsigned floor) {
                 return false;
             const std::size_t start = last + 1 - keyword.size();
             return std::string_view(buffer.substr(start, keyword.size())) == keyword &&
-                   (start == 0 || !is_ident_char(buffer[start - 1]));
+                   (start == 0 || !foundation::is_identifier_char(buffer[start - 1]));
         };
         const auto* const found = std::ranges::find_if(qualifiers, written);
         if (found == std::ranges::end(qualifiers))
@@ -198,6 +200,7 @@ class ClassSynopsis {
     bool     inside_direct_declaration(unsigned pos) const;
     void     collect_ref_groups();
     void     omit_line(const clang::Decl* outer);
+    void     omit_empty_declarations();
     void     finish_group();
     void     open_groups_before(unsigned offset);
     void     mark_survivor();
@@ -402,6 +405,80 @@ void ClassSynopsis::omit_line(const clang::Decl* outer) {
     const unsigned remove_end   = past_newline(member_declaration_end(outer, cc_));
     out_.edits.push_back(SynopsisEdit{remove_begin, remove_end, ""});
     removed_ranges_.emplace_back(remove_begin, remove_end);
+}
+
+// An empty member-declaration, a `;` where no member is, gets no declaration
+// from Clang, so no member edit removes it and the class's own text kept it
+// as a line of its own (issue #494). So does a macro use that expands to
+// nothing before its `;`. Every `;` in the class body that no member's span
+// holds goes, with the macro names before it; the line goes too when nothing
+// else is on it.
+void ClassSynopsis::omit_empty_declarations() {
+    const clang::SourceRange braces = record_->getBraceRange();
+    if (braces.isInvalid())
+        return;
+    const unsigned                             body_end = cc_.file_offset(braces.getEnd());
+    std::vector<std::pair<unsigned, unsigned>> owned;
+    std::ranges::for_each(record_->decls(), [&](const clang::Decl* member) {
+        if (member->isImplicit() || member->getBeginLoc().isInvalid() || member->getEndLoc().isInvalid())
+            return;
+        const unsigned end = llvm::isa<clang::AccessSpecDecl>(member)
+                                 ? cc_.token_end(cc_.sm.getFileLoc(member->getEndLoc()))
+                                 : member_declaration_end(member, cc_);
+        owned.emplace_back(cc_.file_offset(member->getBeginLoc()), end);
+    });
+    const auto is_owned = [&](unsigned at) {
+        return std::ranges::any_of(owned, [at](const auto& span) { return at >= span.first && at < span.second; });
+    };
+    // Where the current run of unowned tokens began: macro names waiting to
+    // learn whether a `;` ends them. A run starts only where a declaration
+    // can, after a `;`, a brace or an access label's `:`. Elsewhere an
+    // unowned word is part of the declaration before it, as `const` is in
+    // `using U = T const;`, whose recorded end is `T`.
+    std::optional<unsigned> run_begin;
+    bool                    at_boundary    = true;
+    unsigned                directive_line = 0;
+    // substrate generic algorithm: a token-at-a-time scan of the class body,
+    // as deleted_tail makes, carrying the run of unowned tokens, whether a
+    // declaration could start here, and the line of a preprocessing directive
+    // from one token to the next.
+    for (std::optional<clang::Token> tok =
+             clang::Lexer::findNextToken(cc_.sm.getFileLoc(braces.getBegin()), cc_.sm, cc_.lang_opts);
+         tok.has_value() && cc_.file_offset(tok->getLocation()) < body_end;
+         tok = clang::Lexer::findNextToken(tok->getLocation(), cc_.sm, cc_.lang_opts)) {
+        const unsigned at   = cc_.file_offset(tok->getLocation());
+        const unsigned line = cc_.sm.getSpellingLineNumber(tok->getLocation());
+        if (tok->is(clang::tok::hash) && buffer_.substr(line_start(at), at - line_start(at)).trim().empty())
+            directive_line = line;
+        if (line == directive_line)
+            continue;
+        const bool could_start = at_boundary || run_begin.has_value();
+        at_boundary = tok->isOneOf(clang::tok::semi, clang::tok::l_brace, clang::tok::r_brace, clang::tok::colon);
+        if (is_owned(at) || !could_start) {
+            run_begin.reset();
+            continue;
+        }
+        if (tok->is(clang::tok::raw_identifier)) {
+            if (!run_begin)
+                run_begin = at;
+            continue;
+        }
+        if (!tok->is(clang::tok::semi)) {
+            run_begin.reset();
+            continue;
+        }
+        const unsigned begin = run_begin.value_or(at);
+        run_begin.reset();
+        const unsigned line_begin = line_start(begin);
+        const unsigned end        = at + 1;
+        const unsigned line_end   = static_cast<unsigned>(std::min<std::size_t>(buffer_.find('\n', end), class_end_));
+        const bool     alone      = buffer_.substr(line_begin, begin - line_begin).trim().empty() &&
+                                    buffer_.substr(end, line_end - end).trim().empty();
+        const unsigned remove_begin = alone ? line_begin : begin;
+        const unsigned remove_end   = alone ? past_newline(line_end) : end;
+        out_.edits.push_back(SynopsisEdit{remove_begin, remove_end, ""});
+        removed_ranges_.emplace_back(remove_begin, remove_end);
+    }
 }
 
 void ClassSynopsis::finish_group() {
@@ -703,6 +780,7 @@ void ClassSynopsis::member_function(const clang::Decl* member, const clang::Func
 // exposition, not interface). An expos member renders its name as an
 // `\exposid` span; anything shown marks its access label as surviving.
 void ClassSynopsis::walk_member(const clang::Decl* member) {
+    const DeclarationTrace trace("placing in its class synopsis", member, cc_.sm);
     if (!member->isImplicit() && member->getBeginLoc().isValid())
         open_groups_before(cc_.file_offset(member->getBeginLoc()));
     if (const auto* access = llvm::dyn_cast<clang::AccessSpecDecl>(member)) {
@@ -816,11 +894,11 @@ void ClassSynopsis::respell_names() {
     // no single AST node spans both without spanning the record twice.
     std::vector<std::pair<unsigned, unsigned>> qualifier_edits =
         namespace_qualifier_edits(const_cast<clang::CXXRecordDecl*>(record_), cc_);
-    std::vector<ExposUse> uses = expos_uses(const_cast<clang::CXXRecordDecl*>(record_), cc_);
+    std::vector<MarkedUse> uses = marked_uses(const_cast<clang::CXXRecordDecl*>(record_), cc_);
     if (const clang::TemplateParameterList* head_params = head_parameters(head_decl_)) {
         const auto gather = [&](auto* node) {
             qualifier_edits.append_range(namespace_qualifier_edits(node, cc_));
-            uses.append_range(expos_uses(node, cc_));
+            uses.append_range(marked_uses(node, cc_));
         };
         // substrate generic algorithm: a for_each-shaped walk driving the
         // gather's side effect over two unlike roots -- the parameters, then
@@ -840,11 +918,10 @@ void ClassSynopsis::respell_names() {
     // substrate generic algorithm: each use allocates a unique sentinel while
     // conditionally emitting its qualifier deletion, so this is a stateful
     // flat-map into two coupled outputs rather than a transform.
-    for (const ExposUse& use : uses) {
+    for (const MarkedUse& use : uses) {
         if (use.name_begin < class_begin_ || use.name_end > class_end_ || inside_removed(use.name_begin, use.name_end))
             continue;
-        const std::string sentinel =
-            out_.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display});
+        const std::string sentinel = out_.sentinel(SpanInfo{use.kind, use.display, use.display});
         out_.edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
             out_.edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});
@@ -956,6 +1033,7 @@ beman::specgen::ir::CodeText ClassSynopsis::extract() {
     // siblings later.
     for (const clang::Decl* member : record_->decls())
         walk_member(member);
+    omit_empty_declarations();
     open_groups_before(class_end_);
     finish_group();
 
@@ -1006,6 +1084,7 @@ beman::specgen::ir::CodeText extract_synopsis(const clang::CXXRecordDecl* record
                                               const CodeContext&          cc,
                                               const SynopsisRules&        rules,
                                               const clang::Decl*          head_decl) {
+    const DeclarationTrace trace("extracting the synopsis of", record, cc.sm);
     return ClassSynopsis(record, cc, rules, head_decl).extract();
 }
 
@@ -1121,16 +1200,20 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
         const std::string sentinel =
             out.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ExposId, marked->second, marked->second});
         out.edits.push_back(SynopsisEdit{name_begin, name_end, sentinel});
-    } else if (!form.declarator_qualifier.empty() && name_begin >= decl_begin && name_end <= decl_end &&
-               name_end > name_begin) {
+    } else if (name_begin >= decl_begin && name_end <= decl_end && name_end > name_begin) {
         // An itemdecl's declarator takes its specified namespace (design
         // §3.5, issue #209), the way the draft writes `ranges::copy`; an
         // exposition-only declaration is a synopsis enclosed in that
-        // namespace instead, so the two never combine.
-        out.edits.push_back(SynopsisEdit{name_begin,
-                                         name_end,
-                                         std::string(form.declarator_qualifier) +
-                                             "::" + text.substr(name_begin - decl_begin, name_end - name_begin)});
+        // namespace instead, so the two never combine. A concept's own name
+        // is the defining entry of the concept index, as the draft writes
+        // `concept @\deflibconcept{range}@` (issue #539).
+        std::string name = text.substr(name_begin - decl_begin, name_end - name_begin);
+        if (llvm::isa<clang::ConceptDecl>(named))
+            name = out.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ConceptDefinition, name, name});
+        if (!form.declarator_qualifier.empty())
+            name = std::string(form.declarator_qualifier) + "::" + name;
+        if (llvm::isa<clang::ConceptDecl>(named) || !form.declarator_qualifier.empty())
+            out.edits.push_back(SynopsisEdit{name_begin, name_end, std::move(name)});
     }
 
     out.edits.append_range(
@@ -1139,11 +1222,10 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
         std::views::transform([](const auto& range) { return SynopsisEdit{range.first, range.second, ""}; }));
     // substrate generic algorithm: the declaration's resolved uses allocate
     // sentinels while scattering name and optional qualifier edits.
-    for (const ExposUse& use : expos_uses(const_cast<clang::NamedDecl*>(named), cc)) {
+    for (const MarkedUse& use : marked_uses(const_cast<clang::NamedDecl*>(named), cc)) {
         if (use.name_begin < decl_begin || use.name_end > decl_end)
             continue;
-        const std::string sentinel =
-            out.sentinel(SpanInfo{beman::specgen::ir::SpanKind::ExposId, use.display, use.display});
+        const std::string sentinel = out.sentinel(SpanInfo{use.kind, use.display, use.display});
         out.edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
             out.edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});

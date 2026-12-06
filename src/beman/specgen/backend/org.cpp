@@ -85,8 +85,12 @@ using beman::specgen::foundation::overloaded;
 // It is passed to the same `render_code_spans` extension point every backend
 // plugs into (decision backend-direct-algebra).
 std::string escape_span(const ir::Span& span, std::string_view spelling) {
-    if (span.kind == ir::SpanKind::LibraryIndex)
-        return std::string(spelling); // Paper fragments do not build an index.
+    // Paper fragments do not build an index, and wg21org reads neither concept
+    // macro, nor \libmacro, in code: its HTML export stops at an escape it
+    // does not model.
+    if (span.kind == ir::SpanKind::LibraryIndex || span.kind == ir::SpanKind::ConceptName ||
+        span.kind == ir::SpanKind::ConceptDefinition || span.kind == ir::SpanKind::Macro)
+        return std::string(spelling);
     return backend::draft_span_codeblock(span, spelling);
 }
 
@@ -241,7 +245,10 @@ std::string html_span(const ir::Span& span, std::string_view spelling) {
         // MathJax does not look inside `<code>`, so the code around it is
         // closed and opened again.
         foundation::when<ir::SpanKind::Math>([&] { return "</code>\\(" + html_escape(span.payload) + "\\)<code>"; }),
-        foundation::when<ir::SpanKind::Ordinal>([&] { return "<sup>" + html_escape(span.payload) + "</sup>"; }));
+        foundation::when<ir::SpanKind::Ordinal>([&] { return "<sup>" + html_escape(span.payload) + "</sup>"; }),
+        foundation::when<ir::SpanKind::ConceptName>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::ConceptDefinition>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Macro>([&] { return html_escape(spelling); }));
 }
 
 std::string html_code_inline(const ir::CodeInline& v) {

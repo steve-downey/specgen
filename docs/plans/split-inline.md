@@ -172,6 +172,11 @@ which is still valid C++. Exit status 1 when anything was refused.
 - A member of an unnamed class: there is no qualified name to write. A local class is never reached, since the tool
   reads namespace-scope classes only, so its members stay without a diagnostic.
 - A member of an anonymous struct or union.
+- A member template whose own template head names a member of the class, or names the class when it is a partial
+  specialization (issue #547). Out of line the head precedes the qualified declarator-id, so it is not in class
+  scope: a bare member name is undeclared there, and a qualified one, like the partial specialization's
+  template-id, gives a declaration Clang does not match with the one in the class. The class's own name in the head
+  of a member of a class template is written as the class's template-id, which does match.
 
 Deduced return types (`auto f() { ... }`) are not refused: an in-class body is already parsed after the class is
 complete, in order, so a use before the definition fails the same way in both forms.

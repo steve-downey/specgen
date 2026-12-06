@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+// GENERATED — do not edit. Regenerate: uv run tools/generate_tables.py
+// Source: WHATWG Encoding Standard index-iso-8859-8.txt
+
+#ifndef INCLUDE_BEMAN_TRANSCODE_DETAIL_TABLES_ISO_8859_8_HPP
+#define INCLUDE_BEMAN_TRANSCODE_DETAIL_TABLES_ISO_8859_8_HPP
+
+#include <beman/transcode/config.hpp>
+
+namespace beman::transcoding::detail::tables {
+
+inline constexpr char32_t iso_8859_8[128] = {
+    0x0080, 0x0081, 0x0082, 0x0083, 0x0084, 0x0085, 0x0086, 0x0087, // 80–87
+    0x0088, 0x0089, 0x008A, 0x008B, 0x008C, 0x008D, 0x008E, 0x008F, // 88–8F
+    0x0090, 0x0091, 0x0092, 0x0093, 0x0094, 0x0095, 0x0096, 0x0097, // 90–97
+    0x0098, 0x0099, 0x009A, 0x009B, 0x009C, 0x009D, 0x009E, 0x009F, // 98–9F
+    0x00A0, 0,      0x00A2, 0x00A3, 0x00A4, 0x00A5, 0x00A6, 0x00A7, // A0–A7
+    0x00A8, 0x00A9, 0x00D7, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x00AF, // A8–AF
+    0x00B0, 0x00B1, 0x00B2, 0x00B3, 0x00B4, 0x00B5, 0x00B6, 0x00B7, // B0–B7
+    0x00B8, 0x00B9, 0x00F7, 0x00BB, 0x00BC, 0x00BD, 0x00BE, 0,      // B8–BF
+    0,      0,      0,      0,      0,      0,      0,      0,      // C0–C7
+    0,      0,      0,      0,      0,      0,      0,      0,      // C8–CF
+    0,      0,      0,      0,      0,      0,      0,      0,      // D0–D7
+    0,      0,      0,      0,      0,      0,      0,      0x2017, // D8–DF
+    0x05D0, 0x05D1, 0x05D2, 0x05D3, 0x05D4, 0x05D5, 0x05D6, 0x05D7, // E0–E7
+    0x05D8, 0x05D9, 0x05DA, 0x05DB, 0x05DC, 0x05DD, 0x05DE, 0x05DF, // E8–EF
+    0x05E0, 0x05E1, 0x05E2, 0x05E3, 0x05E4, 0x05E5, 0x05E6, 0x05E7, // F0–F7
+    0x05E8, 0x05E9, 0x05EA, 0,      0,      0x200E, 0x200F, 0,      // F8–FF
+};
+
+} // namespace beman::transcoding::detail::tables
+
+#endif // INCLUDE_BEMAN_TRANSCODE_DETAIL_TABLES_ISO_8859_8_HPP

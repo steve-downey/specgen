@@ -22,6 +22,10 @@ TEST_CASE("draft_spans - draft_span_prose writes each span as the draft's macro"
     CHECK(backend::draft_span_prose({0, 8, SpanKind::LibraryIndex, ""}, "optional") == "\\libglobal{optional}");
     CHECK(backend::draft_span_prose({0, 5, SpanKind::LibraryIndex, "optional"}, "reset") ==
           "\\libmember{reset}{optional}");
+    CHECK(backend::draft_span_prose({0, 7, SpanKind::ConceptName, "same_as"}, "same_as") == "\\libconcept{same_as}");
+    CHECK(backend::draft_span_prose({0, 7, SpanKind::ConceptDefinition, "same_as"}, "same_as") ==
+          "\\deflibconcept{same_as}");
+    CHECK(backend::draft_span_prose({0, 5, SpanKind::Macro, "errno"}, "errno") == "\\libmacro{errno}");
 }
 
 // Inside a codeblock the draft escapes back to LaTeX with @...@, except for a

@@ -164,25 +164,84 @@ void NamespaceRuns::flush() {
 }
 
 void NamespaceRuns::append(beman::specgen::ir::CodeText part, std::string_view definition) {
-    if (definition != current_) {
+    // The waiting comments are in source order, so those written in the
+    // block that is open come first, then those between the blocks, then
+    // those in the block that `part` opens.
+    auto       waiting = std::ranges::subrange(deferred_);
+    const auto take    = [&waiting](std::string_view in) {
+        const auto end   = std::ranges::find_if(waiting, [in](const auto& comment) { return comment.second != in; });
+        const auto taken = std::ranges::subrange(waiting.begin(), end);
+        waiting          = std::ranges::subrange(end, waiting.end());
+        return taken;
+    };
+    const auto into = [](beman::specgen::ir::CodeText& code, auto comments) {
+        std::ranges::for_each(comments,
+                              [&code](auto& comment) { append_synopsis_code(code, std::move(comment.first)); });
+    };
+    if (definition == current_) {
+        into(run_, std::ranges::subrange(deferred_));
+    } else {
+        into(run_, take(current_));
         flush();
         current_ = std::string(definition);
+        const auto opening =
+            std::ranges::find_if(waiting, [definition](const auto& comment) { return comment.second == definition; });
+        into(out_, std::ranges::subrange(waiting.begin(), opening));
+        into(run_, std::ranges::subrange(opening, waiting.end()));
     }
-    append_synopsis_code(run_, std::move(deferred_));
-    deferred_ = {};
+    deferred_.clear();
     append_synopsis_code(run_, std::move(part));
 }
 
-void NamespaceRuns::append_comment(beman::specgen::ir::CodeText part) {
-    append_synopsis_code(deferred_, std::move(part));
+void NamespaceRuns::append_comment(beman::specgen::ir::CodeText part, std::string_view definition) {
+    deferred_.emplace_back(std::move(part), std::string(definition));
 }
 
-beman::specgen::ir::CodeText NamespaceRuns::finish() {
+void NamespaceRuns::close_runs() {
+    auto       waiting = std::ranges::subrange(deferred_);
+    const auto closing =
+        std::ranges::find_if(waiting, [this](const auto& comment) { return comment.second != current_; });
+    std::ranges::for_each(std::ranges::subrange(waiting.begin(), closing),
+                          [this](auto& comment) { append_synopsis_code(run_, std::move(comment.first)); });
     flush();
     current_.clear();
-    append_synopsis_code(out_, std::move(deferred_));
-    deferred_ = {};
-    return std::move(out_);
+    std::ranges::for_each(std::ranges::subrange(closing, waiting.end()),
+                          [this](auto& comment) { append_synopsis_code(out_, std::move(comment.first)); });
+    deferred_.clear();
+}
+
+void NamespaceRuns::append_macro(beman::specgen::ir::CodeText part) {
+    close_runs();
+    if (!out_.text.empty())
+        closed_.push_back(Segment{std::exchange(out_, {}), false});
+    if (closed_.empty() || !closed_.back().macro) {
+        closed_.push_back(Segment{std::move(part), true});
+        return;
+    }
+    // One more line of the macros already written.
+    ir::CodeText& lines = closed_.back().code;
+    lines.text.push_back('\n');
+    const std::size_t base = lines.text.size();
+    lines.text += part.text;
+    lines.spans.append_range(part.spans | std::views::transform([base](ir::Span span) {
+                                 span.begin += base;
+                                 span.end += base;
+                                 return span;
+                             }));
+}
+
+beman::specgen::ir::CodeText NamespaceRuns::finish(std::string_view outer) {
+    close_runs();
+    if (!out_.text.empty())
+        closed_.push_back(Segment{std::move(out_), false});
+    ir::CodeText assembled;
+    std::ranges::for_each(closed_, [&](Segment& segment) {
+        if (!segment.macro && !outer.empty())
+            enclose_in_namespace(segment.code, outer);
+        append_synopsis_code(assembled, std::move(segment.code));
+    });
+    closed_.clear();
+    return assembled;
 }
 
 void append_synopsis_code(beman::specgen::ir::CodeText& out, beman::specgen::ir::CodeText part) {
@@ -256,13 +315,13 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
         }) |
         std::views::transform([](const auto& range) { return SynopsisEdit{range.first, range.second, ""}; }));
     // substrate generic algorithm: a conditional edit fold over resolved
-    // exposition uses; each accepted use can contribute two source edits.
-    for (const ExposUse& use : expos_uses(decl, cc)) {
+    // marked uses; each accepted use can contribute two source edits.
+    for (const MarkedUse& use : marked_uses(decl, cc)) {
         if (use.name_begin < decl_begin || use.name_end > decl_end)
             continue;
         if (!outside_body(use.name_begin, use.name_end))
             continue;
-        const std::string sentinel = out.sentinel(SpanInfo{ir::SpanKind::ExposId, use.display, use.display});
+        const std::string sentinel = out.sentinel(SpanInfo{use.kind, use.display, use.display});
         edits.push_back(SynopsisEdit{use.name_begin, use.name_end, sentinel});
         if (use.qualifier_end > use.qualifier_begin)
             edits.push_back(SynopsisEdit{use.qualifier_begin, use.qualifier_end, ""});

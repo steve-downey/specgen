@@ -1,0 +1,2 @@
+spec_internal_linkage.hpp:30: warning: `internal` has internal linkage, so nothing outside the header can name it: it is not specified, and its description is dropped
+spec_internal_linkage.hpp:34: warning: `hidden` has internal linkage, so nothing outside the header can name it: it is not specified, and its description is dropped

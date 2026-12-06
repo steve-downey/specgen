@@ -1,6 +1,9 @@
 \rSec3[census.syn]{Header \tcode{<census>} synopsis}
 
 \begin{codeblock}
+#define @\libmacro{CENSUS_VERSION}@ 202611L
+#define @\libmacro{CENSUS_WRAP}@(x) (x)
+
 namespace std {
   // \ref{census.types}, types
 
@@ -45,9 +48,13 @@ namespace std {
 
   template<class T> void @\libglobal{function_template}@(T);
 
+  template<> void @\libglobal{function_template}@<int>(int);
+
   template<class T> void @\libglobal{constrained}@(T);
 
-  void @\libglobal{abbreviated}@(any auto);
+  template<@\libconcept{any}@ T> void @\libglobal{constrained_parameter}@(T);
+
+  void @\libglobal{abbreviated}@(@\libconcept{any}@ auto);
 
   void @\libglobal{deleted}@() = delete;
 
@@ -67,7 +74,9 @@ namespace std {
 
   void @\libglobal{no_throw}@() noexcept;
 
-  static void @\libglobal{internal}@();
+  extern "C" void @\libglobal{c_linkage}@();
+
+  void @\libglobal{c_block_function}@();
 
   constexpr int @\libglobal{constexpr_function}@();
 
@@ -95,8 +104,6 @@ namespace std {
 
   inline thread_local int @\libglobal{thread_variable}@ = 0;
 
-  static int @\libglobal{internal_variable}@ = 0;
-
   inline int @\libglobal{array_variable}@[3] = {1, 2, 3};
 
   inline int* @\libglobal{pointer_variable}@ = nullptr;
@@ -109,9 +116,9 @@ namespace std {
 
   template<> inline constexpr bool @\libglobal{variable_template}@<int> = true;
 
-  namespace nested {
-    // \ref{census.nested}, namespaces
+  // \ref{census.nested}, namespaces
 
+  namespace nested {
     void @\libglobal{in_nested}@();
   }
 
@@ -121,8 +128,6 @@ namespace std {
 
   void @\libglobal{in_inline}@();
 
-  void @\libglobal{in_anonymous}@();
-
   namespace @\libglobal{shorthand}@ = nested;
 
   using nested::@\libglobal{in_nested}@;
@@ -130,13 +135,9 @@ namespace std {
   using namespace nested::deeper;
 
   using enum @\libglobal{scoped}@;
-
-  static_assert(sizeof(int) >= 2);
-
-  static_assert(sizeof(int) >= 2, "with a message");
-
-  ;
 }
+
+#define @\libmacro{CENSUS_ADD}@(first_operand, second_operand) ((first_operand) + (second_operand) + (first_operand) * (second_operand) - (second_operand) / (first_operand))
 \end{codeblock}
 
 \rSec3[census.types]{Types}
@@ -263,6 +264,18 @@ template<class T>
 None.
 \end{itemdescr}
 
+\indexlibraryglobal{function_template}%
+\begin{itemdecl}
+template<>
+  void function_template<int>(int);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None, for \tcode{int}.
+\end{itemdescr}
+
 \indexlibraryglobal{constrained}%
 \begin{itemdecl}
 template<class T>
@@ -279,9 +292,21 @@ template<class T>
 None.
 \end{itemdescr}
 
+\indexlibraryglobal{constrained_parameter}%
+\begin{itemdecl}
+template<@\libconcept{any}@ T>
+  void constrained_parameter(T);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
 \indexlibraryglobal{abbreviated}%
 \begin{itemdecl}
-void abbreviated(any auto);
+void abbreviated(@\libconcept{any}@ auto);
 \end{itemdecl}
 
 \begin{itemdescr}
@@ -367,9 +392,20 @@ void no_throw() noexcept;
 None.
 \end{itemdescr}
 
-\indexlibraryglobal{internal}%
+\indexlibraryglobal{c_linkage}%
 \begin{itemdecl}
-static void internal();
+extern "C" void c_linkage();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibraryglobal{c_block_function}%
+\begin{itemdecl}
+void c_block_function();
 \end{itemdecl}
 
 \begin{itemdescr}
@@ -462,17 +498,6 @@ None.
 \indexlibraryglobal{in_inline}%
 \begin{itemdecl}
 void in_inline();
-\end{itemdecl}
-
-\begin{itemdescr}
-\pnum
-\effects
-None.
-\end{itemdescr}
-
-\indexlibraryglobal{in_anonymous}%
-\begin{itemdecl}
-void in_anonymous();
 \end{itemdecl}
 
 \begin{itemdescr}

@@ -3,6 +3,7 @@
 
 #include <beman/specgen/split_inline/rewrite.hpp>
 
+#include <beman/specgen/frontend/declaration_trace.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
 #include <beman/specgen/frontend/docblock_lookup.hpp>
 #include <beman/specgen/frontend/record_members.hpp>
@@ -10,16 +11,12 @@
 #include <beman/specgen/section_markers.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
 
-// GCC reports -Wnonnull from inside LLVM's own headers when it inlines
-// RecursiveASTVisitor::TraverseCXXRecordHelper for ClassScopeMention below;
-// frontend/build_document.cpp explains the false positive. The suppression
-// is scoped to the statements these headers contribute.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wnonnull"
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclCXX.h>
 #include <clang/AST/DeclTemplate.h>
+#include <clang/AST/Expr.h>
+#include <clang/AST/ExprCXX.h>
 #include <clang/AST/RawCommentList.h>
 #include <clang/AST/RecursiveASTVisitor.h>
 #include <clang/AST/Type.h>
@@ -35,7 +32,6 @@
 #include <llvm/ADT/StringRef.h>
 #include <llvm/Support/Casting.h>
 #include <llvm/Support/Error.h>
-#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <array>
@@ -304,6 +300,20 @@ struct Sibling {
     unsigned declared_at = 0;
 };
 
+// The class among `enclosing` that `record` is, when that class is a
+// template or a specialization of one: its bare name there is the injected
+// class name, which out of class scope names the template instead.
+const clang::CXXRecordDecl* enclosing_template(const clang::CXXRecordDecl*                  record,
+                                               std::span<const clang::CXXRecordDecl* const> enclosing) {
+    if (record == nullptr)
+        return nullptr;
+    const auto found = std::ranges::find_if(enclosing, [&](const clang::CXXRecordDecl* e) {
+        return e->getCanonicalDecl() == record->getCanonicalDecl() &&
+               (e->getDescribedClassTemplate() != nullptr || llvm::isa<clang::ClassTemplateSpecializationDecl>(e));
+    });
+    return found == enclosing.end() ? nullptr : *found;
+}
+
 // Whether the written return type names anything an out-of-line return type
 // can not see: a member of the class or of an enclosing one, the injected
 // class name of a class template, a dependent name, or a decltype. Such a
@@ -347,18 +357,79 @@ class ClassScopeMention : public clang::RecursiveASTVisitor<ClassScopeMention> {
         // The class's own name, or an enclosing class's, as a type: the
         // injected class name. For a class template it is not visible before
         // the qualified declarator-id (`optional` there names the template).
-        const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(tag);
-        const bool  is_enclosing_template =
-            record != nullptr && std::ranges::any_of(enclosing_, [&](const clang::CXXRecordDecl* e) {
-                return e->getCanonicalDecl() == record->getCanonicalDecl() &&
-                       (e->getDescribedClassTemplate() != nullptr ||
-                        llvm::isa<clang::ClassTemplateSpecializationDecl>(e));
-            });
-        return is_enclosing_template ? flag() : true;
+        return enclosing_template(llvm::dyn_cast<clang::CXXRecordDecl>(tag), enclosing_) != nullptr ? flag() : true;
     }
 
     std::vector<const clang::CXXRecordDecl*> enclosing_;
     bool                                     found_ = false;
+};
+
+// The uses of an enclosing class template's injected class name, written
+// bare, as source offsets: what a member's own template head says with the
+// class's name. Out of line, the head comes before the qualified
+// declarator-id and is not in the class's scope, so there the bare name is
+// the template and no type (issue #547).
+class InjectedNameUses : public clang::RecursiveASTVisitor<InjectedNameUses> {
+  public:
+    InjectedNameUses(std::vector<const clang::CXXRecordDecl*> enclosing, const Source& src)
+        : enclosing_(std::move(enclosing)), src_(src) {}
+
+    struct Use {
+        unsigned                    begin;
+        unsigned                    end;
+        const clang::CXXRecordDecl* record;
+    };
+    const std::vector<Use>& uses() const { return uses_; }
+
+    bool VisitTagTypeLoc(clang::TagTypeLoc tl) {
+        if (tl.getNameLoc().isMacroID())
+            return true;
+        const clang::CXXRecordDecl* enclosing =
+            enclosing_template(llvm::dyn_cast_or_null<clang::CXXRecordDecl>(tl.getDecl()), enclosing_);
+        if (enclosing != nullptr)
+            uses_.push_back(Use{src_.offset(tl.getNameLoc()), src_.end_of(tl.getNameLoc()), enclosing});
+        return true;
+    }
+
+  private:
+    std::vector<const clang::CXXRecordDecl*> enclosing_;
+    const Source&                            src_;
+    std::vector<Use>                         uses_;
+};
+
+// A name in a member template's own head that only class scope can see: a
+// member of an enclosing class, as a value or as a type. Out of line the head
+// comes before the qualified declarator-id, and neither the bare name nor a
+// qualified one gives a declaration that matches the one in the class, so
+// such a member stays where it is (issue #547).
+class HeadMemberMention : public clang::RecursiveASTVisitor<HeadMemberMention> {
+  public:
+    bool found() const { return found_; }
+
+    bool VisitDeclRefExpr(clang::DeclRefExpr* expr) { return expr->getQualifierLoc() ? true : note(expr->getDecl()); }
+    bool VisitUnresolvedLookupExpr(clang::UnresolvedLookupExpr* expr) {
+        if (expr->getQualifierLoc())
+            return true;
+        return std::ranges::none_of(expr->decls(),
+                                    [](const clang::NamedDecl* d) { return d->getDeclContext()->isRecord(); })
+                   ? true
+                   : flag();
+    }
+    bool VisitTypedefTypeLoc(clang::TypedefTypeLoc tl) { return note(tl.getDecl()); }
+    bool VisitUsingTypeLoc(clang::UsingTypeLoc tl) { return note(tl.getDecl()); }
+    bool VisitTemplateSpecializationTypeLoc(clang::TemplateSpecializationTypeLoc tl) {
+        return note(tl.getTypePtr()->getTemplateName().getAsTemplateDecl());
+    }
+
+  private:
+    bool flag() {
+        found_ = true;
+        return false;
+    }
+    bool note(const clang::NamedDecl* decl) {
+        return decl != nullptr && decl->getDeclContext()->isRecord() ? flag() : true;
+    }
+    bool found_ = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -391,6 +462,7 @@ class Planner {
     void visit_decl(const clang::Decl* decl, const clang::DeclContext* scope, unsigned scope_end) {
         if (decl->isImplicit() || !src_.in_main(decl->getLocation()))
             return;
+        const frontend::DeclarationTrace trace("splitting out", decl, src_.sm());
         if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(decl)) {
             visit_scope(ns, src_.offset(ns->getRBraceLoc()));
             return;
@@ -446,6 +518,7 @@ class Planner {
         const auto member = [&](const clang::Decl* decl) {
             if (decl->isImplicit() || llvm::isa<clang::FriendDecl>(decl))
                 return; // a hidden friend stays, by construction
+            const frontend::DeclarationTrace trace("moving out of its class", decl, src_.sm());
             if (const auto* nested = llvm::dyn_cast<clang::CXXRecordDecl>(decl)) {
                 if (nested->isInjectedClassName() || !nested->isThisDeclarationADefinition())
                     return;
@@ -509,6 +582,11 @@ class Planner {
             return std::nullopt;
         }
 
+        if (const std::optional<std::string> reason = head_needs_class_scope(owner, fn)) {
+            refuse(src_.offset(fn->getLocation()), *reason);
+            return std::nullopt;
+        }
+
         Moved m;
         m.order = decl_begin;
 
@@ -534,6 +612,38 @@ class Planner {
         block += definition_text(owner, fn, decl_begin, tail, body_end, indent);
         m.block = std::move(block);
         return m;
+    }
+
+    // Why a member template's own head can not be written out of line, if it
+    // can not (issue #547). A bare use of its class's name is written as the
+    // class's template-id instead (head_without_defaults), which matches for
+    // a class template; for a partial specialization Clang does not match
+    // it, and a member of the class has no spelling there that matches.
+    std::optional<std::string> head_needs_class_scope(const clang::CXXRecordDecl* owner,
+                                                      const clang::FunctionDecl*  fn) const {
+        const clang::FunctionTemplateDecl* own_tmpl = fn->getDescribedFunctionTemplate();
+        if (own_tmpl == nullptr)
+            return std::nullopt;
+        const clang::TemplateParameterList* params = own_tmpl->getTemplateParameters();
+        HeadMemberMention                   members;
+        InjectedNameUses                    injected(enclosing_records(owner), src_);
+        std::ranges::for_each(*params, [&](const clang::NamedDecl* p) {
+            members.TraverseDecl(const_cast<clang::NamedDecl*>(p));
+            injected.TraverseDecl(const_cast<clang::NamedDecl*>(p));
+        });
+        if (const clang::Expr* rc = params->getRequiresClause()) {
+            members.TraverseStmt(const_cast<clang::Expr*>(rc));
+            injected.TraverseStmt(const_cast<clang::Expr*>(rc));
+        }
+        if (members.found())
+            return "its template head names a member of the class, which no out-of-line template head can name so "
+                   "that the definition matches";
+        if (std::ranges::any_of(injected.uses(), [](const InjectedNameUses::Use& u) {
+                return llvm::isa<clang::ClassTemplatePartialSpecializationDecl>(u.record);
+            }))
+            return "its template head names its class, a partial specialization, which Clang does not match out of "
+                   "line when written as the class's template-id";
+        return std::nullopt;
     }
 
     static bool touches_macro(const clang::Decl* whole, const clang::FunctionDecl* fn, const clang::Stmt* body) {
@@ -570,7 +680,7 @@ class Planner {
         std::ranges::for_each(heads, [&](const std::string& h) { def += h + "\n"; });
         unsigned prefix_begin = decl_begin;
         if (own_tmpl != nullptr) {
-            def += head_without_defaults(own_tmpl->getTemplateParameters()) + "\n";
+            def += head_without_defaults(own_tmpl->getTemplateParameters(), owner) + "\n";
             prefix_begin = src_.offset(fn->getBeginLoc()); // past the member's own head, rebuilt above
         }
         const bool any_head = !heads.empty() || own_tmpl != nullptr;
@@ -729,8 +839,38 @@ class Planner {
     }
 
     // `template <...>` for `params`, default arguments removed and the head's
-    // requires-clause repeated.
-    std::string head_without_defaults(const clang::TemplateParameterList* params) const {
+    // requires-clause repeated. For a member's own head, `owner` is its
+    // class, and a bare use of an enclosing class template's name in the
+    // head is written as that class's template-id (issue #547).
+    std::string head_without_defaults(const clang::TemplateParameterList* params,
+                                      const clang::CXXRecordDecl*         owner = nullptr) const {
+        std::vector<InjectedNameUses::Use> injected;
+        if (owner != nullptr) {
+            InjectedNameUses visitor(enclosing_records(owner), src_);
+            std::ranges::for_each(
+                *params, [&](const clang::NamedDecl* p) { visitor.TraverseDecl(const_cast<clang::NamedDecl*>(p)); });
+            if (const clang::Expr* rc = params->getRequiresClause())
+                visitor.TraverseStmt(const_cast<clang::Expr*>(rc));
+            injected = visitor.uses();
+        }
+        // [b, e) of the source, each injected-name use in it respelled.
+        const auto text = [&](unsigned b, unsigned e) {
+            std::string                        out;
+            unsigned                           cursor = b;
+            std::vector<InjectedNameUses::Use> inside =
+                injected | std::views::filter([&](const auto& u) { return u.begin >= b && u.end <= e; }) |
+                std::ranges::to<std::vector>();
+            std::ranges::sort(inside, {}, &InjectedNameUses::Use::begin);
+            std::ranges::for_each(inside, [&](const InjectedNameUses::Use& u) {
+                if (u.begin < cursor)
+                    return;
+                std::string id = qualifier(u.record);
+                id.resize(id.size() - 2); // the qualifier's `::`
+                out += src_.text(cursor, u.begin) + id;
+                cursor = u.end;
+            });
+            return out + src_.text(cursor, e);
+        };
         const auto one = [&](const clang::NamedDecl* p) {
             const unsigned b     = src_.offset(p->getBeginLoc());
             const unsigned e     = src_.end_of(p->getEndLoc());
@@ -748,14 +888,14 @@ class Planner {
                     break;
                 }
             }
-            return trim(src_.text(b, cut));
+            return trim(text(b, cut));
         };
         std::string head = "template <";
         head += std::views::transform(*params, one) | std::views::join_with(std::string(", ")) |
                 std::ranges::to<std::string>();
         head += ">";
         if (const clang::Expr* rc = params->getRequiresClause())
-            head += "\n    requires " + src_.text(src_.offset(rc->getBeginLoc()), src_.end_of(rc->getEndLoc()));
+            head += "\n    requires " + text(src_.offset(rc->getBeginLoc()), src_.end_of(rc->getEndLoc()));
         return head;
     }
 

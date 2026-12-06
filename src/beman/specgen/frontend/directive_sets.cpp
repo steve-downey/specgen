@@ -89,17 +89,21 @@ const clang::NamedDecl* as_field_or_method(const clang::Decl* member) {
 // third spelling -- a bare `"::"` literal would drag its NUL terminator into
 // the join).
 // The named namespaces enclosing `decl`, outermost first.
-std::vector<const clang::NamespaceDecl*> namespace_chain(const clang::Decl* decl) {
+std::vector<const clang::NamespaceDecl*> namespace_chain_from(const clang::DeclContext* context) {
     std::vector<const clang::NamespaceDecl*> chain;
     // substrate generic algorithm: DeclContext parent-chain walk -- an
     // unfold over a linked structure, not a fold over a range that already
     // exists, same shape as qualifier_namespace_name's NestedNameSpecifier
     // walk (step 07).
-    for (const clang::DeclContext* ctx = decl->getDeclContext(); ctx != nullptr; ctx = ctx->getParent())
+    for (const clang::DeclContext* ctx = context; ctx != nullptr; ctx = ctx->getParent())
         if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(ctx); ns != nullptr && !ns->isAnonymousNamespace())
             chain.push_back(ns);
     std::reverse(chain.begin(), chain.end());
     return chain;
+}
+
+std::vector<const clang::NamespaceDecl*> namespace_chain(const clang::Decl* decl) {
+    return namespace_chain_from(decl->getDeclContext());
 }
 
 std::string join_namespace_names(std::span<const clang::NamespaceDecl* const> chain) {
@@ -128,7 +132,7 @@ std::set<const clang::Decl*> build_omit_set(const std::vector<clang::Decl*>& dec
 
     // Out-of-line function definitions, keyed to their in-class declaration.
     std::set<const clang::Decl*> omit =
-        decls | std::views::transform(as_out_of_line_function) | std::views::filter([](const clang::FunctionDecl* fn) {
+        decls | std::views::transform(function_or_template) | std::views::filter([](const clang::FunctionDecl* fn) {
             return fn != nullptr && fn->isThisDeclarationADefinition() && fn->isOutOfLine();
         }) |
         std::views::filter(is_marked) |
@@ -166,7 +170,7 @@ bool is_namespace_expos_candidate(const clang::Decl* decl) {
     // which made it an `\also` follower and folded its declaration into
     // whatever item preceded it.
     if (const auto* enumeration = llvm::dyn_cast<clang::EnumDecl>(decl))
-        return enumeration->getDeclContext()->isFileContext();
+        return namespace_scope(enumeration->getDeclContext());
     // A specialization of one, which is the same entity as its primary and so
     // shares its disposition (issue #49). The variable-template kinds reach
     // the VarDecl test below on their own; a class-template specialization is
@@ -182,11 +186,11 @@ bool is_namespace_expos_candidate(const clang::Decl* decl) {
     // unnamed class has no name to rewrite.
     if (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(decl))
         return record->getIdentifier() != nullptr && record->getDescribedClassTemplate() == nullptr &&
-               record->getDeclContext()->isFileContext();
+               namespace_scope(record->getDeclContext());
     if (const auto* alias = llvm::dyn_cast<clang::TypeAliasDecl>(decl))
-        return alias->getDeclContext()->isFileContext();
+        return namespace_scope(alias->getDeclContext());
     const auto* variable = llvm::dyn_cast<clang::VarDecl>(decl);
-    return variable != nullptr && variable->getDeclContext()->isFileContext();
+    return variable != nullptr && namespace_scope(variable->getDeclContext());
 }
 
 bool is_defined_record(const clang::Decl* decl) {
@@ -202,7 +206,7 @@ const clang::NamedDecl* as_namespace_entity(const clang::Decl* decl) {
     const bool entity_kind = llvm::isa<clang::ConceptDecl>(decl) || llvm::isa<clang::VarTemplateDecl>(decl) ||
                              llvm::isa<clang::TypeAliasTemplateDecl>(decl) || llvm::isa<clang::TypeAliasDecl>(decl) ||
                              llvm::isa<clang::VarDecl>(decl) || llvm::isa<clang::EnumDecl>(decl);
-    if (!entity_kind || !decl->getDeclContext()->isFileContext())
+    if (!entity_kind || !namespace_scope(decl->getDeclContext()))
         return nullptr;
     return llvm::cast<clang::NamedDecl>(decl);
 }
@@ -311,7 +315,7 @@ DeclarationMaskMap build_mask_map(const std::vector<clang::Decl*>& decls, const 
 
     // Out-of-line function definitions, keyed to their in-class declaration.
     DeclarationMaskMap result =
-        decls | std::views::transform(as_out_of_line_function) | std::views::filter([](const clang::FunctionDecl* fn) {
+        decls | std::views::transform(function_or_template) | std::views::filter([](const clang::FunctionDecl* fn) {
             return fn != nullptr && fn->isThisDeclarationADefinition() && fn->isOutOfLine();
         }) |
         std::views::filter([&](const clang::FunctionDecl* fn) { return marked_target(fn).has_value(); }) |
@@ -432,7 +436,13 @@ SpecifiedNamespaces build_specified_namespace_set(const std::vector<clang::Decl*
 RenderedNamespace rendered_namespace(const clang::Decl*           decl,
                                      const std::set<std::string>& ns_drop_set,
                                      const std::set<std::string>& specified) {
-    const std::vector<const clang::NamespaceDecl*> chain       = namespace_chain(decl);
+    return rendered_namespace_in(decl->getDeclContext(), ns_drop_set, specified);
+}
+
+RenderedNamespace rendered_namespace_in(const clang::DeclContext*    context,
+                                        const std::set<std::string>& ns_drop_set,
+                                        const std::set<std::string>& specified) {
+    const std::vector<const clang::NamespaceDecl*> chain       = namespace_chain_from(context);
     const auto                                     prefix_path = [&chain](std::size_t count) {
         return join_namespace_names(std::span(chain).first(count));
     };
@@ -503,7 +513,7 @@ std::string declarator_qualifier(const clang::NamedDecl*      decl,
         return {};
     // A hidden friend is a namespace function declared in a class body, and
     // the draft writes its itemdecl bare under the class.
-    if (!declared->getDeclContext()->isFileContext() || !declared->getLexicalDeclContext()->isFileContext())
+    if (!namespace_scope(declared->getDeclContext()) || !namespace_scope(declared->getLexicalDeclContext()))
         return {};
     if (static_cast<bool>(declared->getQualifierLoc()))
         return {};
@@ -521,7 +531,7 @@ FreestandingMap build_freestanding_map(const std::vector<clang::Decl*>& decls, c
     };
 
     FreestandingMap result =
-        decls | std::views::transform(as_out_of_line_function) | std::views::filter([](const clang::FunctionDecl* fn) {
+        decls | std::views::transform(function_or_template) | std::views::filter([](const clang::FunctionDecl* fn) {
             return fn != nullptr && fn->isThisDeclarationADefinition() && fn->isOutOfLine();
         }) |
         std::views::filter([&](const clang::FunctionDecl* fn) { return marked_kind(fn).has_value(); }) |
@@ -576,12 +586,12 @@ ConstraintsStated build_constraints_stated(const std::vector<clang::Decl*>& decl
             return false;
         const auto* method = llvm::dyn_cast<clang::CXXMethodDecl>(fn);
         if (method != nullptr ? !method->isOutOfLine()
-                              : !(fn->getDeclContext()->isFileContext() &&
-                                  fn->getLexicalDeclContext()->isFileContext() && has_docblock(fn, sm)))
+                              : !(namespace_scope(fn->getDeclContext()) &&
+                                  namespace_scope(fn->getLexicalDeclContext()) && has_docblock(fn, sm)))
             return false;
         return states(docblock_directives(fn, sm));
     };
-    ConstraintsStated result = decls | std::views::transform(as_out_of_line_function) |
+    ConstraintsStated result = decls | std::views::transform(function_or_template) |
                                std::views::filter(stated_out_of_line) |
                                std::views::transform([](const clang::FunctionDecl* fn) -> const clang::Decl* {
                                    return fn->getFirstDecl()->getCanonicalDecl();

@@ -26,6 +26,19 @@ namespace beman::specgen::frontend {
 // in-class declaration to inherit a group from.
 const clang::FunctionDecl* as_out_of_line_member(const clang::Decl* decl);
 
+// Whether `context` is namespace scope, as a declaration written in it is
+// declared at namespace scope. A linkage specification (`extern "C"`) is a
+// context of its own in Clang's AST but no scope of its own in the language,
+// so it is looked through, as an export declaration is (issue #493).
+bool namespace_scope(const clang::DeclContext* context);
+
+// Whether `decl` is written with internal linkage: in an unnamed namespace, or
+// `static` at namespace scope. Nothing outside the header can name it, so it
+// is the header's own business and the draft specifies none (issue #494).
+// Not Clang's linkage, which also gives a non-inline namespace-scope
+// `constexpr` variable internal linkage; the draft specifies those.
+bool written_internal_linkage(const clang::Decl* decl);
+
 // The function a declaration is, looking through a function template, or
 // null; null in is null out, as from a FriendDecl naming a type.
 const clang::FunctionDecl* function_or_template(const clang::Decl* decl);
@@ -84,13 +97,6 @@ bool redeclared_friend(const clang::Decl* member, const clang::SourceManager& sm
 // the caller-specific predicate (does the docblock say \omit, \expos,
 // \seebelow; does the member carry a real body) stays local to each caller,
 // since that is the part that is not actually shared.
-
-// The out-of-line function a top-level decl defines: itself if a
-// FunctionDecl, or a FunctionTemplateDecl's templated declaration.
-// build_expos_set has no out-of-line case of its own (exposition-only
-// applies only to members), so only build_omit_set and build_seebelow_map
-// use this.
-const clang::FunctionDecl* as_out_of_line_function(const clang::Decl* decl);
 
 // A specialization and the primary it specializes, or {decl, nullptr} when
 // `decl` specializes nothing. Partial and explicit alike: the partial kinds

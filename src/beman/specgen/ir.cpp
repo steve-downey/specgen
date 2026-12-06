@@ -10,6 +10,7 @@
 #include <beman/specgen/foundation/enumeration.hpp>
 
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 #include <array>
 #include <map>
@@ -81,6 +82,9 @@ inline constexpr auto kSpanKindNames =
                                 foundation::is<SpanKind::CodeSubscript>("code-subscript"sv),
                                 foundation::is<SpanKind::Math>("math"sv),
                                 foundation::is<SpanKind::Ordinal>("ordinal"sv),
+                                foundation::is<SpanKind::ConceptName>("concept"sv),
+                                foundation::is<SpanKind::ConceptDefinition>("concept-definition"sv),
+                                foundation::is<SpanKind::Macro>("macro"sv),
                                 foundation::is<SpanKind::Ellipsis>("ellipsis"sv));
 
 inline constexpr auto kLayoutHintNames =
@@ -245,6 +249,25 @@ std::vector<Node> all_marked(std::vector<Node> nodes, Change change) {
 }
 
 namespace {
+// What `walker` finds in a list: for each item, its own paragraph when
+// `Leaf` is a paragraph, then what the same walker finds in the blocks after
+// it. Each walker passes itself, so a list item keeps the caller's choice
+// about informative blocks, and its code is read as a body's is (issue #469).
+template <class Leaf, class Walker>
+std::vector<const Leaf*> list_leaves(const Itemize& list, const Walker& walker) {
+    return list.items | std::views::transform([&walker](const ListItem& item) {
+               std::vector<const Leaf*> leaves;
+               if constexpr (std::same_as<Leaf, Paragraph>)
+                   leaves.push_back(&item.text);
+               leaves.append_range(item.blocks | std::views::transform([&walker](const BodyBlock& block) {
+                                       return std::visit(walker, block);
+                                   }) |
+                                   std::views::join);
+               return leaves;
+           }) |
+           std::views::join | std::ranges::to<std::vector>();
+}
+
 struct LeafParagraphs {
     std::vector<const Paragraph*> operator()(const BodyParagraph& p) const;
     std::vector<const Paragraph*> operator()(const Itemize& list) const;
@@ -263,18 +286,8 @@ struct LeafParagraphs {
 };
 
 std::vector<const Paragraph*> LeafParagraphs::operator()(const BodyParagraph& p) const { return {&p.text}; }
-
-// An item's own paragraph, then the leaves of the blocks after it.
 std::vector<const Paragraph*> LeafParagraphs::operator()(const Itemize& list) const {
-    return list.items | std::views::transform([this](const ListItem& item) {
-               std::vector<const Paragraph*> leaves{&item.text};
-               leaves.append_range(item.blocks | std::views::transform([this](const BodyBlock& block) {
-                                       return std::visit(*this, block);
-                                   }) |
-                                   std::views::join);
-               return leaves;
-           }) |
-           std::views::join | std::ranges::to<std::vector>();
+    return list_leaves<Paragraph>(list, *this);
 }
 
 std::vector<const Paragraph*> LeafParagraphs::operator()(const Table2D& t) const {
@@ -302,6 +315,7 @@ std::vector<const CodeText*>  informative_code(const InformativeBody& body);
 struct BlockParagraphs : LeafParagraphs {
     using LeafParagraphs::operator();
     bool                          include_informative;
+    std::vector<const Paragraph*> operator()(const Itemize& list) const { return list_leaves<Paragraph>(list, *this); }
     std::vector<const Paragraph*> operator()(const EquivalentTo&) const;
     std::vector<const Paragraph*> operator()(const Note& note) const;
     std::vector<const Paragraph*> operator()(const Example& example) const;
@@ -316,13 +330,16 @@ std::vector<const Paragraph*> BlockParagraphs::operator()(const Example& example
 
 struct LeafCode {
     std::vector<const CodeText*> operator()(const BodyParagraph&) const;
-    std::vector<const CodeText*> operator()(const Itemize&) const;
+    std::vector<const CodeText*> operator()(const Itemize& list) const { return list_leaves<CodeText>(list, *this); }
     std::vector<const CodeText*> operator()(const Table2D&) const;
     std::vector<const CodeText*> operator()(const Table1D&) const;
     std::vector<const CodeText*> operator()(const AuthoredCode& code) const;
+    // A list item's blocks are a description body's (issue #389).
+    std::vector<const CodeText*> operator()(const EquivalentTo& code) const { return {&code.code}; }
+    std::vector<const CodeText*> operator()(const Note& note) const { return informative_code(note.body); }
+    std::vector<const CodeText*> operator()(const Example& example) const { return informative_code(example.body); }
 };
 std::vector<const CodeText*> LeafCode::operator()(const BodyParagraph&) const { return {}; }
-std::vector<const CodeText*> LeafCode::operator()(const Itemize&) const { return {}; }
 std::vector<const CodeText*> LeafCode::operator()(const Table2D&) const { return {}; }
 std::vector<const CodeText*> LeafCode::operator()(const Table1D&) const { return {}; }
 std::vector<const CodeText*> LeafCode::operator()(const AuthoredCode& code) const { return {&code.code}; }
@@ -330,11 +347,10 @@ std::vector<const CodeText*> LeafCode::operator()(const AuthoredCode& code) cons
 struct BlockCode : LeafCode {
     using LeafCode::operator();
     bool                         include_informative;
-    std::vector<const CodeText*> operator()(const EquivalentTo& code) const;
+    std::vector<const CodeText*> operator()(const Itemize& list) const { return list_leaves<CodeText>(list, *this); }
     std::vector<const CodeText*> operator()(const Note& note) const;
     std::vector<const CodeText*> operator()(const Example& example) const;
 };
-std::vector<const CodeText*> BlockCode::operator()(const EquivalentTo& code) const { return {&code.code}; }
 std::vector<const CodeText*> BlockCode::operator()(const Note& note) const {
     return include_informative ? informative_code(note.body) : std::vector<const CodeText*>{};
 }

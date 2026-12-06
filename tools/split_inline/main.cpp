@@ -9,6 +9,7 @@
 #include <beman/specgen/split_inline/rewrite.hpp>
 
 #include <beman/specgen/frontend/compile_args.hpp>
+#include <beman/specgen/frontend/crash_handler.hpp>
 #include <beman/specgen/frontend/parse_header.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
 
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdio>
+#include <format>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -244,6 +246,13 @@ std::optional<Arguments> parse_arguments(const std::vector<std::string>& argv, i
 } // namespace
 
 int main(int argc, char** argv) {
+    beman::specgen::frontend::install_crash_handler(
+        argv[0],
+        std::format(
+            "split_inline {} (git {}) crashed. To report it, include this output and the header it was run on;\n"
+            "the release's split_inline.debug asset resolves the offsets below.\n",
+            kVersion,
+            kGitCommit));
     const std::vector<std::string> argv_strings(argv + 1, argv + argc);
     int                            status = 0;
     const std::optional<Arguments> parsed = parse_arguments(argv_strings, status);

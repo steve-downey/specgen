@@ -1361,6 +1361,24 @@ specgen_add_golden(
     EXPECTED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/nested_namespace"
 )
 
+# A declaration written with internal linkage, `static` or in an unnamed
+# namespace, is not specified (issue #494): the synopsis leaves it out, and a
+# description on one is dropped with a Warning.
+specgen_add_golden(
+    internal_linkage_diagnostics
+    MODE diagnose
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_internal_linkage.hpp"
+)
+
+# A `\specified` docblock on a `#define` that says more than `\specified`, and
+# a specified macro outside every header synopsis region (issue #494).
+specgen_add_golden(
+    specified_macro_diagnostics
+    MODE diagnose
+    EXPECT_EXIT 1
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_specified_macro_diagnostics.hpp"
+)
+
 # `\specified` misplaced (issue #209): on a function, beside another marker
 # on a namespace, and with description text on a namespace -- each an Error
 # naming what the marker accepts, in file order.
@@ -3290,13 +3308,6 @@ specgen_add_golden(
 specgen_add_golden(
     namespace_attributes_latex
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/namespace_attributes/expected.json"
-)
-# The kinds that cannot be described at all (issue #493): their reports.
-specgen_add_golden(
-    census_unattached
-    MODE diagnose
-    EXPECT_EXIT 1
-    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_census_unattached.hpp"
 )
 
 # Specifiers spelled through macros are written as they expand (issue #349).

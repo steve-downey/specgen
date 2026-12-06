@@ -423,7 +423,10 @@ back to name match within the class's fragments only):
   - a gathered header synopsis (§3.4) opens a `namespace views { ... }` block for a run of
     declarations in one rendered namespace and closes it when source order leaves it, the
     shape of [ranges.syn] and of [time.syn]'s re-opened `chrono` blocks; a `\ref` group
-    header between declarations goes with the declaration it heads; a rendered path of
+    header between declarations goes into the block it was written in, so one written
+    above `namespace views {` heads the block from outside it, as [range.all]'s does in
+    [ranges.syn], and one written as the block's first line is inside it, as most of the
+    draft's are (issue #494); a rendered path of
     several components writes one `namespace a::b {` block, an inline namespace keeps its
     `inline`;
   - a class synopsis in a rendered namespace encloses as `namespace std::whatwg {`, the
@@ -1109,6 +1112,18 @@ have no independent item description.
   migrating draft form both prints and indexes the covered name: an empty
   payload renders `\libglobal`, and an enclosing-class payload renders
   `\libmember`. Non-draft backends preserve the covered name and drop the index.
+- A concept named in code is a `concept` span, which the draft backend renders
+  `\libconcept`, and a concept's own name in its itemdecl is a
+  `concept-definition` span, rendered `\deflibconcept`, which is the concept's
+  index entry, so that item has no `\indexlibraryglobal` (issue #539). The
+  draft's build fails on a concept name in code without one. An
+  exposition-only concept stays an `exposid` span.
+- A macro a header synopsis specifies, a `#define` with a `//! \specified`
+  docblock directly above it, is a `macro` span on its name, which the draft
+  backend renders `\libmacro`. The region writes it outside `namespace std`
+  in source order, closing the enclosure before it and opening it again after
+  it, as [cstddef.syn] writes `#define NULL`; every macro without the marker
+  is the implementation's own and stays out (issue #494).
 - Derive only editorial categories determined by AST identity. Constructors and
   destructors use their enclosing class; ordinary methods and documented
   in-class aliases are members; namespace functions, including hidden friends,
@@ -1288,7 +1303,8 @@ There are exactly three backends, and **adding wording to one means adding it to
   list item's blocks (`ir::ListItem::blocks`, a description body, so a nested list, a note
   and an example among them) directly after its
   `\item` line; all eight
-  `\indexlibrary…` itemdecl forms and the `\libglobal`/`\libmember` synopsis spans.
+  `\indexlibrary…` itemdecl forms and the `\libglobal`/`\libmember` synopsis spans,
+  and `\libconcept`/`\deflibconcept`/`\libmacro` in code.
   A change mark (§7) renders in `macros.tex`'s own vocabulary: a marked node or element in
   `addedblock` / `removedblock`, a prose run as `\added{...}` / `\removed{...}` with the mark
   inside each `\tcode` in it (`\tcode{\removed{x}}`, since wg21-latex's marks are ulem's and
@@ -1430,10 +1446,11 @@ written against ([backend-direct-algebra](decisions/backend-direct-algebra.md),
   writing one convention have to write it once. The blocks are not org src blocks: a src
   block's text is the exporter's to route rather than to read, and `{{{macro}}}` or `@…@`
   inside one would break `c++-ts-mode`.
-- `LibraryIndex` is the sole byte-level exception to that block-interior identity: org
-  preserves the covered name without the LaTeX `\libglobal`/`\libmember` wrapper, because
-  paper fragments do not build the draft index. Mpark likewise keeps the covered name and
-  drops the index effect.
+- `LibraryIndex`, the two concept spans and the macro span are the byte-level exceptions to that
+  block-interior identity: org preserves the covered name without the LaTeX
+  `\libglobal`/`\libmember`/`\libconcept`/`\deflibconcept`/`\libmacro` wrapper, because paper
+  fragments do not build the draft index and wg21org's code escapes model none of them.
+  Mpark likewise keeps the covered name and drops the index effect.
 - Out in org prose `@…@` is inert (it is a listings option), so a code inline carrying a
   span (or a literal `~`, which org's `~code~` cannot escape) leaves org for an
   paired `@@latex:…@@@@html:…@@` export snippets; every other inline is org-native.
@@ -1606,6 +1623,10 @@ Warning stop the render as an Error does, and a Note never fails a run.
    and one with no description is the ordinary undescribed itemdecl; carrying neither renders
    as nothing at all, which is the same silent drop as the check above in the shape that
    leaves no blank box to notice it by.
+9. **Label spelling** (Warning): a section's or table's stable name holding anything but
+   lowercase letters, digits and dots. It becomes a `\label` in the LaTeX backend, and the
+   draft's own build (`tools/check-output.sh`, "bad label") fails on any other spelling, so the
+   wording would not survive being pasted into the draft (issue #467).
 
 Validator metadata on a Constraints or Mandates element may include explicit
 `\covers [!]predicate` claims (decision `explicit-constraint-coverage`).
@@ -1842,8 +1863,9 @@ The build assembles the tool from these components, each following the shared CM
 - **Section markers** — `section_markers.hpp`/`.cpp`. The `/// END [stable]` fence and
   the `// \ref{stable}` group comment, as scans over raw comment text. Clang-free.
 - **Qualifiers** — `frontend/qualifiers.hpp`/`.cpp`. §3.5's reference-resolved namespace
-  mapping: `namespace_qualifier_edits`, and `expos_uses` for the uses of namespace-scope
-  exposition-only declarations.
+  mapping: `namespace_qualifier_edits`, and `marked_uses` for the uses of namespace-scope
+  exposition-only declarations and of every other concept, each with the span kind it
+  takes.
 - **Docblock lookup** — `frontend/docblock_lookup.hpp`/`.cpp`. A line's comment vocabulary
   (§1), where markup starts in a merged comment, the comment attached to a declaration,
   and its directives and findings.
@@ -1912,8 +1934,13 @@ The build assembles the tool from these components, each following the shared CM
 - **Front-end link probe** — `frontend/smoke_check.hpp`/`.cpp`. `smoke_check` parses a
   snippet and runs clang-format, proving both LLVM surfaces are in the binary.
 - **Crash handler** — `frontend/crash_handler.hpp`/`.cpp`. `install_crash_handler` puts
-  LLVM's stack trace behind a banner naming the build. In the front-end library because
-  that is where LLVM is reachable.
+  LLVM's stack trace behind a banner naming the build, and switches on LLVM's pretty
+  stack trace. In the front-end library because that is where LLVM is reachable.
+- **Declaration trace** — `frontend/declaration_trace.hpp`/`.cpp`. A `DeclarationTrace`
+  on the stack says, in a crash report, which declaration the front end was working on
+  and what it was doing to it. One is live in `classify`, in `extract_synopsis` and per
+  member in class synopsis extraction, the roster and in-class attachment, and in
+  split_inline's walks.
 - **Driver** — `tools/specgen/main.cpp`. The §2 CLI: `generate` (`--emit-ir` or the
   single-pass render), `render` (`--from-ir`), the wording options both share
   (`--backend`, `--validate`, `--split`/`--root`, `--paper`, `--depfile`/`--dep-target`,

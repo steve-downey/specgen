@@ -3,6 +3,7 @@
 
 #include <beman/specgen/backend/draft_edit.hpp>
 
+#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/backend/draft_spans.hpp>
 #include <beman/specgen/backend/latex.hpp>
 #include <beman/specgen/diagnostic.hpp>
@@ -42,7 +43,7 @@ struct Token {
     const ir::Span* span  = nullptr;
 };
 
-bool is_word(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; }
+using foundation::is_identifier_char;
 bool is_space(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
 
 std::vector<Token> tokens_of(const ir::CodeText& code) {
@@ -66,9 +67,10 @@ std::vector<Token> tokens_of(const ir::CodeText& code) {
             continue;
         }
         std::size_t end = i + 1;
-        if (is_word(text[i])) {
+        if (is_identifier_char(text[i])) {
             // substrate generic algorithm: a cursor scan over a word.
-            while (end < text.size() && is_word(text[end]) && (span == code.spans.end() || end < span->begin))
+            while (end < text.size() && is_identifier_char(text[end]) &&
+                   (span == code.spans.end() || end < span->begin))
                 ++end;
         }
         out.push_back({i, end, nullptr});

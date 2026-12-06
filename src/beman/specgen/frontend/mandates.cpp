@@ -9,12 +9,6 @@
 #include <beman/specgen/frontend/constraints.hpp>
 #include <beman/specgen/frontend/requires_clauses.hpp>
 
-// GCC reports -Wnonnull from inside LLVM's own headers when it inlines
-// RecursiveASTVisitor::TraverseCXXRecordHelper for AliasUses below;
-// build_document.cpp explains the false positive. The suppression is scoped
-// to the statements these headers contribute.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wnonnull"
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
@@ -29,7 +23,6 @@
 #include <clang/Basic/SourceManager.h>
 #include <clang/Lex/Lexer.h>
 #include <llvm/Support/Casting.h>
-#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <cstddef>
@@ -176,9 +169,7 @@ std::optional<beman::specgen::ir::DescriptionElement> derive_mandates(const clan
     if (leaves.empty())
         return std::nullopt;
 
-    const std::vector<ir::Paragraph> paragraphs =
-        leaves | std::views::transform([&](const clang::Expr* leaf) { return phrase_conjunct(leaf, cc); }) |
-        std::ranges::to<std::vector<ir::Paragraph>>();
+    const std::vector<ir::Paragraph> paragraphs = phrase_conjuncts(leaves, cc);
 
     ir::DescriptionElement element;
     element.kind      = ir::ElementKind::Mandates;

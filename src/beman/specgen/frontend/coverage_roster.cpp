@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/coverage_roster.hpp>
 
+#include <beman/specgen/frontend/declaration_trace.hpp>
 #include <beman/specgen/document_build.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
@@ -75,7 +76,8 @@ build_roster(const clang::CXXRecordDecl*                                     rec
     // first-match-wins ladder per member. A views pipeline would have to
     // reproduce the whole ladder inside its projection.
     for (const RealRecordMember& real_member : real_record_members(record)) {
-        const clang::Decl* member = real_member.decl;
+        const clang::Decl*     member = real_member.decl;
+        const DeclarationTrace trace("listing in its class's roster", member, sm);
         if (llvm::isa<clang::AccessSpecDecl>(member))
             continue;
         // A friend declaration of a function declared at namespace scope is

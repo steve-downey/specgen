@@ -7,9 +7,11 @@ artifacts the tests compare against. Rationale for the toolchain choices lives u
 ## Prerequisites
 
 - **GCC 16.** The language floor is C++26 (see
-  [decisions/cxx26-baseline.md](decisions/cxx26-baseline.md)); if the default `g++` is
-  older, point the build at a newer one (the Makefile lane resolves
-  `make TOOLCHAIN=<name>` to `cmake/<name>-toolchain.cmake`).
+  [decisions/cxx26-baseline.md](decisions/cxx26-baseline.md)), and configuring with an
+  older GCC fails rather than going ahead. If the default `g++` is older, point the
+  build at a newer one: the Makefile lane resolves `make TOOLCHAIN=gcc-16` to
+  `cmake/gcc-16-toolchain.cmake`, and a preset takes the same file as
+  `-DCMAKE_TOOLCHAIN_FILE=cmake/gcc-16-toolchain.cmake`, in a fresh build directory.
 - **LLVM/Clang development packages.** The Clang front end is required:
   `find_package(Clang REQUIRED)` is unconditional, and there is no Clang-free
   configuration.
@@ -272,6 +274,17 @@ workflow runs them the same way a local build does:
   empty directory: `--version`, `generate` on `tools/release/smoke/smoke.hpp`
   (which includes the host's `<cstddef>` and `<optional>`), and the
   `--emit-ir` / `render --from-ir` round trip.
+- `consumers.sh <staged dir> [<clang argument>...]` runs `specgen generate` and
+  `split_inline` over the headers specgen's consumers write, snapshotted under
+  `tools/release/consumers/<consumer>/` with a `consumer.txt` naming the commit,
+  the Clang arguments and the headers (issue #534). Only a signal fails it; a
+  finding or an exit of 1 is reported and is the consumer's business. It runs
+  in the build image only, since the headers need a C++26 standard library.
+  `consumers/refresh.sh <consumer> <checkout> <commit>` retakes a snapshot: the
+  include closure of its headers at that commit, as `$CXX -M` finds it, with any
+  generated file the commit lacks kept. The snapshots are fixtures of the
+  release check, not of the test suite, which stays hermetic (decision
+  `hermetic-corpus`).
 - `build-wheel.sh <staged dir> <out>` packages the staged tree as the
   `beman-specgen` wheel (`packaging/pypi/`, built with scikit-build-core; it
   compiles nothing) and has `auditwheel repair` tag it `manylinux_2_34_x86_64`,

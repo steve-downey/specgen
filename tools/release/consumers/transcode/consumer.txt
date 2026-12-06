@@ -1,0 +1,6 @@
+# The headers beman.transcode writes wording from, as of the commit below.
+repository https://github.com/steve-downey/transcode
+commit cf32117cfd2eb78cd8f3efb012b51a1b31697f70
+args -std=c++2c -Iinclude
+header include/beman/transcode/transcode.hpp
+header include/beman/transcode/null_term.hpp

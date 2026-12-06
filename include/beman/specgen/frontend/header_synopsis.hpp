@@ -66,7 +66,10 @@ void append_synopsis_code(beman::specgen::ir::CodeText& out, beman::specgen::ir:
 // run and opens the next, which is [time.syn]'s, in source order. A structure
 // comment -- a `\ref` group header, a verbatim payload -- is deferred to the
 // run of the declaration that follows it, where the draft writes a group
-// header, else to the top level at the end.
+// header, else to the top level at the end. A macro the region specifies is
+// written outside the outer namespace, in source order, as the draft writes
+// [cstddef.syn]'s `#define NULL`: the outer block closes before it and opens
+// again after it, and consecutive macros share their lines (issue #494).
 //
 // Clang-free, so the open/close sequence is unit-tested on synthetic
 // fragments rather than through a parse.
@@ -75,17 +78,31 @@ class NamespaceRuns {
     // A declaration's code, in the nested namespace `definition` names;
     // empty for `std` itself.
     void append(beman::specgen::ir::CodeText part, std::string_view definition);
-    void append_comment(beman::specgen::ir::CodeText part);
-    // The assembled code; the runs are closed and the object is spent.
-    beman::specgen::ir::CodeText finish();
+    // A comment, written in the nested namespace `definition` names. It waits
+    // for the next declaration, and then goes where it was written: into the
+    // block that is closing, into the one that is opening, or between them
+    // (issue #494).
+    void append_comment(beman::specgen::ir::CodeText part, std::string_view definition);
+    // A `#define`, outside every namespace.
+    void append_macro(beman::specgen::ir::CodeText part);
+    // The assembled code, each stretch between macros enclosed in `outer`
+    // when it is not empty; the runs are closed and the object is spent.
+    beman::specgen::ir::CodeText finish(std::string_view outer = {});
 
   private:
     void flush();
+    // The waiting comments placed and the open runs closed, into out_.
+    void close_runs();
 
-    beman::specgen::ir::CodeText out_;
-    beman::specgen::ir::CodeText run_;
-    beman::specgen::ir::CodeText deferred_;
-    std::string                  current_;
+    struct Segment {
+        beman::specgen::ir::CodeText code;
+        bool                         macro = false;
+    };
+    std::vector<Segment>                                              closed_;
+    beman::specgen::ir::CodeText                                      out_;
+    beman::specgen::ir::CodeText                                      run_;
+    std::vector<std::pair<beman::specgen::ir::CodeText, std::string>> deferred_;
+    std::string                                                       current_;
 };
 
 // How a declaration gathered into a header synopsis is written, apart from

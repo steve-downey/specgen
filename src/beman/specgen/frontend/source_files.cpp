@@ -20,12 +20,6 @@
 #include <beman/specgen/frontend/record_members.hpp>
 #include <beman/specgen/frontend/classify.hpp>
 
-// GCC reports -Wnonnull from inside LLVM's own headers when it inlines
-// CXXRecordDecl's friend iterator into friend_keyword below; it is the false
-// positive build_document.cpp explains. The suppression is scoped to the
-// statements these headers contribute.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wnonnull"
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
@@ -43,7 +37,6 @@
 #include <clang/Lex/Lexer.h>
 #include <clang/Lex/Token.h>
 #include <llvm/Support/Casting.h>
-#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <array>
@@ -187,7 +180,7 @@ std::expected<SourceHarvest, BuildFailure> harvest_source_file(const SourceFile&
     for (const clang::Decl* decl : source_decls) {
         if (!has_docblock(decl, sm))
             continue;
-        const clang::FunctionDecl* fn    = as_out_of_line_function(decl);
+        const clang::FunctionDecl* fn    = function_or_template(decl);
         const std::string          named = llvm::isa<clang::NamedDecl>(decl)
                                                ? llvm::cast<clang::NamedDecl>(decl)->getQualifiedNameAsString()
                                                : std::string{"this declaration"};

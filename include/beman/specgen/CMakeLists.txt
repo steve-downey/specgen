@@ -18,6 +18,7 @@ if(BEMAN_SPECGEN_USE_MODULES)
                     document_build.hpp
                     foundation/enumeration.hpp
                     foundation/fold_left_short.hpp
+                    foundation/identifier.hpp
                     foundation/monoid.hpp
                     foundation/overloaded.hpp
                     fragments.hpp
@@ -48,6 +49,7 @@ else()
                     document_build.hpp
                     foundation/enumeration.hpp
                     foundation/fold_left_short.hpp
+                    foundation/identifier.hpp
                     foundation/monoid.hpp
                     foundation/overloaded.hpp
                     fragments.hpp
