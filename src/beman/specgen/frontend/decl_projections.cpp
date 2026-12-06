@@ -42,6 +42,21 @@ const clang::FunctionDecl* as_out_of_line_member(const clang::Decl* decl) {
 
 bool namespace_scope(const clang::DeclContext* context) { return context->getRedeclContext()->isFileContext(); }
 
+bool written_internal_linkage(const clang::Decl* decl) {
+    if (decl->isInAnonymousNamespace())
+        return true;
+    if (!namespace_scope(decl->getDeclContext()))
+        return false;
+    if (const clang::FunctionDecl* fn = function_or_template(decl))
+        return fn->getStorageClass() == clang::SC_Static;
+    const clang::Decl* templated = decl;
+    if (const auto* var_template = llvm::dyn_cast<clang::VarTemplateDecl>(decl))
+        templated = var_template->getTemplatedDecl();
+    if (const auto* var = llvm::dyn_cast<clang::VarDecl>(templated))
+        return var->getStorageClass() == clang::SC_Static;
+    return false;
+}
+
 const clang::FunctionDecl* function_or_template(const clang::Decl* decl) {
     if (const auto* fn = llvm::dyn_cast_or_null<clang::FunctionDecl>(decl))
         return fn;

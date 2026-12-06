@@ -3,11 +3,9 @@
 
 // A census of namespace-scope declarations (issue #484), the companion of
 // spec_census_members.hpp: one of every kind of declaration a namespace can
-// hold, in a header synopsis, with each function described. Like its
-// companion it tests no feature; it is the kinds no feature has needed yet.
-//
-// Known to be wrong today, and pinned as it is:
-//   - the unnamed namespace's function (issue #494).
+// hold, in a header synopsis, with each function a program can name from
+// another translation unit described. Like its companion it tests no
+// feature; it is the kinds no feature has needed yet.
 //
 // The explicit specialization of a function template and the functions with
 // a linkage specification were not specified at all until issue #493; a
@@ -225,7 +223,7 @@ inline auto trailing() -> int { return 0; }
 //! \effects None.
 inline void no_throw() noexcept {}
 
-//! \effects None.
+// Internal linkage: not specified, so not described (issue #494).
 static void internal() {}
 
 //! \effects None.
@@ -274,7 +272,7 @@ inline void in_inline() {}
 } // namespace v1
 
 namespace {
-//! \effects None.
+// Internal linkage: not specified, so not described (issue #494).
 void in_anonymous() {}
 } // namespace
 } // namespace census

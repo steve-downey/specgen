@@ -549,6 +549,26 @@ std::optional<db::DocEvent> sourced_function_item(const RawItem& ev, const UnitC
 
 // An out-of-line member of an `\omit`ted class is left out with its class
 // (issue #433).
+// A declaration written with internal linkage is not specified at all (issue
+// #494). Its description is dropped, and saying so is a Warning: the author
+// wrote it, and only the author knows whether the linkage or the description
+// is the mistake.
+std::optional<db::DocEvent> internal_linkage_entity(const RawItem& ev, const UnitContext& unit) {
+    if (!written_internal_linkage(ev.decl))
+        return std::nullopt;
+    if (!has_docblock(ev.decl, unit.code.sm) ||
+        suppresses_generated_entity(docblock_directives(ev.decl, unit.code.sm)))
+        return db::Ignored{};
+    const auto* named = llvm::dyn_cast<clang::NamedDecl>(ev.decl);
+    return db::Ignored{{db::Diagnostic{
+        beman::specgen::Severity::Warning,
+        document_line(unit.code.sm, unit.doc, ev.offset),
+        std::format("`{}` has internal linkage, so nothing outside the header can name it: it is not specified, "
+                    "and its description is dropped",
+                    named != nullptr ? named->getNameAsString() : std::string(ev.decl->getDeclKindName())),
+        diagnostic_file_name(unit.code.sm, unit.code.sm.getFileID(unit.code.sm.getFileLoc(ev.decl->getBeginLoc())))}}};
+}
+
 std::optional<db::DocEvent> omitted_class_member(const RawItem& ev, const UnitContext& unit) {
     if (member_of_omitted_class(ev.decl, unit.code.sm))
         return db::Ignored{};
@@ -626,8 +646,9 @@ db::DocEvent classify(const RawItem& ev, const UnitContext& unit) {
     // can be a documented item, and a class is a synopsis before anything
     // that reads it as an ordinary declaration.
     using Rule = std::optional<db::DocEvent> (*)(const RawItem&, const UnitContext&);
-    static constexpr std::array<Rule, 6> rules{
+    static constexpr std::array<Rule, 7> rules{
         namespace_expos_synopsis,
+        internal_linkage_entity,
         namespace_entity_item,
         record_synopsis,
         class_template_synopsis,
