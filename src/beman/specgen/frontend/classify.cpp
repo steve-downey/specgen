@@ -157,7 +157,7 @@ beman::specgen::document_build::DocEvent classify_record_declaration(const clang
 // they arrived as items of their own, an undocumented run of them as one
 // empty item of everyone's signatures.
 bool member_of_omitted_class(const clang::Decl* decl, const clang::SourceManager& sm) {
-    const clang::FunctionDecl* fn = as_out_of_line_function(decl);
+    const clang::FunctionDecl* fn = function_or_template(decl);
     if (fn == nullptr)
         return false;
     // substrate generic algorithm: a walk up a parent chain, which no range
@@ -587,7 +587,7 @@ db::DocEvent function_item(const RawItem& ev, const UnitContext& unit) {
                 // function's wording (design §3.3). A deduction guide is a
                 // FunctionDecl that can never have one, so it stays with the
                 // unsupported-kind report.
-                const clang::FunctionDecl* fn = as_out_of_line_function(ev.decl);
+                const clang::FunctionDecl* fn = function_or_template(ev.decl);
                 std::string message = fn != nullptr && !llvm::isa<clang::CXXDeductionGuideDecl>(fn)
                                           ? "a documented function declaration produces no wording; markup belongs at "
                                             "the definition, which places a function's wording (design §3.3)"
@@ -609,11 +609,7 @@ db::DocEvent function_item(const RawItem& ev, const UnitContext& unit) {
 } // namespace
 
 const clang::FunctionDecl* declared_free_function(const clang::Decl* decl) {
-    const clang::FunctionDecl* fn = llvm::dyn_cast_or_null<clang::FunctionDecl>(decl);
-    if (fn == nullptr) {
-        if (const auto* tmpl = llvm::dyn_cast_or_null<clang::FunctionTemplateDecl>(decl))
-            fn = tmpl->getTemplatedDecl();
-    }
+    const clang::FunctionDecl* fn = function_or_template(decl);
     if (fn == nullptr || llvm::isa<clang::CXXMethodDecl>(fn) || fn->isThisDeclarationADefinition() ||
         !namespace_scope(fn->getDeclContext()) || !namespace_scope(fn->getLexicalDeclContext()))
         return nullptr;

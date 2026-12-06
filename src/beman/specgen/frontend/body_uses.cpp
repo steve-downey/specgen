@@ -164,7 +164,7 @@ std::vector<beman::specgen::ir::BodyUse> collect_unextracted_uses(const std::vec
     const auto bodies = [&sm](const clang::FunctionDecl* fn) { return has_unextracted_body(fn, sm); };
 
     // Out-of-line function definitions.
-    std::vector<const clang::FunctionDecl*> functions = decls | std::views::transform(as_out_of_line_function) |
+    std::vector<const clang::FunctionDecl*> functions = decls | std::views::transform(function_or_template) |
                                                         std::views::filter(bodies) |
                                                         std::ranges::to<std::vector<const clang::FunctionDecl*>>();
 

@@ -210,14 +210,6 @@ bool is_first_declaration(const clang::Decl* decl, const clang::SourceManager& s
     return true;
 }
 
-const clang::FunctionDecl* as_out_of_line_function(const clang::Decl* decl) {
-    if (const auto* fn = llvm::dyn_cast<clang::FunctionDecl>(decl))
-        return fn;
-    if (const auto* ft = llvm::dyn_cast<clang::FunctionTemplateDecl>(decl))
-        return ft->getTemplatedDecl();
-    return nullptr;
-}
-
 std::pair<const clang::Decl*, const clang::Decl*> specialized_primary(const clang::Decl* decl) {
     if (const auto* record = llvm::dyn_cast<clang::ClassTemplateSpecializationDecl>(decl))
         return {decl, record->getSpecializedTemplate()};

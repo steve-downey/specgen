@@ -91,13 +91,6 @@ bool redeclared_friend(const clang::Decl* member, const clang::SourceManager& sm
 // \seebelow; does the member carry a real body) stays local to each caller,
 // since that is the part that is not actually shared.
 
-// The out-of-line function a top-level decl defines: itself if a
-// FunctionDecl, or a FunctionTemplateDecl's templated declaration.
-// build_expos_set has no out-of-line case of its own (exposition-only
-// applies only to members), so only build_omit_set and build_seebelow_map
-// use this.
-const clang::FunctionDecl* as_out_of_line_function(const clang::Decl* decl);
-
 // A specialization and the primary it specializes, or {decl, nullptr} when
 // `decl` specializes nothing. Partial and explicit alike: the partial kinds
 // derive from these, so one cast each covers both (issue #49).

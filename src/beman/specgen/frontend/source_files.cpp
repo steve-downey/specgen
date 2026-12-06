@@ -180,7 +180,7 @@ std::expected<SourceHarvest, BuildFailure> harvest_source_file(const SourceFile&
     for (const clang::Decl* decl : source_decls) {
         if (!has_docblock(decl, sm))
             continue;
-        const clang::FunctionDecl* fn    = as_out_of_line_function(decl);
+        const clang::FunctionDecl* fn    = function_or_template(decl);
         const std::string          named = llvm::isa<clang::NamedDecl>(decl)
                                                ? llvm::cast<clang::NamedDecl>(decl)->getQualifiedNameAsString()
                                                : std::string{"this declaration"};
