@@ -187,9 +187,9 @@ Each gets a comment with the relevant slice of the census when [Stage 1](#stage-
 | --- | --- |
 | #449 one block grammar for docblock and draft import | The text-cursor inventory for `docblock.cpp` and `draft_import.cpp`, by scanner kind |
 | #452 export pairing, the code tokenizer, listing normalization | The ten pairing-claims sites side by side, with which order each uses; the two tokenizers' loops |
-| #457 seven identifier-character predicates | Which cursor loops call which predicate |
+| #457 seven identifier-character predicates | Nothing: closed before the census ran, by `foundation/identifier.hpp` |
 | #483 classify a class member once | The tree-walk loops over `clang::Decl` whose body is a `dyn_cast` ladder |
-| #448 the cost of a new inline kind | Any loop over `ir::Inline` that dispatches by kind outside a visitor |
+| #448 the cost of a new inline kind | Nothing: the census has no measure of dispatch by kind, and found no loop over inlines that bears on the question |
 | #450 where the generate pipeline lives | The eleven folds in `tools/specgen/main.cpp`, most of them option or pipeline state threaded by hand |
 
 ## Stages
@@ -216,7 +216,7 @@ The shapes file names a site by kind, file, function and ordinal, not by line, s
 What is left of this stage:
 
 - Read the 382 guessed rows. The 170 guessed text-cursor loops are best read per function, and that reading is the inventory [text-cursor-scope](#text-cursor-scope) hands to #449.
-- Post each design issue its slice ([overlap](#overlap-with-the-open-design-questions)).
+- Post #449 the scanners by kind, once that reading is done. The first slices went to #449, #450, #452 and #483 on 2026-12-07.
 
 What the check cannot see, so that nobody reads the census as more than it is:
 
@@ -227,6 +227,7 @@ What the check cannot see, so that nobody reads the census as more than it is:
 **Log.**
 2026-12-06: census built and run at `013df12` plus this branch. 563 sites; 190 read. Shape `scatter` added. Thirteen bare markers found, which [marker-gate](#marker-gate) now has to cover.
 2026-12-07: `main` merged at `124b16a` (0.69.0, 19 merges on from the first run) and the census run again. 574 sites, 11 more: eight `for_each` (four in `NamespaceRuns` in `frontend/header_synopsis.cpp`, three in `split_inline/rewrite.cpp`) and three loops. Five sites were renamed or reworded, which orphaned one row of the shapes file; no read shape moved to a different site, checked by comparing the two censuses row by row. The shape totals moved by a handful and the proportions did not. Nothing the stack added is unmarked or an `iota`. A guess rule that read "exposition" as "position" is fixed.
+2026-12-07: slices posted to #449, #450, #452 and #483. #457 had closed and #448 had nothing to receive. The branch is rebased onto `main` and is pull request #552.
 
 ### Stage 2 — one exemplar per shape
 
