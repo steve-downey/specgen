@@ -246,7 +246,7 @@ Per the house rule on taste-sensitive output, these are shown for sign-off and n
 
 **Status.** The four index shapes are signed off. text-cursor, effect-walk and tree-walk are to do.
 
-Before the four land, three paths they rewrite need a test, since breaking each on purpose failed none: the `inline` of a rendered namespace, where the declaration under an `// exposition only` comment starts, and which of an item's signatures pair in the draft editor.
+Three paths they rewrite had no test, since breaking each on purpose failed none, and now have one: the `inline` of a rendered namespace, where the declaration under an `// exposition only` comment starts, and which of an item's signatures pair in the draft editor.
 
 **Log.**
 2026-12-08: the four are written, one version each, on `loop-exemplars`, and the user signed them off.

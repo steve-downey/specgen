@@ -122,3 +122,13 @@ TEST_CASE("directive_sets - a misplaced \\specified is an Error, in file order")
     CHECK(specified.diagnostics[0].line < specified.diagnostics[1].line);
     CHECK(specified.diagnostics[1].line < specified.diagnostics[2].line);
 }
+
+TEST_CASE("directive_sets - an inline namespace is inline where it is opened and not where it qualifies") {
+    ParsedCorpus                corpus("spec_implementation_record.hpp");
+    const std::set<std::string> drop      = frontend::build_namespace_drop_set(corpus.decls);
+    const auto                  versioned = corpus.named("versioned");
+    REQUIRE_FALSE(versioned.empty());
+    const frontend::RenderedNamespace rendered = frontend::rendered_namespace(versioned.front(), drop, {"demo::v1"});
+    CHECK(rendered.qualifier == "v1");
+    CHECK(rendered.definition == "inline v1");
+}

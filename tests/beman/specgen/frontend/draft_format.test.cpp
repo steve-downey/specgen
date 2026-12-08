@@ -148,3 +148,17 @@ TEST_CASE("draft_format - a `;` stranded at the column limit rejoins its line") 
         return std::cmp_less_equal(std::ranges::distance(line), frontend::kDraftColumnLimit);
     }));
 }
+
+// The comment goes on a line ending in `=` only when that line is the same
+// declaration's, and not an earlier one's (issue #481).
+TEST_CASE("draft_format - an exposition-only comment stays with its own declaration") {
+    const std::string alias =
+        "using an_alias = first_of_t<some_rather_long_type_name, another_rather_long_type_name, a_third_long_type>;";
+    const std::string member =
+        "int a_member_name_long_enough_that_its_exposition_only_comment_cannot_follow_its_semicolon;";
+    const std::string text =
+        frontend::format_draft("struct s {\n" + alias + "\n" + member + " // exposition only\n};", 0);
+    REQUIRE(text.contains("using an_alias =\n"));
+    const std::string own_line(frontend::kDraftColumnLimit - std::string_view("// exposition only").size(), ' ');
+    CHECK(text.contains(member + "\n" + own_line + "// exposition only\n"));
+}

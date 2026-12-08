@@ -431,6 +431,19 @@ TEST_CASE("draft_edit - a declaration joining an item is a line after its neighb
               .contains("\\begin{itemdecl}\nv() noexcept;\n\\end{itemdecl}"));
 }
 
+// Pairing the signatures in order would rewrite both of the draft's and add the
+// last again: the same text, in three edits.
+TEST_CASE("draft_edit - a declaration added ahead of others leaves theirs alone") {
+    ir::Document paper = vector_draft();
+    auto&        item  = std::get<ir::SpecItem>(subclause(paper, 0).children.front());
+    item.decl.signatures.insert(item.decl.signatures.begin(),
+                                beman::specgen::draft_import::parse_listing("explicit v(char c);"));
+    const draft_edit::Plan plan = draft_edit::plan(vector_draft(), paper, read_vector);
+    REQUIRE(plan.files.size() == 1);
+    REQUIRE(plan.files.front().edits.size() == 1);
+    CHECK(plan.files.front().edits.front().text == "explicit v(char c);\n");
+}
+
 TEST_CASE("draft_edit - a removed item takes the comment directly above it") {
     ir::Document paper = vector_draft();
     subclause(paper, 0).children.clear();
