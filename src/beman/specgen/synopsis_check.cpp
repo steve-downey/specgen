@@ -6,13 +6,13 @@
 #include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/diff.hpp>
+#include <beman/specgen/diff/matching.hpp>
 #include <beman/specgen/ir.hpp>
 
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <format>
-#include <functional>
 #include <optional>
 #include <span>
 #include <ranges>
@@ -382,49 +382,13 @@ std::vector<Decl::Word>::const_iterator named(const std::vector<Decl::Word>& wor
     return std::ranges::find_if(words, [&](const Decl::Word& w) { return w.word == word; });
 }
 
-struct Pairing {
-    std::vector<std::pair<std::size_t, std::size_t>> pairs; // (synopsis, declared)
-    std::vector<std::size_t>                         only_synopsis;
-    std::vector<std::size_t>                         only_declared;
-};
-
 // By name; among declarations of one name, the pairs that read most alike first.
-Pairing pair_up(const std::vector<Decl>& synopsis, const std::vector<Decl>& declared) {
-    struct Candidate {
-        std::size_t s;
-        std::size_t d;
-        double      score;
-    };
-    std::vector<Candidate> candidates;
-    // substrate generic algorithm: the cross product of the declarations that share a name, scored.
-    for (std::size_t s = 0; s < synopsis.size(); ++s)
-        // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
-        for (std::size_t d = 0; d < declared.size(); ++d)
-            if (synopsis[s].name == declared[d].name)
-                candidates.push_back(
-                    {s, d, diff::declaration_similarity({synopsis[s].text, {}}, {declared[d].text, {}})});
-    std::ranges::stable_sort(candidates, std::greater<>{}, &Candidate::score);
-
-    Pairing           out;
-    std::vector<bool> took_s(synopsis.size(), false);
-    std::vector<bool> took_d(declared.size(), false);
-    // substrate generic algorithm: claims the candidates best first, writing both tables.
-    for (const Candidate& c : candidates) {
-        if (!took_s[c.s] && !took_d[c.d]) {
-            took_s[c.s] = took_d[c.d] = true;
-            out.pairs.emplace_back(c.s, c.d);
-        }
-    }
-    std::ranges::sort(out.pairs);
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
-    for (std::size_t s = 0; s < synopsis.size(); ++s)
-        if (!took_s[s])
-            out.only_synopsis.push_back(s);
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
-    for (std::size_t d = 0; d < declared.size(); ++d)
-        if (!took_d[d])
-            out.only_declared.push_back(d);
-    return out;
+// The first of a pair is the synopsis's, and the second the declared one.
+diff::Matching pair_up(const std::vector<Decl>& synopsis, const std::vector<Decl>& declared) {
+    return diff::best_first_matching(synopsis, declared, [](const Decl& s, const Decl& d) {
+        return s.name == d.name ? std::optional(diff::declaration_similarity({s.text, {}}, {d.text, {}}))
+                                : std::nullopt;
+    });
 }
 
 struct Specifier {
@@ -506,11 +470,11 @@ pair_elsewhere(const std::vector<Decl>& synopsis, std::vector<std::size_t> unpai
         const std::vector<Decl> waiting = unpaired |
                                           std::views::transform([&](std::size_t i) { return synopsis[i]; }) |
                                           std::ranges::to<std::vector>();
-        const Pairing           pairing = pair_up(waiting, items);
+        const diff::Matching    pairing = pair_up(waiting, items);
         out.append_range(pairing.pairs | std::views::transform([&](const auto& pair) {
                              return ElsewherePair{unpaired[pair.first], items[pair.second]};
                          }));
-        unpaired = pairing.only_synopsis | std::views::transform([&](std::size_t i) { return unpaired[i]; }) |
+        unpaired = pairing.only_a | std::views::transform([&](std::size_t i) { return unpaired[i]; }) |
                    std::ranges::to<std::vector>();
     }
     return out;
@@ -522,7 +486,7 @@ std::vector<Finding>
 compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::vector<ir::CodeText>& bases) {
     const std::vector<Decl>              s       = declarations(synopsis);
     const std::vector<Decl>              d       = declarations(declared);
-    const Pairing                        pairing = pair_up(s, d);
+    const diff::Matching                 pairing = pair_up(s, d);
     const std::vector<std::vector<Decl>> b =
         bases | std::views::transform(declarations) | std::ranges::to<std::vector>();
 
@@ -537,13 +501,13 @@ compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::v
     // that declare the name. The same finding from several of them is one.
     // Only one that no base declares is the note.
     // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
-    for (const std::size_t i : pairing.only_synopsis) {
+    for (const std::size_t i : pairing.only_a) {
         const std::vector<Decl> one{s[i]};
         bool                    found = false;
         std::vector<Finding>    findings;
         // substrate generic algorithm: each class the member may come from, compared in turn.
         for (const std::vector<Decl>& base : b) {
-            const Pairing in_base = pair_up(one, base);
+            const diff::Matching in_base = pair_up(one, base);
             if (in_base.pairs.empty())
                 continue;
             found = true;
@@ -558,7 +522,7 @@ compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::v
             out.push_back({s[i].shown, "the synopsis declares this, and the code does not", Severity::Note});
     }
     // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
-    for (const std::size_t i : pairing.only_declared)
+    for (const std::size_t i : pairing.only_b)
         out.push_back({d[i].shown, "the code declares this, and the synopsis does not"});
     return out;
 }
@@ -578,7 +542,7 @@ Elsewhere declared_elsewhere(std::span<const std::vector<ir::Node>* const> enclo
 std::vector<Finding>
 compare_elsewhere(const ir::CodeText& synopsis, const ir::CodeText& declared, const Elsewhere& elsewhere) {
     const std::vector<Decl> s = declarations(synopsis);
-    return pair_elsewhere(s, pair_up(s, declarations(declared)).only_synopsis, elsewhere) |
+    return pair_elsewhere(s, pair_up(s, declarations(declared)).only_a, elsewhere) |
            std::views::transform(
                [&](const ElsewherePair& pair) { return disagreements(s[pair.synopsis], pair.item, Compared::Item); }) |
            std::views::join | std::ranges::to<std::vector>();
@@ -588,7 +552,7 @@ Patched patch(const ir::CodeText& synopsis, const ir::CodeText& declared, const 
     const std::string       w       = blank_text(synopsis.text).text;
     const std::vector<Decl> s       = declarations(synopsis);
     const std::vector<Decl> d       = declarations(declared);
-    const Pairing           pairing = pair_up(s, d);
+    const diff::Matching    pairing = pair_up(s, d);
 
     struct Edit {
         std::size_t pos;
@@ -653,13 +617,13 @@ Patched patch(const ir::CodeText& synopsis, const ir::CodeText& declared, const 
     }
     // A declaration the class does not make -- a member it has from a base
     // class -- takes them from the item that declares it (issue #329).
-    std::ranges::for_each(pair_elsewhere(s, pairing.only_synopsis, elsewhere),
+    std::ranges::for_each(pair_elsewhere(s, pairing.only_a, elsewhere),
                           [&](const ElsewherePair& pair) { write_specifiers(s[pair.synopsis], pair.item); });
     // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
-    for (const std::size_t i : pairing.only_synopsis)
+    for (const std::size_t i : pairing.only_a)
         unpatched.push_back({s[i].shown, "the synopsis declares this, and the code does not", Severity::Note});
     // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
-    for (const std::size_t i : pairing.only_declared)
+    for (const std::size_t i : pairing.only_b)
         unpatched.push_back({d[i].shown, "the code declares this, and the synopsis does not"});
 
     std::ranges::stable_sort(edits, {}, &Edit::pos);

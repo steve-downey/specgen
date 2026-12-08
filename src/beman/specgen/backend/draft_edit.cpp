@@ -8,6 +8,7 @@
 #include <beman/specgen/backend/latex.hpp>
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/diff.hpp>
+#include <beman/specgen/diff/matching.hpp>
 #include <beman/specgen/diff/sequence.hpp>
 #include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/ir.hpp>
@@ -18,6 +19,7 @@
 #include <expected>
 #include <format>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <ranges>
@@ -935,55 +937,27 @@ void place_item(const ir::SpecItem& draft, const ir::SpecItem& paper, const std:
         paper.decl.signatures.empty() ? where : std::format("{}: `{}`", where, paper.decl.signatures.front().text);
     // Paper and draft signatures paired most alike first, so a declaration the
     // paper adds cannot take the draft one that another reads more like.
-    std::vector<bool>                       claimed(draft.decl.signatures.size(), false);
-    std::vector<std::optional<std::size_t>> claims(paper.decl.signatures.size());
-    struct Candidate {
-        double      score;
-        std::size_t p;
-        std::size_t d;
-    };
-    std::vector<Candidate> candidates =
-        std::views::cartesian_product(std::views::iota(std::size_t{0}, paper.decl.signatures.size()),
-                                      std::views::iota(std::size_t{0}, draft.decl.signatures.size())) |
-        std::views::transform([&](const auto& pd) {
-            const auto [p, d] = pd;
-            return Candidate{alike(draft.decl.signatures[d], paper.decl.signatures[p]), p, d};
-        }) |
-        std::ranges::to<std::vector>();
-    std::ranges::stable_sort(candidates, std::ranges::greater{}, &Candidate::score);
-    std::ranges::for_each(candidates, [&](const Candidate& c) {
-        if (claims[c.p] || claimed[c.d])
-            return;
-        claims[c.p]  = c.d;
-        claimed[c.d] = true;
-    });
-    // substrate generic algorithm: each paired signature, its code placed.
-    for (std::size_t p = 0; p < claims.size(); ++p)
-        if (claims[p])
-            place_code(draft.decl.signatures[*claims[p]], paper.decl.signatures[p], here, out);
+    const diff::Matching matching = diff::best_first_matching(
+        paper.decl.signatures, draft.decl.signatures, [](const ir::CodeText& p, const ir::CodeText& d) {
+            return std::optional(alike(d, p));
+        });
+    // substrate generic algorithm: an effect per pair, its code placed.
+    for (const auto& [p, d] : matching.pairs)
+        place_code(draft.decl.signatures[d], paper.decl.signatures[p], here, out);
     // A declaration the paper adds goes after the draft's declaration that the
     // one before it claimed, or before the first one claimed.
-    // substrate generic algorithm: each added declaration, placed beside its neighbour.
-    for (std::size_t p = 0; p < claims.size(); ++p) {
-        if (claims[p])
-            continue;
-        const auto          earlier = std::ranges::find_if(claims | std::views::take(p) | std::views::reverse,
-                                                           [](const auto& claim) { return claim.has_value(); });
-        const auto          later   = std::ranges::find_if(claims | std::views::drop(p + 1),
-                                                           [](const auto& claim) { return claim.has_value(); });
-        const ir::CodeText* after   = earlier != (claims | std::views::take(p) | std::views::reverse).end()
-                                          ? &draft.decl.signatures[**earlier]
-                                          : nullptr;
-        const ir::CodeText* before =
-            later != (claims | std::views::drop(p + 1)).end() ? &draft.decl.signatures[**later] : nullptr;
+    // substrate generic algorithm: an effect per added declaration.
+    for (const std::size_t p : matching.only_a) {
+        const auto later = std::ranges::upper_bound(matching.pairs, p, {}, [](const auto& m) { return m.first; });
+        const ir::CodeText* after =
+            later == matching.pairs.begin() ? nullptr : &draft.decl.signatures[std::prev(later)->second];
+        const ir::CodeText* before = later == matching.pairs.end() ? nullptr : &draft.decl.signatures[later->second];
         if (!place_declaration(paper.decl.signatures[p], after, before, out))
             out.error(here, "the paper adds a declaration to this item, which cannot be placed in the draft's source");
     }
     // A declaration the paper removes goes with its lines.
-    // substrate generic algorithm: each draft declaration no paper one claimed.
-    for (std::size_t d = 0; d < claimed.size(); ++d) {
-        if (claimed[d])
-            continue;
+    // substrate generic algorithm: an effect per draft declaration no paper one claimed.
+    for (const std::size_t d : matching.only_b) {
         if (const auto lines = declaration_lines(draft.decl.signatures[d], out))
             out.edits[lines->file].push_back({lines->begin, lines->end, {}});
         else
