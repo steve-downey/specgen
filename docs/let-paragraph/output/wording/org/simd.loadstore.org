@@ -1,0 +1,27 @@
+** Load and store functions [simd.loadstore]
+:PROPERTIES:
+:CUSTOM_ID: simd.loadstore
+:UNNUMBERED: t
+:WG21_WORDING: t
+:END:
+
+#+begin_itemdecl
+template<class V = void, ranges::contiguous_range R>
+  constexpr auto unchecked_load(R&& r);
+#+end_itemdecl
+
+#+begin_pnum
+Let ~U~ be ~ranges::range_value_t<R>~, ~W~ be ~conditional_t<is_void_v<V>, basic_vec<U>, V>~, and ~T~ be ~typename W::value_type~.
+#+end_pnum
+
+#+begin_pnum
+/Constraints/: ~R~ models ~sized_range~.
+#+end_pnum
+
+#+begin_pnum
+/Mandates/: @@latex:\tcode{\libconcept{same_as}<remove_cvref_t<W>, W>}@@@@html:<code>same_as&lt;remove_cvref_t&lt;W&gt;, W&gt;</code>@@ is satisfied and @@latex:\tcode{\exposid{explicitly-convertible-to}<U, T>}@@@@html:<code><var>explicitly-convertible-to</var>&lt;U, T&gt;</code>@@ is satisfied.
+#+end_pnum
+
+#+begin_pnum
+/Returns/: A ~W~ object whose element ~i~ is ~static_cast<T>(ranges::data(r)[i])~, for each ~i~ in the range [~0~, ~W::size()~).
+#+end_pnum

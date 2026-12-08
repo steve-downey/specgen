@@ -1,0 +1,32 @@
+** Monadic operations [expected.object.monadic]
+:PROPERTIES:
+:CUSTOM_ID: expected.object.monadic
+:UNNUMBERED: t
+:WG21_WORDING: t
+:END:
+
+#+begin_itemdecl
+template<class F>
+  constexpr auto and_then(F&& f) const&;
+#+end_itemdecl
+
+#+begin_pnum
+Let ~U~ be ~remove_cvref_t<invoke_result_t<F, T&>>~.
+#+end_pnum
+
+#+begin_pnum
+/Mandates/: ~is_same_v<typename U::error_type, E>~ is ~true~.
+#+end_pnum
+
+#+begin_pnum
+/Effects/: Equivalent to:
+
+#+begin_codeblock
+using U = remove_cvref_t<invoke_result_t<F, const T&>>;
+
+if (has_value())
+  return invoke(std::forward<F>(f), @\exposid{val}@);
+else
+  return U(unexpect, error());
+#+end_codeblock
+#+end_pnum

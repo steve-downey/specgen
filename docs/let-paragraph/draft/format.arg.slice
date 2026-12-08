@@ -1,0 +1,19 @@
+\begin{itemdecl}
+template<class T> constexpr explicit handle(T& val) noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+Let
+\begin{itemize}
+\item
+\tcode{TD} be \tcode{remove_const_t<T>},
+\item
+\tcode{TQ} be \tcode{const TD} if
+\tcode{const TD} satisfies \tcode{\exposconcept{formattable-with}<Context>}
+and \tcode{TD} otherwise.
+\end{itemize}
+
+\pnum
+\mandates
+\tcode{TQ} satisfies \tcode{\exposconcept{formattable-with}<Context>}.

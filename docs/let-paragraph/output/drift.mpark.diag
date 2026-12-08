@@ -1,0 +1,1 @@
+specgen: expected.object.monadic/Effects: warning: the description lets `U` be `remove_cvref_t<invoke_result_t<F, T&>>`, and the Equivalent to code's alias says `remove_cvref_t<invoke_result_t<F, const T&>>`

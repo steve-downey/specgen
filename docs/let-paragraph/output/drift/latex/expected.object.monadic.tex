@@ -1,0 +1,28 @@
+\rSec3[expected.object.monadic]{Monadic operations}
+
+\indexlibrarymember{and_then}{expected}%
+\begin{itemdecl}
+template<class F>
+  constexpr auto and_then(F&& f) const&;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+Let \tcode{U} be \tcode{remove_cvref_t<invoke_result_t<F, T\&>>}.
+
+\pnum
+\mandates
+\tcode{is_same_v<typename U::error_type, E>} is \tcode{true}.
+
+\pnum
+\effects
+Equivalent to:
+\begin{codeblock}
+using U = remove_cvref_t<invoke_result_t<F, const T&>>;
+
+if (has_value())
+  return invoke(std::forward<F>(f), @\exposid{val}@);
+else
+  return U(unexpect, error());
+\end{codeblock}
+\end{itemdescr}

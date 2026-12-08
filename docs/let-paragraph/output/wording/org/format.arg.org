@@ -1,0 +1,43 @@
+** Class template basic_format_arg [format.arg]
+:PROPERTIES:
+:CUSTOM_ID: format.arg
+:UNNUMBERED: t
+:WG21_WORDING: t
+:END:
+
+#+begin_codeblock
+namespace std {
+  template<class Context>
+  class handle {
+  public:
+    template<class T> explicit handle(T& val) noexcept;
+
+  private:
+    const void* @\exposid{ptr_}@;                       // exposition only
+    void (*@\exposid{format_}@)(Context&, const void*); // exposition only
+  };
+}
+#+end_codeblock
+
+#+begin_itemdecl
+template<class T>
+  explicit handle(T& val) noexcept;
+#+end_itemdecl
+
+#+begin_pnum
+Let ~TD~ be ~remove_const_t<T>~ and ~TQ~ be @@latex:\tcode{conditional_t<\exposid{formattable-with}<const TD, Context>, const TD, TD>}@@@@html:<code>conditional_t&lt;<var>formattable-with</var>&lt;const TD, Context&gt;, const TD, TD&gt;</code>@@.
+#+end_pnum
+
+#+begin_pnum
+/Mandates/: @@latex:\tcode{\exposid{formattable-with}<TQ, Context>}@@@@html:<code><var>formattable-with</var>&lt;TQ, Context&gt;</code>@@ is satisfied.
+#+end_pnum
+
+#+begin_pnum
+/Effects/: Initializes @@latex:\exposid{ptr_}@@@@html:<code><var>ptr_</var></code>@@ with ~addressof(val)~ and @@latex:\exposid{format_}@@@@html:<code><var>format_</var></code>@@ with
+
+#+begin_codeblock
+[](Context& ctx, const void* ptr) {
+  ctx.format(*const_cast<TQ*>(static_cast<const TD*>(ptr)));
+}
+#+end_codeblock
+#+end_pnum
