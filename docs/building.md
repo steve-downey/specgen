@@ -226,8 +226,9 @@ package gcovr brings with it.
   each org document beside its HTML export (`docs/index.org` is the front page). It runs
   after the release workflow has published a push to `main`, exporting with the
   Makefile's `docs/%.html` rule and running the live document with that release's
-  binary. The typeset pages under `docs/optional-ref-monadic/rendered/` are published as
-  committed. The repository's Pages source must be set to "GitHub Actions" once.
+  binary. The typeset pages under `docs/optional-ref-monadic/rendered/` and
+  `docs/let-paragraph/rendered/` are published as committed.
+  The repository's Pages source must be set to "GitHub Actions" once.
 
 ## Release binary
 

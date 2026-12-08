@@ -1,0 +1,24 @@
+\rSec3[simd.loadstore]{Load and store functions}
+
+\indexlibraryglobal{unchecked_load}%
+\begin{itemdecl}
+template<class V = void, ranges::@\libconcept{contiguous_range}@ R>
+  constexpr auto unchecked_load(R&& r);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+Let \tcode{U} be \tcode{ranges::range_value_t<R>}, \tcode{W} be \tcode{conditional_t<is_void_v<V>, basic_vec<U>, V>}, and \tcode{T} be \tcode{typename W::value_type}.
+
+\pnum
+\constraints
+\tcode{R} models \libconcept{sized_range}.
+
+\pnum
+\mandates
+\tcode{\libconcept{same_as}<remove_cvref_t<W>, W>} is satisfied and \tcode{\exposid{explicitly-convertible-to}<U, T>} is satisfied.
+
+\pnum
+\returns
+A \tcode{W} object whose element \tcode{i} is \tcode{static_cast<T>(ranges::data(r)[i])}, for each \tcode{i} in the range [\tcode{0}, \tcode{W::size()}).
+\end{itemdescr}

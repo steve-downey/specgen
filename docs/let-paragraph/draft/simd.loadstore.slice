@@ -1,0 +1,39 @@
+\begin{itemdecl}
+template<class V = @\seebelow@, ranges::@\libconcept{contiguous_range}@ R, class... Flags>
+  requires ranges::@\libconcept{sized_range}@<R>
+  constexpr V unchecked_load(R&& r, flags<Flags...> f = {});
+template<class V = @\seebelow@, ranges::@\libconcept{contiguous_range}@ R, class... Flags>
+  requires ranges::@\libconcept{sized_range}@<R>
+  constexpr V unchecked_load(R&& r, const typename V::mask_type& mask, flags<Flags...> f = {});
+template<class V = @\seebelow@, @\libconcept{contiguous_iterator}@ I, class... Flags>
+  constexpr V unchecked_load(I first, iter_difference_t<I> n, flags<Flags...> f = {});
+template<class V = @\seebelow@, @\libconcept{contiguous_iterator}@ I, class... Flags>
+  constexpr V unchecked_load(I first, iter_difference_t<I> n, const typename V::mask_type& mask,
+                             flags<Flags...> f = {});
+template<class V = @\seebelow@, @\libconcept{contiguous_iterator}@ I, @\libconcept{sized_sentinel_for}@<I> S, class... Flags>
+  constexpr V unchecked_load(I first, S last, flags<Flags...> f = {});
+template<class V = @\seebelow@, @\libconcept{contiguous_iterator}@ I, @\libconcept{sized_sentinel_for}@<I> S, class... Flags>
+  constexpr V unchecked_load(I first, S last, const typename V::mask_type& mask,
+                             flags<Flags...> f = {});
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+Let
+\begin{itemize}
+ \item
+   \tcode{mask} be \tcode{V::mask_type(true)} for the overloads with no
+   \tcode{mask} parameter;
+ \item
+   \tcode{R} be \tcode{span<const iter_value_t<I>>} for the overloads with no
+   template parameter \tcode{R};
+ \item
+   \tcode{r} be \tcode{R(first, n)} for the overloads with an \tcode{n}
+   parameter and \tcode{R(first, last)} for the overloads with a \tcode{last}
+   parameter.
+\end{itemize}
+
+\pnum
+\mandates
+If \tcode{ranges::size(r)} is a constant expression then
+\tcode{ranges::size(r)} $\ge$ \tcode{V::size()}.

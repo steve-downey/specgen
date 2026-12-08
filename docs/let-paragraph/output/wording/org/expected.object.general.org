@@ -1,0 +1,23 @@
+** General [expected.object.general]
+:PROPERTIES:
+:CUSTOM_ID: expected.object.general
+:UNNUMBERED: t
+:WG21_WORDING: t
+:END:
+
+#+begin_codeblock
+namespace std {
+  template<class T, class E>
+  class expected {
+  public:
+    // \ref{expected.object.monadic}, monadic operations
+    template<class F> constexpr auto and_then(F&& f) &;
+
+  private:
+    union {
+      T @\exposid{val}@;  // exposition only
+      E @\exposid{unex}@; // exposition only
+    };
+  };
+}
+#+end_codeblock

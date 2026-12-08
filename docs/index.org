@@ -22,6 +22,11 @@ The source, and the rest of the documentation, is in the [[https://github.com/st
 - Typeset by wg21org: [[file:optional-ref-monadic/rendered/wording.org.html][wording]], [[file:optional-ref-monadic/rendered/diff.org.html][diff]].
 - Typeset by wg21-latex: [[file:optional-ref-monadic/rendered/wording.pdf][wording]], [[file:optional-ref-monadic/rendered/diff.pdf][diff]].
 
+* "Let" paragraphs
+
+- [[file:let-paragraph/let-paragraph.org][The example]]: the types a function's body names, introduced ahead of /Mandates/, for one, two and three types.
+- Typeset by [[file:let-paragraph/rendered/wording.mpark.html][mpark/wg21]], [[file:let-paragraph/rendered/wording.org.html][wg21org]] and [[file:let-paragraph/rendered/wording.pdf][wg21-latex]].
+
 * Reference
 
 - [[https://github.com/steve-downey/specgen/blob/main/docs/user-guide.md][User guide]]

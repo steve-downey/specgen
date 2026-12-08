@@ -1,0 +1,39 @@
+\rSec3[format.arg]{Class template basic_format_arg}
+
+\begin{codeblock}
+namespace std {
+  template<class Context>
+  class @\libglobal{handle}@ {
+  public:
+    template<class T> explicit handle(T& val) noexcept;
+
+  private:
+    const void* @\exposid{ptr_}@;                       // \expos
+    void (*@\exposid{format_}@)(Context&, const void*); // \expos
+  };
+}
+\end{codeblock}
+
+\indexlibraryctor{handle}%
+\begin{itemdecl}
+template<class T>
+  explicit handle(T& val) noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+Let \tcode{TD} be \tcode{remove_const_t<T>} and \tcode{TQ} be \tcode{conditional_t<\exposid{formattable-with}<const TD, Context>, const TD, TD>}.
+
+\pnum
+\mandates
+\tcode{\exposid{formattable-with}<TQ, Context>} is satisfied.
+
+\pnum
+\effects
+Initializes \exposid{ptr_} with \tcode{addressof(val)} and \exposid{format_} with
+\begin{codeblock}
+[](Context& ctx, const void* ptr) {
+  ctx.format(*const_cast<TQ*>(static_cast<const TD*>(ptr)));
+}
+\end{codeblock}
+\end{itemdescr}
