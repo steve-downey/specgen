@@ -7,7 +7,20 @@
 # the site's place among the sites of that kind in that function, in source
 # order; the census lists rows here that no longer name a site.
 loop	examples/emit_ir.cpp	main	1	effect-walk	prints each diagnostic
+loop	include/beman/specgen/backend/code_spans.hpp	render_code_spans	1	text-cursor	table: a sorted change-run table walked against a text position
+loop	include/beman/specgen/backend/code_spans.hpp	render_literal	1	text-cursor	table: a sorted hint table walked against a text position, the text between entries copied
+loop	include/beman/specgen/backend/code_spans.hpp	render_slice	1	text-cursor	table: a sorted span table walked against a text position, the text between entries copied
 loop	include/beman/specgen/backend/code_spans.hpp	span_with_hints	1	effect-walk	a merge of two sorted sequences by a shared cursor
+for-each	include/beman/specgen/backend/draft_spans.hpp	draft_term	1	effect-walk	append: a transform and join of pieces into a string
+loop	include/beman/specgen/backend/draft_spans.hpp	draft_escape_prose_text	1	effect-walk	misfiled by the guess: a per-character escape, a transform and join
+loop	include/beman/specgen/backend/draft_spans.hpp	draft_hinted_text	1	text-cursor	table: a sorted hint table walked against a text position
+loop	include/beman/specgen/backend/draft_spans.hpp	draft_listing_text	1	text-cursor	search: each occurrence of a needle, replaced
+loop	include/beman/specgen/backend/section_title.hpp	render_section_title	1	text-cursor	lexer: title markup, a braced argument read by a parse primitive
+loop	include/beman/specgen/backend/section_title.hpp	render_section_title_draft	1	text-cursor	lexer: title markup, a code span, a control sequence or a character per step
+loop	include/beman/specgen/backend/section_title.hpp	unescaped	1	text-cursor	lexer: drops the backslash of an escaped character
+neighbour	include/beman/specgen/backend/section_title.hpp	render_section_title	1	text-cursor	lexer: the character after a backslash
+loop	include/beman/specgen/backend/tied_text.hpp	tied_text	1	text-cursor	table: a sorted hint table walked against a text position
+loop	include/beman/specgen/diff/sequence.hpp	edit_script	1	primitive	Myers' forward pass
 loop	include/beman/specgen/diff/sequence.hpp	edit_script	2	primitive	the edit script
 loop	include/beman/specgen/diff/sequence.hpp	edit_script	3	primitive	the edit script
 loop	include/beman/specgen/diff/sequence.hpp	edit_script	4	primitive	the edit script
@@ -21,35 +34,75 @@ neighbour	include/beman/specgen/diff/sequence.hpp	steps_down	2	primitive	the edi
 loop	include/beman/specgen/foundation/fold_left_short.hpp	fold_left_short	1	primitive	bare marker, no reason
 loop	include/beman/specgen/foundation/monoid.hpp	mconcat	1	primitive	bare marker, no reason
 loop	include/beman/specgen/foundation/monoid.hpp	mconcat_map	1	primitive	bare marker, no reason
+loop	include/beman/specgen/frontend/document_files.hpp	DocumentFiles::inserted_before	1	prefix-walk	misfiled by the guess: a sum over the parts a take_while keeps
+loop	include/beman/specgen/frontend/document_files.hpp	DocumentFiles::locate	1	effect-walk	misfiled by the guess: a find_if over parts by interval
+loop	include/beman/specgen/frontend/document_files.hpp	DocumentFiles::locate	2	prefix-walk	misfiled by the guess: a sum over the parts a take_while keeps
 iota	include/beman/specgen/ir.hpp	let_sentence	1	position-as-element	the index is a stride into the paragraph; the collect-or-fail around it is a traverse in optional
-loop	include/beman/specgen/json/reader.hpp	Reader::array	1	text-cursor	the JSON reader's lexer
-loop	include/beman/specgen/json/reader.hpp	Reader::object	1	text-cursor	the JSON reader's lexer
-loop	include/beman/specgen/json/reader.hpp	Reader::parse_uint	1	text-cursor	the JSON reader's lexer
+loop	include/beman/specgen/json/descriptor.hpp	emit_value	1	primitive	array emission
+loop	include/beman/specgen/json/reader.hpp	Reader::array	1	primitive	lexer: the JSON reader's array
+loop	include/beman/specgen/json/reader.hpp	Reader::object	1	primitive	lexer: the JSON reader's object
+loop	include/beman/specgen/json/reader.hpp	Reader::parse_string	1	primitive	lexer: the JSON reader's string body
+loop	include/beman/specgen/json/reader.hpp	Reader::parse_string	2	primitive	lexer: the JSON reader's four hex digits
+loop	include/beman/specgen/json/reader.hpp	Reader::parse_uint	1	primitive	lexer: the JSON reader's digits
+loop	include/beman/specgen/json/reader.hpp	Reader::skip_ws	1	primitive	lexer: the JSON reader's whitespace skip
+loop	include/beman/specgen/json/writer.hpp	write_json_string	1	effect-walk	a per-character escape, a transform and join; it holds a raw switch over char
 loop	include/beman/specgen/parse/cursor.hpp	skip_intertoken_space	1	primitive	a parser primitive; bare marker, no reason
+loop	include/beman/specgen/parse/parser.hpp	braced	1	primitive	balanced: parse::braced, the parser substrate's own brace reader
 loop	include/beman/specgen/parse/parser.hpp	digits	1	primitive	a parser primitive; bare marker, no reason
 loop	include/beman/specgen/parse/parser.hpp	keyword	1	primitive	a parser primitive; bare marker, no reason
 loop	include/beman/specgen/parse/parser.hpp	many	1	primitive	a parser primitive; bare marker, no reason
 loop	include/beman/specgen/parse/parser.hpp	some	1	primitive	a parser primitive; bare marker, no reason
+for-each	src/beman/specgen/backend/draft_edit.cpp	code_script	1	effect-walk	a counted repeat through a captured closure that appends
+for-each	src/beman/specgen/backend/draft_edit.cpp	code_script	2	effect-walk	enumerate used only for a first-element flag, through a captured closure that appends
+for-each	src/beman/specgen/backend/draft_edit.cpp	code_script	3	effect-walk	a dispatch on the op through captured closures that append
+for-each	src/beman/specgen/backend/draft_edit.cpp	place_item	1	pairing-claims	the claim loop itself, moved into a lambda: writes both claim tables
 iota	src/beman/specgen/backend/draft_edit.cpp	code_script	1	effect-walk	a counted repeat; the element is used only as a first-time flag
 iota	src/beman/specgen/backend/draft_edit.cpp	place_item	1	pairing-claims	every pair of signatures scored, then claimed best first
 iota	src/beman/specgen/backend/draft_edit.cpp	place_item	2	pairing-claims	the other side of the same product
+loop	src/beman/specgen/backend/draft_edit.cpp	apply	1	effect-walk	a fold over sorted edits whose state is the offset, with an error exit
 loop	src/beman/specgen/backend/draft_edit.cpp	attached_comment	1	prefix-walk	a search back over the lines above
+loop	src/beman/specgen/backend/draft_edit.cpp	code_script	1	neighbour-read	maximal runs of changed units in an edit script: a chunk_by on the op
+loop	src/beman/specgen/backend/draft_edit.cpp	code_script	2	neighbour-read	the end of one run: the inner half of the chunk_by above
 loop	src/beman/specgen/backend/draft_edit.cpp	draft_layout	1	effect-walk	a fold over lines with one flag of state
+loop	src/beman/specgen/backend/draft_edit.cpp	draft_layout	2	text-cursor	lexer: one line copied with a break after each sentence, the brace depth carried
 loop	src/beman/specgen/backend/draft_edit.cpp	finish	1	effect-walk
-loop	src/beman/specgen/backend/draft_edit.cpp	listing_text	2	text-cursor	whitespace runs folded
+loop	src/beman/specgen/backend/draft_edit.cpp	listing_text	1	effect-walk	a fold over spans whose state is the offset the last one ended at
+loop	src/beman/specgen/backend/draft_edit.cpp	listing_text	2	text-cursor	lexer: whitespace runs folded, a run with a line break to one space
+loop	src/beman/specgen/backend/draft_edit.cpp	listing_text	3	text-cursor	search: a run of whitespace, a find_if_not from a position
 loop	src/beman/specgen/backend/draft_edit.cpp	merge	1	effect-walk	a group-by into a map
 loop	src/beman/specgen/backend/draft_edit.cpp	merge	2	effect-walk	a group-by into a map
+loop	src/beman/specgen/backend/draft_edit.cpp	normalized	1	text-cursor	lexer: whitespace runs folded to one space, a flag carried
+loop	src/beman/specgen/backend/draft_edit.cpp	numbered_paragraphs	1	text-cursor	search: each occurrence of a needle at a line start; a split on lines says it
+loop	src/beman/specgen/backend/draft_edit.cpp	pair_nodes	1	pairing-claims	an argmax over the unclaimed draft nodes
+loop	src/beman/specgen/backend/draft_edit.cpp	pair_nodes	2	pairing-claims	two passes of claiming, by name and then by reading
 loop	src/beman/specgen/backend/draft_edit.cpp	pair_nodes	3	pairing-claims
+loop	src/beman/specgen/backend/draft_edit.cpp	place_code	1	neighbour-read	maximal runs of changes in an edit script: a chunk_by on the op and a break table
+loop	src/beman/specgen/backend/draft_edit.cpp	place_code	2	neighbour-read	the end of one run: the inner half of the chunk_by above
+loop	src/beman/specgen/backend/draft_edit.cpp	place_description	1	position-as-element	three sequences in step with a running offset: a zip and a scan
 loop	src/beman/specgen/backend/draft_edit.cpp	place_item	1	effect-walk
 loop	src/beman/specgen/backend/draft_edit.cpp	place_item	2	effect-walk
+loop	src/beman/specgen/backend/draft_edit.cpp	place_item	3	pairing-claims	the declarations a claim table left unclaimed: a filter over indices
 loop	src/beman/specgen/backend/draft_edit.cpp	place_nodes	1	prefix-walk	a search back for the nearest pair
 loop	src/beman/specgen/backend/draft_edit.cpp	place_nodes	2	prefix-walk	a search forward for the nearest pair
 loop	src/beman/specgen/backend/draft_edit.cpp	place_nodes	3	effect-walk
 loop	src/beman/specgen/backend/draft_edit.cpp	place_nodes	4	effect-walk
 loop	src/beman/specgen/backend/draft_edit.cpp	place_paragraph	1	effect-walk
+loop	src/beman/specgen/backend/draft_edit.cpp	place_paragraph	2	neighbour-read	maximal runs of changes in an edit script: a chunk_by on the op
+loop	src/beman/specgen/backend/draft_edit.cpp	place_paragraph	3	neighbour-read	the end of one run: the inner half of the chunk_by above
+loop	src/beman/specgen/backend/draft_edit.cpp	place_paragraph	4	text-cursor	search: skips trailing spaces, a find_if_not from a position
 loop	src/beman/specgen/backend/draft_edit.cpp	plan	1	effect-walk	a partition that reports one side
+loop	src/beman/specgen/backend/draft_edit.cpp	tokens_of	1	text-cursor	lexer: tokens_of, a span, a word or a character per step, merged with the span list
+loop	src/beman/specgen/backend/draft_edit.cpp	tokens_of	2	text-cursor	lexer: advances the span list to the cursor; a merge of two ordered sequences
+loop	src/beman/specgen/backend/draft_edit.cpp	tokens_of	3	text-cursor	search: a word's characters up to the next span, a find_if_not from a position
+loop	src/beman/specgen/backend/draft_edit.cpp	units_of	1	neighbour-read	cuts the tokens where a line break follows a declaration's end: a chunk_by with one flag
+neighbour	src/beman/specgen/backend/draft_edit.cpp	attached_comment	1	text-cursor	lines: a backward walk over the lines above an offset
+neighbour	src/beman/specgen/backend/draft_edit.cpp	draft_layout	1	text-cursor	lexer: a sentence end reads the characters either side of a space
+neighbour	src/beman/specgen/backend/draft_edit.cpp	draft_layout	2	text-cursor	lexer: a sentence end reads the characters either side of a space
+neighbour	src/beman/specgen/backend/draft_edit.cpp	draft_layout	3	text-cursor	lexer: a sentence end reads the characters either side of a space
 neighbour	src/beman/specgen/backend/draft_edit.cpp	ends_declaration	1	neighbour-read	a token with the one after it
 neighbour	src/beman/specgen/backend/draft_edit.cpp	ends_declaration	2	neighbour-read	a token with the one before it
+neighbour	src/beman/specgen/backend/draft_edit.cpp	numbered_paragraphs	1	text-cursor	search: a line start is the character before the match
+neighbour	src/beman/specgen/backend/draft_edit.cpp	place_code	1	not-a-finding	the last byte of a half-open range given by its end
 neighbour	src/beman/specgen/backend/draft_edit.cpp	place_code	2	neighbour-read	the gap between a token and the one before it
 neighbour	src/beman/specgen/backend/draft_edit.cpp	place_code	3	not-a-finding	the last token of a half-open range given by its end
 neighbour	src/beman/specgen/backend/draft_edit.cpp	place_code	4	not-a-finding	the last token of a half-open range given by its end
@@ -58,11 +111,27 @@ neighbour	src/beman/specgen/backend/draft_edit.cpp	place_code	6	not-a-finding	th
 neighbour	src/beman/specgen/backend/draft_edit.cpp	place_code	7	not-a-finding	the last token of a half-open range given by its end
 neighbour	src/beman/specgen/backend/draft_edit.cpp	place_code	8	not-a-finding	the last token of a half-open range given by its end
 neighbour	src/beman/specgen/backend/draft_edit.cpp	place_code	9	not-a-finding	the last token of a half-open range given by its end
+neighbour	src/beman/specgen/backend/draft_edit.cpp	place_code	10	text-cursor	search: the character before an offset
+neighbour	src/beman/specgen/backend/draft_edit.cpp	place_paragraph	1	text-cursor	search: a line start is the character before an offset
 neighbour	src/beman/specgen/backend/draft_edit.cpp	units_of	1	neighbour-read	the gap between a token and the one before it
 neighbour	src/beman/specgen/backend/draft_edit.cpp	units_of	2	neighbour-read	the gap between a token and the one before it
+loop	src/beman/specgen/backend/mpark.cpp	drop_sref_for_new_root	1	text-cursor	search: each occurrence of a needle, the bracket before it rewritten
 loop	src/beman/specgen/backend/mpark.cpp	renumber_added	1	effect-walk	a fold over lines with several accumulators, by its own reason
+loop	src/beman/specgen/backend/mpark.cpp	renumber_line	1	text-cursor	search: each occurrence of either of two needles, replaced
 loop	src/beman/specgen/backend/org.cpp	number_added_pnums	1	effect-walk	a fold over lines with several accumulators, by its own reason
 loop	src/beman/specgen/baseline_tree.cpp	run	1	not-a-finding	a read loop on a pipe
+for-each	src/beman/specgen/diff.cpp	append_merged_group	1	effect-walk	append: a filter and join of token lists written as copy_if in a for_each
+for-each	src/beman/specgen/diff.cpp	append_merged_group	2	effect-walk	append: a join with separators that builds three vectors at once
+for-each	src/beman/specgen/diff.cpp	append_merged_group	3	effect-walk	append: the inner half of the three-vector build above
+for-each	src/beman/specgen/diff.cpp	append_merged_group	4	neighbour-read	iota as the range so the lambda can read script[k + 1]; a cursor carried besides
+for-each	src/beman/specgen/diff.cpp	append_merged_line	1	neighbour-read	iota as the range so the lambda can ask what follows position k in the script
+for-each	src/beman/specgen/diff.cpp	diff_code	1	effect-walk	append: a filter and join of key lists written as copy_if in a for_each
+for-each	src/beman/specgen/diff.cpp	diff_code	2	effect-walk	emit: a line break and a line per element into the output builder
+for-each	src/beman/specgen/diff.cpp	diff_code	3	effect-walk	emit: each chunk_by run dispatched to the output builder
+for-each	src/beman/specgen/diff.cpp	diff_code	4	effect-walk	emit: a line break and a line per element into the output builder
+for-each	src/beman/specgen/diff.cpp	marked_code	1	effect-walk	emit: an intersperse of newlines carried by a first-time flag
+for-each	src/beman/specgen/diff.cpp	marked_paragraph	1	effect-walk	append: a fold of tokens into one run through a helper
+for-each	src/beman/specgen/diff.cpp	settle_whitespace	1	neighbour-read	iota as the range so the lambda can read the elements either side of a changed run
 iota	src/beman/specgen/diff.cpp	append_merged_group	1	neighbour-read	a removal followed by an addition; also a for_each
 iota	src/beman/specgen/diff.cpp	append_merged_line	1	neighbour-read	a removal followed by an addition; also a for_each
 iota	src/beman/specgen/diff.cpp	diff_blocks	1	position-as-element	enumerate: the index is only compared with 0
@@ -71,130 +140,443 @@ iota	src/beman/specgen/diff.cpp	diff_nodes	1	pairing-claims	indices materialized
 iota	src/beman/specgen/diff.cpp	diff_nodes	2	pairing-claims	the other side of the same call
 iota	src/beman/specgen/diff.cpp	settle_whitespace	1	neighbour-read	a removal followed by an addition; also a for_each
 loop	src/beman/specgen/diff.cpp	append_merged_group	1	effect-walk
-loop	src/beman/specgen/diff.cpp	code_tokens	1	text-cursor	the code tokenizer
-loop	src/beman/specgen/diff.cpp	code_tokens	3	text-cursor	the code tokenizer
+loop	src/beman/specgen/diff.cpp	code_tokens	1	text-cursor	search: a run of whitespace inside the code tokenizer, a find_if_not from a position
+loop	src/beman/specgen/diff.cpp	code_tokens	2	text-cursor	lexer: code tokens of one line, merged with the span list; the second token lexer of issue 452
+loop	src/beman/specgen/diff.cpp	code_tokens	3	text-cursor	search: a word up to the next span inside the code tokenizer, a find_if_not from a position
 loop	src/beman/specgen/diff.cpp	diff_code	1	position-as-element	two index lists in step
+loop	src/beman/specgen/diff.cpp	diff_nodes	1	pairing-claims	each unpaired baseline node claims the first unpaired match
+loop	src/beman/specgen/diff.cpp	diff_nodes	2	pairing-claims	the inner search of the claim above
 loop	src/beman/specgen/diff.cpp	diff_nodes	3	pairing-claims	the cross product of unpaired items, scored
 loop	src/beman/specgen/diff.cpp	diff_nodes	4	pairing-claims	the cross product of unpaired items, scored
+loop	src/beman/specgen/diff.cpp	diff_nodes	5	pairing-claims	claims the candidates best first, writing both tables
+loop	src/beman/specgen/diff.cpp	lines_of	1	text-cursor	lines: splits on newline and assigns each span to its line
 loop	src/beman/specgen/diff.cpp	read_escapes	1	neighbour-read	a pairwise rewrite of two blocks into one
+loop	src/beman/specgen/diff.cpp	read_escapes	2	tree-walk	an in-place visit of body blocks, one level of the recursive read_escapes
+loop	src/beman/specgen/diff.cpp	read_escapes	3	tree-walk	an in-place visit of informative blocks, one level of the recursive read_escapes
+loop	src/beman/specgen/diff.cpp	read_escapes	4	tree-walk	an in-place visit of nodes that recurses into sections
+loop	src/beman/specgen/diff.cpp	read_escapes	5	effect-walk	an in-place visit of each signature
+loop	src/beman/specgen/diff.cpp	read_escapes	6	effect-walk	an in-place visit of each element body
+loop	src/beman/specgen/diff.cpp	rstripped	1	text-cursor	search: trailing whitespace trimmed, a find_last_if_not
+loop	src/beman/specgen/diff.cpp	word_bounds	1	text-cursor	lexer: word bounds, a word with the whitespace it carries per step
+loop	src/beman/specgen/diff.cpp	word_bounds	2	text-cursor	search: to the end of a word, a find_if from a position
+loop	src/beman/specgen/diff.cpp	word_bounds	3	text-cursor	search: over a run of whitespace, a find_if_not from a position
 neighbour	src/beman/specgen/diff.cpp	append_merged_group	1	neighbour-read	a removal followed by an addition
 neighbour	src/beman/specgen/diff.cpp	append_merged_line	1	neighbour-read	a removal followed by an addition
 neighbour	src/beman/specgen/diff.cpp	read_escapes	1	neighbour-read	a block with the one after it, rewritten as one
 neighbour	src/beman/specgen/diff.cpp	settle_whitespace	1	neighbour-read	a removal followed by an addition
 iota	src/beman/specgen/docblock.cpp	parse_docblock	1	prefix-walk	the deepest open item: find_last_if over depths
+loop	src/beman/specgen/docblock.cpp	macro_run	1	text-cursor	search: on the parse cursor, a fixed prefix bumped a character at a time; an advance(n) the cursor lacks
+loop	src/beman/specgen/docblock.cpp	macro_run	2	text-cursor	balanced: on the parse cursor, a braced argument
+loop	src/beman/specgen/docblock.cpp	parse_docblock	1	tree-walk	a descent through the last item of each level: a bounded unfold
+loop	src/beman/specgen/docblock.cpp	parse_docblock	2	text-cursor	lines: the docblock's block reader, five states carried; the reader of issue 449
 loop	src/beman/specgen/docblock.cpp	parse_docblock	3	effect-walk	pops the open lists deeper than the indent
 loop	src/beman/specgen/docblock.cpp	parse_inlines	1	effect-walk	a fold into two accumulators, by its own reason
+loop	src/beman/specgen/docblock.cpp	ref_run	1	text-cursor	search: on the parse cursor, a fixed prefix bumped a character at a time; an advance(n) the cursor lacks
+loop	src/beman/specgen/docblock.cpp	ref_run	2	text-cursor	search: on the parse cursor, to a closing brace; a take_until the cursor lacks
+loop	src/beman/specgen/docblock.cpp	text_run	1	text-cursor	search: on the parse cursor, to the earliest of several delimiters; a take_while the cursor lacks
+loop	src/beman/specgen/docblock.cpp	unescape_prose	1	text-cursor	lexer: drops the backslash of three control symbols
+neighbour	src/beman/specgen/docblock.cpp	unescape_prose	1	text-cursor	lexer: the character after a backslash
+neighbour	src/beman/specgen/docblock.cpp	unescape_prose	2	text-cursor	lexer: the character after a backslash
+neighbour	src/beman/specgen/docblock.cpp	unescape_prose	3	text-cursor	lexer: the character after a backslash
+for-each	src/beman/specgen/document_build.cpp	append_grouped_itemdecl	1	effect-walk	append: an order-keeping union written as push_back if absent
+for-each	src/beman/specgen/document_build.cpp	append_grouped_itemdecl	2	effect-walk	append: an order-keeping union written as push_back if absent
+for-each	src/beman/specgen/document_build.cpp	place_prose	1	effect-walk	visit: a fill of one field over a prefix, capturing nothing
 loop	src/beman/specgen/document_build.cpp	build_tree	1	effect-walk	a flat sequence parsed into a tree by depth: a fold carrying a stack
+loop	src/beman/specgen/document_build.cpp	build_tree	2	not-a-finding	pops a stack until a condition; no sequence is walked
+loop	src/beman/specgen/document_build.cpp	build_tree	3	scatter	items bucketed by their target section: a group-by into a map
+loop	src/beman/specgen/document_build.cpp	build_tree	4	not-a-finding	pops a stack until a condition; no sequence is walked
+loop	src/beman/specgen/document_build.cpp	group_items	1	pairing-claims	misfiled by the guess: candidates in push order, each registering as a primary or merging into an earlier one
+loop	src/beman/specgen/document_build.cpp	place_prose	1	prefix-walk	misfiled by the guess: a backward scan carrying the next non-prose key, a reversed scan with one state
 loop	src/beman/specgen/draft_import.cpp	CodeBuilder::append	1	effect-walk	a transform of each element in place
 loop	src/beman/specgen/draft_import.cpp	CodeBuilder::append	2	effect-walk	a transform of each element in place
 loop	src/beman/specgen/draft_import.cpp	CodeBuilder::named_span	1	effect-walk	a transform of each element in place
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_body	1	effect-walk	misfiled by its marker: a range-for over events, each visited into the body
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_body	2	effect-walk	misfiled by its marker: a transform of items appended to a list
 loop	src/beman/specgen/draft_import.cpp	Importer::parse_code	1	effect-walk
-loop	src/beman/specgen/draft_import.cpp	Importer::parse_prose	3	text-cursor	a trim
-loop	src/beman/specgen/draft_import.cpp	Importer::parse_region	1	text-cursor	a trim of blank lines
-loop	src/beman/specgen/draft_import.cpp	Importer::parse_region	2	text-cursor	a trim of blank lines
-loop	src/beman/specgen/draft_import.cpp	Importer::parse_region	3	text-cursor	a block reader over lines
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_code	2	text-cursor	lexer: code text, one macro or escape per step
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_code	3	text-cursor	lexer: the run of macros inside an `@` escape
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_description	1	neighbour-read	misfiled by its marker: events with one of lookahead, consumed when it matches
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_description	2	effect-walk	misfiled by its marker: a transform of items appended to a list
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_prose	1	text-cursor	lexer: prose, one macro per step
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_prose	2	text-cursor	search: a control word's letters, a find_if_not from a position
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_prose	3	text-cursor	search: trims trailing spaces a hint does not hold, a find_last_if_not
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_prose	4	text-cursor	balanced: consecutive brace groups, each read from where the last ended
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_region	1	prefix-walk	trims blank lines from the front of a range: a find_if_not
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_region	2	prefix-walk	trims blank lines from the end of a range: a find_last_if_not
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_region	3	text-cursor	lines: the region reader, an itemdecl with its itemdescr per step
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_region	4	text-cursor	lines: skips blank lines, a find_if_not from a position
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_section	1	text-cursor	lines: a section's lines, each subsection taken whole
+loop	src/beman/specgen/draft_import.cpp	Importer::parse_section	2	text-cursor	lines: to the next heading at this level or above, a find_if from a position
+loop	src/beman/specgen/draft_import.cpp	Importer::run	1	effect-walk	misfiled by its marker: a range-for over the sections asked for
+loop	src/beman/specgen/draft_import.cpp	Importer::run	2	text-cursor	lines: to the next heading at this level or above, a find_if from a position
+loop	src/beman/specgen/draft_import.cpp	Importer::split_signatures	1	text-cursor	balanced: splits at `;` outside brackets, a split with a depth state
+loop	src/beman/specgen/draft_import.cpp	code_macro	1	text-cursor	search: a control word's letters, a find_if_not from a position
+loop	src/beman/specgen/draft_import.cpp	declared_class	1	text-cursor	lexer: words of code, a template parameter list skipped whole
+loop	src/beman/specgen/draft_import.cpp	declared_class	2	text-cursor	search: an identifier's characters, a find_if_not from a position
+loop	src/beman/specgen/draft_import.cpp	declared_class	3	text-cursor	balanced: angle brackets to the matching close
+loop	src/beman/specgen/draft_import.cpp	declared_class	4	text-cursor	search: skips whitespace, a find_if_not from a position
+loop	src/beman/specgen/draft_import.cpp	declared_class	5	text-cursor	search: an identifier's characters, a find_if_not from a position
 loop	src/beman/specgen/draft_import.cpp	declared_entities	1	effect-walk	distinct names in first-appearance order
+loop	src/beman/specgen/draft_import.cpp	declares_section	1	text-cursor	search: every occurrence of a needle until one qualifies
+loop	src/beman/specgen/draft_import.cpp	element_tag	1	text-cursor	search: a control word's letters, a find_if_not from a position
+loop	src/beman/specgen/draft_import.cpp	environment_end	1	text-cursor	balanced: over lines, the depth of begin and end of one environment
+loop	src/beman/specgen/draft_import.cpp	import_from_directory	1	not-a-finding	directory iteration with an error code
+loop	src/beman/specgen/draft_import.cpp	import_from_directory	2	pairing-claims	each file claims the section names it declares among those unclaimed
+loop	src/beman/specgen/draft_import.cpp	import_from_directory	3	effect-walk	a zip moved into a map; the claim is the loop around it
 loop	src/beman/specgen/draft_import.cpp	import_from_directory	4	effect-walk
-loop	src/beman/specgen/draft_import.cpp	parse_floattable	1	text-cursor
-loop	src/beman/specgen/draft_import.cpp	parse_floattable	4	text-cursor
-loop	src/beman/specgen/draft_import.cpp	parse_table	1	text-cursor
-loop	src/beman/specgen/draft_import.cpp	parse_table	3	text-cursor
-loop	src/beman/specgen/draft_import.cpp	split_cells	1	text-cursor	a split with brace and escape state
+loop	src/beman/specgen/draft_import.cpp	join_prose	1	effect-walk	misfiled by its marker: a fold of lines into one string with a carried flag
+loop	src/beman/specgen/draft_import.cpp	layout_hint_at	1	text-cursor	search: skips a run of spaces, a find_if_not from a position
+loop	src/beman/specgen/draft_import.cpp	parse_floattable	1	text-cursor	balanced: a fixed count of brace groups, each read from where the last ended
+loop	src/beman/specgen/draft_import.cpp	parse_floattable	2	text-cursor	search: skips whitespace, a find_if_not from a position
+loop	src/beman/specgen/draft_import.cpp	parse_floattable	3	text-cursor	lexer: column letters, each with an optional braced width
+loop	src/beman/specgen/draft_import.cpp	parse_floattable	4	text-cursor	search: rows split on a literal separator, which views::split says
+loop	src/beman/specgen/draft_import.cpp	parse_index	1	effect-walk	misfiled by its marker: the first table entry that parses, a find with a projection
+loop	src/beman/specgen/draft_import.cpp	parse_table	1	text-cursor	balanced: a fixed count of brace groups, each read from where the last ended
+loop	src/beman/specgen/draft_import.cpp	parse_table	2	text-cursor	search: skips whitespace, a find_if_not from a position
+loop	src/beman/specgen/draft_import.cpp	parse_table	3	text-cursor	search: rows split on a literal separator, which views::split says
+loop	src/beman/specgen/draft_import.cpp	plain_code_argument	1	text-cursor	lexer: a code argument, one macro per step
+loop	src/beman/specgen/draft_import.cpp	read_braced	1	text-cursor	balanced: read_braced, the brace reader the importer's other scanners call
+loop	src/beman/specgen/draft_import.cpp	read_hinted_name	1	text-cursor	lexer: a name with its layout macros, one escape per step
+loop	src/beman/specgen/draft_import.cpp	scan_events	1	text-cursor	lines: the event scanner, one environment or tag line per step
+loop	src/beman/specgen/draft_import.cpp	scan_events	2	text-cursor	lines: skips blank lines, a find_if_not from a position
+loop	src/beman/specgen/draft_import.cpp	scan_events	3	text-cursor	lines: list items, a nested environment taken whole
+loop	src/beman/specgen/draft_import.cpp	split_cells	1	text-cursor	balanced: cells split at `&` outside braces and escapes
+loop	src/beman/specgen/draft_import.cpp	split_lines	1	text-cursor	lines: splits on newline, which views::split says
+loop	src/beman/specgen/draft_import.cpp	strip_comment	1	text-cursor	search: the first unescaped `%`, an escape-skipping find
 neighbour	src/beman/specgen/draft_import.cpp	Importer::node_origin	1	not-a-finding	the last line of a half-open range given by its end
 neighbour	src/beman/specgen/draft_import.cpp	Importer::node_origin	2	not-a-finding	the last line of a half-open range given by its end
-loop	src/beman/specgen/frontend/attach.cpp	body_comment_edits	1	text-cursor
+neighbour	src/beman/specgen/draft_import.cpp	Importer::parse_prose	1	text-cursor	lexer: the character after a backslash
+neighbour	src/beman/specgen/draft_import.cpp	Importer::parse_prose	2	text-cursor	lexer: the character after a backslash
+neighbour	src/beman/specgen/draft_import.cpp	Importer::parse_region	1	prefix-walk	trims blank lines from the end of a range: a find_last_if_not
+neighbour	src/beman/specgen/draft_import.cpp	strip_comment	1	text-cursor	search: the character before the match
+for-each	src/beman/specgen/frontend/attach.cpp	same_binding	1	effect-walk	each qualifier erased from one string; the search is the loop inside it
+loop	src/beman/specgen/frontend/attach.cpp	apply_body_edits	1	scatter	edits applied in descending position with a watermark; the twin of ExtractionEdits::apply
+loop	src/beman/specgen/frontend/attach.cpp	body_comment_edits	1	text-cursor	search: backward over blanks, a find_last_if_not
+loop	src/beman/specgen/frontend/attach.cpp	body_comment_edits	2	text-cursor	search: skips blanks, a find_if_not from a position
 loop	src/beman/specgen/frontend/attach.cpp	body_comment_edits	3	effect-walk	a filter-map, by its own reason
+loop	src/beman/specgen/frontend/attach.cpp	body_comment_edits	4	text-cursor	lines: splits a comment on newline, keeping each line's offset
 loop	src/beman/specgen/frontend/attach.cpp	conditional_body_edits	1	effect-walk	a filter-map into an existing set, by its own reason
+loop	src/beman/specgen/frontend/attach.cpp	conditional_body_edits	2	text-cursor	lines: splits on newline within byte bounds, keeping offsets
 loop	src/beman/specgen/frontend/attach.cpp	cover_derivations	1	effect-walk
+loop	src/beman/specgen/frontend/attach.cpp	extract_equiv_body	1	effect-walk	append: a filter of uses into edits, a sentinel allocated for each
 loop	src/beman/specgen/frontend/attach.cpp	fill_equiv_bodies	1	effect-walk	writes the elements it walks
 loop	src/beman/specgen/frontend/attach.cpp	fill_equiv_bodies	2	effect-walk
+loop	src/beman/specgen/frontend/attach.cpp	normalize_body_deletions	1	effect-walk	an in-place clamp of each interval
 loop	src/beman/specgen/frontend/attach.cpp	normalize_body_deletions	2	effect-walk	an interval-union fold, by its own reason
-loop	src/beman/specgen/frontend/attach.cpp	same_binding	1	text-cursor	erase every occurrence
+loop	src/beman/specgen/frontend/attach.cpp	same_binding	1	text-cursor	search: each occurrence of a needle, erased
 loop	src/beman/specgen/frontend/attach.cpp	with_parameter_renames	1	position-as-element	two parameter lists in step: zip into a map
+neighbour	src/beman/specgen/frontend/attach.cpp	body_comment_edits	1	text-cursor	search: the character before a backward cursor
+neighbour	src/beman/specgen/frontend/attach.cpp	body_comment_edits	2	text-cursor	search: the character before a backward cursor
+for-each	src/beman/specgen/frontend/base_members.cpp	base_candidates	1	effect-walk	append: a filter written as push_back through a closure
+for-each	src/beman/specgen/frontend/base_members.cpp	base_candidates	2	effect-walk	append: a filter written as push_back through a closure
 loop	src/beman/specgen/frontend/base_members.cpp	collect	1	tree-walk	the base-class graph
 loop	src/beman/specgen/frontend/base_members.cpp	collect	2	tree-walk	the base-class graph
 loop	src/beman/specgen/frontend/base_members.cpp	members	1	effect-walk
+for-each	src/beman/specgen/frontend/build_document.cpp	EventFold::append_deduction_guides	1	effect-walk	append: a filter and transform appended to one code text
+for-each	src/beman/specgen/frontend/build_document.cpp	build_document_with_sources	1	effect-walk	visit: an in-place update of each event, capturing nothing
+for-each	src/beman/specgen/frontend/build_document.cpp	merge_source_markers	1	effect-walk	append: each entry feeds up to three captured sets
+loop	src/beman/specgen/frontend/build_document.cpp	EventFold::comment_namespace	1	tree-walk	a descent through nested scopes: an unfold
+loop	src/beman/specgen/frontend/build_document.cpp	EventFold::gather_region	1	effect-walk	a fold over the items of one region, the last one cut short
 loop	src/beman/specgen/frontend/build_document.cpp	EventFold::region_end	1	prefix-walk	a bounded lookahead: find_if over a subrange
+loop	src/beman/specgen/frontend/build_document.cpp	EventFold::run	1	text-cursor	lines: over raw items, not text: an ordinary item or a whole synopsis region per step
+loop	src/beman/specgen/frontend/build_document.cpp	build_document_with_sources	1	effect-walk	visit: each top-level declaration to a collector
+loop	src/beman/specgen/frontend/build_document.cpp	build_document_with_sources	2	effect-walk	visit: each top-level declaration to a collector
 loop	src/beman/specgen/frontend/build_document.cpp	collect_raw_items	1	effect-walk	a flat-map, by its own reason
+loop	src/beman/specgen/frontend/build_document.cpp	collect_raw_items	2	effect-walk	visit: each followed file to a collector
 loop	src/beman/specgen/frontend/build_document.cpp	owned_comments	1	effect-walk
 loop	src/beman/specgen/frontend/build_document.cpp	owned_comments	2	effect-walk
+loop	src/beman/specgen/frontend/build_document.cpp	owned_comments	3	effect-walk	misfiled by the guess: each marked namespace to a collector
+loop	src/beman/specgen/frontend/build_document.cpp	region_comment_lines	1	text-cursor	lines: splits a comment on newline, keeping lines that are headers
 loop	src/beman/specgen/frontend/class_head_mandates.cpp	class_instantiation_name	1	effect-walk	a transform that gives up on the first failure, by its own reason: a traverse
 loop	src/beman/specgen/frontend/class_head_mandates.cpp	derive_class_mandates	1	effect-walk	a filtered flat-map, by its own reason
+loop	src/beman/specgen/frontend/classify.cpp	member_of_omitted_class	1	tree-walk	the enclosing-record ancestry: an unfold
+loop	src/beman/specgen/frontend/classify.cpp	unrecognized_section_header	1	text-cursor	lines: splits a comment on newline, keeping each line's offset
 iota	src/beman/specgen/frontend/constraints.cpp	derive_constraints	1	position-as-element	zip with iota is enumerate
 loop	src/beman/specgen/frontend/constraints.cpp	code_rewritten	1	effect-walk	two outputs coupled by a counter
-loop	src/beman/specgen/frontend/constraints.cpp	fold_lines	1	text-cursor
+loop	src/beman/specgen/frontend/constraints.cpp	code_rewritten	2	scatter	edits applied in descending position with a watermark; the fourth copy of this applier
+loop	src/beman/specgen/frontend/constraints.cpp	fold_lines	1	text-cursor	lexer: whitespace runs folded by what stands either side of each
 loop	src/beman/specgen/frontend/coverage_roster.cpp	build_roster	1	effect-walk	a fold into the roster; the dyn_cast ladder of issue 483
-loop	src/beman/specgen/frontend/declaration_masks.cpp	alias_last_token	1	text-cursor	a token walk
+loop	src/beman/specgen/frontend/decl_projections.cpp	specifier_opening	1	text-cursor	search: Clang's raw lexer backward a bounded number of tokens
+loop	src/beman/specgen/frontend/declaration_masks.cpp	alias_last_token	1	text-cursor	search: Clang's raw lexer forward to a token kind
+loop	src/beman/specgen/frontend/declaration_masks.cpp	parameter_name_ranges	1	text-cursor	search: counts whole-word occurrences of a needle
+neighbour	src/beman/specgen/frontend/declaration_masks.cpp	parameter_name_ranges	1	text-cursor	lexer: a word boundary to the left
+for-each	src/beman/specgen/frontend/directive_sets.cpp	build_specified_namespace_set	1	effect-walk	emit: a report per element of a filter
 iota	src/beman/specgen/frontend/directive_sets.cpp	flattened_namespace	1	prefix-walk	the index is a prefix length of the namespace chain
 iota	src/beman/specgen/frontend/directive_sets.cpp	flattened_namespace	2	prefix-walk	the same chain, from the dropped prefix on
 iota	src/beman/specgen/frontend/directive_sets.cpp	flattened_namespace	3	prefix-walk	the range rebuilt to compare with its end
+loop	src/beman/specgen/frontend/directive_sets.cpp	build_expos_set	1	tree-walk	misfiled by the guess: a filter and transform of members that recurses into nested records
+loop	src/beman/specgen/frontend/directive_sets.cpp	build_specified_namespace_set	1	tree-walk	a descent over the declaration tree
+loop	src/beman/specgen/frontend/directive_sets.cpp	namespace_chain_from	1	tree-walk	the declaration-context ancestry: an unfold
+loop	src/beman/specgen/frontend/directive_sets.cpp	rendered_namespace_in	1	prefix-walk	misfiled by the guess: the longest prefix in a set, a find_last_if over prefix lengths
+loop	src/beman/specgen/frontend/directive_sets.cpp	rendered_namespace_in	2	prefix-walk	misfiled by the guess: a take_while over prefixes, by its own reason
+loop	src/beman/specgen/frontend/docblock_lookup.cpp	vocabulary_start	1	text-cursor	lines: the first line of a vocabulary, as a byte offset
 loop	src/beman/specgen/frontend/document_files.cpp	DocumentFiles::discover	1	effect-walk	find, then find the match: two states
+loop	src/beman/specgen/frontend/document_files.cpp	DocumentFiles::discover	2	effect-walk	visit: each top-level declaration to a collector
+loop	src/beman/specgen/frontend/document_files.cpp	DocumentFiles::discover	3	effect-walk	append: a filter and transform of candidates into parts
+loop	src/beman/specgen/frontend/document_files.cpp	DocumentFiles::discover	4	effect-walk	misfiled by the guess: a running sum written into each element, a scan
+loop	src/beman/specgen/frontend/document_files.cpp	collect_expos_scope_decl	1	tree-walk	a descent over the declaration tree
+loop	src/beman/specgen/frontend/document_files.cpp	collect_expos_scope_decl	2	tree-walk	a descent over the declaration tree
+loop	src/beman/specgen/frontend/document_files.cpp	collect_top_level_decl	1	tree-walk	a descent over the declaration tree
+loop	src/beman/specgen/frontend/document_files.cpp	collect_top_level_decl	2	tree-walk	a descent over the declaration tree
+for-each	src/beman/specgen/frontend/draft_format.cpp	restore_expos_comments	1	scatter	each index writes into the line it names, through five captured things
+for-each	src/beman/specgen/frontend/draft_format.cpp	restore_expos_comments	2	effect-walk	visit: each chunk_by run aligned to its widest line
+for-each	src/beman/specgen/frontend/draft_format.cpp	restore_expos_comments	3	scatter	indices written through into the lines they name
+for-each	src/beman/specgen/frontend/draft_format.cpp	restore_expos_comments	4	scatter	insertions by index into the sequence they index
+for-each	src/beman/specgen/frontend/draft_format.cpp	semicolons	1	effect-walk	append: offsets of a character per line, a running line start carried
+for-each	src/beman/specgen/frontend/draft_format.cpp	semicolons	2	position-as-element	iota filtered by the character at each index: the offsets a find would give
 iota	src/beman/specgen/frontend/draft_format.cpp	restore_expos_comments	1	prefix-walk	iota, reverse, take_while, then min: a backward search for a boundary
 iota	src/beman/specgen/frontend/draft_format.cpp	restore_expos_comments	2	prefix-walk	find_if over the lines of the range just found
 iota	src/beman/specgen/frontend/draft_format.cpp	semicolons	1	position-as-element	positions of a character: enumerate, filter, keys
 loop	src/beman/specgen/frontend/draft_format.cpp	format_draft	1	not-a-finding	a bounded retry
 loop	src/beman/specgen/frontend/draft_format.cpp	indent_template_declaration	1	prefix-walk	find the first unindented line
+loop	src/beman/specgen/frontend/draft_format.cpp	take_expos_comments	1	text-cursor	search: each occurrence of a needle, erased
 neighbour	src/beman/specgen/frontend/draft_format.cpp	restore_expos_comments	1	not-a-finding	a one-based count turned into an index
+for-each	src/beman/specgen/frontend/expos_spellings.cpp	ProseLeafRewriter::paragraph	1	effect-walk	visit: an in-place update of the pieces that are code
+loop	src/beman/specgen/frontend/expos_spellings.cpp	apply_expos_sentinels	1	text-cursor	lexer: whole identifiers replaced by sentinels
+loop	src/beman/specgen/frontend/expos_spellings.cpp	apply_ref_sentinels	1	text-cursor	search: each occurrence of a needle, replaced
+loop	src/beman/specgen/frontend/expos_spellings.cpp	expos_spellings	1	scatter	a map built from members, last write wins
+loop	src/beman/specgen/frontend/expos_spellings.cpp	rename_expos_uses	1	text-cursor	lexer: literals copied whole, identifiers replaced by spans
+loop	src/beman/specgen/frontend/expos_spellings.cpp	rename_expos_uses	2	text-cursor	search: a closing quote past escapes, an escape-skipping find
+loop	src/beman/specgen/frontend/expos_spellings.cpp	taken_names	1	tree-walk	the enclosing-record ancestry: an unfold
+neighbour	src/beman/specgen/frontend/expos_spellings.cpp	apply_expos_sentinels	1	text-cursor	lexer: a word boundary to the left
+neighbour	src/beman/specgen/frontend/expos_spellings.cpp	rename_expos_uses	1	text-cursor	lexer: a word boundary to the left
+neighbour	src/beman/specgen/frontend/expos_spellings.cpp	rename_expos_uses	2	text-cursor	lexer: a word boundary to the left
+loop	src/beman/specgen/frontend/file_views.cpp	collect_skipped_ranges	1	effect-walk	append: a filter and transform that can reject after conversion, a transform to optional
+for-each	src/beman/specgen/frontend/foreign_names.cpp	collect_implementation_records	1	effect-walk	append: a filter of declarations into a map and a set
 loop	src/beman/specgen/frontend/foreign_names.cpp	ForeignDeclCollector::VisitUnresolvedLookupExpr	1	effect-walk	bare marker, no reason
 loop	src/beman/specgen/frontend/foreign_names.cpp	ForeignQualifierCollector::record	1	tree-walk	a nested-name-specifier unfold
 loop	src/beman/specgen/frontend/foreign_names.cpp	collect_foreign_declarations	1	effect-walk	bare marker, no reason
 loop	src/beman/specgen/frontend/foreign_names.cpp	collect_foreign_declarations	2	effect-walk	bare marker, no reason
+loop	src/beman/specgen/frontend/foreign_names.cpp	collect_foreign_namespaces	1	effect-walk	visit: each declaration to an AST visitor; the tree walk is the visitor's
+loop	src/beman/specgen/frontend/foreign_names.cpp	collect_implementation_records	1	effect-walk	visit: each declaration to an AST visitor; the tree walk is the visitor's
+loop	src/beman/specgen/frontend/foreign_names.cpp	collect_paper_entities	1	effect-walk	visit: each declaration to an AST visitor; the tree walk is the visitor's
+for-each	src/beman/specgen/frontend/header_synopsis.cpp	NamespaceRuns::append	1	effect-walk	append: a fold of comments into one code text
+for-each	src/beman/specgen/frontend/header_synopsis.cpp	NamespaceRuns::close_runs	1	effect-walk	append: a fold of comments into one code text
+for-each	src/beman/specgen/frontend/header_synopsis.cpp	NamespaceRuns::close_runs	2	effect-walk	append: a fold of comments into one code text
+for-each	src/beman/specgen/frontend/header_synopsis.cpp	NamespaceRuns::finish	1	effect-walk	append: a fold of segments into one code text, some enclosed first
+for-each	src/beman/specgen/frontend/header_synopsis.cpp	enclose_in_namespace	1	effect-walk	visit: an in-place transform of span offsets through a table
+for-each	src/beman/specgen/frontend/header_synopsis.cpp	extract_header_declaration	1	effect-walk	append: a filter and transform written as push_back
+loop	src/beman/specgen/frontend/header_synopsis.cpp	append_structure_comment_items	1	text-cursor	lines: a comment cut at structural lines, keeping offsets
+loop	src/beman/specgen/frontend/header_synopsis.cpp	append_structure_comment_items	2	text-cursor	lines: continuation lines taken while a title is open
+loop	src/beman/specgen/frontend/header_synopsis.cpp	enclose_in_namespace	1	text-cursor	lexer: a copy that indents each line and records where each byte moved
 loop	src/beman/specgen/frontend/header_synopsis.cpp	extract_header_declaration	1	effect-walk	a fold that adds up to two edits per use, by its own reason
+loop	src/beman/specgen/frontend/header_synopsis.cpp	extract_header_declaration	2	effect-walk	each removal added through a helper that erases what it dominates
 loop	src/beman/specgen/frontend/inclass_items.cpp	collect_inclass_items	1	effect-walk	a filter-map with adjacency state, by its own reason
+loop	src/beman/specgen/frontend/interleave.cpp	collect_interleaved	1	effect-walk	visit: each top-level declaration to a collector
+loop	src/beman/specgen/frontend/interleave.cpp	collect_interleaved	2	effect-walk	visit: each followed file to a collector
 loop	src/beman/specgen/frontend/itemdecl.cpp	extract_alias_itemdecl	1	effect-walk	a flat-map
 loop	src/beman/specgen/frontend/itemdecl.cpp	extract_alias_itemdecl	2	effect-walk
 loop	src/beman/specgen/frontend/itemdecl.cpp	extract_itemdecl	1	effect-walk	a flat-map, by its own reason
 loop	src/beman/specgen/frontend/itemdecl.cpp	extract_itemdecl	2	effect-walk
+loop	src/beman/specgen/frontend/itemdecl.cpp	extract_itemdecl	3	scatter	edits applied in descending position with a watermark; a copy of ExtractionEdits::apply
+for-each	src/beman/specgen/frontend/macro_spellings.cpp	expand_specifier_macros	1	scatter	edits applied back to front, each moving every span and hint
+for-each	src/beman/specgen/frontend/macro_spellings.cpp	expand_specifier_macros	2	effect-walk	visit: an in-place transform of span offsets
+for-each	src/beman/specgen/frontend/macro_spellings.cpp	expand_specifier_macros	3	effect-walk	visit: an in-place transform of hint offsets
+for-each	src/beman/specgen/frontend/macro_spellings.cpp	expand_specifier_macros	4	tree-walk	an in-place visit of nodes that recurses into sections
+for-each	src/beman/specgen/frontend/macro_spellings.cpp	expand_specifier_macros	5	effect-walk	visit: an in-place transform of each base
+for-each	src/beman/specgen/frontend/macro_spellings.cpp	expand_specifier_macros	6	effect-walk	visit: an in-place transform of each signature
+for-each	src/beman/specgen/frontend/macro_spellings.cpp	specifier_macros	1	effect-walk	append: a filter and transform into a map
+loop	src/beman/specgen/frontend/macro_spellings.cpp	edits_of	1	text-cursor	lexer: a comment, a literal, a word or a character per step
+loop	src/beman/specgen/frontend/macro_spellings.cpp	edits_of	2	text-cursor	search: to the end of a word, a find_if_not from a position
+loop	src/beman/specgen/frontend/macro_spellings.cpp	edits_of	3	text-cursor	search: a run of blanks, a find_if_not from a position
+loop	src/beman/specgen/frontend/macro_spellings.cpp	edits_of	4	text-cursor	search: backward over blanks, a find_last_if_not
 loop	src/beman/specgen/frontend/macro_spellings.cpp	keyword_body	1	effect-walk	a short-circuiting transform, by its own reason: a traverse
+loop	src/beman/specgen/frontend/macro_spellings.cpp	past_comment_or_literal	1	text-cursor	search: a closing quote past escapes, an escape-skipping find
 loop	src/beman/specgen/frontend/macro_spellings.cpp	specifier_macros	1	effect-walk	a filter into a map of sets
 loop	src/beman/specgen/frontend/macro_spellings.cpp	specifier_macros	2	effect-walk	a filter-map into a map
 loop	src/beman/specgen/frontend/macro_spellings.cpp	specifier_macros	3	tree-walk	a linked history: an unfold
 loop	src/beman/specgen/frontend/macro_spellings.cpp	specifier_macros	4	effect-walk	a short-circuiting join, by its own reason: a traverse
+neighbour	src/beman/specgen/frontend/macro_spellings.cpp	edits_of	1	text-cursor	lexer: a word boundary to the left
+for-each	src/beman/specgen/frontend/mandates.cpp	derive_let_bindings	1	effect-walk	visit: each statement to an AST visitor
+for-each	src/beman/specgen/frontend/mandates.cpp	derive_let_bindings	2	effect-walk	visit: aliases in reverse, each read against what the visitor has found so far
+loop	src/beman/specgen/frontend/mandates.cpp	mandates_prologue	1	prefix-walk	misfiled by the guess: a leading run by kind, a take_while over statements
+loop	src/beman/specgen/frontend/mandates.cpp	mandates_prologue	2	prefix-walk	misfiled by the guess: the next run by kind, a take_while from where the last ended
 iota	src/beman/specgen/frontend/merged_twins.cpp	twin_cut_edits	1	neighbour-read	each cut conjunct with the one before or after it
 neighbour	src/beman/specgen/frontend/merged_twins.cpp	twin_cut_edits	1	neighbour-read	a cut conjunct and the one after it
 neighbour	src/beman/specgen/frontend/merged_twins.cpp	twin_cut_edits	2	neighbour-read	a cut conjunct and the one before it
 loop	src/beman/specgen/frontend/parse_header.cpp	parse_sources	1	effect-walk	a filter-map over a DenseMap
 loop	src/beman/specgen/frontend/qualifiers.cpp	MarkedUseFinder::VisitUnresolvedLookupExpr	1	effect-walk	bare marker, no reason
 loop	src/beman/specgen/frontend/qualifiers.cpp	declaration_namespace_name	1	tree-walk	the declaration-context ancestry: an unfold
+loop	src/beman/specgen/frontend/qualifiers.cpp	qualifier_namespace_name	1	tree-walk	a nested-name-specifier unfold
+loop	src/beman/specgen/frontend/record_members.cpp	append_real_record_members	1	tree-walk	members flattened, anonymous records expanded, access carried down
+loop	src/beman/specgen/frontend/record_members.cpp	deleted_or_defaulted_semi	1	text-cursor	balanced: Clang's raw lexer one token at a time, to the `;` at depth zero
+loop	src/beman/specgen/frontend/record_members.cpp	deleted_tail	1	text-cursor	balanced: Clang's raw lexer one token at a time, the last `=` at depth zero
+loop	src/beman/specgen/frontend/record_members.cpp	spliced_tail_begin	1	effect-walk	a min over a filter and a projection, by its own reason; not a primitive
+for-each	src/beman/specgen/frontend/source_files.cpp	harvest_source_file	1	effect-walk	visit: an in-place default of one field
+for-each	src/beman/specgen/frontend/source_files.cpp	match_source_markup	1	effect-walk	visit: each record to a recursive closure that fills two lookups
+for-each	src/beman/specgen/frontend/source_files.cpp	match_source_markup	2	pairing-claims	each function looked up by position and marked used; what is unused is reported after
+for-each	src/beman/specgen/frontend/source_files.cpp	match_source_markup	3	effect-walk	append: a filter and transform written as push_back
+loop	src/beman/specgen/frontend/source_files.cpp	collect_file_decls	1	tree-walk	a descent over the declaration tree
+loop	src/beman/specgen/frontend/source_files.cpp	harvest_source_file	1	effect-walk	visit: each top-level declaration to three collectors
 loop	src/beman/specgen/frontend/source_files.cpp	harvest_source_file	2	effect-walk	a filter-map with three rejections, by its own reason
+loop	src/beman/specgen/frontend/source_files.cpp	match_source_markup	1	tree-walk	members of a record, recursing into nested records
 loop	src/beman/specgen/frontend/specified_macros.cpp	collect_specified_macros	1	effect-walk	a filter, by its own reason
+for-each	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::member_function	1	effect-walk	append: a transform written as push_back
+for-each	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::omit_empty_declarations	1	effect-walk	append: a filter and transform of members into ranges
 loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::anonymous_aggregate	1	effect-walk
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::collect_ref_groups	1	effect-walk	a fold over the comments inside the class; the scan is the loop inside it
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::collect_ref_groups	2	text-cursor	lines: splits a comment on newline, keeping each line's offset
 loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::drop_orphaned_labels	1	effect-walk
 loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::extract	1	effect-walk	a fold into three outputs
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::extract	2	effect-walk	each edit added through a helper that erases what it dominates
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::nested_function_edits	1	tree-walk	members of a record, recursing into nested records
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::omit_empty_declarations	1	text-cursor	lexer: Clang's raw lexer one token at a time, an unfold, with three carried states
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::open_groups_before	1	effect-walk	a merge of an ordered group list against rising offsets; the cursor is a member
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::respell_names	1	effect-walk	visit: each parameter to a gatherer
 loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::respell_names	2	effect-walk	a stateful flat-map, by its own reason
-loop	src/beman/specgen/frontend/synopsis_extraction.cpp	cv_run_begin	1	text-cursor	a backward token walk
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::strip_comments	1	effect-walk	a fold over the comments inside the class into edits
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ClassSynopsis::strip_comments	2	text-cursor	lines: splits a comment on newline, keeping each line's offset
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	ExtractionEdits::apply	1	scatter	edits applied in descending position with a watermark
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	cv_run_begin	1	text-cursor	search: Clang's raw lexer backward over cv-qualifiers
+loop	src/beman/specgen/frontend/synopsis_extraction.cpp	extract_freestanding_declaration	1	effect-walk	append: a filter of uses into edits, a sentinel allocated for each
+neighbour	src/beman/specgen/frontend/synopsis_extraction.cpp	cv_run_begin	1	text-cursor	lexer: a word boundary to the left
+for-each	src/beman/specgen/inherit.cpp	declarations_of	1	effect-walk	append: a filter and transform of spans written as push_back
+for-each	src/beman/specgen/inherit.cpp	resolve_nodes	1	pairing-claims	a second pass of claiming over a zip, the claim hidden in a called function
+for-each	src/beman/specgen/inherit.cpp	resolve_nodes	2	pairing-claims	a second pass of claiming over a zip, the claim hidden in a called function
+for-each	src/beman/specgen/inherit.cpp	take_declaration_form	1	effect-walk	visit: each signature replaced in place by its closest baseline form
 iota	src/beman/specgen/inherit.cpp	best_reading	1	pairing-claims	the best-scoring unclaimed candidate, returned as an index into the claim table
 iota	src/beman/specgen/inherit.cpp	describe_by_declaration	1	pairing-claims	max_element over indices, then the claim written at the hit
 iota	src/beman/specgen/inherit.cpp	take_form	1	pairing-claims	the first unclaimed span that says the same
-loop	src/beman/specgen/lower.cpp	term_pieces	1	text-cursor	a split on backticks
-loop	src/beman/specgen/rsec.cpp	skip_blank	1	text-cursor	bare marker, no reason
-loop	src/beman/specgen/rsec.cpp	unwrap_title	3	text-cursor
-loop	src/beman/specgen/rsec.cpp	unwrap_title	4	text-cursor
+loop	src/beman/specgen/inherit.cpp	describe_by_declaration	1	pairing-claims	a walk forward from a pairing to the next claimed node, claiming what it gathers
+loop	src/beman/specgen/inherit.cpp	inherit_description	1	effect-walk	each own element merged into the baseline's element of its kind
+loop	src/beman/specgen/inherit.cpp	inherit_description	2	effect-walk	each cover looked up by kind and written to its element; nothing is claimed
+loop	src/beman/specgen/inherit.cpp	pair_synopsis	1	pairing-claims	a find that marks the claim table at the hit
+loop	src/beman/specgen/inherit.cpp	resolve_nodes	1	pairing-claims	nodes resolved in order against a claim table shared across siblings
+loop	src/beman/specgen/inherit.cpp	take_form	1	pairing-claims	each span claims the first unclaimed baseline span that says the same
+for-each	src/beman/specgen/ir.cpp	TypesettingRemover::operator()	1	effect-walk	visit: an in-place clear per piece, capturing nothing
+for-each	src/beman/specgen/ir.cpp	TypesettingRemover::operator()	2	effect-walk	visit: an in-place rewrite of each piece through the visitor itself
+for-each	src/beman/specgen/ir.cpp	let_bindings	1	effect-walk	append: a filter by count written as insert
+for-each	src/beman/specgen/ir.cpp	without_typesetting	1	effect-walk	visit: an in-place reset of one field, capturing nothing
+loop	src/beman/specgen/lower.cpp	term_pieces	1	effect-walk	a views::split on backticks whose pieces alternate text and code: a fold with a toggle
+loop	src/beman/specgen/rsec.cpp	skip_blank	1	text-cursor	search: on the parse cursor, skips blanks; a take_while the cursor lacks; bare marker, no reason
+loop	src/beman/specgen/rsec.cpp	unwrap_title	1	text-cursor	lexer: a wrapped title joined, each newline taking its surrounding blanks and decoration
+loop	src/beman/specgen/rsec.cpp	unwrap_title	2	text-cursor	search: trims trailing blanks from the output, a find_last_if_not
+loop	src/beman/specgen/rsec.cpp	unwrap_title	3	text-cursor	search: skips blanks, a find_if_not from a position
+loop	src/beman/specgen/rsec.cpp	unwrap_title	4	text-cursor	search: skips blanks, a find_if_not from a position
+neighbour	src/beman/specgen/rsec.cpp	unwrap_title	1	text-cursor	lexer: a two-character token, which starts_with says
+loop	src/beman/specgen/section_markers.cpp	section_end_fence	1	text-cursor	lines: the one line of a comment that is a fence, as a byte offset
 loop	src/beman/specgen/span_sentinels.cpp	exact_width_sentinel	1	unclassified	a find over generated candidates
-loop	src/beman/specgen/split_inline/rewrite.cpp	Planner::drop_specifiers	1	text-cursor	a bracket matcher
+loop	src/beman/specgen/span_sentinels.cpp	recover_sentinels	1	text-cursor	table: a sorted hit table walked against a text position
+loop	src/beman/specgen/span_sentinels.cpp	resize_sentinels	1	pairing-claims	each sentinel takes a replacement no earlier one took
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::collapse_blanks	1	effect-walk	append: a filter and transform of characters written as push_back
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::collect	1	tree-walk	visit: members of a record, recursing into nested records
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::common_depth	1	effect-walk	fold: a histogram into a map
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::definition_text	1	effect-walk	append: a join of lines into a string
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::finish	1	effect-walk	append: an append_range of a transform written as push_back
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::head_needs_class_scope	1	effect-walk	visit: each parameter to two AST visitors
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::head_without_defaults	1	effect-walk	visit: each parameter to an AST visitor
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::head_without_defaults	2	effect-walk	fold: a copy with replacements whose state is the offset reached
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::later_sections_end	1	effect-walk	fold: a min over a filter and a projection
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::outline_class	1	effect-walk	append: a join of edit lists written as insert at end
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::place_after_class	1	effect-walk	append: a transform written as push_back
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::place_by_section	1	effect-walk	visit: each moved definition placed through a closure that writes three things
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::place_in_later_section	1	effect-walk	append: a join written as copy in a for_each
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::refuse_all	1	tree-walk	visit: members of a record, recursing into nested records
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::sections_after	1	effect-walk	append: a filter and transform of comments into sections
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::sections_after	2	neighbour-read	each section closed by a search of the sections after it, written into the element
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::siblings_in	1	effect-walk	append: a filter and transform of declarations into siblings
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::signature_text	1	effect-walk	append: a filter and transform of parameters into regions
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::signature_text	2	effect-walk	append: an append_range written as push_back
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::signature_text	3	scatter	erasures applied back to front so offsets hold
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::virt_specifiers	1	effect-walk	append: a filter and transform of tokens into regions
+for-each	src/beman/specgen/split_inline/rewrite.cpp	Planner::visit_scope	1	effect-walk	visit: each declaration to a member that plans edits
+loop	src/beman/specgen/split_inline/rewrite.cpp	Planner::drop_specifiers	1	text-cursor	balanced: over raw tokens, to the bracket that closes an attribute
+loop	src/beman/specgen/split_inline/rewrite.cpp	Planner::drop_specifiers	2	text-cursor	lexer: over raw tokens, dropping specifiers and attributes with a jump ahead
+loop	src/beman/specgen/split_inline/rewrite.cpp	Planner::drop_specifiers	3	text-cursor	search: skips blanks, a find_if_not from a position
+loop	src/beman/specgen/split_inline/rewrite.cpp	Planner::enclosing_records	1	tree-walk	the enclosing-record ancestry: an unfold
 loop	src/beman/specgen/split_inline/rewrite.cpp	Planner::group_of	1	prefix-walk	the last match wins: find_last_if
-loop	src/beman/specgen/split_inline/rewrite.cpp	Planner::moving_comment_lines	1	text-cursor	line starts inside a range
-loop	src/beman/specgen/split_inline/rewrite.cpp	Source::lex_all	1	text-cursor	the raw lexer drained into a token table: an unfold
-loop	src/beman/specgen/split_inline/rewrite.cpp	conditional_regions	1	text-cursor	a bracket matcher over directives
-loop	src/beman/specgen/synopsis_check.cpp	blank_text	4	text-cursor
+loop	src/beman/specgen/split_inline/rewrite.cpp	Planner::head_without_defaults	1	text-cursor	balanced: the first `=` at bracket depth zero over tokens
+loop	src/beman/specgen/split_inline/rewrite.cpp	Planner::moving_comment_lines	1	text-cursor	lines: the line starts inside a byte range, an unfold
+loop	src/beman/specgen/split_inline/rewrite.cpp	Source::lex_all	1	text-cursor	lexer: Clang's raw lexer drained into a token table, an unfold
+loop	src/beman/specgen/split_inline/rewrite.cpp	conditional_regions	1	text-cursor	balanced: over raw tokens, conditional directives matched by depth
+neighbour	src/beman/specgen/split_inline/rewrite.cpp	Planner::signature_text	1	text-cursor	search: the character before an offset
+for-each	src/beman/specgen/synopsis_check.cpp	collect_signatures	1	tree-walk	a recursive collect over sections: a fold_map with append
+for-each	src/beman/specgen/synopsis_check.cpp	patch	1	effect-walk	each pair written through a captured closure that appends edits
+loop	src/beman/specgen/synopsis_check.cpp	blank_text	1	text-cursor	lexer: blanks comments and escapes in a copy, one construct per step
+loop	src/beman/specgen/synopsis_check.cpp	blank_text	2	text-cursor	search: to the end of the line, a find then a fill
+loop	src/beman/specgen/synopsis_check.cpp	blank_text	3	effect-walk	each access label blanked; the scan is the loop inside it
+loop	src/beman/specgen/synopsis_check.cpp	blank_text	4	text-cursor	search: each occurrence of a needle, blanked
 loop	src/beman/specgen/synopsis_check.cpp	compare	1	effect-walk
+loop	src/beman/specgen/synopsis_check.cpp	compare	2	effect-walk	misfiled by its marker: a range-for over unpaired indices, each searched for in the bases
 loop	src/beman/specgen/synopsis_check.cpp	compare	3	effect-walk
 loop	src/beman/specgen/synopsis_check.cpp	compare	4	effect-walk	distinct findings
-loop	src/beman/specgen/synopsis_check.cpp	folded	1	text-cursor	whitespace runs folded
+loop	src/beman/specgen/synopsis_check.cpp	compare	5	effect-walk	misfiled by its marker: a transform of indices into findings
+loop	src/beman/specgen/synopsis_check.cpp	declarations	1	text-cursor	balanced: statements split at `;` or a closed brace outside brackets
+loop	src/beman/specgen/synopsis_check.cpp	disagreements	1	effect-walk	misfiled by its marker: a filter and transform of a specifier table into findings
+loop	src/beman/specgen/synopsis_check.cpp	folded	1	text-cursor	lexer: whitespace runs folded to one space, a flag carried
 loop	src/beman/specgen/synopsis_check.cpp	pair_elsewhere	1	pairing-claims	a fold over levels whose state is what is still unpaired
 loop	src/beman/specgen/synopsis_check.cpp	pair_up	1	pairing-claims	the cross product of same-named declarations, scored
+loop	src/beman/specgen/synopsis_check.cpp	pair_up	2	pairing-claims	misfiled by its marker: the candidate pairs of one synopsis entry, scored
+loop	src/beman/specgen/synopsis_check.cpp	pair_up	3	pairing-claims	claims the candidates best first, writing both tables
+loop	src/beman/specgen/synopsis_check.cpp	pair_up	4	position-as-element	misfiled by its marker: the indices a flag table leaves unclaimed, a filter
+loop	src/beman/specgen/synopsis_check.cpp	pair_up	5	position-as-element	misfiled by its marker: the indices a flag table leaves unclaimed, a filter
+loop	src/beman/specgen/synopsis_check.cpp	past_close	1	text-cursor	balanced: past_close, the bracket reader this file's scanners call
+loop	src/beman/specgen/synopsis_check.cpp	patch	1	text-cursor	search: skips a run of spaces, a find_if_not from a position
+loop	src/beman/specgen/synopsis_check.cpp	patch	2	text-cursor	search: backward over spaces, a find_last_if_not
 loop	src/beman/specgen/synopsis_check.cpp	patch	3	effect-walk
+loop	src/beman/specgen/synopsis_check.cpp	patch	4	effect-walk	misfiled by its marker: a transform of indices into findings
+loop	src/beman/specgen/synopsis_check.cpp	patch	5	effect-walk	misfiled by its marker: a transform of indices into findings
+loop	src/beman/specgen/synopsis_check.cpp	patch	6	scatter	edits applied back to front so offsets hold
 loop	src/beman/specgen/synopsis_check.cpp	patch	7	effect-walk	a sum, by its own reason: a fold
-loop	src/beman/specgen/synopsis_check.cpp	read_decl	5	text-cursor
-iota	src/beman/specgen/validate/validate.cpp	read_noexcept	1	text-cursor	the matching parenthesis, by a depth table
+loop	src/beman/specgen/synopsis_check.cpp	patch	8	effect-walk	misfiled by its marker: an in-place transform of span offsets
+loop	src/beman/specgen/synopsis_check.cpp	patch	9	effect-walk	an in-place transform of hint offsets
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	1	text-cursor	lexer: a chain of primary expressions, brackets taken whole
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	2	text-cursor	search: an id-expression's characters, a find_if_not from a position
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	3	effect-walk	misfiled by its marker: any_of over a list of keywords
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	4	effect-walk	misfiled by its marker: any_of over a list of keywords
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	5	text-cursor	search: the first whole-word `operator` before any parenthesis
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	6	text-cursor	search: backward over whitespace, a find_last_if_not
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	7	text-cursor	search: backward over an identifier, a find_last_if_not
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	8	text-cursor	lexer: the words before the name
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	9	text-cursor	search: an identifier's characters, a find_if_not from a position
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	10	effect-walk	misfiled by its marker: four any_of over the prefix words
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	11	text-cursor	lexer: the words after the parameter list
+loop	src/beman/specgen/synopsis_check.cpp	read_decl	12	text-cursor	search: backward over whitespace, a find_last_if_not
+loop	src/beman/specgen/synopsis_check.cpp	skip_space	1	text-cursor	search: skip_space, a find_if_not from a position
+neighbour	src/beman/specgen/synopsis_check.cpp	blank_text	1	text-cursor	lexer: a two-character token, which starts_with says
+neighbour	src/beman/specgen/synopsis_check.cpp	patch	1	text-cursor	search: the character before a backward cursor
+neighbour	src/beman/specgen/synopsis_check.cpp	read_decl	1	text-cursor	lexer: a word boundary to the left
+neighbour	src/beman/specgen/synopsis_check.cpp	read_decl	2	text-cursor	search: the character before a backward cursor
+neighbour	src/beman/specgen/synopsis_check.cpp	read_decl	3	text-cursor	search: the character before a backward cursor
+neighbour	src/beman/specgen/synopsis_check.cpp	read_decl	4	text-cursor	search: the character before a backward cursor
+neighbour	src/beman/specgen/synopsis_check.cpp	read_decl	5	text-cursor	lexer: a word boundary to the left
+neighbour	src/beman/specgen/synopsis_check.cpp	read_decl	6	text-cursor	lexer: a two-character token, which starts_with says
+for-each	src/beman/specgen/validate/validate.cpp	check_synopsis_items	1	tree-walk	a recursive collect over sections with a path carried down
+for-each	src/beman/specgen/validate/validate.cpp	description_bindings	1	effect-walk	append: a map built with its collisions kept in a second set
+iota	src/beman/specgen/validate/validate.cpp	read_noexcept	1	text-cursor	balanced: the matching parenthesis, by a depth table over iota
+loop	src/beman/specgen/validate/validate.cpp	audit_coverage	1	effect-walk	a join over elements; the claim is the loop inside it
+loop	src/beman/specgen/validate/validate.cpp	audit_coverage	2	pairing-claims	each coverage claim takes its subject from a set, a duplicate reported
 loop	src/beman/specgen/validate/validate.cpp	description_bindings	1	effect-walk
 loop	src/beman/specgen/validate/validate.cpp	find_subject	1	neighbour-read	three inlines in a row: a window of three
-loop	src/beman/specgen/validate/validate.cpp	identifier_runs	3	text-cursor
-loop	src/beman/specgen/validate/validate.cpp	ordinary_text_end	1	text-cursor
-loop	src/beman/specgen/validate/validate.cpp	predicate_subject	1	text-cursor
+loop	src/beman/specgen/validate/validate.cpp	identifier_runs	1	text-cursor	lexer: identifier runs with what precedes and follows each
+loop	src/beman/specgen/validate/validate.cpp	identifier_runs	2	text-cursor	search: to the end of an identifier, a find_if_not from a position
+loop	src/beman/specgen/validate/validate.cpp	identifier_runs	3	text-cursor	search: skips blanks, a find_if_not from a position
+loop	src/beman/specgen/validate/validate.cpp	normalized_expression	1	text-cursor	lexer: literals copied whole, identifiers substituted
+loop	src/beman/specgen/validate/validate.cpp	normalized_expression	2	text-cursor	search: to the end of an identifier, a find_if_not from a position
+loop	src/beman/specgen/validate/validate.cpp	ordinary_text_end	1	text-cursor	search: backward over an identifier, a find_last_if_not
+loop	src/beman/specgen/validate/validate.cpp	ordinary_text_end	2	text-cursor	search: a closing quote past escapes, an escape-skipping find
+loop	src/beman/specgen/validate/validate.cpp	predicate_subject	1	text-cursor	balanced: the one comma at bracket depth zero
+neighbour	src/beman/specgen/validate/validate.cpp	find_subject	1	neighbour-read	a window of three inlines: views::slide(3)
+neighbour	src/beman/specgen/validate/validate.cpp	find_subject	2	neighbour-read	a window of three inlines: views::slide(3)
+neighbour	src/beman/specgen/validate/validate.cpp	ordinary_text_end	1	text-cursor	search: the character before a backward cursor
 iota	tools/specgen/main.cpp	emit_paper	1	position-as-element	zip with iota is enumerate
 iota	tools/specgen/main.cpp	generate_command	1	position-as-element	two sequences in step, collected or failed: zip, and a traverse in expected
-loop	tools/specgen/main.cpp	dump_decls_command	1	text-cursor	the argument cursor; issue 450
+loop	tools/specgen/main.cpp	dump_decls_command	1	text-cursor	not text: an argument cursor, an option taking its value from the next position; issue 450
+loop	tools/specgen/main.cpp	dump_decls_command	2	effect-walk	emit: prints each item
+loop	tools/specgen/main.cpp	emit_paper	1	effect-walk	append: a transform written as push_back
+loop	tools/specgen/main.cpp	generate_command	1	text-cursor	not text: an argument cursor, an option taking its value from the next position
+loop	tools/specgen/main.cpp	generate_command	2	effect-walk	emit: prints each diagnostic
+loop	tools/specgen/main.cpp	generate_command	3	effect-walk	emit: prints each name
+loop	tools/specgen/main.cpp	generate_command	4	effect-walk	misfiled by the guess: prints each diagnostic
 loop	tools/specgen/main.cpp	generate_command	5	position-as-element	a move in step with another sequence: zip
+loop	tools/specgen/main.cpp	generate_command	6	effect-walk	emit: prints each finding
+loop	tools/specgen/main.cpp	import_command	1	text-cursor	not text: an argument cursor, an option taking its value from the next position
+loop	tools/specgen/main.cpp	import_command	2	effect-walk	emit: prints each diagnostic
+loop	tools/specgen/main.cpp	resolve_inherited	1	effect-walk	emit: a zip of three, each resolved in place and its findings printed
 loop	tools/specgen/main.cpp	resolve_inherited	2	effect-walk
-loop	tools/tidy/specgen_tidy_module.cpp	marked_at	1	text-cursor	an upward walk over comment lines
+loop	tools/specgen/main.cpp	validate_document	1	effect-walk	emit: prints each finding
+loop	tools/specgen/main.cpp	validate_paper	1	effect-walk	emit: prints each line
+for-each	tools/split_inline/main.cpp	main	1	effect-walk	emit: prints each refusal
+loop	tools/split_inline/main.cpp	parse_arguments	1	text-cursor	not text: an argument cursor, an option taking its value from the next position
+loop	tools/tidy/specgen_census_check.cpp	CensusCheck::report_iota	1	effect-walk	visit: each statement to an AST visitor
+loop	tools/tidy/specgen_tidy_module.cpp	marked_at	1	text-cursor	lines: an upward walk over the comment lines above a statement

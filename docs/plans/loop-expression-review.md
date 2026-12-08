@@ -62,8 +62,15 @@ Three things the text counts could not show:
 - **Of the 91 `for_each` calls, 18 append to exactly one captured variable**, which is a `transform` or `filter` into a container spelled as a loop. Another 20 write one to three captured variables without being a plain append, and 5 only call captured callables.
 - **Nineteen of the 141 loops read so far name, in their own reason, the algorithm they are**: "a filter-map", "a flat-map", "a fold with two accumulators", "a short-circuiting transform", "a sum". The marker was written for a loop that has no name.
 
-By shape, text-cursor is 240 of the 574 sites, effect-walk 196, and the four index shapes this review started from (position-as-element, neighbour-read, prefix-walk, pairing-claims) 72 together.
-Those totals are firm only for the 192 rows read so far; the census's own Read column says how many of each that is.
+Every one of the 574 rows has now been read, so the shape totals are a person's and not the generator's guess.
+Effect-walk is 206 sites, text-cursor 184, and the four index shapes this review started from (position-as-element, neighbour-read, prefix-walk, pairing-claims) 99 together; tree-walk is 30, scatter 12, and 42 sites are a primitive or not a finding.
+Reading the rows the generator had guessed moved 27 sites into the index shapes, most of them out of text-cursor.
+
+Three more things the full reading showed:
+
+- **The marker's reason has become boilerplate.** Forty-three loops carry one of two stock sentences, "a cursor scan over variable-width input; the position is the loop's state" or the same over "the text". Eighteen of those are not cursor scans: a range-`for` over a list of keywords that is an `any_of`, a `transform` of indices into findings, a filter of the indices a claim table left unset. The sentence was pasted to pay the gate. In all, 33 loops were filed under the wrong shape by their own marker or by the guess made from it.
+- **Read one by one, 37 of the 91 `for_each` calls are an append**: a `transform`, `filter` or `join` into a container, written as `push_back` in a lambda. Twenty-three hand each element to a visitor or update it in place, 6 print, 3 fold into a scalar, and the other 22 belong to another shape altogether (a claim loop, a scatter, a neighbour read over `iota`, a recursive walk). The AST count of 18 above was low because an append through a captured closure or into two containers does not look like one.
+- **The same loop is written out several times.** The applier of edits in descending position with a watermark is in `frontend/synopsis_extraction.cpp`, `frontend/attach.cpp`, `frontend/itemdecl.cpp` and `frontend/constraints.cpp`. "Split on newline, keeping each line's byte offset" is written out eight times. "Maximal runs of changes in an edit script" is three pairs of loops in `backend/draft_edit.cpp` beside one `chunk_by` in `diff.cpp`.
 
 ## The shapes
 
@@ -130,7 +137,7 @@ The ruling to reach is narrower: whether the edit applier is one function.
 ### text-cursor
 
 `while (pos < text.size())` with `text[pos]`, `find`, `substr`.
-Roughly 90 marked loops and most of the 381 `find`/`substr` calls.
+Roughly 90 marked loops and most of the 381 `find`/`substr` calls, by the text counts; the reading below found 150.
 
 This is where `iota` is least used and the doctrine is most stretched.
 `validate/validate.cpp:1588` is the one `iota` example: the matching `)` found by `find_if` over indices into a precomputed depth table.
@@ -138,6 +145,21 @@ This is where `iota` is least used and the doctrine is most stretched.
 The review does not re-decide [parser-combinators](../decisions/parser-combinators.md).
 It measures the gap between that record and the tree, per file, and classifies each scanner as: a token-level lexer (one exists twice, #452), a balanced-delimiter reader (`read_braced` and its relatives), a line-oriented block reader (#449), or a one-off search that `std::ranges::search` or a `parse::` primitive already covers.
 Issue #457 (seven identifier-character predicates) falls out of the same inventory.
+
+The inventory, from the full reading: 151 text-cursor sites that are a loop or an `iota`, the other 33 being the offset reads inside them.
+The kind of each is the first word of its note in `docs/plans/loop-expression-shapes.tsv`.
+
+| Kind | Sites | What it is |
+| --- | --- | --- |
+| search | 65 | One search from a position. 44 are a single `find_if_not`, `find_last_if_not` or `find_if` written as `while (p < n && pred(s[p])) ++p`; 12 visit every occurrence of a needle or separator; 4 are an escape-skipping find |
+| lexer | 34 | One token per step: a macro, an escape, a word, a literal. Six more are the JSON reader, filed as primitive |
+| lines | 24 | A cursor over lines. Eight split on newline, most of them to keep each line's byte offset; seven are block readers that take a variable number of lines per step |
+| balanced | 18 | A scan carrying a bracket depth. `read_braced`, `past_close` and `parse::braced` are three readers of the same thing, the last filed as primitive; seven find or split at a delimiter outside brackets |
+| table | 6 | A sorted table of offsets walked against a text position, the text between entries copied (`code_spans.hpp` and its relatives) |
+| not text | 4 | The option loops of the two drivers, where an option takes its value from the next argument (#450) |
+
+Four files hold 74 of the 151: `draft_import.cpp` 38, `synopsis_check.cpp` 18, `backend/draft_edit.cpp` 9 and `validate/validate.cpp` 9.
+`docblock.cpp` has seven, four of which exist because `parse::cursor` has no bulk advance: they bump it one character at a time over a prefix or up to a delimiter.
 
 ### effect-walk
 
@@ -198,7 +220,7 @@ Cross-references are by slug; the numbers are reading order only.
 
 ### Stage 1 — census
 
-**Status.** The census exists and regenerates; the reading is a third done.
+**Status.** DONE but for the post to #449. The census exists and regenerates, and every row is read.
 
 The inventory is mechanical, from the AST, so it can be regenerated.
 Its carrier is the existing plugin in `tools/tidy/`: one report-only check, `specgen-census`, that no gate names (`tools/tidy/specgen_census_check.cpp`).
@@ -215,8 +237,7 @@ The shapes file names a site by kind, file, function and ordinal, not by line, s
 
 What is left of this stage:
 
-- Read the 382 guessed rows. The 170 guessed text-cursor loops are best read per function, and that reading is the inventory [text-cursor-scope](#text-cursor-scope) hands to #449.
-- Post #449 the scanners by kind, once that reading is done. The first slices went to #449, #450, #452 and #483 on 2026-12-07.
+- Post #449 the scanners by kind, from the table under [text-cursor](#text-cursor). The first slices went to #449, #450, #452 and #483 on 2026-12-07.
 
 What the check cannot see, so that nobody reads the census as more than it is:
 
@@ -228,6 +249,7 @@ What the check cannot see, so that nobody reads the census as more than it is:
 2026-12-06: census built and run at `013df12` plus this branch. 563 sites; 190 read. Shape `scatter` added. Thirteen bare markers found, which [marker-gate](#marker-gate) now has to cover.
 2026-12-07: `main` merged at `124b16a` (0.69.0, 19 merges on from the first run) and the census run again. 574 sites, 11 more: eight `for_each` (four in `NamespaceRuns` in `frontend/header_synopsis.cpp`, three in `split_inline/rewrite.cpp`) and three loops. Five sites were renamed or reworded, which orphaned one row of the shapes file; no read shape moved to a different site, checked by comparing the two censuses row by row. The shape totals moved by a handful and the proportions did not. Nothing the stack added is unmarked or an `iota`. A guess rule that read "exposition" as "position" is fixed.
 2026-12-07: slices posted to #449, #450, #452 and #483. #457 had closed and #448 had nothing to receive. The branch is rebased onto `main` and is pull request #552.
+2026-12-08: the 382 guessed rows read from the reports of the last run, with no new run; `main` had not moved in the gate's scope. All 574 rows are now read. Text-cursor fell from 240 to 184 and the four index shapes rose from 72 to 99. Each text-cursor row's note now opens with its scanner kind.
 
 ### Stage 2 — one exemplar per shape
 
