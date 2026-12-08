@@ -38,6 +38,7 @@
 #include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/inherit.hpp>
 #include <beman/specgen/foundation/fold_left_short.hpp>
+#include <beman/specgen/foundation/traverse.hpp>
 #include <beman/specgen/foundation/monoid.hpp>
 #include <beman/specgen/fragments.hpp>
 #include <beman/specgen/ir.hpp>
@@ -1792,12 +1793,12 @@ int generate_command(const std::vector<std::string>& args) {
     // Every header is parsed before anything is written, for the reason
     // `render` reads every `--from-ir` first: a paper is the unit (issue #109),
     // and half its wording on disk beside a header that would not parse is the
-    // state this ordering exists to prevent. fold_left_short, so the scan stops
+    // state this ordering exists to prevent. traverse, so the scan stops
     // at the first header that fails and parses no later one.
     // A source file is a translation unit of its own, so it is resolved by its
     // own name: its database entry, not the header's, is what compiles it.
-    const auto source_files_for = [&](std::size_t index) {
-        return sources[index] | std::views::transform([&](const std::string& source) {
+    const auto source_files_for = [&](const std::vector<std::string>& of_header) {
+        return of_header | std::views::transform([&](const std::string& source) {
                    return frontend::SourceFile{source, resolve_for(source)};
                }) |
                std::ranges::to<std::vector<frontend::SourceFile>>();
@@ -1948,13 +1949,11 @@ int generate_command(const std::vector<std::string>& args) {
     // written and the run then exits 1, as a validation error's would.
     std::size_t build_failures = 0;
     auto        result =
-        beman::specgen::foundation::fold_left_short(
-            std::views::iota(std::size_t{0}, headers.size()),
-            std::vector<frontend::DocumentBuild>{},
-            [&](std::vector<frontend::DocumentBuild> built,
-                std::size_t index) -> std::expected<std::vector<frontend::DocumentBuild>, std::string> {
-                const std::string& header = headers[index];
-                return frontend::build_document_with_sources(header, resolve_for(header), source_files_for(index))
+        beman::specgen::foundation::traverse(
+            std::views::zip(headers, sources),
+            [&](const auto& entry) -> std::expected<frontend::DocumentBuild, std::string> {
+                const auto& [header, of_header] = entry;
+                return frontend::build_document_with_sources(header, resolve_for(header), source_files_for(of_header))
                     .transform_error([](const frontend::BuildFailure& failure) {
                         return std::format("specgen: {}", failure.message);
                     })
@@ -1985,8 +1984,7 @@ int generate_command(const std::vector<std::string>& args) {
                             if (fails_run(diagnostic.severity, wording.warnings_as_errors))
                                 ++build_failures;
                         }
-                        built.push_back(std::move(one));
-                        return std::move(built);
+                        return one;
                     });
             })
             .and_then([&](std::vector<frontend::DocumentBuild> built) -> std::expected<int, std::string> {

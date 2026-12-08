@@ -22,6 +22,7 @@ if(BEMAN_SPECGEN_USE_MODULES)
                     foundation/identifier.hpp
                     foundation/monoid.hpp
                     foundation/overloaded.hpp
+                    foundation/traverse.hpp
                     fragments.hpp
                     ir.hpp
                     ir_fold.hpp
@@ -54,6 +55,7 @@ else()
                     foundation/identifier.hpp
                     foundation/monoid.hpp
                     foundation/overloaded.hpp
+                    foundation/traverse.hpp
                     fragments.hpp
                     ir.hpp
                     ir_fold.hpp

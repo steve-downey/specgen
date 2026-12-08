@@ -11,6 +11,7 @@ foreach(
     fold_left_short
     identifier
     monoid
+    traverse
 )
     add_executable(beman.specgen.tests.foundation.${component})
     target_sources(
