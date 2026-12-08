@@ -35,8 +35,9 @@ concept short_circuit_effect = requires(const E& e) {
 /// Applies @p f to an accumulator and each element of @p range in order,
 /// where each step returns an effect (e.g. @c std::expected<Acc, E>). The first
 /// failed step is returned immediately and no later element is visited — this
-/// early exit is the difference from @c std::ranges::fold_left and from
-/// @c traverse, both of which visit every element.
+/// early exit is the difference from @c std::ranges::fold_left, which visits
+/// every element. @c traverse also stops early, but its steps do not see an
+/// accumulator.
 ///
 /// @tparam Range An input range.
 /// @tparam Acc   Accumulator type.

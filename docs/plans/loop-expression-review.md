@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** IN PROGRESS (2026-12-06). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. The questions at the end are ruled on; [random-access-clause](#random-access-clause) alone waits, on its exemplar.
+**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has four of its exemplars signed off. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
 
 ## Question
 
@@ -244,6 +244,17 @@ Proposed exemplars:
 
 Per the house rule on taste-sensitive output, these are shown for sign-off and not merged.
 
+**Status.** The four index shapes are signed off. text-cursor, effect-walk and tree-walk are to do.
+
+Before the four land, three paths they rewrite need a test, since breaking each on purpose failed none: the `inline` of a rendered namespace, where the declaration under an `// exposition only` comment starts, and which of an item's signatures pair in the draft editor.
+
+**Log.**
+2026-12-08: the four are written, one version each, on `loop-exemplars`, and the user signed them off.
+prefix-walk: an index counted prefixes, and a prefix is named by the namespace that ends it; the search backwards is `after_last`.
+position-as-element: `zip` and `traverse`.
+pairing-claims: `best_first_matching`, for the two sites that pair best-first. `inherit.cpp` keeps its claim table, because it reads on from the node it claimed. #452 has a say in where the matching lives.
+neighbour-read: an edit script is hunks of what was kept, then removed, then added. Its loop still asks whether a token is the last of its part, which is a position test; [prior-art-for-positions](#prior-art-for-positions) is the place to look for better.
+
 ### Stage 3 — rulings
 
 One ruling per shape, written into `docs/CODING_RULES.md` beside the existing bullets, each in the doctrine's form: what the loop is, what to write.
@@ -316,10 +327,26 @@ All decided by the user on 2026-12-06, in an interview against this plan's recom
 ### random-access-clause
 
 **Question.** Does "a read at another position is ordinary random access and is fine" stay as written?
-**Status.** OPEN, by decision: ruled after the neighbour-read exemplar in [stage 2](#stage-2--one-exemplar-per-shape).
-**Recommendation.** Narrow it to exclude `i ± constant`.
+**Status.** DECIDED, for now: [prior-art-for-positions](#prior-art-for-positions) may reopen it.
+**Decision.** An index is allowed when it is the result, as in a pairing, or the target of a write. It is not allowed when it only reaches a neighbour.
+**Decided by.** The user.
 **Log.**
 2026-12-06: the user deferred this to the exemplar. Since [gate-extent](#gate-extent) gates neighbour reads either way, what remains open is the doctrine's wording, not whether the check exists.
+2026-12-08: ruled after the exemplars. The user sees the target of a write as an iterator or a lens, and a different class of problem from a raw loop.
+
+### prior-art-for-positions
+
+**Question.** How do other traditions express a neighbour read and an indexed write, and is any of it better than what the exemplars use?
+**Status.** OPEN. Nothing waits on it.
+**Leads.** Unread as yet, so places to look and not findings:
+
+- `zip(xs, xs | drop(1))`, the user's first reading of a neighbour read. It has problems of its own: the last element has no partner and drops out, and all three sites in `diff.cpp` have to write that element too.
+- APL, J and their relatives, where the problem is ordinary: windowed reduction, the stencil operator, J's infix adverb, scans, partition and key.
+- GPU programming, where random access is what costs: stencils, gather and scatter, prefix sums, segmented scans and their head flags.
+- Lenses, for the target of a write.
+
+**Log.**
+2026-12-08: asked for by the user, when ruling on [random-access-clause](#random-access-clause).
 
 ### text-cursor-scope
 
@@ -334,6 +361,8 @@ All decided by the user on 2026-12-06, in an interview against this plan's recom
 **Status.** DECIDED.
 **Decision.** No. `traverse` for `expected` is ported into `foundation/` at the explicit-parameter tier, as `fold_left_short` was, with a `DIVERGENCES.md` entry.
 **Decided by.** The user.
+**Log.**
+2026-12-08: `foundation/traverse.hpp` had existed and was deleted for want of a caller (#189), which this ruling was made without knowing. The position-as-element exemplar is a caller, and the user confirmed that it comes back.
 
 ### test-scope
 

@@ -110,6 +110,12 @@ always reduced right away and never kept with its shape intact. `traverse`
 pays for itself where a caller wants the structure back, and specgen has no
 such caller. Recorded here only: upstream has the same author, so nothing is filed.
 
+**Log:** 2026-12-08: `foundation/traverse.hpp` is back, because a caller is:
+`specgen generate` builds each of a paper's headers and wants every build, in
+order, or the first failure. It had been a `fold_left_short` whose accumulator
+was the vector. This one takes any input range, for a `zip` of the headers and
+their source files.
+
 ### OBS-3 — `keyword` and `digits` are new, not upstream ports
 
 The parser-combinators decision names `keyword` and a checked `digits` in the
