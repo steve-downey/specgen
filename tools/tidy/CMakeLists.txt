@@ -15,7 +15,15 @@ if(NOT BEMAN_SPECGEN_TIDY_PLUGIN_TOOLCHAIN)
     return()
 endif()
 
-add_library(beman.specgen.tidy MODULE specgen_tidy_module.cpp)
+# specgen_census_check.cpp is the report-only loop-expression census
+# (docs/plans/loop-expression-review.md); it registers a module of its own,
+# and no gate names its check.
+add_library(
+    beman.specgen.tidy
+    MODULE
+    specgen_tidy_module.cpp
+    specgen_census_check.cpp
+)
 
 target_compile_features(beman.specgen.tidy PRIVATE cxx_std_26)
 

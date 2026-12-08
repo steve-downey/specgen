@@ -227,6 +227,63 @@ function(specgen_style_gates)
         add_dependencies(style.${_check} beman.specgen)
         add_dependencies(style style.${_check})
     endforeach()
+
+    # The loop-expression census (docs/plans/loop-expression-review.md): the
+    # report-only `specgen-census` check over the same TUs, as the same kind
+    # of edge, each keeping what clang-tidy printed. Not part of `style`, and
+    # not a gate: `census` is built by name, and its last edge rewrites
+    # docs/plans/loop-expression-census.md from the per-TU reports.
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(NOT Python3_Interpreter_FOUND)
+        return()
+    endif()
+    set(_reports "")
+    foreach(_tu IN LISTS _tus)
+        string(MAKE_C_IDENTIFIER "${_tu}" _id)
+        set(_report "${_dir}/$<CONFIG>/specgen-census/${_id}.txt")
+        set(_depfile "${_dir}/$<CONFIG>/specgen-census/${_id}.d")
+        cmake_path(
+            RELATIVE_PATH _tu
+            BASE_DIRECTORY "${PROJECT_SOURCE_DIR}"
+            OUTPUT_VARIABLE _shown
+        )
+        add_custom_command(
+            OUTPUT "${_report}"
+            COMMAND
+                ${CMAKE_COMMAND} "-DOUT=${_report}" -P
+                "${PROJECT_SOURCE_DIR}/tools/tidy/census-run.cmake" --
+                "${BEMAN_SPECGEN_CLANG_TIDY}" -p "${_dir}" --quiet
+                "--load=$<TARGET_FILE:beman.specgen.tidy>"
+                "--checks=-*,specgen-census"
+                "--header-filter=^${PROJECT_SOURCE_DIR}/(include|src|tools|examples)/"
+                ${_extra} "--extra-arg=-Wp,-MMD,${_depfile}"
+                "--extra-arg=-Wp,-MT,${_report}" "${_tu}"
+            DEPENDS
+                "${_tu}"
+                "${_db}"
+                beman.specgen.tidy
+                "${PROJECT_SOURCE_DIR}/tools/tidy/census-run.cmake"
+            DEPFILE "${_depfile}"
+            COMMENT "clang-tidy specgen-census ${_shown}"
+            VERBATIM
+        )
+        list(APPEND _reports "${_report}")
+    endforeach()
+    set(_census "${PROJECT_SOURCE_DIR}/docs/plans/loop-expression-census.md")
+    add_custom_target(
+        census
+        COMMAND
+            Python3::Interpreter
+            "${PROJECT_SOURCE_DIR}/tools/tidy/census-report.py" --root
+            "${PROJECT_SOURCE_DIR}" --reports "${_dir}/$<CONFIG>/specgen-census"
+            --shapes
+            "${PROJECT_SOURCE_DIR}/docs/plans/loop-expression-shapes.tsv" --out
+            "${_census}"
+        DEPENDS ${_reports}
+        COMMENT "Writing docs/plans/loop-expression-census.md"
+        VERBATIM
+    )
+    add_dependencies(census beman.specgen)
 endfunction()
 
 specgen_style_gates()
