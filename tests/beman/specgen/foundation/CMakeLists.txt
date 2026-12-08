@@ -6,6 +6,7 @@
 foreach(
     component
     overloaded
+    after_last
     enumeration
     fold_left_short
     identifier

@@ -16,6 +16,7 @@ if(BEMAN_SPECGEN_USE_MODULES)
                     diff.hpp
                     docblock.hpp
                     document_build.hpp
+                    foundation/after_last.hpp
                     foundation/enumeration.hpp
                     foundation/fold_left_short.hpp
                     foundation/identifier.hpp
@@ -47,6 +48,7 @@ else()
                     diff.hpp
                     docblock.hpp
                     document_build.hpp
+                    foundation/after_last.hpp
                     foundation/enumeration.hpp
                     foundation/fold_left_short.hpp
                     foundation/identifier.hpp
