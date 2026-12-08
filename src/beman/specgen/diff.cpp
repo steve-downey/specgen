@@ -268,25 +268,35 @@ ir::TextInline take_trailing_space(std::vector<ir::PlainInline>& run) {
 // `[a]{.rm}[b]{.add}` is written: the removal's trailing whitespace is
 // dropped, and the addition's separates the pair from what follows.
 ir::Paragraph settle_whitespace(ir::Paragraph in) {
+    const auto change_of = [](const ir::Inline& piece) {
+        const auto* run = std::get_if<ir::ChangedInline>(&piece);
+        return run == nullptr ? ir::Change::Same : run->change;
+    };
+    const auto replaces = [&](const ir::Inline& x, const ir::Inline& y) {
+        return change_of(x) == ir::Change::Removed && change_of(y) == ir::Change::Added;
+    };
     ir::Paragraph out;
-    std::ranges::for_each(std::views::iota(std::size_t{0}, in.size()), [&](std::size_t i) {
-        auto* run = std::get_if<ir::ChangedInline>(&in[i]);
-        if (run == nullptr) {
-            append_widened(out, std::move(in[i]));
-            return;
+    // substrate generic algorithm: an effect per replacement, or per inline
+    // that is no part of one.
+    for (auto group : in | std::views::chunk_by(replaces)) {
+        // substrate generic algorithm: an effect per inline of the group.
+        for (ir::Inline& piece : group) {
+            auto* run = std::get_if<ir::ChangedInline>(&piece);
+            if (run == nullptr) {
+                append_widened(out, std::move(piece));
+                continue;
+            }
+            const ir::TextInline lead     = take_leading_space(run->inlines);
+            const ir::TextInline trail    = take_trailing_space(run->inlines);
+            const bool           replaced = &piece != &group.back();
+            if (!lead.text.empty())
+                append_widened(out, lead);
+            if (!run->inlines.empty())
+                out.push_back(std::move(*run));
+            if (!trail.text.empty() && !replaced)
+                append_widened(out, trail);
         }
-        const ir::TextInline lead  = take_leading_space(run->inlines);
-        const ir::TextInline trail = take_trailing_space(run->inlines);
-        const auto*          next  = i + 1 < in.size() ? std::get_if<ir::ChangedInline>(&in[i + 1]) : nullptr;
-        const bool           replaced =
-            run->change == ir::Change::Removed && next != nullptr && next->change == ir::Change::Added;
-        if (!lead.text.empty())
-            append_widened(out, lead);
-        if (!run->inlines.empty())
-            out.push_back(std::move(*run));
-        if (!trail.text.empty() && !replaced)
-            append_widened(out, trail);
-    });
+    }
     return out;
 }
 
@@ -490,35 +500,49 @@ std::string kept_token_text(const CodeToken& a, const CodeToken& b, bool removal
     return std::string(kept) + std::string(std::string_view(a.text).substr(rstripped(a.text).size()));
 }
 
-// Whether the edit after `k` begins a removal that no addition replaces.
-bool bare_removal_follows(const std::vector<Edit>& script, std::size_t k) {
-    const auto rest = std::ranges::subrange(script.begin() + static_cast<std::ptrdiff_t>(k) + 1, script.end());
-    const auto past = std::ranges::find_if(rest, [](const Edit& e) { return e.op != Op::Delete; });
-    return past != rest.begin() && (past == rest.end() || past->op != Op::Insert);
-}
-
-// Two similar lines, token by token. A removal directly followed by an
-// addition is a replacement, and its two marks abut, as `[a]{.rm}[b]{.add}`
-// is written: the removal's trailing whitespace is dropped, and the
-// addition's separates the pair from what follows.
-void append_merged_line(BuiltCode& out, const Line& a, const Line& b, const Options& options) {
-    const std::vector<CodeToken> ta     = code_tokens(a);
-    const std::vector<CodeToken> tb     = code_tokens(b);
-    const std::vector<Edit>      script = join_islands(edit_script(ta, tb, same_code_token), options.island);
-    std::ranges::for_each(std::views::iota(std::size_t{0}, script.size()), [&](std::size_t k) {
-        const Edit& e = script[k];
-        if (e.op == Op::Keep) {
-            out.append(
-                kept_token_text(ta[e.a], tb[e.b], bare_removal_follows(script, k)), tb[e.b].span, ir::Change::Same);
-        } else if (e.op == Op::Delete) {
-            const bool replaced = k + 1 < script.size() && script[k + 1].op == Op::Insert;
-            out.append(replaced ? rstripped(ta[e.a].text) : std::string_view(ta[e.a].text),
-                       ta[e.a].span,
-                       ir::Change::Removed);
-        } else {
+// A token script, written out. A removal directly followed by an addition is
+// a replacement, and its two marks abut, as `[a]{.rm}[b]{.add}` is written:
+// the removal's trailing whitespace is dropped, and the addition's separates
+// the pair from what follows. `before_current` is called with the position of
+// each of the current revision's tokens before it is written.
+template <class BeforeCurrent>
+void append_script(BuiltCode&                    out,
+                   const std::vector<CodeToken>& ta,
+                   const std::vector<CodeToken>& tb,
+                   const std::vector<Edit>&      script,
+                   BeforeCurrent                 before_current) {
+    const auto keep = [&](const Edit& e, bool removal_follows) {
+        before_current(e.b);
+        out.append(kept_token_text(ta[e.a], tb[e.b], removal_follows), tb[e.b].span, ir::Change::Same);
+    };
+    const auto remove = [&](const Edit& e, bool replaced) {
+        out.append(
+            replaced ? rstripped(ta[e.a].text) : std::string_view(ta[e.a].text), ta[e.a].span, ir::Change::Removed);
+    };
+    // substrate generic algorithm: an effect per hunk; what a token's neighbours
+    // decide about it is decided by the hunk it ends.
+    for (const Hunk& hunk : hunks(script)) {
+        const bool replaced     = !hunk.removed.empty() && !hunk.added.empty();
+        const bool only_removed = !hunk.removed.empty() && hunk.added.empty();
+        // substrate generic algorithm: an effect per kept token.
+        for (const Edit& e : hunk.kept)
+            keep(e, only_removed && &e == &hunk.kept.back());
+        // substrate generic algorithm: an effect per removed token.
+        for (const Edit& e : hunk.removed)
+            remove(e, replaced && &e == &hunk.removed.back());
+        // substrate generic algorithm: an effect per added token.
+        for (const Edit& e : hunk.added) {
+            before_current(e.b);
             out.append(tb[e.b].text, tb[e.b].span, ir::Change::Added);
         }
-    });
+    }
+}
+
+// Two similar lines, token by token.
+void append_merged_line(BuiltCode& out, const Line& a, const Line& b, const Options& options) {
+    const std::vector<CodeToken> ta = code_tokens(a);
+    const std::vector<CodeToken> tb = code_tokens(b);
+    append_script(out, ta, tb, join_islands(edit_script(ta, tb, same_code_token), options.island), [](std::size_t) {});
 }
 
 // Several deleted lines against several inserted ones, as one run of tokens:
@@ -561,22 +585,9 @@ void append_merged_group(BuiltCode&                      out,
         while (cursor < upto)
             out.append(tb_all[cursor++].text, std::nullopt, ir::Change::Same);
     };
-    std::ranges::for_each(std::views::iota(std::size_t{0}, script.size()), [&](std::size_t k) {
-        const Edit& e = script[k];
-        if (e.op == Op::Delete) {
-            const bool replaced = k + 1 < script.size() && script[k + 1].op == Op::Insert;
-            out.append(replaced ? rstripped(ta[e.a].text) : std::string_view(ta[e.a].text),
-                       ta[e.a].span,
-                       ir::Change::Removed);
-            return;
-        }
-        flush_layout(real[e.b]);
-        if (e.op == Op::Keep)
-            out.append(
-                kept_token_text(ta[e.a], tb[e.b], bare_removal_follows(script, k)), tb[e.b].span, ir::Change::Same);
-        else
-            out.append(tb[e.b].text, tb[e.b].span, ir::Change::Added);
-        cursor = real[e.b] + 1;
+    append_script(out, ta, tb, script, [&](std::size_t b) {
+        flush_layout(real[b]);
+        cursor = real[b] + 1;
     });
     flush_layout(tb_all.size());
 }

@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <functional>
 #include <ranges>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -223,6 +224,28 @@ inline std::vector<Edit> join_islands(std::vector<Edit> script, std::size_t isla
     flush();
     return out;
 }
+
+// What was kept, then what was removed after it, then what was added in its
+// place. Any of the three can be empty.
+struct Hunk {
+    std::span<const Edit> kept;
+    std::span<const Edit> removed;
+    std::span<const Edit> added;
+};
+
+// A script read as its hunks, in order. `Op`'s enumerators are in a hunk's own
+// order, so a hunk is a run in which they do not descend.
+inline std::vector<Hunk> hunks(std::span<const Edit> script) {
+    return script | std::views::chunk_by([](const Edit& x, const Edit& y) { return x.op <= y.op; }) |
+           std::views::transform([](auto run) {
+               const std::span<const Edit> all(run.begin(), run.end());
+               const auto                  removed = std::ranges::lower_bound(all, Op::Delete, {}, &Edit::op);
+               const auto                  added   = std::ranges::lower_bound(all, Op::Insert, {}, &Edit::op);
+               return Hunk{{all.begin(), removed}, {removed, added}, {added, all.end()}};
+           }) |
+           std::ranges::to<std::vector>();
+}
+static_assert(Op::Keep < Op::Delete && Op::Delete < Op::Insert);
 
 } // namespace beman::specgen::diff
 

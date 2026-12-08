@@ -154,3 +154,25 @@ TEST_CASE("sequence - join_islands with island 0 only orders a change run deleti
     std::vector<Edit> script = {{Op::Insert, 0, 0}, {Op::Delete, 0, 1}, {Op::Keep, 1, 1}};
     CHECK(join_islands(script, 0) == std::vector<Edit>{{Op::Delete, 0, 1}, {Op::Insert, 0, 0}, {Op::Keep, 1, 1}});
 }
+
+TEST_CASE("hunks - each is what was kept, then removed, then added") {
+    using namespace beman::specgen::diff;
+    const std::vector<Edit> script{{Op::Keep, 0, 0},
+                                   {Op::Delete, 1, 1},
+                                   {Op::Insert, 2, 1},
+                                   {Op::Delete, 2, 2},
+                                   {Op::Keep, 3, 2},
+                                   {Op::Keep, 4, 3}};
+    const std::vector<Hunk> found = hunks(script);
+    REQUIRE(found.size() == 3);
+    CHECK(found[0].kept.size() == 1);
+    CHECK(found[0].removed.size() == 1);
+    CHECK(found[0].added.size() == 1);
+    CHECK(found[1].kept.empty());
+    CHECK(found[1].removed.size() == 1);
+    CHECK(found[1].added.empty());
+    CHECK(found[2].kept.size() == 2);
+    CHECK(found[2].kept.front() == Edit{Op::Keep, 3, 2});
+    CHECK(found[2].removed.empty());
+    CHECK(hunks({}).empty());
+}
