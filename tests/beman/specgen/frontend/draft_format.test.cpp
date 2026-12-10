@@ -162,3 +162,11 @@ TEST_CASE("draft_format - an exposition-only comment stays with its own declarat
     const std::string own_line(frontend::kDraftColumnLimit - std::string_view("// exposition only").size(), ' ');
     CHECK(text.contains(member + "\n" + own_line + "// exposition only\n"));
 }
+
+// The comment is placed by counting `;`s before and after layout, and both
+// counts see the same comments, so this holds with or without the counting
+// skipping them; it pins the result, not the skip.
+TEST_CASE("draft_format - a `;` in a comment leaves an exposition-only comment where it was") {
+    CHECK(frontend::format_draft("struct s {\nint a; // one; two; three\nint b; // exposition only\nint c;\n};", 0) ==
+          "struct s {\n  int a; // one; two; three\n  int b; // exposition only\n  int c;\n};");
+}

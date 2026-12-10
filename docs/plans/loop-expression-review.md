@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has four of its exemplars signed off. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
+**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
 
 ## Question
 
@@ -244,9 +244,9 @@ Proposed exemplars:
 
 Per the house rule on taste-sensitive output, these are shown for sign-off and not merged.
 
-**Status.** The four index shapes are signed off. text-cursor, effect-walk and tree-walk are written and wait for sign-off.
+**Status.** All seven are signed off.
 
-Three paths they rewrite had no test, since breaking each on purpose failed none, and now have one: the `inline` of a rendered namespace, where the declaration under an `// exposition only` comment starts, and which of an item's signatures pair in the draft editor.
+Five paths they rewrite had no test, since breaking each on purpose failed none, and now have one: the `inline` of a rendered namespace, where the declaration under an `// exposition only` comment starts, which of an item's signatures pair in the draft editor, the order of the namespace that owns an imported declaration, and the enclosing class templates whose name, in a nested class's return type, `split_inline` writes trailing. A sixth, skipping a line comment when `semicolons` counts, breaks nothing because it cannot: both counts it is used for see the same comments.
 
 **Log.**
 2026-12-08: the four are written, one version each, on `loop-exemplars`, and the user signed them off.
@@ -259,6 +259,7 @@ tree-walk: the census's tree-walk rows are mostly one shape, a walk up a chain o
 effect-walk: `semicolons` loses its running offset, since a line split from the text knows where it is; `code_script`'s two cursor loops are one `chunk_by` over runs of kept and changed declarations.
 text-cursor: `skip_space` is `find_first_not_of`, `folded` is `chunk_by` and `join_with`, and `read_noexcept` zips the characters with their depths. `past_close` stays a marked loop: a depth scan that stops early, and the standard library has no lazy scan view. `validate.cpp` has the same scan, materialized; that duplicate is #449's.
 Breaking each rewritten path on purpose, eight of eleven failed a test. Three did not, and need a test before these land: the order of a declaration's namespace qualifier (`qualifiers.cpp`), the enclosing records `split_inline` sees, and a `;` inside a line comment in `semicolons`.
+2026-12-10: the user signed off the last three. Two of the three paths have tests that fail when the path is broken. The third is equivalent: an exposition-only comment is placed by comparing counts of `;`s taken before and after layout, and both counts include the same comments, so skipping them changes nothing. A test pins the result.
 
 ### Stage 3 — rulings
 

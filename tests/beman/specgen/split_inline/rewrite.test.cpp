@@ -353,6 +353,17 @@ struct s {
        "\n\ninline auto s::nested() -> node { return {}; }");
 }
 
+TEST_CASE("plan_rewrite - a return type that names an enclosing class template is written trailing") {
+    CHECK(written(R"(
+template <class T>
+struct outer {
+    struct inner {
+        outer make() { return {}; }
+    };
+};
+)") == "\n\ntemplate <class T>\nauto outer<T>::inner::make() -> outer { return {}; }");
+}
+
 TEST_CASE("plan_rewrite - a return type that needs no class scope keeps its place") {
     CHECK(written(R"(
 struct elsewhere {};
