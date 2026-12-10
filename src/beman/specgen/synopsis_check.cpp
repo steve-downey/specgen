@@ -107,11 +107,12 @@ Blanked blank_text(std::string_view text) {
     return out;
 }
 
+// The whitespace `std::isspace` names in the C locale.
+constexpr std::string_view kSpace = " \t\n\v\f\r";
+
 std::size_t skip_space(std::string_view s, std::size_t i) {
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
-    while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i])) != 0)
-        ++i;
-    return i;
+    const std::size_t at = s.find_first_not_of(kSpace, i);
+    return at == std::string_view::npos ? std::max(i, s.size()) : at;
 }
 
 // The offset just past the bracket that closes the one at `open`, or npos.
@@ -132,21 +133,12 @@ bool starts_with_word(std::string_view s, std::size_t at, std::string_view word)
            (at + word.size() >= s.size() || !is_identifier_char(s[at + word.size()]));
 }
 
+// The words of `s`, one space apart.
 std::string folded(std::string_view s) {
-    std::string out;
-    bool        space = false;
-    // substrate generic algorithm: folds runs of whitespace to one space.
-    for (const char c : s) {
-        if (std::isspace(static_cast<unsigned char>(c)) != 0) {
-            space = !out.empty();
-            continue;
-        }
-        if (space)
-            out.push_back(' ');
-        space = false;
-        out.push_back(c);
-    }
-    return out;
+    const auto is_space = [](char c) { return kSpace.contains(c); };
+    return s | std::views::chunk_by([&](char a, char b) { return is_space(a) == is_space(b); }) |
+           std::views::filter([&](auto run) { return !is_space(run.front()); }) | std::views::join_with(' ') |
+           std::ranges::to<std::string>();
 }
 
 std::optional<Decl> read_decl(std::string_view                                        w,
