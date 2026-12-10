@@ -109,17 +109,16 @@ constexpr std::string_view expos_comment = "// exposition only";
 
 // The `;`s of `code` outside its line comments, as offsets.
 std::vector<std::size_t> semicolons(std::string_view code) {
-    std::vector<std::size_t> out;
-    std::size_t              line_begin = 0;
-    std::ranges::for_each(std::views::split(code, '\n'), [&](auto piece) {
-        const std::string_view line(piece.begin(), piece.end());
-        const std::string_view live = line.substr(0, line.find("//"));
-        std::ranges::for_each(std::views::iota(std::size_t{0}, live.size()) |
-                                  std::views::filter([&](std::size_t at) { return live[at] == ';'; }),
-                              [&](std::size_t at) { out.push_back(line_begin + at); });
-        line_begin += line.size() + 1;
-    });
-    return out;
+    return code | std::views::split('\n') | std::views::transform([code](auto piece) {
+               const std::string_view line(piece.begin(), piece.end());
+               const std::string_view live = line.substr(0, line.find("//"));
+               const auto             at   = static_cast<std::size_t>(live.data() - code.data());
+               return std::views::enumerate(live) |
+                      std::views::filter([](const auto& entry) { return std::get<1>(entry) == ';'; }) |
+                      std::views::transform(
+                          [at](const auto& entry) { return at + static_cast<std::size_t>(std::get<0>(entry)); });
+           }) |
+           std::views::join | std::ranges::to<std::vector>();
 }
 
 // `code` without its ` // exposition only` comments, and for each, how many

@@ -274,21 +274,18 @@ CodeScript code_script(const ir::CodeText&       draft,
                               [&](const auto& entry) { push(std::get<1>(entry).op, std::get<0>(entry) == 0); });
     };
 
-    const auto  units = diff::edit_script(du, pu, same_unit);
-    std::size_t k     = 0;
-    // substrate generic algorithm: each maximal run of changed declarations is
-    // aligned again by likeness; the position in the script is the loop's state.
-    while (k < units.size()) {
-        if (units[k].op == diff::Op::Keep) {
-            whole(diff::Op::Keep, du[units[k].a].last - du[units[k].a].first);
-            ++k;
+    const auto units = diff::edit_script(du, pu, same_unit);
+    // substrate generic algorithm: an effect per run of kept, or of changed,
+    // declarations; a changed run is aligned again by likeness.
+    for (const auto run : units | std::views::chunk_by([](const diff::Edit& x, const diff::Edit& y) {
+                              return (x.op == diff::Op::Keep) == (y.op == diff::Op::Keep);
+                          })) {
+        if (run.front().op == diff::Op::Keep) {
+            // substrate generic algorithm: an effect per kept declaration.
+            for (const diff::Edit& e : run)
+                whole(diff::Op::Keep, du[e.a].last - du[e.a].first);
             continue;
         }
-        const std::size_t begin = k;
-        // substrate generic algorithm: a cursor scan to the end of the run.
-        while (k < units.size() && units[k].op != diff::Op::Keep)
-            ++k;
-        const auto run  = std::span(units).subspan(begin, k - begin);
         const auto gone = run | std::views::filter([](const diff::Edit& e) { return e.op == diff::Op::Delete; }) |
                           std::views::transform([&](const diff::Edit& e) { return du[e.a]; }) |
                           std::ranges::to<std::vector>();
