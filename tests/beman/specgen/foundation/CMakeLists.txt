@@ -10,6 +10,7 @@ foreach(
     enumeration
     fold_left_short
     identifier
+    linked
     monoid
     traverse
 )

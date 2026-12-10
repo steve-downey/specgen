@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/expos_spellings.hpp>
 
+#include <beman/specgen/foundation/linked.hpp>
 #include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/frontend/record_members.hpp>
 #include <beman/specgen/ir.hpp>
@@ -72,10 +73,10 @@ std::set<std::string> taken_names(const clang::CXXRecordDecl*                   
     // The class and every class it is nested in: a nested class's wording can
     // name the enclosing class's members too, as `end()` on an iterator names
     // its view's (issue #432).
-    // substrate generic algorithm: a walk up a parent chain, which no range
-    // adaptor expresses.
-    for (const clang::CXXRecordDecl* scope = record; scope != nullptr;
-         scope                             = llvm::dyn_cast<clang::CXXRecordDecl>(scope->getParent())) {
+    // substrate generic algorithm: an effect per enclosing class.
+    for (const clang::CXXRecordDecl* scope : foundation::linked(record, [](const clang::CXXRecordDecl* r) {
+             return llvm::dyn_cast<clang::CXXRecordDecl>(r->getParent());
+         })) {
         if (scope->getIdentifier() != nullptr)
             taken.insert(scope->getName().str());
         taken.insert_range(

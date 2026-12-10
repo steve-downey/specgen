@@ -4,6 +4,7 @@
 #include <beman/specgen/frontend/classify.hpp>
 
 #include <beman/specgen/frontend/declaration_trace.hpp>
+#include <beman/specgen/foundation/linked.hpp>
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/document_build.hpp>
@@ -160,20 +161,20 @@ bool member_of_omitted_class(const clang::Decl* decl, const clang::SourceManager
     const clang::FunctionDecl* fn = function_or_template(decl);
     if (fn == nullptr)
         return false;
-    // substrate generic algorithm: a walk up a parent chain, which no range
-    // adaptor expresses.
-    for (const auto* record = llvm::dyn_cast<clang::CXXRecordDecl>(fn->getDeclContext()); record != nullptr;
-         record             = llvm::dyn_cast<clang::CXXRecordDecl>(record->getParent())) {
-        const clang::CXXRecordDecl* definition = record->getDefinition();
-        if (definition == nullptr)
-            continue;
-        const clang::Decl* head = definition->getDescribedClassTemplate() != nullptr
-                                      ? static_cast<const clang::Decl*>(definition->getDescribedClassTemplate())
-                                      : definition;
-        if (docblock_directives(head, sm).omit)
-            return true;
-    }
-    return false;
+    const auto enclosing = [](const clang::CXXRecordDecl* record) {
+        return llvm::dyn_cast<clang::CXXRecordDecl>(record->getParent());
+    };
+    return std::ranges::any_of(
+        foundation::linked(llvm::dyn_cast<clang::CXXRecordDecl>(fn->getDeclContext()), enclosing),
+        [&](const clang::CXXRecordDecl* record) {
+            const clang::CXXRecordDecl* definition = record->getDefinition();
+            if (definition == nullptr)
+                return false;
+            const clang::Decl* head = definition->getDescribedClassTemplate() != nullptr
+                                          ? static_cast<const clang::Decl*>(definition->getDescribedClassTemplate())
+                                          : definition;
+            return docblock_directives(head, sm).omit;
+        });
 }
 
 bool is_attached_comment(unsigned offset, const AttachedCommentRanges& ranges) {

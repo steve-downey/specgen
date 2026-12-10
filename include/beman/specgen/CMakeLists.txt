@@ -20,6 +20,7 @@ if(BEMAN_SPECGEN_USE_MODULES)
                     foundation/enumeration.hpp
                     foundation/fold_left_short.hpp
                     foundation/identifier.hpp
+                    foundation/linked.hpp
                     foundation/monoid.hpp
                     foundation/overloaded.hpp
                     foundation/traverse.hpp
@@ -53,6 +54,7 @@ else()
                     foundation/enumeration.hpp
                     foundation/fold_left_short.hpp
                     foundation/identifier.hpp
+                    foundation/linked.hpp
                     foundation/monoid.hpp
                     foundation/overloaded.hpp
                     foundation/traverse.hpp

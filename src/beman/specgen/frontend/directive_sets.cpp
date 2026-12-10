@@ -9,6 +9,7 @@
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/document_build.hpp>
 #include <beman/specgen/foundation/after_last.hpp>
+#include <beman/specgen/foundation/linked.hpp>
 #include <beman/specgen/lower.hpp>
 #include <beman/specgen/markers.hpp>
 #include <beman/specgen/frontend/decl_projections.hpp>
@@ -91,15 +92,14 @@ const clang::NamedDecl* as_field_or_method(const clang::Decl* member) {
 // the join).
 // The named namespaces enclosing `decl`, outermost first.
 std::vector<const clang::NamespaceDecl*> namespace_chain_from(const clang::DeclContext* context) {
-    std::vector<const clang::NamespaceDecl*> chain;
-    // substrate generic algorithm: DeclContext parent-chain walk -- an
-    // unfold over a linked structure, not a fold over a range that already
-    // exists, same shape as qualifier_namespace_name's NestedNameSpecifier
-    // walk (step 07).
-    for (const clang::DeclContext* ctx = context; ctx != nullptr; ctx = ctx->getParent())
-        if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(ctx); ns != nullptr && !ns->isAnonymousNamespace())
-            chain.push_back(ns);
-    std::reverse(chain.begin(), chain.end());
+    std::vector<const clang::NamespaceDecl*> chain =
+        foundation::linked(context, [](const clang::DeclContext* ctx) { return ctx->getParent(); }) |
+        std::views::transform(
+            [](const clang::DeclContext* ctx) { return llvm::dyn_cast<clang::NamespaceDecl>(ctx); }) |
+        std::views::filter(
+            [](const clang::NamespaceDecl* ns) { return ns != nullptr && !ns->isAnonymousNamespace(); }) |
+        std::ranges::to<std::vector>();
+    std::ranges::reverse(chain);
     return chain;
 }
 

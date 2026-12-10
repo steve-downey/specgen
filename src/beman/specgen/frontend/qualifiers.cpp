@@ -4,6 +4,7 @@
 #include <beman/specgen/frontend/qualifiers.hpp>
 
 #include <beman/specgen/frontend/code_context.hpp>
+#include <beman/specgen/foundation/linked.hpp>
 #include <beman/specgen/ir.hpp>
 
 #include <clang/AST/ASTConcept.h>
@@ -50,19 +51,20 @@ std::optional<std::string> declaration_namespace_name(const clang::NamedDecl* de
     if (const auto* specialization = llvm::dyn_cast<clang::VarTemplateSpecializationDecl>(decl))
         decl = specialization->getSpecializedTemplate();
 
-    std::vector<std::string> parts;
-    // substrate generic algorithm: unfold the declaration-context ancestry;
-    // the next context is carried by the current node rather than an iterator.
-    for (const clang::DeclContext* context = decl->getDeclContext(); context != nullptr;
-         context                           = context->getParent()) {
-        if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(context);
-            ns != nullptr && !ns->isAnonymousNamespace())
-            parts.push_back(ns->getNameAsString());
-    }
+    // Innermost first.
+    const std::vector<std::string> parts =
+        foundation::linked(decl->getDeclContext(),
+                           [](const clang::DeclContext* context) { return context->getParent(); }) |
+        std::views::transform(
+            [](const clang::DeclContext* context) { return llvm::dyn_cast<clang::NamespaceDecl>(context); }) |
+        std::views::filter(
+            [](const clang::NamespaceDecl* ns) { return ns != nullptr && !ns->isAnonymousNamespace(); }) |
+        std::views::transform([](const clang::NamespaceDecl* ns) { return ns->getNameAsString(); }) |
+        std::ranges::to<std::vector>();
     if (parts.empty())
         return std::nullopt;
-    std::reverse(parts.begin(), parts.end());
-    return parts | std::views::join_with(std::string_view("::")) | std::ranges::to<std::string>();
+    return parts | std::views::reverse | std::views::join_with(std::string_view("::")) |
+           std::ranges::to<std::string>();
 }
 
 // The draft writes `std::forward` and `std::move` qualified wherever library
