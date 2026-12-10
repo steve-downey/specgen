@@ -244,7 +244,7 @@ Proposed exemplars:
 
 Per the house rule on taste-sensitive output, these are shown for sign-off and not merged.
 
-**Status.** The four index shapes are signed off. text-cursor, effect-walk and tree-walk are to do.
+**Status.** The four index shapes are signed off. text-cursor, effect-walk and tree-walk are written and wait for sign-off.
 
 Three paths they rewrite had no test, since breaking each on purpose failed none, and now have one: the `inline` of a rendered namespace, where the declaration under an `// exposition only` comment starts, and which of an item's signatures pair in the draft editor.
 
@@ -254,6 +254,11 @@ prefix-walk: an index counted prefixes, and a prefix is named by the namespace t
 position-as-element: `zip` and `traverse`.
 pairing-claims: `best_first_matching`, for the two sites that pair best-first. `inherit.cpp` keeps its claim table, because it reads on from the node it claimed. #452 has a say in where the matching lives.
 neighbour-read: an edit script is hunks of what was kept, then removed, then added. Its loop still asks whether a token is the last of its part, which is a position test; [prior-art-for-positions](#prior-art-for-positions) is the place to look for better.
+2026-12-10: the last three are written, one version each.
+tree-walk: the census's tree-walk rows are mostly one shape, a walk up a chain of parents, and five of their markers say no range adaptor expresses it. `foundation::linked(first, next)`, a `std::generator`, does; six walks use it, and one of them, an effect per enclosing class, stays a marked loop over it. It is the tree's first `std::generator`. The exemplar the plan proposed, an IR recursion not through `fold_with`, is not written.
+effect-walk: `semicolons` loses its running offset, since a line split from the text knows where it is; `code_script`'s two cursor loops are one `chunk_by` over runs of kept and changed declarations.
+text-cursor: `skip_space` is `find_first_not_of`, `folded` is `chunk_by` and `join_with`, and `read_noexcept` zips the characters with their depths. `past_close` stays a marked loop: a depth scan that stops early, and the standard library has no lazy scan view. `validate.cpp` has the same scan, materialized; that duplicate is #449's.
+Breaking each rewritten path on purpose, eight of eleven failed a test. Three did not, and need a test before these land: the order of a declaration's namespace qualifier (`qualifiers.cpp`), the enclosing records `split_inline` sees, and a `;` inside a line comment in `semicolons`.
 
 ### Stage 3 — rulings
 
