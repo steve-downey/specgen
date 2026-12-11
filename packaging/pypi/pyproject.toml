@@ -19,7 +19,7 @@
 #     -C cmake.define.BEMAN_SPECGEN_STAGE=<absolute staged dir>
 
 [build-system]
-requires = ["scikit-build-core==1.0.3"]
+requires = ["scikit-build-core==1.1.2"]
 build-backend = "scikit_build_core.build"
 
 [project]
