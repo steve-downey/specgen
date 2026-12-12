@@ -1,0 +1,14 @@
+\begin{codeblock}
+namespace std {
+  template<class T, class Context>
+  concept @\exposid{formattable-with}@ = requires(T& t, Context& ctx) { ctx.format(t); }; // \expos
+}
+\end{codeblock}
+
+\begin{codeblock}
+namespace std {
+  template<class From, class To>
+  concept @\exposid{explicitly-convertible-to}@ = requires(From from) { static_cast<To>(from); };
+                                                                               // \expos
+}
+\end{codeblock}

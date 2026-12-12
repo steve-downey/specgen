@@ -1,0 +1,34 @@
+** Monadic operations [expected.object.monadic]
+:PROPERTIES:
+:CUSTOM_ID: expected.object.monadic
+:UNNUMBERED: t
+:WG21_WORDING: t
+:END:
+
+#+begin_itemdecl
+template<class F>
+  constexpr auto and_then(F&& f) &;
+#+end_itemdecl
+
+#+begin_pnum
+Let ~U~ be @@latex:\tcode{remove_cvref_t<invoke_result_t<F, decltype((\exposid{val}))>>}@@@@html:<code>remove_cvref_t&lt;invoke_result_t&lt;F, decltype((<var>val</var>))&gt;&gt;</code>@@.
+#+end_pnum
+
+#+begin_pnum
+/Constraints/: ~is_constructible_v<E, E&>~ is ~true~.
+#+end_pnum
+
+#+begin_pnum
+/Mandates/: ~U~ is a specialization of ~expected~ and ~is_same_v<typename U::error_type, E>~ is ~true~.
+#+end_pnum
+
+#+begin_pnum
+/Effects/: Equivalent to:
+
+#+begin_codeblock
+if (has_value())
+  return invoke(std::forward<F>(f), @\exposid{val}@);
+else
+  return U(unexpect, error());
+#+end_codeblock
+#+end_pnum

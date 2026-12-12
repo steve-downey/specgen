@@ -1,0 +1,19 @@
+\begin{itemdecl}
+template<ranges::@\libconcept{input_range}@ R>
+  consteval info reflect_constant_array(R&& r);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+Let \tcode{U} be \tcode{ranges::range_value_t<R>} and
+\tcode{T} be \tcode{remove_all_extents_t<U>}.
+
+\pnum
+\mandates
+\begin{itemize}
+\item \tcode{T} is a structural type\iref{temp.param},
+\item \tcode{T} satisfies \libconcept{copy_constructible}, and
+\item
+if \tcode{U} is not an array type, then
+\tcode{is_constructible_v<T, ranges::range_reference_t<R>>} is \tcode{true}.
+\end{itemize}
