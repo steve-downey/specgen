@@ -1,7 +1,7 @@
 # tests/beman/specgen/diff/CMakeLists.txt                          -*-CMake-*-
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-foreach(component sequence)
+foreach(component matching sequence)
     add_executable(beman.specgen.tests.diff.${component})
     target_sources(
         beman.specgen.tests.diff.${component}

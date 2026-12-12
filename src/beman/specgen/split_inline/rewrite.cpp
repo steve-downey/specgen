@@ -5,6 +5,7 @@
 
 #include <beman/specgen/frontend/declaration_trace.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
+#include <beman/specgen/foundation/linked.hpp>
 #include <beman/specgen/frontend/docblock_lookup.hpp>
 #include <beman/specgen/frontend/record_members.hpp>
 #include <beman/specgen/rsec.hpp>
@@ -829,13 +830,11 @@ class Planner {
     }
 
     static std::vector<const clang::CXXRecordDecl*> enclosing_records(const clang::CXXRecordDecl* owner) {
-        std::vector<const clang::CXXRecordDecl*> out;
-        // substrate generic algorithm: a walk up the enclosing records, which
-        // have no range.
-        for (const clang::CXXRecordDecl* r = owner; r != nullptr;
-             r                             = llvm::dyn_cast<clang::CXXRecordDecl>(r->getDeclContext()))
-            out.push_back(r);
-        return out;
+        return foundation::linked(owner,
+                                  [](const clang::CXXRecordDecl* r) {
+                                      return llvm::dyn_cast<clang::CXXRecordDecl>(r->getDeclContext());
+                                  }) |
+               std::ranges::to<std::vector>();
     }
 
     // `template <...>` for `params`, default arguments removed and the head's

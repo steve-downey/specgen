@@ -69,3 +69,10 @@ arrives by merging it into accumulators. That is a short-circuiting fold
 (`fold_left_short`), not a traversal that keeps the vector of results.
 The third shape remains, served by `fold_with` over `NodeF` for the IR tree. A
 flat sequence of fallible steps is the second shape.
+
+## Amendment (2026-12-08)
+
+`foundation/traverse.hpp` returns, with a caller: `specgen generate` keeps the
+build of every header in a paper. A flat sequence of fallible steps that do not
+know about each other, all of whose results are kept, is a `traverse`. One that
+reduces each result as it arrives is still a `fold_left_short`.

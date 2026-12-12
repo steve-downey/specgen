@@ -4,6 +4,7 @@
 #include <beman/specgen/frontend/macro_spellings.hpp>
 
 #include <beman/specgen/foundation/identifier.hpp>
+#include <beman/specgen/foundation/linked.hpp>
 #include <beman/specgen/foundation/overloaded.hpp>
 #include <beman/specgen/ir.hpp>
 
@@ -164,13 +165,16 @@ std::map<std::string, std::string> specifier_macros(const clang::Preprocessor& p
     // table into a map keyed by name.
     for (const auto& [identifier, state] : pp.macros(false)) {
         // Every definition the name has had, latest first.
-        std::vector<const clang::MacroInfo*> definitions;
-        // substrate generic algorithm: a walk down a linked history.
-        for (const clang::MacroDirective* directive = pp.getLocalMacroDirectiveHistory(identifier);
-             directive != nullptr;
-             directive = directive->getPrevious())
-            if (const auto* def = llvm::dyn_cast<clang::DefMacroDirective>(directive))
-                definitions.push_back(def->getInfo());
+        const std::vector<const clang::MacroInfo*> definitions =
+            foundation::linked(static_cast<const clang::MacroDirective*>(pp.getLocalMacroDirectiveHistory(identifier)),
+                               [](const clang::MacroDirective* directive) { return directive->getPrevious(); }) |
+            std::views::transform([](const clang::MacroDirective* directive) {
+                return llvm::dyn_cast<clang::DefMacroDirective>(directive);
+            }) |
+            std::views::filter([](const clang::DefMacroDirective* def) { return def != nullptr; }) |
+            std::views::transform(
+                [](const clang::DefMacroDirective* def) -> const clang::MacroInfo* { return def->getInfo(); }) |
+            std::ranges::to<std::vector>();
         const auto uses = used.find(identifier);
         // The definitions the uses expanded; with no use recorded, the latest.
         std::vector<std::optional<Body>> chosen =

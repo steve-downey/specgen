@@ -8,6 +8,8 @@
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/document_build.hpp>
+#include <beman/specgen/foundation/after_last.hpp>
+#include <beman/specgen/foundation/linked.hpp>
 #include <beman/specgen/lower.hpp>
 #include <beman/specgen/markers.hpp>
 #include <beman/specgen/frontend/decl_projections.hpp>
@@ -90,15 +92,14 @@ const clang::NamedDecl* as_field_or_method(const clang::Decl* member) {
 // the join).
 // The named namespaces enclosing `decl`, outermost first.
 std::vector<const clang::NamespaceDecl*> namespace_chain_from(const clang::DeclContext* context) {
-    std::vector<const clang::NamespaceDecl*> chain;
-    // substrate generic algorithm: DeclContext parent-chain walk -- an
-    // unfold over a linked structure, not a fold over a range that already
-    // exists, same shape as qualifier_namespace_name's NestedNameSpecifier
-    // walk (step 07).
-    for (const clang::DeclContext* ctx = context; ctx != nullptr; ctx = ctx->getParent())
-        if (const auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(ctx); ns != nullptr && !ns->isAnonymousNamespace())
-            chain.push_back(ns);
-    std::reverse(chain.begin(), chain.end());
+    std::vector<const clang::NamespaceDecl*> chain =
+        foundation::linked(context, [](const clang::DeclContext* ctx) { return ctx->getParent(); }) |
+        std::views::transform(
+            [](const clang::DeclContext* ctx) { return llvm::dyn_cast<clang::NamespaceDecl>(ctx); }) |
+        std::views::filter(
+            [](const clang::NamespaceDecl* ns) { return ns != nullptr && !ns->isAnonymousNamespace(); }) |
+        std::ranges::to<std::vector>();
+    std::ranges::reverse(chain);
     return chain;
 }
 
@@ -120,6 +121,13 @@ std::string qualified_namespace_path(const clang::NamespaceDecl* ns) {
     std::vector<const clang::NamespaceDecl*> chain = namespace_chain(ns);
     chain.push_back(ns);
     return join_namespace_names(chain);
+}
+
+// What is left of a namespace chain past its dropped prefix. A prefix is named
+// by the namespace that ends it.
+auto past_dropped(const std::vector<const clang::NamespaceDecl*>& chain, const std::set<std::string>& ns_drop_set) {
+    return foundation::after_last(
+        chain, [&](const clang::NamespaceDecl* ns) { return ns_drop_set.contains(qualified_namespace_path(ns)); });
 }
 
 } // namespace
@@ -442,41 +450,21 @@ RenderedNamespace rendered_namespace(const clang::Decl*           decl,
 RenderedNamespace rendered_namespace_in(const clang::DeclContext*    context,
                                         const std::set<std::string>& ns_drop_set,
                                         const std::set<std::string>& specified) {
-    const std::vector<const clang::NamespaceDecl*> chain       = namespace_chain_from(context);
-    const auto                                     prefix_path = [&chain](std::size_t count) {
-        return join_namespace_names(std::span(chain).first(count));
+    const std::vector<const clang::NamespaceDecl*> chain      = namespace_chain_from(context);
+    const bool                                     std_rooted = !chain.empty() && chain.front()->getName() == "std";
+    // Up to the first component the author did not specify.
+    const auto rendered =
+        past_dropped(chain, ns_drop_set) | std::views::take_while([&](const clang::NamespaceDecl* ns) {
+            return std_rooted || specified.contains(qualified_namespace_path(ns));
+        });
+    const auto joined = [&](auto spelling) {
+        return rendered | std::views::transform(spelling) | std::views::join_with(std::string_view("::")) |
+               std::ranges::to<std::string>();
     };
-
-    // The drop-set prefix is prefix-minimal, so at most one prefix matches;
-    // scanning every length rather than stopping at the first keeps that an
-    // invariant of build_namespace_drop_set and not of this function.
-    std::size_t dropped = 0;
-    // substrate generic algorithm: a scan over prefix lengths whose state is
-    // the longest match so far.
-    for (std::size_t count = 1; count <= chain.size(); ++count)
-        if (ns_drop_set.contains(prefix_path(count)))
-            dropped = count;
-
-    const bool        std_rooted = !chain.empty() && chain.front()->getName() == "std";
-    RenderedNamespace out;
-    // substrate generic algorithm: a prefix scan that stops at the first
-    // component the author did not specify; what came before it is the
-    // answer, so this is a take_while whose predicate reads the accumulated
-    // prefix.
-    for (std::size_t index = dropped; index < chain.size(); ++index) {
-        if (!std_rooted && !specified.contains(prefix_path(index + 1)))
-            break;
-        const clang::NamespaceDecl* ns = chain[index];
-        if (!out.qualifier.empty()) {
-            out.qualifier += "::";
-            out.definition += "::";
-        }
-        out.qualifier += ns->getNameAsString();
-        if (ns->isInline())
-            out.definition += "inline ";
-        out.definition += ns->getNameAsString();
-    }
-    return out;
+    return RenderedNamespace{.qualifier = joined([](const clang::NamespaceDecl* ns) { return ns->getNameAsString(); }),
+                             .definition = joined([](const clang::NamespaceDecl* ns) {
+                                 return (ns->isInline() ? "inline " : "") + ns->getNameAsString();
+                             })};
 }
 
 std::optional<std::string> flattened_namespace(const clang::Decl*           decl,
@@ -485,19 +473,13 @@ std::optional<std::string> flattened_namespace(const clang::Decl*           decl
     const std::vector<const clang::NamespaceDecl*> chain = namespace_chain(decl);
     if (!chain.empty() && chain.front()->getName() == "std")
         return std::nullopt;
-    const auto prefix_path = [&chain](std::size_t count) {
-        return join_namespace_names(std::span(chain).first(count));
-    };
-    const auto counts = std::views::iota(std::size_t{1}, chain.size() + 1);
-    const auto dropped =
-        std::ranges::find_last_if(counts, [&](std::size_t count) { return ns_drop_set.contains(prefix_path(count)); });
-    const std::size_t first     = dropped.empty() ? 0 : *dropped.begin();
-    const auto        flattened = std::ranges::find_if(std::views::iota(first, chain.size()), [&](std::size_t index) {
-        return !chain[index]->isInline() && !specified.contains(prefix_path(index + 1));
+    const auto kept      = past_dropped(chain, ns_drop_set);
+    const auto flattened = std::ranges::find_if(kept, [&](const clang::NamespaceDecl* ns) {
+        return !ns->isInline() && !specified.contains(qualified_namespace_path(ns));
     });
-    if (flattened == std::views::iota(first, chain.size()).end())
+    if (flattened == kept.end())
         return std::nullopt;
-    return prefix_path(*flattened + 1);
+    return qualified_namespace_path(*flattened);
 }
 
 std::string declarator_qualifier(const clang::NamedDecl*      decl,

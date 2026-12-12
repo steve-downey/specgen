@@ -6,10 +6,13 @@
 foreach(
     component
     overloaded
+    after_last
     enumeration
     fold_left_short
     identifier
+    linked
     monoid
+    traverse
 )
     add_executable(beman.specgen.tests.foundation.${component})
     target_sources(

@@ -16,11 +16,14 @@ if(BEMAN_SPECGEN_USE_MODULES)
                     diff.hpp
                     docblock.hpp
                     document_build.hpp
+                    foundation/after_last.hpp
                     foundation/enumeration.hpp
                     foundation/fold_left_short.hpp
                     foundation/identifier.hpp
+                    foundation/linked.hpp
                     foundation/monoid.hpp
                     foundation/overloaded.hpp
+                    foundation/traverse.hpp
                     fragments.hpp
                     ir.hpp
                     ir_fold.hpp
@@ -47,11 +50,14 @@ else()
                     diff.hpp
                     docblock.hpp
                     document_build.hpp
+                    foundation/after_last.hpp
                     foundation/enumeration.hpp
                     foundation/fold_left_short.hpp
                     foundation/identifier.hpp
+                    foundation/linked.hpp
                     foundation/monoid.hpp
                     foundation/overloaded.hpp
+                    foundation/traverse.hpp
                     fragments.hpp
                     ir.hpp
                     ir_fold.hpp

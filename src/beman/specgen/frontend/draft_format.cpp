@@ -3,6 +3,7 @@
 
 #include <beman/specgen/frontend/draft_format.hpp>
 
+#include <beman/specgen/foundation/after_last.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/span_sentinels.hpp>
 
@@ -17,6 +18,7 @@
 #include <map>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -107,17 +109,16 @@ constexpr std::string_view expos_comment = "// exposition only";
 
 // The `;`s of `code` outside its line comments, as offsets.
 std::vector<std::size_t> semicolons(std::string_view code) {
-    std::vector<std::size_t> out;
-    std::size_t              line_begin = 0;
-    std::ranges::for_each(std::views::split(code, '\n'), [&](auto piece) {
-        const std::string_view line(piece.begin(), piece.end());
-        const std::string_view live = line.substr(0, line.find("//"));
-        std::ranges::for_each(std::views::iota(std::size_t{0}, live.size()) |
-                                  std::views::filter([&](std::size_t at) { return live[at] == ';'; }),
-                              [&](std::size_t at) { out.push_back(line_begin + at); });
-        line_begin += line.size() + 1;
-    });
-    return out;
+    return code | std::views::split('\n') | std::views::transform([code](auto piece) {
+               const std::string_view line(piece.begin(), piece.end());
+               const std::string_view live = line.substr(0, line.find("//"));
+               const auto             at   = static_cast<std::size_t>(live.data() - code.data());
+               return std::views::enumerate(live) |
+                      std::views::filter([](const auto& entry) { return std::get<1>(entry) == ';'; }) |
+                      std::views::transform(
+                          [at](const auto& entry) { return at + static_cast<std::size_t>(std::get<0>(entry)); });
+           }) |
+           std::views::join | std::ranges::to<std::vector>();
 }
 
 // `code` without its ` // exposition only` comments, and for each, how many
@@ -156,10 +157,9 @@ std::string restore_expos_comments(const std::string& text, const std::vector<st
     const auto                     line_of = [&](std::size_t offset) {
         return static_cast<std::size_t>(std::ranges::count(std::string_view(text).substr(0, offset), '\n'));
     };
-    const auto ends_before = [&](std::size_t index) {
-        const std::string& code  = lines[index];
-        const std::size_t  first = code.find_first_not_of(" \t");
-        const std::size_t  last  = code.find_last_not_of(" \t");
+    const auto ends_before = [](const std::string& code) {
+        const std::size_t first = code.find_first_not_of(" \t");
+        const std::size_t last  = code.find_last_not_of(" \t");
         return first == std::string::npos || code.substr(first).starts_with("//") ||
                std::string_view(";{}:").contains(code[last]);
     };
@@ -177,16 +177,13 @@ std::string restore_expos_comments(const std::string& text, const std::vector<st
                 trailing.push_back(index);
                 return;
             }
-            const auto starts       = std::views::iota(std::size_t{0}, index) | std::views::reverse |
-                                      std::views::take_while([&](std::size_t before) { return !ends_before(before); });
-            const std::size_t first = std::ranges::empty(starts) ? index : std::ranges::min(starts);
-            const auto        range = std::views::iota(first, index);
-            const auto        equals = std::ranges::find_if(range, [&](std::size_t at) {
-                const std::size_t last = lines[at].find_last_not_of(" \t");
-                return last != std::string::npos && lines[at][last] == '=';
+            const auto declaration = foundation::after_last(std::span(lines).first(index), ends_before);
+            const auto equals      = std::ranges::find_if(declaration, [](const std::string& line) {
+                const std::size_t last = line.find_last_not_of(" \t");
+                return last != std::string::npos && line[last] == '=';
             });
-            if (equals != range.end() && lines[*equals].size() + 1 + expos_comment.size() <= limit) {
-                lines[*equals] += std::format(" {}", expos_comment);
+            if (equals != declaration.end() && equals->size() + 1 + expos_comment.size() <= limit) {
+                *equals += std::format(" {}", expos_comment);
                 return;
             }
             const std::size_t pad = limit > expos_comment.size() ? limit - expos_comment.size() : 0;

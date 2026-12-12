@@ -31,6 +31,7 @@
 #include <optional>
 #include <ranges>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -1599,14 +1600,17 @@ NoexceptSpec read_noexcept(std::string_view signature) {
     // The matching `)` is the first character after the `(` that the running
     // depth is back to 0 *after* -- `depths` holds the depth before each
     // character, so the closer's own delta has to be added back in.
-    const std::size_t open      = static_cast<std::size_t>(rest.data() - signature.data());
-    const auto        remainder = std::views::iota(open + 1, signature.size());
-    const auto        close =
-        std::ranges::find_if(remainder, [&](std::size_t i) { return depths[i] + bracket_delta(signature[i]) == 0; });
-    if (close == std::ranges::end(remainder))
+    const std::size_t open   = static_cast<std::size_t>(rest.data() - signature.data());
+    const auto        inside = std::views::zip(signature.substr(open + 1), std::span(depths).subspan(open + 1));
+    const auto        close  = std::ranges::find_if(inside, [](const auto& at) {
+        const auto& [c, depth] = at;
+        return depth + bracket_delta(c) == 0;
+    });
+    if (close == inside.end())
         return NoexceptSpec::Conditional; // unbalanced; not something to judge on
 
-    const std::string_view argument = trimmed(signature.substr(open + 1, *close - open - 1));
+    const std::string_view argument =
+        trimmed(signature.substr(open + 1, static_cast<std::size_t>(close - inside.begin())));
     if (argument == "true")
         return NoexceptSpec::Unconditional;
     if (argument == "false")
