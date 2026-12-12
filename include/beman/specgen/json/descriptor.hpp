@@ -221,7 +221,7 @@ void emit_value(const T& value, std::string& out);
 template <typename T>
 void emit_value(const std::vector<T>& values, std::string& out) {
     json_array items(out);
-    // substrate generic algorithm -- implements array emission itself, the
+    // substrate generic algorithm: implements emit_value, array emission itself, the
     // very verb a caller would otherwise write a loop for.
     for (const auto& value : values)
         emit_value(value, items.element());

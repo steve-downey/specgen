@@ -128,7 +128,7 @@ std::pair<std::string, std::vector<std::size_t>> take_expos_comments(std::string
     const std::string        tail = std::format(" {}", expos_comment);
     std::vector<std::size_t> after;
     std::size_t              at = code.find(tail);
-    // substrate generic algorithm: a find-and-erase scan whose position is its state.
+    // substrate generic algorithm: cursor scan: a find-and-erase scan whose position is its state.
     while (at != std::string::npos) {
         after.push_back(semicolons(std::string_view(code).substr(0, at)).size());
         code.erase(at, tail.size());
@@ -219,7 +219,7 @@ std::string indent_template_declaration(std::string text) {
     if (!text.starts_with("template<"))
         return text;
     std::size_t pos = text.find('\n');
-    // substrate generic algorithm: find the declaration's first unindented formatted line.
+    // substrate generic algorithm: awaiting rewrite: find the declaration's first unindented formatted line.
     while (pos != std::string::npos && pos + 1 < text.size()) {
         ++pos;
         if (text[pos] != ' ' && text[pos] != '\t' && text[pos] != '\n' &&
@@ -259,7 +259,7 @@ std::string format_draft(std::string_view code, unsigned indent, DraftContext co
     if (!has_lone_semicolon(formatted))
         return finish(formatted);
     const unsigned limit = style.ColumnLimit;
-    // substrate generic algorithm: a bounded retry whose every attempt is a full reformat.
+    // substrate generic algorithm: effect walk: a bounded retry whose every attempt is a full reformat.
     for (unsigned narrower = 1; narrower <= 8 && narrower < limit; ++narrower) {
         style.ColumnLimit = limit - narrower;
         std::string again = format_code(code_only, style);

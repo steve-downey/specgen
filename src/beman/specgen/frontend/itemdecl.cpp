@@ -157,7 +157,7 @@ beman::specgen::ir::CodeText extract_itemdecl(const clang::FunctionDecl*    in_c
         edits.push_back(SynopsisEdit{
             name_begin, name_end, qualifier_prefix + text.substr(name_begin - decl_begin, name_end - name_begin)});
     }
-    // substrate generic algorithm: the same stateful sentinel/edit flat-map
+    // substrate generic algorithm: effect walk: the same stateful sentinel/edit flat-map
     // as the synopsis path above, scoped to this declaration fragment.
     for (const MarkedUse& use : marked_uses(const_cast<clang::Decl*>(range_decl), cc)) {
         if (use.name_begin < decl_begin)
@@ -192,7 +192,7 @@ beman::specgen::ir::CodeText extract_itemdecl(const clang::FunctionDecl*    in_c
             add_dominant_edit(edits, SynopsisEdit{omitted->first, omitted->second, ""});
     // A kept trailing clause says only what a pair of merged twins shares.
     if (!strip_requires_clause) {
-        // substrate generic algorithm: each dominant edit erases the nested
+        // substrate generic algorithm: effect walk: each dominant edit erases the nested
         // edits it overlaps, as for the see-below edit above.
         for (SynopsisEdit& edit : twin_cut_edits(in_class, cc))
             add_dominant_edit(edits, std::move(edit));
@@ -201,7 +201,7 @@ beman::specgen::ir::CodeText extract_itemdecl(const clang::FunctionDecl*    in_c
     // Back to front, skipping overlaps and anything past the trimmed end.
     sort_back_to_front(edits);
     unsigned applied_begin = std::numeric_limits<unsigned>::max();
-    // substrate generic algorithm: the same watermark discipline as
+    // substrate generic algorithm: scatter: the same watermark discipline as
     // extract_synopsis's applier above, and for the same reason -- a
     // mutation whose correctness depends on descending position is a
     // scatter, not a fold in disguise.
@@ -248,7 +248,7 @@ beman::specgen::ir::CodeText extract_alias_itemdecl(const clang::TypeAliasDecl* 
         std::views::transform([](const auto& range) { return SynopsisEdit{range.first, range.second, ""}; }));
 
     unsigned span_n = 0;
-    // substrate generic algorithm: one AST-use rewrite may emit two ordered edits.
+    // substrate generic algorithm: effect walk: one AST-use rewrite may emit two ordered edits.
     for (const MarkedUse& use : marked_uses(const_cast<clang::TypeAliasDecl*>(alias), cc)) {
         if (use.name_begin < decl_begin)
             continue;
@@ -276,7 +276,7 @@ beman::specgen::ir::CodeText extract_alias_itemdecl(const clang::TypeAliasDecl* 
 
     sort_back_to_front(edits);
     unsigned applied_begin = std::numeric_limits<unsigned>::max();
-    // substrate generic algorithm: descending edits share the synopsis watermark discipline.
+    // substrate generic algorithm: effect walk: descending edits share the synopsis watermark discipline.
     for (const SynopsisEdit& edit : edits) {
         if (edit.end > applied_begin)
             continue;

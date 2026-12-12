@@ -33,7 +33,7 @@ std::optional<std::string>
 exact_width_sentinel(const std::string& text, const std::set<std::string>& taken, std::size_t width, unsigned n) {
     if (width == 0)
         return std::nullopt;
-    // substrate generic algorithm: try letters until one yields a candidate
+    // substrate generic algorithm: awaiting rewrite: try letters until one yields a candidate
     // absent from the text -- a search whose subject is the text, not a range
     // that already exists.
     for (const char filler : std::string_view("ZQXJVWKY")) {
@@ -72,7 +72,7 @@ beman::specgen::ir::CodeText recover_sentinels(std::string text, const std::map<
 
     ir::CodeText out;
     std::size_t  src = 0;
-    // substrate generic algorithm: a position-tracking left-to-right walk
+    // substrate generic algorithm: cursor scan: a position-tracking left-to-right walk
     // over a sorted, non-overlapping hit table -- the same array-substitution
     // primitive backend/code_spans.hpp's render_code_spans already marks -- not a
     // fold in disguise, since a hit's recorded span begin depends on how much
@@ -95,7 +95,7 @@ resize_sentinels(std::string text, const std::map<std::string, SpanInfo>& sentin
     std::map<std::string, SpanInfo> resized;
     std::set<std::string>           taken;
     unsigned                        n = 0;
-    // substrate generic algorithm: a scatter into two coupled outputs -- the
+    // substrate generic algorithm: scatter into two coupled outputs -- the
     // rewritten text and the re-keyed table -- where each step's replacement
     // depends on what the previous ones claimed.
     for (const auto& [sentinel, info] : sentinels) {

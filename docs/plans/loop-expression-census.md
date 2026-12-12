@@ -11,24 +11,24 @@ A shape marked *read* was assigned by a person in `docs/plans/loop-expression-sh
 
 | Kind | Sites |
 | --- | --- |
-| iota | 26 |
-| for-each | 91 |
-| neighbour | 62 |
-| loop | 395 |
+| iota | 14 |
+| for-each | 85 |
+| neighbour | 59 |
+| loop | 391 |
 
-Of the 395 loops, 0 carry no marker and 13 carry the marker with no reason after it.
+Of the 391 loops, 0 carry no marker and 13 carry the marker with no reason after it.
 
 | Shape | iota | for-each | neighbour | loop | All | Read |
 | --- | --- | --- | --- | --- | --- | --- |
-| position-as-element | 7 |  |  | 3 | 10 | 10 |
-| neighbour-read | 4 |  | 15 | 2 | 21 | 17 |
-| prefix-walk | 6 |  |  | 6 | 12 | 12 |
-| pairing-claims | 7 |  |  | 22 | 29 | 12 |
+| position-as-element | 6 |  |  | 3 | 9 | 8 |
+| neighbour-read | 1 |  | 12 | 2 | 15 | 11 |
+| prefix-walk | 1 |  |  | 6 | 7 | 7 |
+| pairing-claims | 5 |  |  | 20 | 25 | 9 |
 | scatter |  |  |  | 8 | 8 |  |
-| text-cursor | 1 |  | 33 | 206 | 240 | 37 |
-| effect-walk | 1 | 91 |  | 104 | 196 | 69 |
-| tree-walk |  |  |  | 24 | 24 | 5 |
-| primitive |  |  | 4 | 16 | 20 | 17 |
+| text-cursor |  |  | 33 | 201 | 234 | 35 |
+| effect-walk | 1 | 85 |  | 108 | 194 | 68 |
+| tree-walk |  |  |  | 19 | 19 | 4 |
+| primitive |  |  | 4 | 20 | 24 | 17 |
 | not-a-finding |  |  | 10 | 2 | 12 | 12 |
 | unclassified |  |  |  | 2 | 2 | 1 |
 
@@ -36,26 +36,25 @@ Of the 395 loops, 0 carry no marker and 13 carry the marker with no reason after
 
 | File | iota | for-each | neighbour | loop | All |
 | --- | --- | --- | --- | --- | --- |
-| `src/beman/specgen/backend/draft_edit.cpp` | 3 | 4 | 20 | 36 | 63 |
 | `src/beman/specgen/draft_import.cpp` |  |  | 6 | 56 | 62 |
-| `src/beman/specgen/synopsis_check.cpp` |  | 2 | 8 | 41 | 51 |
-| `src/beman/specgen/diff.cpp` | 7 | 12 | 4 | 21 | 44 |
-| `src/beman/specgen/split_inline/rewrite.cpp` |  | 22 | 1 | 9 | 32 |
+| `src/beman/specgen/backend/draft_edit.cpp` | 1 | 3 | 20 | 36 | 60 |
+| `src/beman/specgen/synopsis_check.cpp` |  | 2 | 8 | 34 | 44 |
+| `src/beman/specgen/diff.cpp` | 4 | 9 | 1 | 27 | 41 |
+| `src/beman/specgen/split_inline/rewrite.cpp` |  | 22 | 1 | 8 | 31 |
 | `src/beman/specgen/frontend/synopsis_extraction.cpp` |  | 2 | 1 | 16 | 19 |
 | `src/beman/specgen/frontend/attach.cpp` |  | 1 | 2 | 15 | 18 |
-| `src/beman/specgen/frontend/macro_spellings.cpp` |  | 7 | 1 | 10 | 18 |
-| `src/beman/specgen/validate/validate.cpp` | 1 | 2 | 3 | 12 | 18 |
-| `tools/specgen/main.cpp` | 2 |  |  | 15 | 17 |
+| `src/beman/specgen/frontend/macro_spellings.cpp` |  | 7 | 1 | 9 | 17 |
+| `src/beman/specgen/validate/validate.cpp` |  | 2 | 3 | 12 | 17 |
+| `tools/specgen/main.cpp` | 1 |  |  | 15 | 16 |
 | `src/beman/specgen/frontend/build_document.cpp` |  | 3 |  | 12 | 15 |
 | `src/beman/specgen/docblock.cpp` | 1 |  | 3 | 10 | 14 |
-| `src/beman/specgen/frontend/draft_format.cpp` | 3 | 6 | 1 | 3 | 13 |
 | `src/beman/specgen/inherit.cpp` | 3 | 4 |  | 6 | 13 |
 | `include/beman/specgen/diff/sequence.hpp` |  |  | 4 | 7 | 11 |
 | `src/beman/specgen/frontend/header_synopsis.cpp` |  | 6 |  | 5 | 11 |
 | `src/beman/specgen/frontend/expos_spellings.cpp` |  | 1 | 3 | 6 | 10 |
 | `src/beman/specgen/document_build.cpp` |  | 3 |  | 6 | 9 |
-| `src/beman/specgen/frontend/directive_sets.cpp` | 3 | 1 |  | 5 | 9 |
 | `src/beman/specgen/frontend/document_files.cpp` |  |  |  | 8 | 8 |
+| `src/beman/specgen/frontend/draft_format.cpp` |  | 4 | 1 | 3 | 8 |
 | `src/beman/specgen/frontend/foreign_names.cpp` |  | 1 |  | 7 | 8 |
 | `src/beman/specgen/frontend/source_files.cpp` |  | 4 |  | 4 | 8 |
 | `include/beman/specgen/json/reader.hpp` |  |  |  | 6 | 6 |
@@ -70,26 +69,30 @@ Of the 395 loops, 0 carry no marker and 13 carry the marker with no reason after
 | `src/beman/specgen/frontend/mandates.cpp` |  | 2 |  | 2 | 4 |
 | `src/beman/specgen/frontend/record_members.cpp` |  |  |  | 4 | 4 |
 | `src/beman/specgen/ir.cpp` |  | 4 |  |  | 4 |
+| `include/beman/specgen/diff/matching.hpp` | 1 |  |  | 2 | 3 |
 | `include/beman/specgen/frontend/document_files.hpp` |  |  |  | 3 | 3 |
 | `src/beman/specgen/backend/mpark.cpp` |  |  |  | 3 | 3 |
 | `src/beman/specgen/frontend/declaration_masks.cpp` |  |  | 1 | 2 | 3 |
+| `src/beman/specgen/frontend/directive_sets.cpp` |  | 1 |  | 2 | 3 |
 | `src/beman/specgen/frontend/merged_twins.cpp` | 1 |  | 2 |  | 3 |
-| `src/beman/specgen/frontend/qualifiers.cpp` |  |  |  | 3 | 3 |
 | `src/beman/specgen/span_sentinels.cpp` |  |  |  | 3 | 3 |
 | `include/beman/specgen/foundation/monoid.hpp` |  |  |  | 2 | 2 |
 | `src/beman/specgen/frontend/class_head_mandates.cpp` |  |  |  | 2 | 2 |
-| `src/beman/specgen/frontend/classify.cpp` |  |  |  | 2 | 2 |
 | `src/beman/specgen/frontend/interleave.cpp` |  |  |  | 2 | 2 |
+| `src/beman/specgen/frontend/qualifiers.cpp` |  |  |  | 2 | 2 |
 | `tools/split_inline/main.cpp` |  | 1 |  | 1 | 2 |
 | `examples/emit_ir.cpp` |  |  |  | 1 | 1 |
 | `include/beman/specgen/backend/tied_text.hpp` |  |  |  | 1 | 1 |
 | `include/beman/specgen/foundation/fold_left_short.hpp` |  |  |  | 1 | 1 |
+| `include/beman/specgen/foundation/linked.hpp` |  |  |  | 1 | 1 |
+| `include/beman/specgen/foundation/traverse.hpp` |  |  |  | 1 | 1 |
 | `include/beman/specgen/ir.hpp` | 1 |  |  |  | 1 |
 | `include/beman/specgen/json/descriptor.hpp` |  |  |  | 1 | 1 |
 | `include/beman/specgen/json/writer.hpp` |  |  |  | 1 | 1 |
 | `include/beman/specgen/parse/cursor.hpp` |  |  |  | 1 | 1 |
 | `src/beman/specgen/backend/org.cpp` |  |  |  | 1 | 1 |
 | `src/beman/specgen/baseline_tree.cpp` |  |  |  | 1 | 1 |
+| `src/beman/specgen/frontend/classify.cpp` |  |  |  | 1 | 1 |
 | `src/beman/specgen/frontend/coverage_roster.cpp` |  |  |  | 1 | 1 |
 | `src/beman/specgen/frontend/decl_projections.cpp` |  |  |  | 1 | 1 |
 | `src/beman/specgen/frontend/docblock_lookup.cpp` |  |  |  | 1 | 1 |
@@ -108,32 +111,20 @@ How each integer lambda parameter of the statement the range reaches is used.
 
 | Site | Function | Statement | Index use | Shape |
 | --- | --- | --- | --- | --- |
+| `include/beman/specgen/diff/matching.hpp:60` | `best_first_matching` | `return std::views::iota(std::size_t{0}, took.size()) \| std::views::filter([&](std::size_t i) { return !took...` | i: 1 uses, 1 as subscript, 0 as neighbour | position-as-element, *guess* (every index use is a subscript) |
 | `include/beman/specgen/ir.hpp:828` | `let_sentence` | `const auto found = std::views::iota(std::size_t{0}, count) \| std::views::transform(binding) \| std::ranges::...` | (no integer lambda parameter) | position-as-element, *read* (the index is a stride into the paragraph; the collect-or-fail around it is a traverse in optional) |
-| `src/beman/specgen/backend/draft_edit.cpp:267` | `code_script` | `std::ranges::for_each(std::views::iota(std::size_t{0}, count), [&](std::size_t i) { push(op, i == 0); })` | i: 1 uses, 0 as subscript, 0 as neighbour | effect-walk, *read* (a counted repeat; the element is used only as a first-time flag) |
-| `src/beman/specgen/backend/draft_edit.cpp:946` | `place_item` | `std::vector<Candidate> candidates = std::views::cartesian_product(std::views::iota(std::size_t{0}, paper.de...` | (no integer lambda parameter) | pairing-claims, *read* (every pair of signatures scored, then claimed best first) |
-| `src/beman/specgen/backend/draft_edit.cpp:947` | `place_item` | `std::vector<Candidate> candidates = std::views::cartesian_product(std::views::iota(std::size_t{0}, paper.de...` | (no integer lambda parameter) | pairing-claims, *read* (the other side of the same product) |
-| `src/beman/specgen/diff.cpp:272` | `settle_whitespace` | `std::ranges::for_each(std::views::iota(std::size_t{0}, in.size()), [&](std::size_t i) { auto* run = std::ge...` | i: 4 uses, 2 as subscript, 1 as neighbour | neighbour-read, *read* (a removal followed by an addition; also a for\_each) |
-| `src/beman/specgen/diff.cpp:508` | `append_merged_line` | `std::ranges::for_each(std::views::iota(std::size_t{0}, script.size()), [&](std::size_t k) { const Edit& e =...` | k: 4 uses, 1 as subscript, 1 as neighbour | neighbour-read, *read* (a removal followed by an addition; also a for\_each) |
-| `src/beman/specgen/diff.cpp:564` | `append_merged_group` | `std::ranges::for_each(std::views::iota(std::size_t{0}, script.size()), [&](std::size_t k) { const Edit& e =...` | k: 4 uses, 1 as subscript, 1 as neighbour | neighbour-read, *read* (a removal followed by an addition; also a for\_each) |
-| `src/beman/specgen/diff.cpp:884` | `diff_blocks` | `const std::vector<Edit> script = edit_script(std::views::iota(std::size_t{0}, a.size()), std::views::iota(s...` | i: 2 uses, 1 as subscript, 0 as neighbour / j: 2 uses, 1 as subscript, 0 as neighbour | position-as-element, *read* (enumerate: the index is only compared with 0) |
-| `src/beman/specgen/diff.cpp:885` | `diff_blocks` | `const std::vector<Edit> script = edit_script(std::views::iota(std::size_t{0}, a.size()), std::views::iota(s...` | i: 2 uses, 1 as subscript, 0 as neighbour / j: 2 uses, 1 as subscript, 0 as neighbour | position-as-element, *read* (enumerate: the index is only compared with 0) |
-| `src/beman/specgen/diff.cpp:1082` | `diff_nodes` | `const auto ia = std::views::iota(std::size_t{0}, a.size()) \| std::ranges::to<std::vector>();` | i: 1 uses, 1 as subscript, 0 as neighbour / j: 1 uses, 0 as subscript, 0 as neighbour | pairing-claims, *read* (indices materialized so edit\_script can be asked about the pair table) |
-| `src/beman/specgen/diff.cpp:1083` | `diff_nodes` | `const auto ib = std::views::iota(std::size_t{0}, b.size()) \| std::ranges::to<std::vector>();` | i: 1 uses, 1 as subscript, 0 as neighbour / j: 1 uses, 0 as subscript, 0 as neighbour | pairing-claims, *read* (the other side of the same call) |
+| `src/beman/specgen/backend/draft_edit.cpp:269` | `code_script` | `std::ranges::for_each(std::views::iota(std::size_t{0}, count), [&](std::size_t i) { push(op, i == 0); })` | i: 1 uses, 0 as subscript, 0 as neighbour | effect-walk, *read* (a counted repeat; the element is used only as a first-time flag) |
+| `src/beman/specgen/diff.cpp:895` | `diff_blocks` | `const std::vector<Edit> script = edit_script(std::views::iota(std::size_t{0}, a.size()), std::views::iota(s...` | i: 2 uses, 1 as subscript, 0 as neighbour / j: 2 uses, 1 as subscript, 0 as neighbour | position-as-element, *read* (enumerate: the index is only compared with 0) |
+| `src/beman/specgen/diff.cpp:896` | `diff_blocks` | `const std::vector<Edit> script = edit_script(std::views::iota(std::size_t{0}, a.size()), std::views::iota(s...` | i: 2 uses, 1 as subscript, 0 as neighbour / j: 2 uses, 1 as subscript, 0 as neighbour | position-as-element, *read* (enumerate: the index is only compared with 0) |
+| `src/beman/specgen/diff.cpp:1093` | `diff_nodes` | `const auto ia = std::views::iota(std::size_t{0}, a.size()) \| std::ranges::to<std::vector>();` | i: 1 uses, 1 as subscript, 0 as neighbour / j: 1 uses, 0 as subscript, 0 as neighbour | pairing-claims, *read* (indices materialized so edit\_script can be asked about the pair table) |
+| `src/beman/specgen/diff.cpp:1094` | `diff_nodes` | `const auto ib = std::views::iota(std::size_t{0}, b.size()) \| std::ranges::to<std::vector>();` | i: 1 uses, 1 as subscript, 0 as neighbour / j: 1 uses, 0 as subscript, 0 as neighbour | pairing-claims, *read* (the other side of the same call) |
 | `src/beman/specgen/docblock.cpp:1074` | `parse_docblock` | `const auto under = std::ranges::find_last_if( std::views::iota(std::size_t{0}, item_indents.size()), [&](st...` | d: 3 uses, 1 as subscript, 0 as neighbour | prefix-walk, *read* (the deepest open item: find\_last\_if over depths) |
 | `src/beman/specgen/frontend/constraints.cpp:256` | `derive_constraints` | `leaves.append_range( std::views::zip(trailing, std::views::iota(std::size_t{0})) \| std::views::filter([&cut...` | (no integer lambda parameter) | position-as-element, *read* (zip with iota is enumerate) |
-| `src/beman/specgen/frontend/directive_sets.cpp:491` | `flattened_namespace` | `const auto counts = std::views::iota(std::size_t{1}, chain.size() + 1);` | count: 1 uses, 0 as subscript, 0 as neighbour | prefix-walk, *read* (the index is a prefix length of the namespace chain) |
-| `src/beman/specgen/frontend/directive_sets.cpp:495` | `flattened_namespace` | `const auto flattened = std::ranges::find_if(std::views::iota(first, chain.size()), [&](std::size_t index) {...` | index: 2 uses, 1 as subscript, 0 as neighbour | prefix-walk, *read* (the same chain, from the dropped prefix on) |
-| `src/beman/specgen/frontend/directive_sets.cpp:498` | `flattened_namespace` | `if (flattened == std::views::iota(first, chain.size()).end()) return std::nullopt` | (no integer lambda parameter) | prefix-walk, *read* (the range rebuilt to compare with its end) |
-| `src/beman/specgen/frontend/draft_format.cpp:115` | `semicolons` | `std::ranges::for_each(std::views::iota(std::size_t{0}, live.size()) \| std::views::filter([&](std::size_t at...` | at: 1 uses, 1 as subscript, 0 as neighbour / at: 1 uses, 0 as subscript, 0 as neighbour | position-as-element, *read* (positions of a character: enumerate, filter, keys) |
-| `src/beman/specgen/frontend/draft_format.cpp:180` | `restore_expos_comments` | `const auto starts = std::views::iota(std::size_t{0}, index) \| std::views::reverse \| std::views::take_while(...` | before: 1 uses, 0 as subscript, 0 as neighbour | prefix-walk, *read* (iota, reverse, take\_while, then min: a backward search for a boundary) |
-| `src/beman/specgen/frontend/draft_format.cpp:183` | `restore_expos_comments` | `const auto range = std::views::iota(first, index);` | at: 2 uses, 2 as subscript, 0 as neighbour | prefix-walk, *read* (find\_if over the lines of the range just found) |
 | `src/beman/specgen/frontend/merged_twins.cpp:153` | `twin_cut_edits` | `return std::views::iota(std::size_t{0}, leaves.size()) \| std::views::filter([&mask](std::size_t i) { return...` | i: 1 uses, 1 as subscript, 0 as neighbour / i: 5 uses, 2 as subscript, 2 as neighbour | neighbour-read, *read* (each cut conjunct with the one before or after it) |
 | `src/beman/specgen/inherit.cpp:85` | `best_reading` | `const auto scored = std::views::iota(std::size_t{0}, baseline.size()) \| std::views::filter([&](std::size_t ...` | i: 2 uses, 2 as subscript, 0 as neighbour / i: 2 uses, 1 as subscript, 0 as neighbour | pairing-claims, *read* (the best-scoring unclaimed candidate, returned as an index into the claim table) |
 | `src/beman/specgen/inherit.cpp:137` | `take_form` | `const auto indices = std::views::iota(std::size_t{0}, from.spans.size());` | i: 3 uses, 3 as subscript, 0 as neighbour | pairing-claims, *read* (the first unclaimed span that says the same) |
 | `src/beman/specgen/inherit.cpp:211` | `describe_by_declaration` | `const auto indices = std::views::iota(std::size_t{0}, baseline.size());` | (no integer lambda parameter) | pairing-claims, *read* (max\_element over indices, then the claim written at the hit) |
-| `src/beman/specgen/validate/validate.cpp:1603` | `read_noexcept` | `const auto remainder = std::views::iota(open + 1, signature.size());` | i: 2 uses, 2 as subscript, 0 as neighbour | text-cursor, *read* (the matching parenthesis, by a depth table) |
-| `tools/specgen/main.cpp:1127` | `emit_paper` | `return beman::specgen::foundation::fold_left_short( std::views::zip(labels, documents, std::views::iota(std...` | (no integer lambda parameter) | position-as-element, *read* (zip with iota is enumerate) |
-| `tools/specgen/main.cpp:1952` | `generate_command` | `auto result = beman::specgen::foundation::fold_left_short( std::views::iota(std::size_t{0}, headers.size())...` | index: 2 uses, 1 as subscript, 0 as neighbour | position-as-element, *read* (two sequences in step, collected or failed: zip, and a traverse in expected) |
+| `tools/specgen/main.cpp:1128` | `emit_paper` | `return beman::specgen::foundation::fold_left_short( std::views::zip(labels, documents, std::views::iota(std...` | (no integer lambda parameter) | position-as-element, *read* (zip with iota is enumerate) |
 
 ## `for_each`
 
@@ -143,22 +134,18 @@ A non-const member call counts as a write, so an accessor with a non-const overl
 | Site | Function | Range | Callable | Writes | Shape |
 | --- | --- | --- | --- | --- | --- |
 | `include/beman/specgen/backend/draft_spans.hpp:465` | `draft_term` | `v.content` | lambda, captures by reference, returns void | `out +=` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/backend/draft_edit.cpp:267` | `code_script` | `std::views::iota(std::size_t{0}, count)` | lambda, captures by reference, returns void | `push ()` | effect-walk, *guess* (calls captured callables) |
-| `src/beman/specgen/backend/draft_edit.cpp:271` | `code_script` | `std::views::enumerate(script)` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
-| `src/beman/specgen/backend/draft_edit.cpp:296` | `code_script` | `diff::edit_script(gone, come, alike_unit)` | lambda, captures by reference, returns void | `paired (), whole ()` | effect-walk, *guess* (calls captured callables) |
-| `src/beman/specgen/backend/draft_edit.cpp:954` | `place_item` | `candidates` | lambda, captures by reference, returns void | `claimed =, claims =` | effect-walk, *guess* (writes 2 captured variables) |
-| `src/beman/specgen/diff.cpp:272` | `settle_whitespace` | `std::views::iota(std::size_t{0}, in.size())` | lambda, captures by reference, returns void | `out.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/diff.cpp:305` | `marked_paragraph` | `prose_tokens(paragraph)` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
-| `src/beman/specgen/diff.cpp:508` | `append_merged_line` | `std::views::iota(std::size_t{0}, script.size())` | lambda, captures by reference, returns void | `out.append` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/diff.cpp:537` | `append_merged_group` | `deleted` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
-| `src/beman/specgen/diff.cpp:544` | `append_merged_group` | `std::views::enumerate(inserted)` | lambda, captures by reference, returns void | `real.push_back, tb.push_back, tb_all.push_back` | effect-walk, *guess* (writes 3 captured variables) |
-| `src/beman/specgen/diff.cpp:548` | `append_merged_group` | `code_tokens(lb[j])` | lambda, captures by reference, returns void | `real.push_back, tb.push_back, tb_all.push_back` | effect-walk, *guess* (writes 3 captured variables) |
-| `src/beman/specgen/diff.cpp:564` | `append_merged_group` | `std::views::iota(std::size_t{0}, script.size())` | lambda, captures by reference, returns void | `cursor =, flush_layout (), out.append` | effect-walk, *guess* (writes 3 captured variables) |
-| `src/beman/specgen/diff.cpp:618` | `diff_code` | `which` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
-| `src/beman/specgen/diff.cpp:651` | `diff_code` | `added_tail` | lambda, captures by reference, returns void | `line_break (), out.append_line` | effect-walk, *guess* (writes 2 captured variables) |
-| `src/beman/specgen/diff.cpp:656` | `diff_code` | `script \| std::views::chunk_by([](const Edit& x, const Edit& y) { return (x.op == Op::Keep) == (y.op == Op::...` | lambda, captures by reference, returns void | `emit_change_run (), line_break (), out.append_line` | effect-walk, *guess* (writes 3 captured variables) |
-| `src/beman/specgen/diff.cpp:662` | `diff_code` | `run` | lambda, captures by reference, returns void | `line_break (), out.append_line` | effect-walk, *guess* (writes 2 captured variables) |
-| `src/beman/specgen/diff.cpp:678` | `marked_code` | `lines_of(code)` | lambda, captures by reference, returns void | `first =, out.append_line, out.newline` | effect-walk, *guess* (writes 2 captured variables) |
+| `src/beman/specgen/backend/draft_edit.cpp:269` | `code_script` | `std::views::iota(std::size_t{0}, count)` | lambda, captures by reference, returns void | `push ()` | effect-walk, *guess* (calls captured callables) |
+| `src/beman/specgen/backend/draft_edit.cpp:273` | `code_script` | `std::views::enumerate(script)` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
+| `src/beman/specgen/backend/draft_edit.cpp:295` | `code_script` | `diff::edit_script(gone, come, alike_unit)` | lambda, captures by reference, returns void | `paired (), whole ()` | effect-walk, *guess* (calls captured callables) |
+| `src/beman/specgen/diff.cpp:315` | `marked_paragraph` | `prose_tokens(paragraph)` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
+| `src/beman/specgen/diff.cpp:561` | `append_merged_group` | `deleted` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
+| `src/beman/specgen/diff.cpp:568` | `append_merged_group` | `std::views::enumerate(inserted)` | lambda, captures by reference, returns void | `real.push_back, tb.push_back, tb_all.push_back` | effect-walk, *guess* (writes 3 captured variables) |
+| `src/beman/specgen/diff.cpp:572` | `append_merged_group` | `code_tokens(lb[j])` | lambda, captures by reference, returns void | `real.push_back, tb.push_back, tb_all.push_back` | effect-walk, *guess* (writes 3 captured variables) |
+| `src/beman/specgen/diff.cpp:629` | `diff_code` | `which` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
+| `src/beman/specgen/diff.cpp:662` | `diff_code` | `added_tail` | lambda, captures by reference, returns void | `line_break (), out.append_line` | effect-walk, *guess* (writes 2 captured variables) |
+| `src/beman/specgen/diff.cpp:667` | `diff_code` | `script \| std::views::chunk_by([](const Edit& x, const Edit& y) { return (x.op == Op::Keep) == (y.op == Op::...` | lambda, captures by reference, returns void | `emit_change_run (), line_break (), out.append_line` | effect-walk, *guess* (writes 3 captured variables) |
+| `src/beman/specgen/diff.cpp:673` | `diff_code` | `run` | lambda, captures by reference, returns void | `line_break (), out.append_line` | effect-walk, *guess* (writes 2 captured variables) |
+| `src/beman/specgen/diff.cpp:689` | `marked_code` | `lines_of(code)` | lambda, captures by reference, returns void | `first =, out.append_line, out.newline` | effect-walk, *guess* (writes 2 captured variables) |
 | `src/beman/specgen/document_build.cpp:39` | `append_grouped_itemdecl` | `primary.index` | lambda, captures by reference, returns void | `indexes.end, indexes.push_back` | effect-walk, *guess* (writes 1 captured variables) |
 | `src/beman/specgen/document_build.cpp:40` | `append_grouped_itemdecl` | `follower.index` | lambda, captures by reference, returns void | `indexes.end, indexes.push_back` | effect-walk, *guess* (writes 1 captured variables) |
 | `src/beman/specgen/document_build.cpp:182` | `place_prose` | `pushed.begin()` | lambda, captures nothing by reference, returns void | `element =` | effect-walk, *guess* (writes only its element or its own object) |
@@ -168,14 +155,12 @@ A non-const member call counts as a write, so an accessor with a non-const overl
 | `src/beman/specgen/frontend/build_document.cpp:104` | `merge_source_markers` | `source_markup` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
 | `src/beman/specgen/frontend/build_document.cpp:372` | `EventFold::append_deduction_guides` | `std::ranges::subrange(after.begin(), run)` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
 | `src/beman/specgen/frontend/build_document.cpp:873` | `build_document_with_sources` | `events` | lambda, captures nothing by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
-| `src/beman/specgen/frontend/directive_sets.cpp:422` | `build_specified_namespace_set` | `decls \| std::views::filter([&](const clang::Decl* decl) { return docblock_directives(decl, sm).specified; })` | lambda, captures by reference, returns void | `report ()` | effect-walk, *guess* (calls captured callables) |
-| `src/beman/specgen/frontend/draft_format.cpp:112` | `semicolons` | `std::views::split(code, '\n')` | lambda, captures by reference, returns void | `line_begin +=, out.push_back` | effect-walk, *guess* (writes 2 captured variables) |
-| `src/beman/specgen/frontend/draft_format.cpp:115` | `semicolons` | `std::views::iota(std::size_t{0}, live.size()) \| std::views::filter([&](std::size_t at) { return live[at] ==...` | lambda, captures by reference, returns void | `out.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/frontend/draft_format.cpp:172` | `restore_expos_comments` | `after \| std::views::filter([&](std::size_t k) { return k > 0 && k <= semis.size(); })` | lambda, captures by reference, returns void | `ends_before (), line_of (), lines +=, own_lines.emplace_back, trailing.push_back` | effect-walk, *guess* (writes 5 captured variables) |
-| `src/beman/specgen/frontend/draft_format.cpp:198` | `restore_expos_comments` | `trailing \| std::views::chunk_by([](std::size_t a, std::size_t b) { return b == a + 1; })` | lambda, captures by reference, returns void | `lines +=` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/frontend/draft_format.cpp:203` | `restore_expos_comments` | `run` | lambda, captures by reference, returns void | `lines +=` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/frontend/draft_format.cpp:209` | `restore_expos_comments` | `own_lines` | lambda, captures by reference, returns void | `lines.begin` | effect-walk, *guess* (writes 1 captured variables) |
-| `src/beman/specgen/frontend/expos_spellings.cpp:320` | `ProseLeafRewriter::paragraph` | `term->content` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
+| `src/beman/specgen/frontend/directive_sets.cpp:430` | `build_specified_namespace_set` | `decls \| std::views::filter([&](const clang::Decl* decl) { return docblock_directives(decl, sm).specified; })` | lambda, captures by reference, returns void | `report ()` | effect-walk, *guess* (calls captured callables) |
+| `src/beman/specgen/frontend/draft_format.cpp:172` | `restore_expos_comments` | `after \| std::views::filter([&](std::size_t k) { return k > 0 && k <= semis.size(); })` | lambda, captures by reference, returns void | `line_of (), own_lines.emplace_back, trailing.push_back` | effect-walk, *guess* (writes 3 captured variables) |
+| `src/beman/specgen/frontend/draft_format.cpp:195` | `restore_expos_comments` | `trailing \| std::views::chunk_by([](std::size_t a, std::size_t b) { return b == a + 1; })` | lambda, captures by reference, returns void | `lines +=` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/frontend/draft_format.cpp:200` | `restore_expos_comments` | `run` | lambda, captures by reference, returns void | `lines +=` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/frontend/draft_format.cpp:206` | `restore_expos_comments` | `own_lines` | lambda, captures by reference, returns void | `lines.begin` | effect-walk, *guess* (writes 1 captured variables) |
+| `src/beman/specgen/frontend/expos_spellings.cpp:321` | `ProseLeafRewriter::paragraph` | `term->content` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
 | `src/beman/specgen/frontend/foreign_names.cpp:446` | `collect_implementation_records` | `decls` | lambda, captures by reference, returns void | `found.emplace, marked (), recorded.insert` | effect-walk, *guess* (writes 3 captured variables) |
 | `src/beman/specgen/frontend/header_synopsis.cpp:149` | `enclose_in_namespace` | `code.spans` | lambda, captures by reference, returns void | `element =` | effect-walk, *guess* (writes only its element or its own object) |
 | `src/beman/specgen/frontend/header_synopsis.cpp:178` | `NamespaceRuns::append` | `comments` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
@@ -183,13 +168,13 @@ A non-const member call counts as a write, so an accessor with a non-const overl
 | `src/beman/specgen/frontend/header_synopsis.cpp:208` | `NamespaceRuns::close_runs` | `std::ranges::subrange(closing, waiting.end())` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
 | `src/beman/specgen/frontend/header_synopsis.cpp:238` | `NamespaceRuns::finish` | `closed_` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
 | `src/beman/specgen/frontend/header_synopsis.cpp:367` | `extract_header_declaration` | `parameter_name_ranges(named_fn, cc)` | lambda, captures by reference, returns void | `edits.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:213` | `specifier_macros` | `bodies` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:225` | `expand_specifier_macros` | `edits \| std::views::reverse` | lambda, captures by reference, returns void | `code.replace` | effect-walk, *guess* (writes 1 captured variables) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:227` | `expand_specifier_macros` | `code.spans` | lambda, captures by reference, returns void | `element =` | effect-walk, *guess* (writes only its element or its own object) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:231` | `expand_specifier_macros` | `code.hints` | lambda, captures by reference, returns void | `element =` | effect-walk, *guess* (writes only its element or its own object) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:245` | `expand_specifier_macros` | `nodes` | lambda, captures by reference, returns void | `expand (), self ()` | effect-walk, *guess* (calls captured callables) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:253` | `expand_specifier_macros` | `synopsis.declared_bases` | lambda, captures by reference, returns void | `element =` | effect-walk, *guess* (writes only its element or its own object) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:255` | `expand_specifier_macros` | `item.decl.signatures` | lambda, captures by reference, returns void | `element =` | effect-walk, *guess* (writes only its element or its own object) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:217` | `specifier_macros` | `bodies` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:229` | `expand_specifier_macros` | `edits \| std::views::reverse` | lambda, captures by reference, returns void | `code.replace` | effect-walk, *guess* (writes 1 captured variables) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:231` | `expand_specifier_macros` | `code.spans` | lambda, captures by reference, returns void | `element =` | effect-walk, *guess* (writes only its element or its own object) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:235` | `expand_specifier_macros` | `code.hints` | lambda, captures by reference, returns void | `element =` | effect-walk, *guess* (writes only its element or its own object) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:249` | `expand_specifier_macros` | `nodes` | lambda, captures by reference, returns void | `expand (), self ()` | effect-walk, *guess* (calls captured callables) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:257` | `expand_specifier_macros` | `synopsis.declared_bases` | lambda, captures by reference, returns void | `element =` | effect-walk, *guess* (writes only its element or its own object) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:259` | `expand_specifier_macros` | `item.decl.signatures` | lambda, captures by reference, returns void | `element =` | effect-walk, *guess* (writes only its element or its own object) |
 | `src/beman/specgen/frontend/mandates.cpp:100` | `derive_let_bindings` | `prologue.assertions` | lambda, captures by reference, returns void | `uses.TraverseStmt` | effect-walk, *guess* (writes 1 captured variables) |
 | `src/beman/specgen/frontend/mandates.cpp:105` | `derive_let_bindings` | `prologue.aliases \| std::views::reverse` | lambda, captures by reference, returns void | `alias_of (), uses.TraverseTypeLoc` | effect-walk, *guess* (writes 2 captured variables) |
 | `src/beman/specgen/frontend/source_files.cpp:218` | `harvest_source_file` | `attached.diagnostics` | lambda, captures by reference, returns void | `element =` | effect-walk, *guess* (writes only its element or its own object) |
@@ -206,32 +191,32 @@ A non-const member call counts as a write, so an accessor with a non-const overl
 | `src/beman/specgen/ir.cpp:453` | `without_typesetting` | `code.spans` | lambda, captures nothing by reference, returns void | `element.reset` | effect-walk, *guess* (writes only its element or its own object) |
 | `src/beman/specgen/ir.cpp:487` | `TypesettingRemover::operator()` | `v.content` | lambda, captures nothing by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
 | `src/beman/specgen/ir.cpp:502` | `TypesettingRemover::operator()` | `v.content` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
-| `src/beman/specgen/split_inline/rewrite.cpp:459` | `Planner::visit_scope` | `scope->decls()` | lambda, captures by reference, returns void | `this.visit_decl` | effect-walk, *guess* (writes only its element or its own object) |
-| `src/beman/specgen/split_inline/rewrite.cpp:504` | `Planner::outline_class` | `moved` | lambda, captures by reference, returns void | `this.end, this.insert` | effect-walk, *guess* (writes only its element or its own object) |
-| `src/beman/specgen/split_inline/rewrite.cpp:542` | `Planner::collect` | `record->decls()` | lambda, captures by reference, returns void | `out.push_back, this.collect, this.plan_member, this.refuse_all` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/split_inline/rewrite.cpp:556` | `Planner::refuse_all` | `record->decls()` | lambda, captures by reference, returns void | `this.refuse` | effect-walk, *guess* (writes only its element or its own object) |
-| `src/beman/specgen/split_inline/rewrite.cpp:630` | `Planner::head_needs_class_scope` | `*params` | lambda, captures by reference, returns void | `injected.TraverseDecl, members.TraverseDecl` | effect-walk, *guess* (writes 2 captured variables) |
-| `src/beman/specgen/split_inline/rewrite.cpp:680` | `Planner::definition_text` | `heads` | lambda, captures by reference, returns void | `def +=` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/split_inline/rewrite.cpp:719` | `Planner::collapse_blanks` | `text \| std::views::filter(keep)` | lambda, captures by reference, returns void | `out.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/split_inline/rewrite.cpp:782` | `Planner::signature_text` | `fn->parameters()` | lambda, captures by reference, returns void | `cuts.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/split_inline/rewrite.cpp:793` | `Planner::signature_text` | `virt_specifiers(fn, name_begin, tail)` | lambda, captures by reference, returns void | `cuts.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/split_inline/rewrite.cpp:795` | `Planner::signature_text` | `cuts` | lambda, captures by reference, returns void | `sig.erase` | effect-walk, *guess* (writes 1 captured variables) |
-| `src/beman/specgen/split_inline/rewrite.cpp:806` | `Planner::virt_specifiers` | `toks` | lambda, captures by reference, returns void | `out.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/split_inline/rewrite.cpp:850` | `Planner::head_without_defaults` | `*params` | lambda, captures by reference, returns void | `visitor.TraverseDecl` | effect-walk, *guess* (writes 1 captured variables) |
-| `src/beman/specgen/split_inline/rewrite.cpp:864` | `Planner::head_without_defaults` | `inside` | lambda, captures by reference, returns void | `cursor =, out +=` | effect-walk, *guess* (writes 2 captured variables) |
-| `src/beman/specgen/split_inline/rewrite.cpp:1007` | `Planner::place_after_class` | `moved` | lambda, captures by reference, returns void | `point.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/split_inline/rewrite.cpp:1045` | `Planner::place_by_section` | `moved` | lambda, captures by reference, returns void | `fresh.push_back, this.insertion, this.place_in_later_section` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/split_inline/rewrite.cpp:1070` | `Planner::place_in_later_section` | `blocks` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
-| `src/beman/specgen/split_inline/rewrite.cpp:1096` | `Planner::later_sections_end` | `regions_ \| std::views::filter(around)` | lambda, captures by reference, returns void | `end =` | effect-walk, *guess* (writes 1 captured variables) |
-| `src/beman/specgen/split_inline/rewrite.cpp:1134` | `Planner::sections_after` | `*comments \| std::views::filter(in_range)` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
-| `src/beman/specgen/split_inline/rewrite.cpp:1144` | `Planner::sections_after` | `sections` | lambda, captures by reference, returns void | `element =, sections.end` | effect-walk, *guess* (writes 1 captured variables) |
-| `src/beman/specgen/split_inline/rewrite.cpp:1150` | `Planner::common_depth` | `sections` | lambda, captures by reference, returns void | `counts ++` | effect-walk, *guess* (writes 1 captured variables) |
-| `src/beman/specgen/split_inline/rewrite.cpp:1175` | `Planner::siblings_in` | `scope->decls()` | lambda, captures by reference, returns void | `siblings.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/split_inline/rewrite.cpp:1210` | `Planner::finish` | `insertions_ \| std::views::transform(render)` | lambda, captures by reference, returns void | `this.push_back` | effect-walk, *guess* (writes only its element or its own object) |
-| `src/beman/specgen/synopsis_check.cpp:478` | `collect_signatures` | `nodes` | lambda, captures by reference, returns void | `out.append_range` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
-| `src/beman/specgen/synopsis_check.cpp:656` | `patch` | `pair_elsewhere(s, pairing.only_synopsis, elsewhere)` | lambda, captures by reference, returns void | `write_specifiers ()` | effect-walk, *guess* (calls captured callables) |
-| `src/beman/specgen/validate/validate.cpp:1185` | `description_bindings` | `*stated` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
-| `src/beman/specgen/validate/validate.cpp:1935` | `check_synopsis_items` | `nodes` | lambda, captures by reference, returns void | `out.append_range` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/split_inline/rewrite.cpp:460` | `Planner::visit_scope` | `scope->decls()` | lambda, captures by reference, returns void | `this.visit_decl` | effect-walk, *guess* (writes only its element or its own object) |
+| `src/beman/specgen/split_inline/rewrite.cpp:505` | `Planner::outline_class` | `moved` | lambda, captures by reference, returns void | `this.end, this.insert` | effect-walk, *guess* (writes only its element or its own object) |
+| `src/beman/specgen/split_inline/rewrite.cpp:543` | `Planner::collect` | `record->decls()` | lambda, captures by reference, returns void | `out.push_back, this.collect, this.plan_member, this.refuse_all` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/split_inline/rewrite.cpp:557` | `Planner::refuse_all` | `record->decls()` | lambda, captures by reference, returns void | `this.refuse` | effect-walk, *guess* (writes only its element or its own object) |
+| `src/beman/specgen/split_inline/rewrite.cpp:631` | `Planner::head_needs_class_scope` | `*params` | lambda, captures by reference, returns void | `injected.TraverseDecl, members.TraverseDecl` | effect-walk, *guess* (writes 2 captured variables) |
+| `src/beman/specgen/split_inline/rewrite.cpp:681` | `Planner::definition_text` | `heads` | lambda, captures by reference, returns void | `def +=` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/split_inline/rewrite.cpp:720` | `Planner::collapse_blanks` | `text \| std::views::filter(keep)` | lambda, captures by reference, returns void | `out.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/split_inline/rewrite.cpp:783` | `Planner::signature_text` | `fn->parameters()` | lambda, captures by reference, returns void | `cuts.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/split_inline/rewrite.cpp:794` | `Planner::signature_text` | `virt_specifiers(fn, name_begin, tail)` | lambda, captures by reference, returns void | `cuts.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/split_inline/rewrite.cpp:796` | `Planner::signature_text` | `cuts` | lambda, captures by reference, returns void | `sig.erase` | effect-walk, *guess* (writes 1 captured variables) |
+| `src/beman/specgen/split_inline/rewrite.cpp:807` | `Planner::virt_specifiers` | `toks` | lambda, captures by reference, returns void | `out.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/split_inline/rewrite.cpp:849` | `Planner::head_without_defaults` | `*params` | lambda, captures by reference, returns void | `visitor.TraverseDecl` | effect-walk, *guess* (writes 1 captured variables) |
+| `src/beman/specgen/split_inline/rewrite.cpp:863` | `Planner::head_without_defaults` | `inside` | lambda, captures by reference, returns void | `cursor =, out +=` | effect-walk, *guess* (writes 2 captured variables) |
+| `src/beman/specgen/split_inline/rewrite.cpp:1006` | `Planner::place_after_class` | `moved` | lambda, captures by reference, returns void | `point.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/split_inline/rewrite.cpp:1044` | `Planner::place_by_section` | `moved` | lambda, captures by reference, returns void | `fresh.push_back, this.insertion, this.place_in_later_section` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/split_inline/rewrite.cpp:1069` | `Planner::place_in_later_section` | `blocks` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
+| `src/beman/specgen/split_inline/rewrite.cpp:1095` | `Planner::later_sections_end` | `regions_ \| std::views::filter(around)` | lambda, captures by reference, returns void | `end =` | effect-walk, *guess* (writes 1 captured variables) |
+| `src/beman/specgen/split_inline/rewrite.cpp:1133` | `Planner::sections_after` | `*comments \| std::views::filter(in_range)` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
+| `src/beman/specgen/split_inline/rewrite.cpp:1143` | `Planner::sections_after` | `sections` | lambda, captures by reference, returns void | `element =, sections.end` | effect-walk, *guess* (writes 1 captured variables) |
+| `src/beman/specgen/split_inline/rewrite.cpp:1149` | `Planner::common_depth` | `sections` | lambda, captures by reference, returns void | `counts ++` | effect-walk, *guess* (writes 1 captured variables) |
+| `src/beman/specgen/split_inline/rewrite.cpp:1174` | `Planner::siblings_in` | `scope->decls()` | lambda, captures by reference, returns void | `siblings.push_back` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/split_inline/rewrite.cpp:1209` | `Planner::finish` | `insertions_ \| std::views::transform(render)` | lambda, captures by reference, returns void | `this.push_back` | effect-walk, *guess* (writes only its element or its own object) |
+| `src/beman/specgen/synopsis_check.cpp:434` | `collect_signatures` | `nodes` | lambda, captures by reference, returns void | `out.append_range` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
+| `src/beman/specgen/synopsis_check.cpp:612` | `patch` | `pair_elsewhere(s, pairing.only_a, elsewhere)` | lambda, captures by reference, returns void | `write_specifiers ()` | effect-walk, *guess* (calls captured callables) |
+| `src/beman/specgen/validate/validate.cpp:1186` | `description_bindings` | `*stated` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
+| `src/beman/specgen/validate/validate.cpp:1939` | `check_synopsis_items` | `nodes` | lambda, captures by reference, returns void | `out.append_range` | effect-walk, *guess* (appends to one captured variable: a transform, a filter or a fold) |
 | `tools/split_inline/main.cpp:286` | `main` | `plan.refusals` | lambda, captures by reference, returns void | `(none)` | effect-walk, *guess* (writes nothing the check can see) |
 
 ## Neighbour reads
@@ -241,34 +226,31 @@ A subscript at `i + n` or `i - n` for a literal `n`.
 | Site | Function | Read | Index | Shape |
 | --- | --- | --- | --- | --- |
 | `include/beman/specgen/backend/section_title.hpp:63` | `render_section_title` | `title[pos + 1]` | `pos`, local | text-cursor, *guess* (the neighbour is a character) |
-| `include/beman/specgen/diff/sequence.hpp:84` | `steps_down` | `v[k - 1]` | `k`, function parameter | primitive, *read* (the edit script's diagonals) |
-| `include/beman/specgen/diff/sequence.hpp:84` | `steps_down` | `v[k + 1]` | `k`, function parameter | primitive, *read* (the edit script's diagonals) |
-| `include/beman/specgen/diff/sequence.hpp:122` | `edit_script` | `v[k + 1]` | `k`, for index | primitive, *read* (the edit script's diagonals) |
-| `include/beman/specgen/diff/sequence.hpp:122` | `edit_script` | `v[k - 1]` | `k`, for index | primitive, *read* (the edit script's diagonals) |
-| `src/beman/specgen/backend/draft_edit.cpp:199` | `ends_declaration` | `tokens[i + 1]` | `i`, function parameter | neighbour-read, *read* (a token with the one after it) |
-| `src/beman/specgen/backend/draft_edit.cpp:201` | `ends_declaration` | `tokens[i - 1]` | `i`, function parameter | neighbour-read, *read* (a token with the one before it) |
-| `src/beman/specgen/backend/draft_edit.cpp:213` | `units_of` | `tokens[i - 1]` | `i`, for index | neighbour-read, *read* (the gap between a token and the one before it) |
-| `src/beman/specgen/backend/draft_edit.cpp:213` | `units_of` | `tokens[i - 1]` | `i`, for index | neighbour-read, *read* (the gap between a token and the one before it) |
-| `src/beman/specgen/backend/draft_edit.cpp:331` | `place_code` | `source->bytes[pos - 1]` | `pos`, lambda parameter | neighbour-read, *guess* (a subscript at a literal offset) |
-| `src/beman/specgen/backend/draft_edit.cpp:333` | `place_code` | `pt[i - 1]` | `i`, lambda parameter | neighbour-read, *read* (the gap between a token and the one before it) |
-| `src/beman/specgen/backend/draft_edit.cpp:341` | `place_code` | `pt[b0 - 1]` | `b0`, lambda parameter | not-a-finding, *read* (the last token of a half-open range given by its end) |
-| `src/beman/specgen/backend/draft_edit.cpp:341` | `place_code` | `pt[b0 - 1]` | `b0`, lambda parameter | not-a-finding, *read* (the last token of a half-open range given by its end) |
-| `src/beman/specgen/backend/draft_edit.cpp:342` | `place_code` | `pt[b1 - 1]` | `b1`, lambda parameter | not-a-finding, *read* (the last token of a half-open range given by its end) |
-| `src/beman/specgen/backend/draft_edit.cpp:342` | `place_code` | `pt[b1 - 1]` | `b1`, lambda parameter | not-a-finding, *read* (the last token of a half-open range given by its end) |
-| `src/beman/specgen/backend/draft_edit.cpp:373` | `place_code` | `pt[b1 - 1]` | `b1`, local | not-a-finding, *read* (the last token of a half-open range given by its end) |
-| `src/beman/specgen/backend/draft_edit.cpp:384` | `place_code` | `dt[a1 - 1]` | `a1`, local | not-a-finding, *read* (the last token of a half-open range given by its end) |
-| `src/beman/specgen/backend/draft_edit.cpp:392` | `place_code` | `dt[a0 - 1]` | `a0`, local | not-a-finding, *read* (the last token of a half-open range given by its end) |
-| `src/beman/specgen/backend/draft_edit.cpp:422` | `place_code` | `text[begin - 1]` | `begin`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/backend/draft_edit.cpp:478` | `draft_layout` | `line[i - 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/backend/draft_edit.cpp:479` | `draft_layout` | `line[i + 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/backend/draft_edit.cpp:479` | `draft_layout` | `line[i + 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/backend/draft_edit.cpp:519` | `numbered_paragraphs` | `text[at - 1]` | `at`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/backend/draft_edit.cpp:618` | `place_paragraph` | `source[begin - 1]` | `begin`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/backend/draft_edit.cpp:692` | `attached_comment` | `text[begin - 1]` | `begin`, function parameter | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/diff.cpp:280` | `settle_whitespace` | `in[i + 1]` | `i`, lambda parameter | neighbour-read, *read* (a removal followed by an addition) |
-| `src/beman/specgen/diff.cpp:514` | `append_merged_line` | `script[k + 1]` | `k`, lambda parameter | neighbour-read, *read* (a removal followed by an addition) |
-| `src/beman/specgen/diff.cpp:567` | `append_merged_group` | `script[k + 1]` | `k`, lambda parameter | neighbour-read, *read* (a removal followed by an addition) |
-| `src/beman/specgen/diff.cpp:1280` | `read_escapes` | `body[i + 1]` | `i`, for index | neighbour-read, *read* (a block with the one after it, rewritten as one) |
+| `include/beman/specgen/diff/sequence.hpp:85` | `steps_down` | `v[k - 1]` | `k`, function parameter | primitive, *read* (the edit script's diagonals) |
+| `include/beman/specgen/diff/sequence.hpp:85` | `steps_down` | `v[k + 1]` | `k`, function parameter | primitive, *read* (the edit script's diagonals) |
+| `include/beman/specgen/diff/sequence.hpp:123` | `edit_script` | `v[k + 1]` | `k`, for index | primitive, *read* (the edit script's diagonals) |
+| `include/beman/specgen/diff/sequence.hpp:123` | `edit_script` | `v[k - 1]` | `k`, for index | primitive, *read* (the edit script's diagonals) |
+| `src/beman/specgen/backend/draft_edit.cpp:201` | `ends_declaration` | `tokens[i + 1]` | `i`, function parameter | neighbour-read, *read* (a token with the one after it) |
+| `src/beman/specgen/backend/draft_edit.cpp:203` | `ends_declaration` | `tokens[i - 1]` | `i`, function parameter | neighbour-read, *read* (a token with the one before it) |
+| `src/beman/specgen/backend/draft_edit.cpp:215` | `units_of` | `tokens[i - 1]` | `i`, for index | neighbour-read, *read* (the gap between a token and the one before it) |
+| `src/beman/specgen/backend/draft_edit.cpp:215` | `units_of` | `tokens[i - 1]` | `i`, for index | neighbour-read, *read* (the gap between a token and the one before it) |
+| `src/beman/specgen/backend/draft_edit.cpp:330` | `place_code` | `source->bytes[pos - 1]` | `pos`, lambda parameter | neighbour-read, *guess* (a subscript at a literal offset) |
+| `src/beman/specgen/backend/draft_edit.cpp:332` | `place_code` | `pt[i - 1]` | `i`, lambda parameter | neighbour-read, *read* (the gap between a token and the one before it) |
+| `src/beman/specgen/backend/draft_edit.cpp:340` | `place_code` | `pt[b0 - 1]` | `b0`, lambda parameter | not-a-finding, *read* (the last token of a half-open range given by its end) |
+| `src/beman/specgen/backend/draft_edit.cpp:340` | `place_code` | `pt[b0 - 1]` | `b0`, lambda parameter | not-a-finding, *read* (the last token of a half-open range given by its end) |
+| `src/beman/specgen/backend/draft_edit.cpp:341` | `place_code` | `pt[b1 - 1]` | `b1`, lambda parameter | not-a-finding, *read* (the last token of a half-open range given by its end) |
+| `src/beman/specgen/backend/draft_edit.cpp:341` | `place_code` | `pt[b1 - 1]` | `b1`, lambda parameter | not-a-finding, *read* (the last token of a half-open range given by its end) |
+| `src/beman/specgen/backend/draft_edit.cpp:372` | `place_code` | `pt[b1 - 1]` | `b1`, local | not-a-finding, *read* (the last token of a half-open range given by its end) |
+| `src/beman/specgen/backend/draft_edit.cpp:383` | `place_code` | `dt[a1 - 1]` | `a1`, local | not-a-finding, *read* (the last token of a half-open range given by its end) |
+| `src/beman/specgen/backend/draft_edit.cpp:391` | `place_code` | `dt[a0 - 1]` | `a0`, local | not-a-finding, *read* (the last token of a half-open range given by its end) |
+| `src/beman/specgen/backend/draft_edit.cpp:421` | `place_code` | `text[begin - 1]` | `begin`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/backend/draft_edit.cpp:477` | `draft_layout` | `line[i - 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/backend/draft_edit.cpp:478` | `draft_layout` | `line[i + 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/backend/draft_edit.cpp:478` | `draft_layout` | `line[i + 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/backend/draft_edit.cpp:518` | `numbered_paragraphs` | `text[at - 1]` | `at`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/backend/draft_edit.cpp:617` | `place_paragraph` | `source[begin - 1]` | `begin`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/backend/draft_edit.cpp:691` | `attached_comment` | `text[begin - 1]` | `begin`, function parameter | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/diff.cpp:1291` | `read_escapes` | `body[i + 1]` | `i`, for index | neighbour-read, *read* (a block with the one after it, rewritten as one) |
 | `src/beman/specgen/docblock.cpp:205` | `unescape_prose` | `text[i + 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
 | `src/beman/specgen/docblock.cpp:205` | `unescape_prose` | `text[i + 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
 | `src/beman/specgen/docblock.cpp:205` | `unescape_prose` | `text[i + 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
@@ -282,26 +264,26 @@ A subscript at `i + n` or `i - n` for a literal `n`.
 | `src/beman/specgen/frontend/attach.cpp:212` | `body_comment_edits` | `buffer[deletion_begin - 1]` | `deletion_begin`, local | text-cursor, *guess* (the neighbour is a character) |
 | `src/beman/specgen/frontend/declaration_masks.cpp:179` | `parameter_name_ranges` | `declaration[at - 1]` | `at`, for index | text-cursor, *guess* (the neighbour is a character) |
 | `src/beman/specgen/frontend/draft_format.cpp:174` | `restore_expos_comments` | `semis[k - 1]` | `k`, lambda parameter | not-a-finding, *read* (a one-based count turned into an index) |
-| `src/beman/specgen/frontend/expos_spellings.cpp:118` | `apply_expos_sentinels` | `text[pos - 1]` | `pos`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/frontend/expos_spellings.cpp:234` | `rename_expos_uses` | `text[pos - 1]` | `pos`, lambda parameter | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/frontend/expos_spellings.cpp:274` | `rename_expos_uses` | `text[pos - 1]` | `pos`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:106` | `edits_of` | `text[i - 1]` | `i`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/frontend/expos_spellings.cpp:119` | `apply_expos_sentinels` | `text[pos - 1]` | `pos`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/frontend/expos_spellings.cpp:235` | `rename_expos_uses` | `text[pos - 1]` | `pos`, lambda parameter | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/frontend/expos_spellings.cpp:275` | `rename_expos_uses` | `text[pos - 1]` | `pos`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:107` | `edits_of` | `text[i - 1]` | `i`, local | text-cursor, *guess* (the neighbour is a character) |
 | `src/beman/specgen/frontend/merged_twins.cpp:155` | `twin_cut_edits` | `leaves[i + 1]` | `i`, lambda parameter | neighbour-read, *read* (a cut conjunct and the one after it) |
 | `src/beman/specgen/frontend/merged_twins.cpp:156` | `twin_cut_edits` | `leaves[i - 1]` | `i`, lambda parameter | neighbour-read, *read* (a cut conjunct and the one before it) |
 | `src/beman/specgen/frontend/synopsis_extraction.cpp:110` | `cv_run_begin` | `buffer[start - 1]` | `start`, local | text-cursor, *guess* (the neighbour is a character) |
 | `src/beman/specgen/rsec.cpp:105` | `unwrap_title` | `title[pos + 1]` | `pos`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/split_inline/rewrite.cpp:789` | `Planner::signature_text` | `src_.buffer()[eq - 1]` | `eq`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/split_inline/rewrite.cpp:790` | `Planner::signature_text` | `src_.buffer()[eq - 1]` | `eq`, local | text-cursor, *guess* (the neighbour is a character) |
 | `src/beman/specgen/synopsis_check.cpp:84` | `blank_text` | `w[i + 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/synopsis_check.cpp:229` | `read_decl` | `w[pos - 1]` | `pos`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/synopsis_check.cpp:254` | `read_decl` | `w[k - 1]` | `k`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/synopsis_check.cpp:258` | `read_decl` | `w[k - 1]` | `k`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/synopsis_check.cpp:258` | `read_decl` | `w[k - 1]` | `k`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/synopsis_check.cpp:305` | `read_decl` | `w[i - 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/synopsis_check.cpp:324` | `read_decl` | `w[i + 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/synopsis_check.cpp:642` | `patch` | `w[begin - 1]` | `begin`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/validate/validate.cpp:495` | `ordinary_text_end` | `text[begin - 1]` | `begin`, local | text-cursor, *guess* (the neighbour is a character) |
-| `src/beman/specgen/validate/validate.cpp:1210` | `find_subject` | `paragraph[pos + 1]` | `pos`, for index | neighbour-read, *guess* (a subscript at a literal offset) |
-| `src/beman/specgen/validate/validate.cpp:1211` | `find_subject` | `paragraph[pos + 2]` | `pos`, for index | neighbour-read, *guess* (a subscript at a literal offset) |
+| `src/beman/specgen/synopsis_check.cpp:221` | `read_decl` | `w[pos - 1]` | `pos`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/synopsis_check.cpp:246` | `read_decl` | `w[k - 1]` | `k`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/synopsis_check.cpp:250` | `read_decl` | `w[k - 1]` | `k`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/synopsis_check.cpp:250` | `read_decl` | `w[k - 1]` | `k`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/synopsis_check.cpp:297` | `read_decl` | `w[i - 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/synopsis_check.cpp:316` | `read_decl` | `w[i + 1]` | `i`, for index | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/synopsis_check.cpp:598` | `patch` | `w[begin - 1]` | `begin`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/validate/validate.cpp:496` | `ordinary_text_end` | `text[begin - 1]` | `begin`, local | text-cursor, *guess* (the neighbour is a character) |
+| `src/beman/specgen/validate/validate.cpp:1211` | `find_subject` | `paragraph[pos + 1]` | `pos`, for index | neighbour-read, *guess* (a subscript at a literal offset) |
+| `src/beman/specgen/validate/validate.cpp:1212` | `find_subject` | `paragraph[pos + 2]` | `pos`, for index | neighbour-read, *guess* (a subscript at a literal offset) |
 
 ## Loops
 
@@ -321,16 +303,20 @@ Every loop statement, with the reason its marker gives.
 | `include/beman/specgen/backend/section_title.hpp:52` | `render_section_title` | while | a markup scan with variable-width braced arguments. | text-cursor, *guess* (the marker's reason) |
 | `include/beman/specgen/backend/section_title.hpp:83` | `render_section_title_draft` | while | a markup scan whose step is a code span, a control sequence's first two characters, or one character. | text-cursor, *guess* (the marker's reason) |
 | `include/beman/specgen/backend/tied_text.hpp:28` | `tied_text` | range-for | the position-tracking walk of code\_spans.hpp, over a hint table with no spans. | text-cursor, *guess* (the marker's reason) |
-| `include/beman/specgen/diff/sequence.hpp:118` | `edit_script` | for | Myers' forward pass is the primitive itself -- each depth extends every reachable diagonal by one edit and then slides along its matches, and no smaller algorithm composes into it. | primitive, *guess* (the marker's reason) |
-| `include/beman/specgen/diff/sequence.hpp:121` | `edit_script` | for | the diagonals of one depth, stepped by two because an edit moves the walk from one parity to the other. | primitive, *read* (the edit script) |
-| `include/beman/specgen/diff/sequence.hpp:126` | `edit_script` | while | the snake -- slide along the diagonal while the two sequences agree. | primitive, *read* (the edit script) |
-| `include/beman/specgen/diff/sequence.hpp:147` | `edit_script` | for | the backtrack over the saved frontiers is the second half of the same primitive -- each step is one edit plus the snake that preceded it. | primitive, *read* (the edit script) |
-| `include/beman/specgen/diff/sequence.hpp:154` | `edit_script` | while | the snake again, read backwards. | primitive, *read* (the edit script) |
-| `include/beman/specgen/diff/sequence.hpp:168` | `edit_script` | while | the same backwards snake, at the origin. | primitive, *read* (the edit script) |
-| `include/beman/specgen/diff/sequence.hpp:211` | `join_islands` | for | a scatter -- each run either joins the open change run or closes it, which is a fold whose accumulator is two containers. | effect-walk, *read* (a fold into two containers, by its own reason) |
-| `include/beman/specgen/foundation/fold_left_short.hpp:60` | `fold_left_short` | range-for | (no reason given) | primitive, *read* (bare marker, no reason) |
+| `include/beman/specgen/diff/matching.hpp:40` | `best_first_matching` | range-for | implements the matching; every pair that can be one, scored. | primitive, *guess* (the marker's reason) |
+| `include/beman/specgen/diff/matching.hpp:52` | `best_first_matching` | range-for | implements the matching; a scatter into both claim tables. | primitive, *guess* (the marker's reason) |
+| `include/beman/specgen/diff/sequence.hpp:119` | `edit_script` | for | Myers' forward pass is the primitive itself -- each depth extends every reachable diagonal by one edit and then slides along its matches, and no smaller algorithm composes into it. | primitive, *guess* (the marker's reason) |
+| `include/beman/specgen/diff/sequence.hpp:122` | `edit_script` | for | the diagonals of one depth, stepped by two because an edit moves the walk from one parity to the other. | primitive, *read* (the edit script) |
+| `include/beman/specgen/diff/sequence.hpp:127` | `edit_script` | while | the snake -- slide along the diagonal while the two sequences agree. | primitive, *read* (the edit script) |
+| `include/beman/specgen/diff/sequence.hpp:148` | `edit_script` | for | the backtrack over the saved frontiers is the second half of the same primitive -- each step is one edit plus the snake that preceded it. | primitive, *read* (the edit script) |
+| `include/beman/specgen/diff/sequence.hpp:155` | `edit_script` | while | the snake again, read backwards. | primitive, *read* (the edit script) |
+| `include/beman/specgen/diff/sequence.hpp:169` | `edit_script` | while | the same backwards snake, at the origin. | primitive, *read* (the edit script) |
+| `include/beman/specgen/diff/sequence.hpp:212` | `join_islands` | for | a scatter -- each run either joins the open change run or closes it, which is a fold whose accumulator is two containers. | effect-walk, *read* (a fold into two containers, by its own reason) |
+| `include/beman/specgen/foundation/fold_left_short.hpp:61` | `fold_left_short` | range-for | (no reason given) | primitive, *read* (bare marker, no reason) |
+| `include/beman/specgen/foundation/linked.hpp:19` | `linked` | for | implements linked | primitive, *guess* (the marker's reason) |
 | `include/beman/specgen/foundation/monoid.hpp:44` | `mconcat` | range-for | (no reason given) | primitive, *read* (bare marker, no reason) |
 | `include/beman/specgen/foundation/monoid.hpp:57` | `mconcat_map` | range-for | (no reason given) | primitive, *read* (bare marker, no reason) |
+| `include/beman/specgen/foundation/traverse.hpp:31` | `traverse` | range-for | implements traverse | primitive, *guess* (the marker's reason) |
 | `include/beman/specgen/frontend/document_files.hpp:78` | `DocumentFiles::locate` | range-for | a linear scan over the parts, which are sorted and few -- one per include inside the region. | text-cursor, *guess* (the marker's reason) |
 | `include/beman/specgen/frontend/document_files.hpp:85` | `DocumentFiles::locate` | range-for | the same running sum inserted\_before makes, stopping where this offset sits rather than at a bound computed in advance. | text-cursor, *guess* (the marker's reason) |
 | `include/beman/specgen/frontend/document_files.hpp:100` | `DocumentFiles::inserted_before` | range-for | a running sum over the parts that precede this offset, which are a prefix -- parts\_ is sorted by include\_offset. | text-cursor, *guess* (the marker's reason) |
@@ -348,42 +334,42 @@ Every loop statement, with the reason its marker gives.
 | `include/beman/specgen/parse/parser.hpp:288` | `many` | while | (no reason given) | primitive, *read* (a parser primitive; bare marker, no reason) |
 | `include/beman/specgen/parse/parser.hpp:316` | `some` | while | (no reason given) | primitive, *read* (a parser primitive; bare marker, no reason) |
 | `include/beman/specgen/parse/parser.hpp:380` | `digits` | while | (no reason given) | primitive, *read* (a parser primitive; bare marker, no reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:56` | `tokens_of` | while | a scan whose step is a span, a word or a character; the position and the next span are its state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:58` | `tokens_of` | while | skips the spans the scan has passed. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:72` | `tokens_of` | while | a cursor scan over a word. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:109` | `listing_text` | range-for | the position-tracking span walk of code\_spans.hpp, over one slice. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:124` | `listing_text` | for | folds each run of whitespace that holds a line break to one space, and keeps the rest as written. | text-cursor, *read* (whitespace runs folded) |
-| `src/beman/specgen/backend/draft_edit.cpp:131` | `listing_text` | while | a cursor scan over a run of whitespace. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:211` | `units_of` | for | a scan that cuts the token sequence at the first line break after each declaration's end. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:279` | `code_script` | while | each maximal run of changed declarations is aligned again by likeness; the position in the script is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:287` | `code_script` | while | a cursor scan to the end of the run. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:350` | `place_code` | while | each maximal run of the script's changes becomes one edit; the position in the script is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:358` | `place_code` | while | a cursor scan to the end of the run, which ends where a declaration of its own begins. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:460` | `draft_layout` | range-for | a line-by-line rewrite whose state is whether the line is inside a code block. | effect-walk, *read* (a fold over lines with one flag of state) |
-| `src/beman/specgen/backend/draft_edit.cpp:470` | `draft_layout` | for | a scan of one line that copies it, breaking it after each sentence; the brace depth is its state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:518` | `numbered_paragraphs` | while | a scan for each line that is `\pnum`. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:538` | `normalized` | for | a scan that copies the text, folding each run of whitespace; whether one is pending is its state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:586` | `place_paragraph` | range-for | each line's place, one after the other. | effect-walk, *read* |
-| `src/beman/specgen/backend/draft_edit.cpp:594` | `place_paragraph` | while | each maximal run of the script's changes becomes one edit; the position in the script is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:601` | `place_paragraph` | while | a cursor scan to the end of the run. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:616` | `place_paragraph` | while | a cursor scan over trailing spaces. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:661` | `place_description` | for | each numbered paragraph, kept or replaced in place. | effect-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:692` | `attached_comment` | while | a search back, one line at a time, over the comment lines directly above. | prefix-walk, *read* (a search back over the lines above) |
-| `src/beman/specgen/backend/draft_edit.cpp:799` | `pair_nodes` | for | an argmax over the unclaimed draft nodes, the first of equals, which writes the claim table. | pairing-claims, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:815` | `pair_nodes` | for | each paper node claims its draft node, in two passes so that a pairing by name is never lost to one by reading. | pairing-claims, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:817` | `pair_nodes` | for | the paper nodes still unpaired, in order. | pairing-claims, *read* |
-| `src/beman/specgen/backend/draft_edit.cpp:961` | `place_item` | for | each paired signature, its code placed. | effect-walk, *read* |
-| `src/beman/specgen/backend/draft_edit.cpp:967` | `place_item` | for | each added declaration, placed beside its neighbour. | effect-walk, *read* |
-| `src/beman/specgen/backend/draft_edit.cpp:984` | `place_item` | for | each draft declaration no paper one claimed. | pairing-claims, *guess* (the marker's reason) |
-| `src/beman/specgen/backend/draft_edit.cpp:1035` | `place_nodes` | for | a search back for the nearest pair. | prefix-walk, *read* (a search back for the nearest pair) |
-| `src/beman/specgen/backend/draft_edit.cpp:1039` | `place_nodes` | for | a search forward for the nearest pair. | prefix-walk, *read* (a search forward for the nearest pair) |
-| `src/beman/specgen/backend/draft_edit.cpp:1045` | `place_nodes` | for | each paper node, placed against its pair. | effect-walk, *read* |
-| `src/beman/specgen/backend/draft_edit.cpp:1058` | `place_nodes` | for | what the paper does not have of the draft's. | effect-walk, *read* |
-| `src/beman/specgen/backend/draft_edit.cpp:1069` | `finish` | range-for | each file's edits, sorted and made distinct. | effect-walk, *read* |
-| `src/beman/specgen/backend/draft_edit.cpp:1086` | `plan` | range-for | a partition that reports one side. | effect-walk, *read* (a partition that reports one side) |
-| `src/beman/specgen/backend/draft_edit.cpp:1103` | `merge` | range-for | gathers every plan's edits by file. | effect-walk, *read* (a group-by into a map) |
-| `src/beman/specgen/backend/draft_edit.cpp:1106` | `merge` | range-for | the same gathering, one plan's files. | effect-walk, *read* (a group-by into a map) |
-| `src/beman/specgen/backend/draft_edit.cpp:1118` | `apply` | range-for | copies the text between the edits, each in place. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:58` | `tokens_of` | while | a scan whose step is a span, a word or a character; the position and the next span are its state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:60` | `tokens_of` | while | skips the spans the scan has passed. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:74` | `tokens_of` | while | a cursor scan over a word. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:111` | `listing_text` | range-for | the position-tracking span walk of code\_spans.hpp, over one slice. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:126` | `listing_text` | for | folds each run of whitespace that holds a line break to one space, and keeps the rest as written. | text-cursor, *read* (whitespace runs folded) |
+| `src/beman/specgen/backend/draft_edit.cpp:133` | `listing_text` | while | a cursor scan over a run of whitespace. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:213` | `units_of` | for | a scan that cuts the token sequence at the first line break after each declaration's end. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:280` | `code_script` | range-for | an effect per run of kept, or of changed, declarations; a changed run is aligned again by likeness. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:285` | `code_script` | range-for | an effect per kept declaration. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:349` | `place_code` | while | each maximal run of the script's changes becomes one edit; the position in the script is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:357` | `place_code` | while | a cursor scan to the end of the run, which ends where a declaration of its own begins. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:459` | `draft_layout` | range-for | a line-by-line rewrite whose state is whether the line is inside a code block. | effect-walk, *read* (a fold over lines with one flag of state) |
+| `src/beman/specgen/backend/draft_edit.cpp:469` | `draft_layout` | for | a scan of one line that copies it, breaking it after each sentence; the brace depth is its state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:517` | `numbered_paragraphs` | while | a scan for each line that is `\pnum`. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:537` | `normalized` | for | a scan that copies the text, folding each run of whitespace; whether one is pending is its state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:585` | `place_paragraph` | range-for | each line's place, one after the other. | effect-walk, *read* |
+| `src/beman/specgen/backend/draft_edit.cpp:593` | `place_paragraph` | while | each maximal run of the script's changes becomes one edit; the position in the script is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:600` | `place_paragraph` | while | a cursor scan to the end of the run. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:615` | `place_paragraph` | while | a cursor scan over trailing spaces. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:660` | `place_description` | for | each numbered paragraph, kept or replaced in place. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:691` | `attached_comment` | while | a search back, one line at a time, over the comment lines directly above. | prefix-walk, *read* (a search back over the lines above) |
+| `src/beman/specgen/backend/draft_edit.cpp:798` | `pair_nodes` | for | an argmax over the unclaimed draft nodes, the first of equals, which writes the claim table. | pairing-claims, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:814` | `pair_nodes` | for | each paper node claims its draft node, in two passes so that a pairing by name is never lost to one by reading. | pairing-claims, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:816` | `pair_nodes` | for | the paper nodes still unpaired, in order. | pairing-claims, *read* |
+| `src/beman/specgen/backend/draft_edit.cpp:942` | `place_item` | range-for | an effect per pair, its code placed. | effect-walk, *read* |
+| `src/beman/specgen/backend/draft_edit.cpp:947` | `place_item` | range-for | an effect per added declaration. | effect-walk, *read* |
+| `src/beman/specgen/backend/draft_edit.cpp:957` | `place_item` | range-for | an effect per draft declaration no paper one claimed. | pairing-claims, *guess* (the marker's reason) |
+| `src/beman/specgen/backend/draft_edit.cpp:1006` | `place_nodes` | for | a search back for the nearest pair. | prefix-walk, *read* (a search back for the nearest pair) |
+| `src/beman/specgen/backend/draft_edit.cpp:1010` | `place_nodes` | for | a search forward for the nearest pair. | prefix-walk, *read* (a search forward for the nearest pair) |
+| `src/beman/specgen/backend/draft_edit.cpp:1016` | `place_nodes` | for | each paper node, placed against its pair. | effect-walk, *read* |
+| `src/beman/specgen/backend/draft_edit.cpp:1029` | `place_nodes` | for | what the paper does not have of the draft's. | effect-walk, *read* |
+| `src/beman/specgen/backend/draft_edit.cpp:1040` | `finish` | range-for | each file's edits, sorted and made distinct. | effect-walk, *read* |
+| `src/beman/specgen/backend/draft_edit.cpp:1057` | `plan` | range-for | a partition that reports one side. | effect-walk, *read* (a partition that reports one side) |
+| `src/beman/specgen/backend/draft_edit.cpp:1074` | `merge` | range-for | gathers every plan's edits by file. | effect-walk, *read* (a group-by into a map) |
+| `src/beman/specgen/backend/draft_edit.cpp:1077` | `merge` | range-for | the same gathering, one plan's files. | effect-walk, *read* (a group-by into a map) |
+| `src/beman/specgen/backend/draft_edit.cpp:1089` | `apply` | range-for | copies the text between the edits, each in place. | effect-walk, *guess* (the marker's reason) |
 | `src/beman/specgen/backend/mpark.cpp:739` | `renumber_line` | while | a position-tracking left-to-right walk performing array substitution, the same primitive backend/code\_spans.hpp's render\_code\_spans is marked for -- and here the replacement depends on how many paragraphs the walk has already passed, which is the walk's own position restated, not a separate accumulator. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/backend/mpark.cpp:789` | `renumber_added` | range-for | a line walk whose state is the stack of open divs and the paragraph count together -- a fold with two accumulators, written as the loop it is. | effect-walk, *read* (a fold over lines with several accumulators, by its own reason) |
 | `src/beman/specgen/backend/mpark.cpp:842` | `drop_sref_for_new_root` | while | the same position-tracking left-to-right walk renumber\_added performs, substituting a bracketed name's own trailing class rather than a paragraph-number token. | text-cursor, *guess* (the marker's reason) |
@@ -393,23 +379,29 @@ Every loop statement, with the reason its marker gives.
 | `src/beman/specgen/diff.cpp:74` | `word_bounds` | while | the scan's inner step, to the end of the word. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/diff.cpp:78` | `word_bounds` | while | the scan's inner step, over the whitespace the word carries. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/diff.cpp:89` | `rstripped` | while | a scan back over trailing whitespace is the trim itself. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/diff.cpp:339` | `lines_of` | while | a position-tracking scan cutting the text at line ends and assigning each span to the line holding it. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/diff.cpp:389` | `code_tokens` | while | the lexer's inner step, over the whitespace a token carries. | text-cursor, *read* (the code tokenizer) |
-| `src/beman/specgen/diff.cpp:395` | `code_tokens` | while | a position-tracking scan over the line, the lexer itself. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/diff.cpp:412` | `code_tokens` | while | the lexer's inner step, to the end of an identifier or number, stopping short of a span. | text-cursor, *read* (the code tokenizer) |
-| `src/beman/specgen/diff.cpp:561` | `append_merged_group` | while | emits the layout tokens before a kept or added one. | effect-walk, *read* |
-| `src/beman/specgen/diff.cpp:634` | `diff_code` | for | a walk over two index lists in step, whose outcome for a pair decides where the second index goes. | position-as-element, *read* (two index lists in step) |
-| `src/beman/specgen/diff.cpp:1001` | `diff_nodes` | for | a scatter -- each unpaired baseline node claims the first unpaired current node it matches, writing into both tables. | pairing-claims, *guess* (the marker's reason) |
-| `src/beman/specgen/diff.cpp:1006` | `diff_nodes` | for | the scatter's inner search for the first unpaired match, which writes into both tables. | pairing-claims, *guess* (the marker's reason) |
-| `src/beman/specgen/diff.cpp:1047` | `diff_nodes` | for | enumerates the cross product of the unpaired baseline and current items that are eligible, scoring each. | pairing-claims, *read* (the cross product of unpaired items, scored) |
-| `src/beman/specgen/diff.cpp:1049` | `diff_nodes` | for | the inner half of the same enumeration. | pairing-claims, *read* (the cross product of unpaired items, scored) |
-| `src/beman/specgen/diff.cpp:1058` | `diff_nodes` | range-for | claims the candidates best first, each writing both pairing tables. | pairing-claims, *guess* (the marker's reason) |
-| `src/beman/specgen/diff.cpp:1278` | `read_escapes` | for | a pairwise rewrite that replaces two blocks with one. | neighbour-read, *read* (a pairwise rewrite of two blocks into one) |
-| `src/beman/specgen/diff.cpp:1287` | `read_escapes` | range-for | a visit that rewrites each block's code in place. | effect-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/diff.cpp:1301` | `read_escapes` | range-for | a visit that rewrites each block's code in place. | effect-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/diff.cpp:1308` | `read_escapes` | range-for | a visit that rewrites each node's listings in place. | effect-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/diff.cpp:1319` | `read_escapes` | range-for | a visit that rewrites each signature in place. | effect-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/diff.cpp:1323` | `read_escapes` | range-for | a visit that rewrites each element's body in place. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:281` | `settle_whitespace` | range-for | an effect per replacement, or per inline that is no part of one. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:283` | `settle_whitespace` | range-for | an effect per inline of the group. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:349` | `lines_of` | while | a position-tracking scan cutting the text at line ends and assigning each span to the line holding it. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:399` | `code_tokens` | while | the lexer's inner step, over the whitespace a token carries. | text-cursor, *read* (the code tokenizer) |
+| `src/beman/specgen/diff.cpp:405` | `code_tokens` | while | a position-tracking scan over the line, the lexer itself. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:422` | `code_tokens` | while | the lexer's inner step, to the end of an identifier or number, stopping short of a span. | text-cursor, *read* (the code tokenizer) |
+| `src/beman/specgen/diff.cpp:524` | `append_script` | range-for | an effect per hunk; what a token's neighbours decide about it is decided by the hunk it ends. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:528` | `append_script` | range-for | an effect per kept token. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:531` | `append_script` | range-for | an effect per removed token. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:534` | `append_script` | range-for | an effect per added token. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:585` | `append_merged_group` | while | emits the layout tokens before a kept or added one. | effect-walk, *read* |
+| `src/beman/specgen/diff.cpp:645` | `diff_code` | for | a walk over two index lists in step, whose outcome for a pair decides where the second index goes. | position-as-element, *read* (two index lists in step) |
+| `src/beman/specgen/diff.cpp:1012` | `diff_nodes` | for | a scatter -- each unpaired baseline node claims the first unpaired current node it matches, writing into both tables. | pairing-claims, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:1017` | `diff_nodes` | for | the scatter's inner search for the first unpaired match, which writes into both tables. | pairing-claims, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:1058` | `diff_nodes` | for | enumerates the cross product of the unpaired baseline and current items that are eligible, scoring each. | pairing-claims, *read* (the cross product of unpaired items, scored) |
+| `src/beman/specgen/diff.cpp:1060` | `diff_nodes` | for | the inner half of the same enumeration. | pairing-claims, *read* (the cross product of unpaired items, scored) |
+| `src/beman/specgen/diff.cpp:1069` | `diff_nodes` | range-for | claims the candidates best first, each writing both pairing tables. | pairing-claims, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:1289` | `read_escapes` | for | a pairwise rewrite that replaces two blocks with one. | neighbour-read, *read* (a pairwise rewrite of two blocks into one) |
+| `src/beman/specgen/diff.cpp:1298` | `read_escapes` | range-for | a visit that rewrites each block's code in place. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:1312` | `read_escapes` | range-for | a visit that rewrites each block's code in place. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:1319` | `read_escapes` | range-for | a visit that rewrites each node's listings in place. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:1330` | `read_escapes` | range-for | a visit that rewrites each signature in place. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/diff.cpp:1334` | `read_escapes` | range-for | a visit that rewrites each element's body in place. | effect-walk, *guess* (the marker's reason) |
 | `src/beman/specgen/docblock.cpp:204` | `unescape_prose` | for | a cursor scan that drops the backslash of three control symbols. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/docblock.cpp:222` | `text_run` | while | cursor scan to the earliest of two variable-length delimiters; the cursor has no bulk-advance operation. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/docblock.cpp:248` | `ref_run` | range-for | consume the fixed prefix while preserving the cursor's source-position accounting. | text-cursor, *guess* (the marker's reason) |
@@ -514,8 +506,7 @@ Every loop statement, with the reason its marker gives.
 | `src/beman/specgen/frontend/build_document.cpp:773` | `build_document_with_sources` | range-for | the same iterator-pair-turned-subrange, for\_each-shaped side effect as the walk just above. | effect-walk, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/class_head_mandates.cpp:70` | `class_instantiation_name` | range-for | this is a transform with an early return from the enclosing function when any parameter cannot be named; a view cannot express that fallback without materializing an error channel. | effect-walk, *read* (a transform that gives up on the first failure, by its own reason: a traverse) |
 | `src/beman/specgen/frontend/class_head_mandates.cpp:109` | `derive_class_mandates` | range-for | a filtered flat-map into the shared leaves accumulator; split\_conjuncts recursively appends zero or more results. | effect-walk, *read* (a filtered flat-map, by its own reason) |
-| `src/beman/specgen/frontend/classify.cpp:165` | `member_of_omitted_class` | for | a walk up a parent chain, which no range adaptor expresses. | tree-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/classify.cpp:211` | `unrecognized_section_header` | while | scanning preserves both the byte position in the merged RawComment and the physical-line offset used by the diagnostic; views::split would discard the first and require a second stateful pass to recover the latter. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/classify.cpp:212` | `unrecognized_section_header` | while | scanning preserves both the byte position in the merged RawComment and the physical-line offset used by the diagnostic; views::split would discard the first and require a second stateful pass to recover the latter. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/constraints.cpp:97` | `fold_lines` | while | what a run folds to depends on the text either side of it, which a run-at-a-time transform cannot see. | text-cursor, *read* |
 | `src/beman/specgen/frontend/constraints.cpp:145` | `code_rewritten` | range-for | build a sentinel table and one-or-two edits per resolved use; the shared counter couples both output collections. | effect-walk, *read* (two outputs coupled by a counter) |
 | `src/beman/specgen/frontend/constraints.cpp:160` | `code_rewritten` | range-for | descending offset mutation with an overlap watermark, identical in kind to the synopsis/itemdecl edit applicators. | scatter, *guess* (the marker's reason) |
@@ -523,11 +514,8 @@ Every loop statement, with the reason its marker gives.
 | `src/beman/specgen/frontend/decl_projections.cpp:88` | `specifier_opening` | for | a bounded backward token scan that stops at the first match or the first token that cannot be inside a specifier. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/declaration_masks.cpp:51` | `alias_last_token` | for | a forward token walk to the declaration's own `;`, whose distance is not known in advance; findNextToken advances every step and gives out at end of file, so this terminates. | text-cursor, *read* (a token walk) |
 | `src/beman/specgen/frontend/declaration_masks.cpp:178` | `parameter_name_ranges` | for | a cursor scan over the text for whole-word matches. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/directive_sets.cpp:98` | `namespace_chain_from` | for | DeclContext parent-chain walk -- an unfold over a linked structure, not a fold over a range that already exists, same shape as qualifier\_namespace\_name's NestedNameSpecifier walk (step 07). | tree-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/directive_sets.cpp:237` | `build_expos_set` | range-for | a filter-map over one record's members that also descends -- the recursion is why this is a loop and not a pipeline built in place. | effect-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/directive_sets.cpp:408` | `build_specified_namespace_set` | range-for | recursive descent over the decl tree, the same shape collect\_top\_level\_decl walks; the recursion is the algorithm and the loop only feeds it. | tree-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/directive_sets.cpp:456` | `rendered_namespace_in` | for | a scan over prefix lengths whose state is the longest match so far. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/directive_sets.cpp:466` | `rendered_namespace_in` | for | a prefix scan that stops at the first component the author did not specify; what came before it is the answer, so this is a take\_while whose predicate reads the accumulated prefix. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/directive_sets.cpp:245` | `build_expos_set` | range-for | a filter-map over one record's members that also descends -- the recursion is why this is a loop and not a pipeline built in place. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/directive_sets.cpp:416` | `build_specified_namespace_set` | range-for | recursive descent over the decl tree, the same shape collect\_top\_level\_decl walks; the recursion is the algorithm and the loop only feeds it. | tree-walk, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/docblock_lookup.cpp:59` | `vocabulary_start` | while | the function's own contract is a byte offset into raw, so each line's starting offset must survive scanning it -- views::split('\n') would hand back substrings and throw that offset away, forcing the same bookkeeping back in through a side channel. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/document_files.cpp:51` | `DocumentFiles::discover` | range-for | a find-then-find over one ordered pass -- the opener, then the fence that matches it -- whose state is which of the two is still being looked for. | effect-walk, *read* (find, then find the match: two states) |
 | `src/beman/specgen/frontend/document_files.cpp:86` | `DocumentFiles::discover` | range-for | a for\_each-shaped walk driving note\_file's side effect over the translation unit's own declaration list. | effect-walk, *guess* (the marker's reason) |
@@ -537,15 +525,15 @@ Every loop statement, with the reason its marker gives.
 | `src/beman/specgen/frontend/document_files.cpp:135` | `collect_top_level_decl` | range-for | same recursive tree descent as above. | tree-walk, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/document_files.cpp:218` | `collect_expos_scope_decl` | range-for | the same recursive tree descent as collect\_top\_level\_decl, for the same reason. | tree-walk, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/document_files.cpp:224` | `collect_expos_scope_decl` | range-for | same recursive tree descent as above. | tree-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/draft_format.cpp:131` | `take_expos_comments` | while | a find-and-erase scan whose position is its state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/draft_format.cpp:226` | `indent_template_declaration` | while | find the declaration's first unindented formatted line. | prefix-walk, *read* (find the first unindented line) |
-| `src/beman/specgen/frontend/draft_format.cpp:266` | `format_draft` | for | a bounded retry whose every attempt is a full reformat. | not-a-finding, *read* (a bounded retry) |
-| `src/beman/specgen/frontend/expos_spellings.cpp:59` | `expos_spellings` | range-for | a scatter into a map keyed by data, the same shape document\_build.cpp's pending-bucket population is marked for. Not `ranges::to&lt;map>`: two overloads in one class can share a written spelling, and assignment keeps the \*last\* of them, whereas `ranges::to` selects map's from\_range\_t (insert) constructor and would silently keep the first instead. | scatter, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/expos_spellings.cpp:77` | `taken_names` | for | a walk up a parent chain, which no range adaptor expresses. | tree-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/expos_spellings.cpp:117` | `apply_expos_sentinels` | while | a position-tracking left-to-right walk that rewrites whole-identifier matches into sentinels is the array-substitution primitive itself (the same shape backend/code\_spans.hpp's render\_code\_spans marks) -- there is no smaller unit to fold over. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/expos_spellings.cpp:149` | `apply_ref_sentinels` | while | a position-tracking left-to-right walk that rewrites matches into sentinels is the array-substitution primitive itself -- the same shape apply\_expos\_sentinels above is marked for. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/expos_spellings.cpp:254` | `rename_expos_uses` | while | the same position-tracking left-to-right substitution walk as apply\_expos\_sentinels above, writing spans rather than sentinels because authored prose is never reformatted. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/expos_spellings.cpp:262` | `rename_expos_uses` | while | a scan for the closing quote that steps over backslash escapes, which no find primitive expresses. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/draft_format.cpp:132` | `take_expos_comments` | while | a find-and-erase scan whose position is its state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/draft_format.cpp:223` | `indent_template_declaration` | while | find the declaration's first unindented formatted line. | prefix-walk, *read* (find the first unindented line) |
+| `src/beman/specgen/frontend/draft_format.cpp:263` | `format_draft` | for | a bounded retry whose every attempt is a full reformat. | not-a-finding, *read* (a bounded retry) |
+| `src/beman/specgen/frontend/expos_spellings.cpp:60` | `expos_spellings` | range-for | a scatter into a map keyed by data, the same shape document\_build.cpp's pending-bucket population is marked for. Not `ranges::to&lt;map>`: two overloads in one class can share a written spelling, and assignment keeps the \*last\* of them, whereas `ranges::to` selects map's from\_range\_t (insert) constructor and would silently keep the first instead. | scatter, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/expos_spellings.cpp:77` | `taken_names` | range-for | an effect per enclosing class. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/expos_spellings.cpp:118` | `apply_expos_sentinels` | while | a position-tracking left-to-right walk that rewrites whole-identifier matches into sentinels is the array-substitution primitive itself (the same shape backend/code\_spans.hpp's render\_code\_spans marks) -- there is no smaller unit to fold over. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/expos_spellings.cpp:150` | `apply_ref_sentinels` | while | a position-tracking left-to-right walk that rewrites matches into sentinels is the array-substitution primitive itself -- the same shape apply\_expos\_sentinels above is marked for. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/expos_spellings.cpp:255` | `rename_expos_uses` | while | the same position-tracking left-to-right substitution walk as apply\_expos\_sentinels above, writing spans rather than sentinels because authored prose is never reformatted. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/expos_spellings.cpp:263` | `rename_expos_uses` | while | a scan for the closing quote that steps over backslash escapes, which no find primitive expresses. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/file_views.cpp:57` | `collect_skipped_ranges` | range-for | a filter-map whose bounds conversion needs the SourceManager and can reject either endpoint after decomposition. | unclassified, *guess* |
 | `src/beman/specgen/frontend/foreign_names.cpp:153` | `ForeignQualifierCollector::record` | while | the same NestedNameSpecifier unfold qualifier\_namespace\_name performs (this file, step 07) -- each qualifier yields only its own prefix, so the chain does not exist as a range until the walk produces it. | tree-walk, *read* (a nested-name-specifier unfold) |
 | `src/beman/specgen/frontend/foreign_names.cpp:222` | `ForeignDeclCollector::VisitUnresolvedLookupExpr` | range-for | (no reason given) | effect-walk, *read* (bare marker, no reason) |
@@ -567,22 +555,20 @@ Every loop statement, with the reason its marker gives.
 | `src/beman/specgen/frontend/itemdecl.cpp:208` | `extract_itemdecl` | range-for | the same watermark discipline as extract\_synopsis's applier above, and for the same reason -- a mutation whose correctness depends on descending position is a scatter, not a fold in disguise. | scatter, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/itemdecl.cpp:252` | `extract_alias_itemdecl` | range-for | one AST-use rewrite may emit two ordered edits. | effect-walk, *read* (a flat-map) |
 | `src/beman/specgen/frontend/itemdecl.cpp:280` | `extract_alias_itemdecl` | range-for | descending edits share the synopsis watermark discipline. | effect-walk, *read* |
-| `src/beman/specgen/frontend/macro_spellings.cpp:57` | `keyword_body` | range-for | a short-circuiting transform over the macro's tokens, which fails on the first that is not a keyword or a name. | effect-walk, *read* (a short-circuiting transform, by its own reason: a traverse) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:88` | `past_comment_or_literal` | while | a cursor scan to a literal's closing quote, past its escapes. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:101` | `edits_of` | while | a lexer's scan, whose step is a comment, a literal, a word or one character; the position is its state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:112` | `edits_of` | while | a cursor scan to the end of a word. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:122` | `edits_of` | while | a cursor scan over a run of blanks. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:128` | `edits_of` | while | a cursor scan back over a run of blanks. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:157` | `specifier_macros` | range-for | a filter over the record's entities into a map of sets. | effect-walk, *read* (a filter into a map of sets) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:165` | `specifier_macros` | range-for | a filter-map over the preprocessor's macro table into a map keyed by name. | effect-walk, *read* (a filter-map into a map) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:169` | `specifier_macros` | for | a walk down a linked history. | tree-walk, *read* (a linked history: an unfold) |
-| `src/beman/specgen/frontend/macro_spellings.cpp:200` | `specifier_macros` | range-for | a short-circuiting join over the body. | effect-walk, *read* (a short-circuiting join, by its own reason: a traverse) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:58` | `keyword_body` | range-for | a short-circuiting transform over the macro's tokens, which fails on the first that is not a keyword or a name. | effect-walk, *read* (a short-circuiting transform, by its own reason: a traverse) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:89` | `past_comment_or_literal` | while | a cursor scan to a literal's closing quote, past its escapes. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:102` | `edits_of` | while | a lexer's scan, whose step is a comment, a literal, a word or one character; the position is its state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:113` | `edits_of` | while | a cursor scan to the end of a word. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:123` | `edits_of` | while | a cursor scan over a run of blanks. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:129` | `edits_of` | while | a cursor scan back over a run of blanks. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:158` | `specifier_macros` | range-for | a filter over the record's entities into a map of sets. | effect-walk, *read* (a filter into a map of sets) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:166` | `specifier_macros` | range-for | a filter-map over the preprocessor's macro table into a map keyed by name. | effect-walk, *read* (a filter-map into a map) |
+| `src/beman/specgen/frontend/macro_spellings.cpp:204` | `specifier_macros` | range-for | a short-circuiting join over the body. | tree-walk, *read* (a linked history: an unfold) |
 | `src/beman/specgen/frontend/mandates.cpp:64` | `mandates_prologue` | while | the shared cursor partitions one source sequence into aliases, assertions, and the unconsumed remainder. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/mandates.cpp:72` | `mandates_prologue` | while | continue the same partitioning cursor while recording the middle run for both derivation and source deletion. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/parse_header.cpp:109` | `parse_sources` | for | a filter-map over a DenseMap's own iterator pair, which is not a range and so cannot be piped through views. | effect-walk, *read* (a filter-map over a DenseMap) |
-| `src/beman/specgen/frontend/qualifiers.cpp:56` | `declaration_namespace_name` | for | unfold the declaration-context ancestry; the next context is carried by the current node rather than an iterator. | tree-walk, *read* (the declaration-context ancestry: an unfold) |
-| `src/beman/specgen/frontend/qualifiers.cpp:261` | `MarkedUseFinder::VisitUnresolvedLookupExpr` | range-for | (no reason given) | effect-walk, *read* (bare marker, no reason) |
-| `src/beman/specgen/frontend/qualifiers.cpp:450` | `qualifier_namespace_name` | while | each qualifier only yields its own prefix, so the sequence of parts does not exist until this walk produces it -- an unfold over a linked structure, not a fold over a range that is already there to iterate. | tree-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/frontend/qualifiers.cpp:263` | `MarkedUseFinder::VisitUnresolvedLookupExpr` | range-for | (no reason given) | effect-walk, *read* (bare marker, no reason) |
+| `src/beman/specgen/frontend/qualifiers.cpp:452` | `qualifier_namespace_name` | while | each qualifier only yields its own prefix, so the sequence of parts does not exist until this walk produces it -- an unfold over a linked structure, not a fold over a range that is already there to iterate. | tree-walk, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/record_members.cpp:47` | `append_real_record_members` | range-for | recursive tree flattening with inherited access and provenance state; only anonymous record nodes are expanded. | tree-walk, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/record_members.cpp:85` | `deleted_or_defaulted_semi` | for | a token-at-a-time scan whose stepping primitive, `Lexer::findNextToken`, is also its termination condition -- it returns nothing at end of file. There is no token range to fold over, and the depth counter is state the walk carries, not a result it accumulates. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/frontend/record_members.cpp:136` | `spliced_tail_begin` | range-for | a min-fold over the written initializers' locations — CXXConstructorDecl::inits() is a pointer range, and the written/implicit split plus the location projection has no std::ranges name that reads better than the fold itself. | primitive, *guess* (the marker's reason) |
@@ -624,83 +610,102 @@ Every loop statement, with the reason its marker gives.
 | `src/beman/specgen/span_sentinels.cpp:39` | `exact_width_sentinel` | range-for | try letters until one yields a candidate absent from the text -- a search whose subject is the text, not a range that already exists. | unclassified, *read* (a find over generated candidates) |
 | `src/beman/specgen/span_sentinels.cpp:82` | `recover_sentinels` | range-for | a position-tracking left-to-right walk over a sorted, non-overlapping hit table -- the same array-substitution primitive backend/code\_spans.hpp's render\_code\_spans already marks -- not a fold in disguise, since a hit's recorded span begin depends on how much the walk has already appended, which std::ranges::fold\_left would have to smuggle through a synthetic multi-field accumulator for no gain in clarity over the loop. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/span_sentinels.cpp:101` | `resize_sentinels` | range-for | a scatter into two coupled outputs -- the rewritten text and the re-keyed table -- where each step's replacement depends on what the previous ones claimed. | pairing-claims, *guess* (the marker's reason) |
-| `src/beman/specgen/split_inline/rewrite.cpp:147` | `Source::lex_all` | while | the raw lexer is a pull source with no range adaptor; this is the unfold that fills the token table. | text-cursor, *read* (the raw lexer drained into a token table: an unfold) |
-| `src/beman/specgen/split_inline/rewrite.cpp:188` | `conditional_regions` | for | a bracket matcher over directive tokens, whose state is the stack of open `#if`s. | text-cursor, *read* (a bracket matcher over directives) |
-| `src/beman/specgen/split_inline/rewrite.cpp:735` | `Planner::drop_specifiers` | for | a bracket matcher, the depth being its state. | text-cursor, *read* (a bracket matcher) |
-| `src/beman/specgen/split_inline/rewrite.cpp:745` | `Planner::drop_specifiers` | for | a scan that skips ahead over the tokens it drops, so the position advances from inside the body. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/split_inline/rewrite.cpp:765` | `Planner::drop_specifiers` | while | a find\_if\_not over bytes, inline for the offset it leaves behind. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/split_inline/rewrite.cpp:835` | `Planner::enclosing_records` | for | a walk up the enclosing records, which have no range. | tree-walk, *guess* (the marker's reason) |
-| `src/beman/specgen/split_inline/rewrite.cpp:881` | `Planner::head_without_defaults` | range-for | a bracket-depth scan for the first `=` at depth zero, the default argument's. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/split_inline/rewrite.cpp:965` | `Planner::moving_comment_lines` | for | an unfold of the line starts inside [cb, ce), which the buffer has no view for. | text-cursor, *read* (line starts inside a range) |
-| `src/beman/specgen/split_inline/rewrite.cpp:990` | `Planner::group_of` | range-for | the last match wins, over an ordered map whose range has no reverse find with a projection to the comment's first line. | prefix-walk, *read* (the last match wins: find\_last\_if) |
+| `src/beman/specgen/split_inline/rewrite.cpp:148` | `Source::lex_all` | while | the raw lexer is a pull source with no range adaptor; this is the unfold that fills the token table. | text-cursor, *read* (the raw lexer drained into a token table: an unfold) |
+| `src/beman/specgen/split_inline/rewrite.cpp:189` | `conditional_regions` | for | a bracket matcher over directive tokens, whose state is the stack of open `#if`s. | text-cursor, *read* (a bracket matcher over directives) |
+| `src/beman/specgen/split_inline/rewrite.cpp:736` | `Planner::drop_specifiers` | for | a bracket matcher, the depth being its state. | text-cursor, *read* (a bracket matcher) |
+| `src/beman/specgen/split_inline/rewrite.cpp:746` | `Planner::drop_specifiers` | for | a scan that skips ahead over the tokens it drops, so the position advances from inside the body. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/split_inline/rewrite.cpp:766` | `Planner::drop_specifiers` | while | a find\_if\_not over bytes, inline for the offset it leaves behind. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/split_inline/rewrite.cpp:880` | `Planner::head_without_defaults` | range-for | a bracket-depth scan for the first `=` at depth zero, the default argument's. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/split_inline/rewrite.cpp:964` | `Planner::moving_comment_lines` | for | an unfold of the line starts inside [cb, ce), which the buffer has no view for. | text-cursor, *read* (line starts inside a range) |
+| `src/beman/specgen/split_inline/rewrite.cpp:989` | `Planner::group_of` | range-for | the last match wins, over an ordered map whose range has no reverse find with a projection to the comment's first line. | prefix-walk, *read* (the last match wins: find\_last\_if) |
 | `src/beman/specgen/synopsis_check.cpp:83` | `blank_text` | for | a scan over the characters that rewrites the copy in place; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/synopsis_check.cpp:86` | `blank_text` | while | a cursor scan to the end of the line. | text-cursor, *guess* (the marker's reason) |
 | `src/beman/specgen/synopsis_check.cpp:99` | `blank_text` | range-for | blanks each access label, which mutates the copy. | effect-walk, *guess* (the marker's reason) |
 | `src/beman/specgen/synopsis_check.cpp:102` | `blank_text` | while | a search resumed after each hit. | text-cursor, *read* |
-| `src/beman/specgen/synopsis_check.cpp:112` | `skip_space` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:121` | `past_close` | for | a balanced-bracket scan; the depth is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:139` | `folded` | range-for | folds runs of whitespace to one space. | text-cursor, *read* (whitespace runs folded) |
-| `src/beman/specgen/synopsis_check.cpp:176` | `read_decl` | while | a cursor scan over a chain of primary expressions. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:184` | `read_decl` | while | a cursor scan over an id-expression. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:206` | `read_decl` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:213` | `read_decl` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:226` | `read_decl` | while | finds the first whole-word `operator` before any `(`. | text-cursor, *read* |
-| `src/beman/specgen/synopsis_check.cpp:254` | `read_decl` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:258` | `read_decl` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:274` | `read_decl` | for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:281` | `read_decl` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:294` | `read_decl` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:304` | `read_decl` | for | a word scan of the tail. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:340` | `read_decl` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:353` | `declarations` | for | a statement scan; the start and the depth are the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:400` | `pair_up` | for | the cross product of the declarations that share a name, scored. | pairing-claims, *read* (the cross product of same-named declarations, scored) |
-| `src/beman/specgen/synopsis_check.cpp:402` | `pair_up` | for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:412` | `pair_up` | range-for | claims the candidates best first, writing both tables. | pairing-claims, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:420` | `pair_up` | for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:424` | `pair_up` | for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:457` | `disagreements` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:501` | `pair_elsewhere` | range-for | a fold over the levels, nearest first, whose state is the declarations still unpaired. | pairing-claims, *read* (a fold over levels whose state is what is still unpaired) |
-| `src/beman/specgen/synopsis_check.cpp:531` | `compare` | range-for | collects each pair's findings, in synopsis order. | effect-walk, *read* |
-| `src/beman/specgen/synopsis_check.cpp:540` | `compare` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:545` | `compare` | range-for | each class the member may come from, compared in turn. | effect-walk, *read* |
-| `src/beman/specgen/synopsis_check.cpp:551` | `compare` | range-for | keeps each distinct finding once. | effect-walk, *read* (distinct findings) |
-| `src/beman/specgen/synopsis_check.cpp:561` | `compare` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:612` | `patch` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:642` | `patch` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:650` | `patch` | range-for | each paired declaration contributes its edits. | effect-walk, *read* |
-| `src/beman/specgen/synopsis_check.cpp:659` | `patch` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:662` | `patch` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:673` | `patch` | range-for | a scatter of edits into the text, which mutates it. | scatter, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:678` | `patch` | range-for | a sum over the edits that end at or before `old`. | effect-walk, *read* (a sum, by its own reason: a fold) |
-| `src/beman/specgen/synopsis_check.cpp:684` | `patch` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/synopsis_check.cpp:689` | `patch` | range-for | the same move for the line-break hints, which are offsets into the text too. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/validate/validate.cpp:495` | `ordinary_text_end` | while | find the start of the token preceding an apostrophe. | text-cursor, *read* |
-| `src/beman/specgen/validate/validate.cpp:502` | `ordinary_text_end` | while | consume a quoted literal including escaped bytes. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/validate/validate.cpp:521` | `identifier_runs` | while | a lexical scan retaining occurrence and qualifier context. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/validate/validate.cpp:531` | `identifier_runs` | while | consume this identifier run. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/validate/validate.cpp:535` | `identifier_runs` | while | find the following nonblank token. | text-cursor, *read* |
-| `src/beman/specgen/validate/validate.cpp:1092` | `normalized_expression` | while | identifier-aware normalization and variable-width binding substitution. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/validate/validate.cpp:1113` | `normalized_expression` | while | consume a complete identifier before substituting it. | text-cursor, *guess* (the marker's reason) |
-| `src/beman/specgen/validate/validate.cpp:1155` | `predicate_subject` | range-for | locate the sole top-level template-argument separator. | text-cursor, *read* |
-| `src/beman/specgen/validate/validate.cpp:1181` | `description_bindings` | range-for | collect local declarations with duplicate-name tracking. | effect-walk, *read* |
-| `src/beman/specgen/validate/validate.cpp:1208` | `find_subject` | for | recognize a relation spanning two code inlines and the prose between them. | neighbour-read, *read* (three inlines in a row: a window of three) |
-| `src/beman/specgen/validate/validate.cpp:1346` | `audit_coverage` | range-for | scatter claim state and validated targets into per-kind sets. | pairing-claims, *guess* (the marker's reason) |
-| `src/beman/specgen/validate/validate.cpp:1348` | `audit_coverage` | range-for | scatter each claim's target or append its diagnostic. | pairing-claims, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:746` | `validate_document` | range-for | Formatted output, not a fold: nothing is accumulated and nothing is returned, so there is no verb to name here (mirrors the diagnostic print in generate\_command below). | effect-walk, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:1076` | `validate_paper` | range-for | formatted output, not a fold — nothing is accumulated and nothing is returned. | effect-walk, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:1145` | `emit_paper` | range-for | append with provenance; there is no single-range verb that tags each element with the input it came from while moving it. | effect-walk, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:1244` | `resolve_inherited` | range-for | each document resolves in place against its own baseline, which is a mutation, and every finding is reported. | effect-walk, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:1246` | `resolve_inherited` | range-for | the findings of one document, reported. | effect-walk, *read* |
-| `tools/specgen/main.cpp:1475` | `generate_command` | for | Two facts keep this a loop, not a fold\_left\_short: the index is load-bearing -- next() advances i from inside the body to consume an option's argument, which is the loop counter itself moving, not a read at another position (CODING\_RULES' zip tell) -- and --help is an early \*success\* exit, which no short-circuit-on-error fold expresses without blending two of the error taxonomy's four rows at one call site (decision expected-error-taxonomy). | text-cursor, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:1895` | `generate_command` | range-for | formatted output, not a fold. | effect-walk, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:1910` | `generate_command` | range-for | formatted output, not a fold. | effect-walk, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:1978` | `generate_command` | range-for | Formatted output, not a fold: nothing is accumulated and nothing is returned, so there is no verb to name here. `line: severity:`: the location is a line number the reader can actually find, not a byte offset, and the severity is each finding's own — notes and errors are not all printed as the literal word "warning". An Error here is counted, and fails the run once the wording is written (`build\_failures`). `diagnostic.file` is set only for a finding in a header the document follows (a `.syn` region's includes), where the main file's name would be the wrong one — which is also what already tells a paper's findings apart, with no per-document prefix needed. | text-cursor, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:2031` | `generate_command` | range-for | puts the documents back, a move in step with `built` rather than a fold. | position-as-element, *read* (a move in step with another sequence: zip) |
-| `tools/specgen/main.cpp:2093` | `generate_command` | range-for | formatted output, not a fold. | effect-walk, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:2218` | `dump_decls_command` | for | same index-load-bearing shape as generate\_command's identical loop above, and for the same reason -- next() advances i from inside the body. | text-cursor, *read* (the argument cursor; issue 450) |
-| `tools/specgen/main.cpp:2301` | `dump_decls_command` | range-for | Formatted output, not a fold: nothing is accumulated and nothing is returned, so there is no verb to name here (same shape as render's warning printer and generate's diagnostic printer above). | effect-walk, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:2318` | `import_command` | for | an option that takes a value consumes the next argument, so the index is the loop's state (as in the other commands' option loops). | text-cursor, *guess* (the marker's reason) |
-| `tools/specgen/main.cpp:2369` | `import_command` | range-for | formatted output, not a fold. | effect-walk, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:122` | `past_close` | for | a balanced-bracket scan; the depth is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:168` | `read_decl` | while | a cursor scan over a chain of primary expressions. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:176` | `read_decl` | while | a cursor scan over an id-expression. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:198` | `read_decl` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:205` | `read_decl` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:218` | `read_decl` | while | finds the first whole-word `operator` before any `(`. | text-cursor, *read* |
+| `src/beman/specgen/synopsis_check.cpp:246` | `read_decl` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:250` | `read_decl` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:266` | `read_decl` | for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:273` | `read_decl` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:286` | `read_decl` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:296` | `read_decl` | for | a word scan of the tail. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:332` | `read_decl` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:345` | `declarations` | for | a statement scan; the start and the depth are the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:413` | `disagreements` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:457` | `pair_elsewhere` | range-for | a fold over the levels, nearest first, whose state is the declarations still unpaired. | pairing-claims, *read* (a fold over levels whose state is what is still unpaired) |
+| `src/beman/specgen/synopsis_check.cpp:487` | `compare` | range-for | collects each pair's findings, in synopsis order. | effect-walk, *read* |
+| `src/beman/specgen/synopsis_check.cpp:496` | `compare` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:501` | `compare` | range-for | each class the member may come from, compared in turn. | effect-walk, *read* |
+| `src/beman/specgen/synopsis_check.cpp:507` | `compare` | range-for | keeps each distinct finding once. | effect-walk, *read* (distinct findings) |
+| `src/beman/specgen/synopsis_check.cpp:517` | `compare` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:568` | `patch` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:598` | `patch` | while | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:606` | `patch` | range-for | each paired declaration contributes its edits. | effect-walk, *read* |
+| `src/beman/specgen/synopsis_check.cpp:615` | `patch` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:618` | `patch` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:629` | `patch` | range-for | a scatter of edits into the text, which mutates it. | scatter, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:634` | `patch` | range-for | a sum over the edits that end at or before `old`. | effect-walk, *read* (a sum, by its own reason: a fold) |
+| `src/beman/specgen/synopsis_check.cpp:640` | `patch` | range-for | a cursor scan over the text; the position is the loop's state. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/synopsis_check.cpp:645` | `patch` | range-for | the same move for the line-break hints, which are offsets into the text too. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/validate/validate.cpp:496` | `ordinary_text_end` | while | find the start of the token preceding an apostrophe. | text-cursor, *read* |
+| `src/beman/specgen/validate/validate.cpp:503` | `ordinary_text_end` | while | consume a quoted literal including escaped bytes. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/validate/validate.cpp:522` | `identifier_runs` | while | a lexical scan retaining occurrence and qualifier context. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/validate/validate.cpp:532` | `identifier_runs` | while | consume this identifier run. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/validate/validate.cpp:536` | `identifier_runs` | while | find the following nonblank token. | text-cursor, *read* |
+| `src/beman/specgen/validate/validate.cpp:1093` | `normalized_expression` | while | identifier-aware normalization and variable-width binding substitution. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/validate/validate.cpp:1114` | `normalized_expression` | while | consume a complete identifier before substituting it. | text-cursor, *guess* (the marker's reason) |
+| `src/beman/specgen/validate/validate.cpp:1156` | `predicate_subject` | range-for | locate the sole top-level template-argument separator. | text-cursor, *read* |
+| `src/beman/specgen/validate/validate.cpp:1182` | `description_bindings` | range-for | collect local declarations with duplicate-name tracking. | effect-walk, *read* |
+| `src/beman/specgen/validate/validate.cpp:1209` | `find_subject` | for | recognize a relation spanning two code inlines and the prose between them. | neighbour-read, *read* (three inlines in a row: a window of three) |
+| `src/beman/specgen/validate/validate.cpp:1347` | `audit_coverage` | range-for | scatter claim state and validated targets into per-kind sets. | pairing-claims, *guess* (the marker's reason) |
+| `src/beman/specgen/validate/validate.cpp:1349` | `audit_coverage` | range-for | scatter each claim's target or append its diagnostic. | pairing-claims, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:747` | `validate_document` | range-for | Formatted output, not a fold: nothing is accumulated and nothing is returned, so there is no verb to name here (mirrors the diagnostic print in generate\_command below). | effect-walk, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:1077` | `validate_paper` | range-for | formatted output, not a fold — nothing is accumulated and nothing is returned. | effect-walk, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:1146` | `emit_paper` | range-for | append with provenance; there is no single-range verb that tags each element with the input it came from while moving it. | effect-walk, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:1245` | `resolve_inherited` | range-for | each document resolves in place against its own baseline, which is a mutation, and every finding is reported. | effect-walk, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:1247` | `resolve_inherited` | range-for | the findings of one document, reported. | effect-walk, *read* |
+| `tools/specgen/main.cpp:1476` | `generate_command` | for | Two facts keep this a loop, not a fold\_left\_short: the index is load-bearing -- next() advances i from inside the body to consume an option's argument, which is the loop counter itself moving, not a read at another position (CODING\_RULES' zip tell) -- and --help is an early \*success\* exit, which no short-circuit-on-error fold expresses without blending two of the error taxonomy's four rows at one call site (decision expected-error-taxonomy). | text-cursor, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:1896` | `generate_command` | range-for | formatted output, not a fold. | effect-walk, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:1911` | `generate_command` | range-for | formatted output, not a fold. | effect-walk, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:1977` | `generate_command` | range-for | Formatted output, not a fold: nothing is accumulated and nothing is returned, so there is no verb to name here. `line: severity:`: the location is a line number the reader can actually find, not a byte offset, and the severity is each finding's own — notes and errors are not all printed as the literal word "warning". An Error here is counted, and fails the run once the wording is written (`build\_failures`). `diagnostic.file` is set only for a finding in a header the document follows (a `.syn` region's includes), where the main file's name would be the wrong one — which is also what already tells a paper's findings apart, with no per-document prefix needed. | text-cursor, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:2029` | `generate_command` | range-for | puts the documents back, a move in step with `built` rather than a fold. | position-as-element, *read* (a move in step with another sequence: zip) |
+| `tools/specgen/main.cpp:2091` | `generate_command` | range-for | formatted output, not a fold. | effect-walk, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:2216` | `dump_decls_command` | for | same index-load-bearing shape as generate\_command's identical loop above, and for the same reason -- next() advances i from inside the body. | text-cursor, *read* (the argument cursor; issue 450) |
+| `tools/specgen/main.cpp:2299` | `dump_decls_command` | range-for | Formatted output, not a fold: nothing is accumulated and nothing is returned, so there is no verb to name here (same shape as render's warning printer and generate's diagnostic printer above). | effect-walk, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:2316` | `import_command` | for | an option that takes a value consumes the next argument, so the index is the loop's state (as in the other commands' option loops). | text-cursor, *guess* (the marker's reason) |
+| `tools/specgen/main.cpp:2367` | `import_command` | range-for | formatted output, not a fold. | effect-walk, *guess* (the marker's reason) |
 | `tools/split_inline/main.cpp:164` | `parse_arguments` | for | an option scan whose `next` advances the index from inside the body, the shape the driver's commands share. | text-cursor, *guess* (the marker's reason) |
 | `tools/tidy/specgen_census_check.cpp:545` | `CensusCheck::report_iota` | range-for | effect walk; one traversal per statement the range reaches, into the collector. | effect-walk, *guess* (the marker's reason) |
 | `tools/tidy/specgen_tidy_module.cpp:78` | `marked_at` | for | an upward unfold over the buffer's line structure with two early exits; there is no range of lines to fold until this loop manufactures it. | text-cursor, *read* (an upward walk over comment lines) |
+
+## Orphaned shapes
+
+Rows of `docs/plans/loop-expression-shapes.tsv` that name no site: the function gained or lost a site of that kind, and the rows after it want re-reading.
+
+| Kind | File | Function | Ordinal |
+| --- | --- | --- | --- |
+| iota | `src/beman/specgen/backend/draft_edit.cpp` | `place_item` | 1 |
+| iota | `src/beman/specgen/backend/draft_edit.cpp` | `place_item` | 2 |
+| iota | `src/beman/specgen/diff.cpp` | `append_merged_group` | 1 |
+| iota | `src/beman/specgen/diff.cpp` | `append_merged_line` | 1 |
+| iota | `src/beman/specgen/diff.cpp` | `settle_whitespace` | 1 |
+| iota | `src/beman/specgen/frontend/directive_sets.cpp` | `flattened_namespace` | 1 |
+| iota | `src/beman/specgen/frontend/directive_sets.cpp` | `flattened_namespace` | 2 |
+| iota | `src/beman/specgen/frontend/directive_sets.cpp` | `flattened_namespace` | 3 |
+| iota | `src/beman/specgen/frontend/draft_format.cpp` | `restore_expos_comments` | 1 |
+| iota | `src/beman/specgen/frontend/draft_format.cpp` | `restore_expos_comments` | 2 |
+| iota | `src/beman/specgen/frontend/draft_format.cpp` | `semicolons` | 1 |
+| iota | `src/beman/specgen/validate/validate.cpp` | `read_noexcept` | 1 |
+| iota | `tools/specgen/main.cpp` | `generate_command` | 1 |
+| loop | `src/beman/specgen/frontend/macro_spellings.cpp` | `specifier_macros` | 4 |
+| loop | `src/beman/specgen/frontend/qualifiers.cpp` | `declaration_namespace_name` | 1 |
+| loop | `src/beman/specgen/synopsis_check.cpp` | `folded` | 1 |
+| loop | `src/beman/specgen/synopsis_check.cpp` | `pair_up` | 1 |
+| neighbour | `src/beman/specgen/diff.cpp` | `append_merged_group` | 1 |
+| neighbour | `src/beman/specgen/diff.cpp` | `append_merged_line` | 1 |
+| neighbour | `src/beman/specgen/diff.cpp` | `settle_whitespace` | 1 |

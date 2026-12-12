@@ -239,7 +239,7 @@ std::map<const clang::Decl*, std::string> build_expos_set(const std::vector<clan
     const auto expos_members_of = [&](this const auto&            self,
                                       const clang::CXXRecordDecl* record) -> std::vector<ExposEntry> {
         std::vector<ExposEntry> out;
-        // substrate generic algorithm: a filter-map over one record's members
+        // substrate generic algorithm: effect walk: a filter-map over one record's members
         // that also descends -- the recursion is why this is a loop and not a
         // pipeline built in place.
         for (const RealRecordMember& member : real_record_members(record)) {
@@ -410,7 +410,7 @@ SpecifiedNamespaces build_specified_namespace_set(const std::vector<clang::Decl*
     // Every namespace in the translation unit, redeclarations included: the
     // marker may sit on any one of them, in any header this parse read.
     const auto visit = [&](this const auto& self, const clang::DeclContext* context) -> void {
-        // substrate generic algorithm: recursive descent over the decl tree,
+        // substrate generic algorithm: tree walk: recursive descent over the decl tree,
         // the same shape collect_top_level_decl walks; the recursion is the
         // algorithm and the loop only feeds it.
         for (const clang::Decl* child : context->decls()) {

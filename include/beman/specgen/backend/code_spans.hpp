@@ -56,7 +56,7 @@ std::string render_literal(const ir::CodeText& code,
     const std::string_view text = code.text;
     std::string            out;
     std::size_t            pos = from;
-    // substrate generic algorithm: the position-tracking walk again, over the
+    // substrate generic algorithm: cursor scan: the position-tracking walk again, over the
     // hint table inside one literal piece.
     for (; hint != code.hints.end() && (hint->at < to || (closed && hint->at == to)); ++hint) {
         if (hint->at < pos)
@@ -83,7 +83,7 @@ ir::Span span_with_hints(const ir::CodeText& code, const ir::Span& span, hint_cu
     std::size_t pos   = 0;
     if (holds)
         woven.payload.clear();
-    // substrate generic algorithm: the same walk, over the hints inside one span.
+    // substrate generic algorithm: effect walk: the same walk, over the hints inside one span.
     for (; hint != code.hints.end() && hint->at < span.end; ++hint) {
         if (!holds || hint->at <= span.begin)
             continue;
@@ -116,7 +116,7 @@ std::string render_slice(const ir::CodeText&                    code,
                          WriteHint&&                            write_hint) {
     std::string out;
     std::size_t pos = from;
-    // substrate generic algorithm: a position-tracking left-to-right walk
+    // substrate generic algorithm: cursor scan: a position-tracking left-to-right walk
     // over a sorted, non-overlapping span table is the array-substitution
     // primitive itself, not a fold in disguise -- there is no smaller unit
     // to fold over.
@@ -217,7 +217,7 @@ std::string render_code_spans(const ir::CodeText& code,
     std::size_t pos  = 0;
     auto        next = code.spans.begin();
     auto        hint = code.hints.begin();
-    // substrate generic algorithm: the same position-tracking walk one level
+    // substrate generic algorithm: cursor scan: the same position-tracking walk one level
     // up, over the change-run table, each run bracketing a slice of the span
     // walk below it.
     for (const auto& run : code.changes) {

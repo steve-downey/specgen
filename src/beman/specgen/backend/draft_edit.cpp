@@ -53,10 +53,10 @@ std::vector<Token> tokens_of(const ir::CodeText& code) {
     const std::string& text = code.text;
     auto               span = code.spans.begin();
     std::size_t        i    = 0;
-    // substrate generic algorithm: a scan whose step is a span, a word or a
+    // substrate generic algorithm: cursor scan: a scan whose step is a span, a word or a
     // character; the position and the next span are its state.
     while (i < text.size()) {
-        // substrate generic algorithm: skips the spans the scan has passed.
+        // substrate generic algorithm: cursor scan: skips the spans the scan has passed.
         while (span != code.spans.end() && span->begin < i)
             ++span;
         if (span != code.spans.end() && span->begin == i && span->end > i) {
@@ -70,7 +70,7 @@ std::vector<Token> tokens_of(const ir::CodeText& code) {
         }
         std::size_t end = i + 1;
         if (is_identifier_char(text[i])) {
-            // substrate generic algorithm: a cursor scan over a word.
+            // substrate generic algorithm: cursor scan over a word.
             while (end < text.size() && is_identifier_char(text[end]) &&
                    (span == code.spans.end() || end < span->begin))
                 ++end;
@@ -106,7 +106,7 @@ std::optional<std::string>
 listing_text(const ir::CodeText& code, std::size_t begin, std::size_t end, bool fold = true) {
     std::string out;
     std::size_t pos = begin;
-    // substrate generic algorithm: the position-tracking span walk of
+    // substrate generic algorithm: cursor scan: the position-tracking span walk of
     // code_spans.hpp, over one slice.
     for (const ir::Span& span : code.spans) {
         if (span.end <= begin || span.begin >= end)
@@ -121,7 +121,7 @@ listing_text(const ir::CodeText& code, std::size_t begin, std::size_t end, bool 
     if (!fold)
         return out;
     std::string folded;
-    // substrate generic algorithm: folds each run of whitespace that holds a
+    // substrate generic algorithm: cursor scan: folds each run of whitespace that holds a
     // line break to one space, and keeps the rest as written.
     for (std::size_t i = 0; i < out.size();) {
         if (!is_space(out[i])) {
@@ -129,7 +129,7 @@ listing_text(const ir::CodeText& code, std::size_t begin, std::size_t end, bool 
             continue;
         }
         std::size_t j = i;
-        // substrate generic algorithm: a cursor scan over a run of whitespace.
+        // substrate generic algorithm: cursor scan over a run of whitespace.
         while (j < out.size() && is_space(out[j]))
             ++j;
         const std::string_view run = std::string_view(out).substr(i, j - i);
@@ -208,7 +208,7 @@ std::vector<Unit> units_of(const ir::CodeText& code, const std::vector<Token>& t
     std::vector<Unit> out;
     std::size_t       first = 0;
     bool              ended = false;
-    // substrate generic algorithm: a scan that cuts the token sequence at the
+    // substrate generic algorithm: cursor scan: a scan that cuts the token sequence at the
     // first line break after each declaration's end.
     for (std::size_t i = 0; i < tokens.size(); ++i) {
         if (ended && std::string_view(code.text)
@@ -275,13 +275,13 @@ CodeScript code_script(const ir::CodeText&       draft,
     };
 
     const auto units = diff::edit_script(du, pu, same_unit);
-    // substrate generic algorithm: an effect per run of kept, or of changed,
+    // substrate generic algorithm: effect walk: an effect per run of kept, or of changed,
     // declarations; a changed run is aligned again by likeness.
     for (const auto run : units | std::views::chunk_by([](const diff::Edit& x, const diff::Edit& y) {
                               return (x.op == diff::Op::Keep) == (y.op == diff::Op::Keep);
                           })) {
         if (run.front().op == diff::Op::Keep) {
-            // substrate generic algorithm: an effect per kept declaration.
+            // substrate generic algorithm: effect walk: an effect per kept declaration.
             for (const diff::Edit& e : run)
                 whole(diff::Op::Keep, du[e.a].last - du[e.a].first);
             continue;
@@ -344,7 +344,7 @@ void place_code(const ir::CodeText& draft, const ir::CodeText& paper_code, const
     };
 
     std::size_t k = 0;
-    // substrate generic algorithm: each maximal run of the script's changes
+    // substrate generic algorithm: cursor scan: each maximal run of the script's changes
     // becomes one edit; the position in the script is the loop's state.
     while (k < script.size()) {
         if (script[k].op == diff::Op::Keep) {
@@ -352,7 +352,7 @@ void place_code(const ir::CodeText& draft, const ir::CodeText& paper_code, const
             continue;
         }
         const std::size_t run_begin = k++;
-        // substrate generic algorithm: a cursor scan to the end of the run,
+        // substrate generic algorithm: cursor scan to the end of the run,
         // which ends where a declaration of its own begins.
         while (k < script.size() && script[k].op != diff::Op::Keep && !aligned.breaks[k])
             ++k;
@@ -454,7 +454,7 @@ std::optional<int> rsec_level(const ir::NodeOrigin& origin, Collector& out);
 std::string draft_layout(std::string_view latex) {
     std::string out;
     bool        in_code = false;
-    // substrate generic algorithm: a line-by-line rewrite whose state is
+    // substrate generic algorithm: effect walk: a line-by-line rewrite whose state is
     // whether the line is inside a code block.
     for (const auto part : latex | std::views::split('\n')) {
         const std::string_view line(part.begin(), part.end());
@@ -464,7 +464,7 @@ std::string draft_layout(std::string_view latex) {
             out += line;
         } else {
             int depth = 0;
-            // substrate generic algorithm: a scan of one line that copies it,
+            // substrate generic algorithm: cursor scan: a scan of one line that copies it,
             // breaking it after each sentence; the brace depth is its state.
             for (std::size_t i = 0; i < line.size(); ++i) {
                 const char c = line[i];
@@ -513,7 +513,7 @@ std::vector<std::string_view> numbered_paragraphs(std::string_view text) {
     std::vector<std::string_view> out;
     std::size_t                   from = 0;
     std::size_t                   at   = 0;
-    // substrate generic algorithm: a scan for each line that is `\pnum`.
+    // substrate generic algorithm: cursor scan: a scan for each line that is `\pnum`.
     while ((at = text.find("\\pnum\n", at)) != std::string_view::npos) {
         if (at == 0 || text[at - 1] == '\n') {
             if (at > from)
@@ -532,7 +532,7 @@ std::pair<std::string, std::vector<std::size_t>> normalized(std::string_view tex
     std::string              out;
     std::vector<std::size_t> from;
     bool                     space = false;
-    // substrate generic algorithm: a scan that copies the text, folding each
+    // substrate generic algorithm: cursor scan: a scan that copies the text, folding each
     // run of whitespace; whether one is pending is its state.
     for (std::size_t i = 0; i < text.size(); ++i) {
         if (std::isspace(static_cast<unsigned char>(text[i])) != 0) {
@@ -581,14 +581,14 @@ void place_paragraph(std::string_view   source,
     // Where each of the draft's lines is in the source: [begin, end).
     std::vector<std::pair<std::size_t, std::size_t>> where;
     std::size_t                                      at = 0;
-    // substrate generic algorithm: each line's place, one after the other.
+    // substrate generic algorithm: effect walk: each line's place, one after the other.
     for (const std::string& line : starts) {
         where.emplace_back(from[at], from[at + line.size() - 1] + 1);
         at += line.size() + 1;
     }
     const auto  script = diff::edit_script(was, is);
     std::size_t k      = 0;
-    // substrate generic algorithm: each maximal run of the script's changes
+    // substrate generic algorithm: cursor scan: each maximal run of the script's changes
     // becomes one edit; the position in the script is the loop's state.
     while (k < script.size()) {
         if (script[k].op == diff::Op::Keep) {
@@ -596,7 +596,7 @@ void place_paragraph(std::string_view   source,
             continue;
         }
         const std::size_t first = k;
-        // substrate generic algorithm: a cursor scan to the end of the run.
+        // substrate generic algorithm: cursor scan to the end of the run.
         while (k < script.size() && script[k].op != diff::Op::Keep)
             ++k;
         const std::span<const diff::Edit> run(script.data() + first, k - first);
@@ -611,7 +611,7 @@ void place_paragraph(std::string_view   source,
             std::size_t end   = where[deleted.back()].second;
             if (added.empty()) {
                 // A line that goes takes its line break, or the space after it.
-                // substrate generic algorithm: a cursor scan over trailing spaces.
+                // substrate generic algorithm: cursor scan over trailing spaces.
                 while (end < source.size() && source[end] == ' ')
                     ++end;
                 if (end < source.size() && source[end] == '\n' && (begin == 0 || source[begin - 1] == '\n'))
@@ -656,7 +656,7 @@ void place_description(const ir::SpecItem& draft,
         return;
     }
     std::size_t offset = range->begin;
-    // substrate generic algorithm: each numbered paragraph, kept or replaced in place.
+    // substrate generic algorithm: effect walk: each numbered paragraph, kept or replaced in place.
     for (std::size_t k = 0; k < lines.size(); ++k) {
         if (mine[k] != before[k])
             place_paragraph(lines[k], offset, before[k], mine[k], range->file, out);
@@ -686,7 +686,7 @@ bool place_added(
 // Where the `%` comment lines directly above `begin` start: the comment the
 // draft wrote over a node, with no blank line between, belongs to it.
 std::size_t attached_comment(std::string_view text, std::size_t begin) {
-    // substrate generic algorithm: a search back, one line at a time, over the
+    // substrate generic algorithm: awaiting rewrite: a search back, one line at a time, over the
     // comment lines directly above.
     while (begin > 0 && text[begin - 1] == '\n') {
         const std::size_t previous = begin >= 2 ? text.rfind('\n', begin - 2) : std::string_view::npos;
@@ -793,7 +793,7 @@ std::vector<std::optional<std::size_t>> pair_nodes(const std::vector<ir::Node>& 
     const auto                              claim_best = [&](std::size_t p, auto&& score, double minimum) {
         std::optional<std::size_t> best;
         double                     best_score = 0.0;
-        // substrate generic algorithm: an argmax over the unclaimed draft
+        // substrate generic algorithm: awaiting rewrite: an argmax over the unclaimed draft
         // nodes, the first of equals, which writes the claim table.
         for (std::size_t d = 0; d < draft.size(); ++d) {
             if (claimed[d])
@@ -809,10 +809,10 @@ std::vector<std::optional<std::size_t>> pair_nodes(const std::vector<ir::Node>& 
             out[p]         = best;
         }
     };
-    // substrate generic algorithm: each paper node claims its draft node, in
+    // substrate generic algorithm: awaiting rewrite: each paper node claims its draft node, in
     // two passes so that a pairing by name is never lost to one by reading.
     for (int pass = 0; pass < 2; ++pass) {
-        // substrate generic algorithm: the paper nodes still unpaired, in order.
+        // substrate generic algorithm: awaiting rewrite: the paper nodes still unpaired, in order.
         for (std::size_t p = 0; p < paper.size(); ++p) {
             if (out[p])
                 continue;
@@ -938,12 +938,12 @@ void place_item(const ir::SpecItem& draft, const ir::SpecItem& paper, const std:
         paper.decl.signatures, draft.decl.signatures, [](const ir::CodeText& p, const ir::CodeText& d) {
             return std::optional(alike(d, p));
         });
-    // substrate generic algorithm: an effect per pair, its code placed.
+    // substrate generic algorithm: effect walk: an effect per pair, its code placed.
     for (const auto& [p, d] : matching.pairs)
         place_code(draft.decl.signatures[d], paper.decl.signatures[p], here, out);
     // A declaration the paper adds goes after the draft's declaration that the
     // one before it claimed, or before the first one claimed.
-    // substrate generic algorithm: an effect per added declaration.
+    // substrate generic algorithm: effect walk: an effect per added declaration.
     for (const std::size_t p : matching.only_a) {
         const auto later = std::ranges::upper_bound(matching.pairs, p, {}, [](const auto& m) { return m.first; });
         const ir::CodeText* after =
@@ -953,7 +953,7 @@ void place_item(const ir::SpecItem& draft, const ir::SpecItem& paper, const std:
             out.error(here, "the paper adds a declaration to this item, which cannot be placed in the draft's source");
     }
     // A declaration the paper removes goes with its lines.
-    // substrate generic algorithm: an effect per draft declaration no paper one claimed.
+    // substrate generic algorithm: effect walk: an effect per draft declaration no paper one claimed.
     for (const std::size_t d : matching.only_b) {
         if (const auto lines = declaration_lines(draft.decl.signatures[d], out))
             out.edits[lines->file].push_back({lines->begin, lines->end, {}});
@@ -1002,17 +1002,17 @@ void place_nodes(const std::vector<ir::Node>& draft,
     // node before it pairs with, or, for one ahead of every pair, before the
     // first paired node.
     const auto anchor_for = [&](std::size_t p) -> std::pair<ir::NodeOrigin, bool> {
-        // substrate generic algorithm: a search back for the nearest pair.
+        // substrate generic algorithm: awaiting rewrite: a search back for the nearest pair.
         for (std::size_t q = p; q-- > 0;)
             if (pairs[q])
                 return {origin_of(draft[*pairs[q]]), false};
-        // substrate generic algorithm: a search forward for the nearest pair.
+        // substrate generic algorithm: awaiting rewrite: a search forward for the nearest pair.
         for (std::size_t q = p + 1; q < paper.size(); ++q)
             if (pairs[q])
                 return {origin_of(draft[*pairs[q]]), true};
         return {};
     };
-    // substrate generic algorithm: each paper node, placed against its pair.
+    // substrate generic algorithm: effect walk: each paper node, placed against its pair.
     for (std::size_t p = 0; p < paper.size(); ++p) {
         if (!pairs[p]) {
             const auto [anchor, before] = anchor_for(p);
@@ -1025,7 +1025,7 @@ void place_nodes(const std::vector<ir::Node>& draft,
         used[*pairs[p]] = true;
         place_node(draft[*pairs[p]], paper[p], where, out);
     }
-    // substrate generic algorithm: what the paper does not have of the draft's.
+    // substrate generic algorithm: effect walk: what the paper does not have of the draft's.
     for (std::size_t d = 0; d < draft.size(); ++d)
         if (!used[d] && !place_removed(origin_of(draft[d]), out))
             out.error(where,
@@ -1036,7 +1036,7 @@ void place_nodes(const std::vector<ir::Node>& draft,
 Plan finish(std::map<std::string, std::vector<Edit>> edits, std::vector<Finding> findings) {
     Plan plan;
     plan.findings = std::move(findings);
-    // substrate generic algorithm: each file's edits, sorted and made distinct.
+    // substrate generic algorithm: effect walk: each file's edits, sorted and made distinct.
     for (auto& [file, list] : edits) {
         std::ranges::sort(list, {}, [](const Edit& e) { return std::pair{e.begin, e.end}; });
         list.erase(std::ranges::unique(list).begin(), list.end());
@@ -1053,7 +1053,7 @@ Plan plan(const ir::Document& draft, const ir::Document& paper, Reader read) {
     // The draft is subclauses, so only the paper's subclauses have a place in
     // it. Anything the paper has outside every one is left out, and said so.
     std::vector<ir::Node> sections;
-    // substrate generic algorithm: a partition that reports one side.
+    // substrate generic algorithm: effect walk: a partition that reports one side.
     for (const ir::Node& node : paper.nodes) {
         if (std::holds_alternative<ir::Section>(node))
             sections.push_back(node);
@@ -1070,10 +1070,10 @@ Plan plan(const ir::Document& draft, const ir::Document& paper, Reader read) {
 Plan merge(std::vector<Plan> plans) {
     std::map<std::string, std::vector<Edit>> edits;
     std::vector<Finding>                     findings;
-    // substrate generic algorithm: gathers every plan's edits by file.
+    // substrate generic algorithm: effect walk: gathers every plan's edits by file.
     for (Plan& one : plans) {
         findings.append_range(std::move(one.findings));
-        // substrate generic algorithm: the same gathering, one plan's files.
+        // substrate generic algorithm: effect walk: the same gathering, one plan's files.
         for (FileEdits& file : one.files)
             edits[file.file].append_range(std::move(file.edits));
     }
@@ -1085,7 +1085,7 @@ std::expected<std::string, std::string> apply(std::string_view text, std::span<c
     std::ranges::stable_sort(sorted, {}, [](const Edit& e) { return std::pair{e.begin, e.end}; });
     std::string out;
     std::size_t pos = 0;
-    // substrate generic algorithm: copies the text between the edits, each in place.
+    // substrate generic algorithm: effect walk: copies the text between the edits, each in place.
     for (const Edit& edit : sorted) {
         if (edit.begin < pos || edit.end < edit.begin || edit.end > text.size())
             return std::unexpected(

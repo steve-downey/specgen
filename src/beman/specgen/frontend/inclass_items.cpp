@@ -184,7 +184,7 @@ void collect_inclass_items(const clang::CXXRecordDecl*                          
     // worse than this loop, the same call extract_synopsis's docblock-comment
     // walk makes.
     bool previous_was_routed_alias = false;
-    // substrate generic algorithm: the alias adjacency state is part of this filter-map.
+    // substrate generic algorithm: effect walk: the alias adjacency state is part of this filter-map.
     for (const clang::Decl* member : record->decls()) {
         const DeclarationTrace trace("attaching the description of", member, cc.sm);
         if (const auto* alias = llvm::dyn_cast<clang::TypeAliasDecl>(member)) {

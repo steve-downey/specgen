@@ -139,7 +139,7 @@ SpecifiedMacros collect_specified_macros(const clang::Preprocessor&  pp,
         macro.file = diagnostic_file_name(sm, file);
         out.macros.push_back(std::move(macro));
     };
-    // substrate generic algorithm: a filter over the record's entities.
+    // substrate generic algorithm: effect walk: a filter over the record's entities.
     for (const clang::PreprocessedEntity* entity : *record)
         if (const auto* def = llvm::dyn_cast_if_present<clang::MacroDefinitionRecord>(entity))
             read_one(def);

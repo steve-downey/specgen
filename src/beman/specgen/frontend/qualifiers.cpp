@@ -260,7 +260,7 @@ class MarkedUseFinder : public clang::RecursiveASTVisitor<MarkedUseFinder> {
         if (expr != nullptr) {
             // A dependent variable-template-id retains lookup candidates
             // rather than becoming a DeclRefExpr until instantiation.
-            for (clang::NamedDecl* candidate : expr->decls()) { // substrate generic algorithm
+            for (clang::NamedDecl* candidate : expr->decls()) { // substrate generic algorithm: effect walk
                 add(candidate, expr->getNameInfo().getSourceRange(), expr->getQualifierLoc());
             }
         }
@@ -445,7 +445,7 @@ void drop_edits_inside_expos_qualifiers(std::vector<std::pair<unsigned, unsigned
 
 std::optional<std::string> qualifier_namespace_name(clang::NestedNameSpecifier qualifier) {
     std::vector<std::string> parts;
-    // substrate generic algorithm: each qualifier only yields its own prefix,
+    // substrate generic algorithm: tree walk: each qualifier only yields its own prefix,
     // so the sequence of parts does not exist until this walk produces it --
     // an unfold over a linked structure, not a fold over a range that is
     // already there to iterate.

@@ -63,7 +63,7 @@ std::expected<InterleaveResult, BuildFailure> collect_interleaved(std::string_vi
     // std::vector<Decl*>::iterator pair with no range object of its own;
     // std::ranges::subrange gives it one.
     std::vector<clang::Decl*> decls;
-    // substrate generic algorithm: a for_each-shaped walk driving
+    // substrate generic algorithm: tree walk: a for_each-shaped walk driving
     // collect_top_level_decl's side effect (recursively appending to
     // `decls`), not a transform building a fresh container -- this tree
     // declines ranges::for_each as a costume for a loop with a side effect
@@ -86,7 +86,7 @@ std::expected<InterleaveResult, BuildFailure> collect_interleaved(std::string_vi
         }
     };
     collect_comments(doc.main());
-    // substrate generic algorithm: a for_each-shaped walk driving
+    // substrate generic algorithm: effect walk: a for_each-shaped walk driving
     // collect_comments' side effect over the followed files.
     for (const DocumentFiles::Part& part : doc.parts())
         collect_comments(part.file);

@@ -740,7 +740,7 @@ validate_document(const ir::Document& document, bool enabled, bool warnings_as_e
         return {};
     const validate::Diagnostics findings = validate::validate(document);
     if (!any_fails_run(findings, warnings_as_errors)) {
-        // substrate generic algorithm
+        // substrate generic algorithm: effect walk
         // Formatted output, not a fold: nothing is accumulated and nothing is
         // returned, so there is no verb to name here (mirrors the diagnostic
         // print in generate_command below).
@@ -1072,7 +1072,7 @@ std::expected<void, std::string> validate_paper(const std::vector<std::string>& 
 
     if (findings.errors)
         return std::unexpected(findings.lines | std::views::join_with('\n') | std::ranges::to<std::string>());
-    // substrate generic algorithm: formatted output, not a fold — nothing is
+    // substrate generic algorithm: effect walk: formatted output, not a fold — nothing is
     // accumulated and nothing is returned.
     for (const std::string& line : findings.lines)
         std::println(stderr, "{}", line);
@@ -1140,7 +1140,7 @@ std::expected<Written, std::string> emit_paper(const std::vector<std::string>&  
                                     error.root_unnamed ? "; name it with --root (one per document, in order)" : "");
                             })
                             .transform([&](std::vector<fragments::Fragment> split_pieces) {
-                                // substrate generic algorithm: append with provenance;
+                                // substrate generic algorithm: effect walk: append with provenance;
                                 // there is no single-range verb that tags each element
                                 // with the input it came from while moving it.
                                 for (fragments::Fragment& piece : split_pieces)
@@ -1240,10 +1240,10 @@ std::expected<void, std::string> resolve_inherited(std::span<ir::Document>      
                                            std::get<0>(*waiting.begin())));
     }
     std::vector<std::string> errors;
-    // substrate generic algorithm: each document resolves in place against its
+    // substrate generic algorithm: effect walk: each document resolves in place against its
     // own baseline, which is a mutation, and every finding is reported.
     for (const auto& [label, document, baseline] : std::views::zip(labels, documents, baselines))
-        // substrate generic algorithm: the findings of one document, reported.
+        // substrate generic algorithm: effect walk: the findings of one document, reported.
         for (const inherit::Diagnostic& finding : inherit::resolve(document, baseline)) {
             std::string line = std::format("specgen: {}: {}: {}{}{}",
                                            label,
@@ -1465,7 +1465,7 @@ int generate_command(const std::vector<std::string>& args) {
     // one of them -- it names where either mode's single output goes.
     std::string wording_flag;
 
-    // substrate generic algorithm
+    // substrate generic algorithm: cursor scan
     // Two facts keep this a loop, not a fold_left_short: the index is
     // load-bearing -- next() advances i from inside the body to consume an
     // option's argument, which is the loop counter itself moving, not a read
@@ -1892,7 +1892,7 @@ int generate_command(const std::vector<std::string>& args) {
                                                                  std::ranges::to<std::vector<std::string>>();
                 beman::specgen::draft_import::TreeResult imported =
                     beman::specgen::draft_import::import_from_directory(directory, names);
-                // substrate generic algorithm: formatted output, not a fold.
+                // substrate generic algorithm: effect walk: formatted output, not a fold.
                 for (const auto& diagnostic : imported.diagnostics) {
                     std::println(stderr,
                                  "specgen: {}: {}{}{}",
@@ -1907,7 +1907,7 @@ int generate_command(const std::vector<std::string>& args) {
                         return diagnostic.severity == beman::specgen::Severity::Error;
                     }))
                     return std::unexpected(std::format("specgen: --baseline-draft: cannot read '{}'", directory));
-                // substrate generic algorithm: formatted output, not a fold.
+                // substrate generic algorithm: effect walk: formatted output, not a fold.
                 for (const std::string& name : imported.missing)
                     std::println(
                         stderr, "specgen: '{}' is not in the draft at {}; its wording is new", name, directory);
@@ -1958,7 +1958,7 @@ int generate_command(const std::vector<std::string>& args) {
                         return std::format("specgen: {}", failure.message);
                     })
                     .transform([&](frontend::DocumentBuild one) {
-                        // substrate generic algorithm
+                        // substrate generic algorithm: cursor scan
                         // Formatted output, not a fold: nothing is accumulated
                         // and nothing is returned, so there is no verb to name
                         // here.
@@ -2024,7 +2024,7 @@ int generate_command(const std::vector<std::string>& args) {
                             emit_ir && inherit_documents.empty()
                                 ? std::expected<void, std::string>{}
                                 : resolve_inherited(parsed, inherit_documents, headers, wording.warnings_as_errors);
-                        // substrate generic algorithm: puts the documents back, a move
+                        // substrate generic algorithm: awaiting rewrite: puts the documents back, a move
                         // in step with `built` rather than a fold.
                         for (auto&& [one, document] : std::views::zip(built, parsed))
                             one.result.document = std::move(document);
@@ -2087,7 +2087,7 @@ int generate_command(const std::vector<std::string>& args) {
                                     std::get<0>(pair), std::get<1>(pair).result.document, read_all);
                             }) |
                             std::ranges::to<std::vector>());
-                        // substrate generic algorithm: formatted output, not a fold.
+                        // substrate generic algorithm: effect walk: formatted output, not a fold.
                         for (const draft_edit::Finding& finding : plan.findings)
                             std::println(stderr,
                                          "specgen: {}: {}: {}",
@@ -2210,7 +2210,7 @@ int dump_decls_command(const std::vector<std::string>& args) {
     std::string              compile_commands_dir;
     bool                     no_compile_commands = false;
 
-    // substrate generic algorithm: same index-load-bearing shape as
+    // substrate generic algorithm: cursor scan: same index-load-bearing shape as
     // generate_command's identical loop above, and for the same reason --
     // next() advances i from inside the body.
     for (std::size_t i = 0; i < head.size(); ++i) {
@@ -2292,7 +2292,7 @@ int dump_decls_command(const std::vector<std::string>& args) {
                      "incomplete or wrong",
                      header);
 
-    // substrate generic algorithm
+    // substrate generic algorithm: effect walk
     // Formatted output, not a fold: nothing is accumulated and nothing is
     // returned, so there is no verb to name here (same shape as render's
     // warning printer and generate's diagnostic printer above).
@@ -2310,7 +2310,7 @@ int import_command(const std::vector<std::string>& args) {
     std::string              file;
     std::string              output;
     std::vector<std::string> sections;
-    // substrate generic algorithm: an option that takes a value consumes the
+    // substrate generic algorithm: cursor scan: an option that takes a value consumes the
     // next argument, so the index is the loop's state (as in the other
     // commands' option loops).
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -2363,7 +2363,7 @@ int import_command(const std::vector<std::string>& args) {
     const bool failed = std::ranges::any_of(imported.diagnostics, [](const auto& diagnostic) {
         return diagnostic.severity == beman::specgen::Severity::Error;
     });
-    // substrate generic algorithm: formatted output, not a fold.
+    // substrate generic algorithm: effect walk: formatted output, not a fold.
     for (const auto& diagnostic : imported.diagnostics) {
         std::println(stderr,
                      "specgen: {}: {}{}{}",

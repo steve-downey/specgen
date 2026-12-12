@@ -73,13 +73,13 @@ class DocumentFiles {
     // which is what a diagnostic has to name: a line number in the virtual
     // concatenation is a line in no file anyone can open.
     std::pair<clang::FileID, unsigned> locate(unsigned document_offset) const {
-        // substrate generic algorithm: a linear scan over the parts, which are
+        // substrate generic algorithm: cursor scan: a linear scan over the parts, which are
         // sorted and few -- one per include inside the region.
         for (const Part& part : parts_)
             if (document_offset >= part.base && document_offset < part.base + part.size)
                 return {part.file, document_offset - part.base};
         unsigned shift = 0;
-        // substrate generic algorithm: the same running sum inserted_before
+        // substrate generic algorithm: cursor scan: the same running sum inserted_before
         // makes, stopping where this offset sits rather than at a bound
         // computed in advance.
         for (const Part& part : parts_) {
@@ -94,7 +94,7 @@ class DocumentFiles {
     // How much followed content sits before a main-file offset.
     unsigned inserted_before(unsigned main_offset) const {
         unsigned shift = 0;
-        // substrate generic algorithm: a running sum over the parts that
+        // substrate generic algorithm: cursor scan: a running sum over the parts that
         // precede this offset, which are a prefix -- parts_ is sorted by
         // include_offset.
         for (const Part& part : parts_) {

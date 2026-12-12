@@ -36,7 +36,7 @@ Matching best_first_matching(const A& a, const B& b, Score score) {
         double      score;
     };
     std::vector<Candidate> candidates;
-    // substrate generic algorithm: implements the matching; every pair that can be one, scored.
+    // substrate generic algorithm: implements best_first_matching: every pair that can be one, scored.
     for (const auto& [x, y] : std::views::cartesian_product(std::views::enumerate(a), std::views::enumerate(b))) {
         const auto& [i, from_a] = x;
         const auto& [j, from_b] = y;
@@ -48,7 +48,7 @@ Matching best_first_matching(const A& a, const B& b, Score score) {
     std::vector<bool> took_a(std::ranges::size(a), false);
     std::vector<bool> took_b(std::ranges::size(b), false);
     Matching          out;
-    // substrate generic algorithm: implements the matching; a scatter into both claim tables.
+    // substrate generic algorithm: implements best_first_matching: a scatter into both claim tables.
     for (const Candidate& c : candidates) {
         if (took_a[c.a] || took_b[c.b])
             continue;

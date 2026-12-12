@@ -78,11 +78,11 @@ struct Blanked {
 Blanked blank_text(std::string_view text) {
     Blanked      out{std::string(text), {}};
     std::string& w = out.text;
-    // substrate generic algorithm: a scan over the characters that rewrites the
+    // substrate generic algorithm: cursor scan: a scan over the characters that rewrites the
     // copy in place; the position is the loop's state.
     for (std::size_t i = 0; i < w.size(); ++i) {
         if (w[i] == '/' && i + 1 < w.size() && w[i + 1] == '/') {
-            // substrate generic algorithm: a cursor scan to the end of the line.
+            // substrate generic algorithm: cursor scan to the end of the line.
             while (i < w.size() && w[i] != '\n')
                 w[i++] = ' ';
         } else if (w[i] == '@') {
@@ -95,10 +95,10 @@ Blanked blank_text(std::string_view text) {
             i = close;
         }
     }
-    // substrate generic algorithm: blanks each access label, which mutates the copy.
+    // substrate generic algorithm: effect walk: blanks each access label, which mutates the copy.
     for (const std::string_view label : {"public:", "private:", "protected:"}) {
         std::size_t at = 0;
-        // substrate generic algorithm: a search resumed after each hit.
+        // substrate generic algorithm: cursor scan: a search resumed after each hit.
         while ((at = w.find(label, at)) != std::string::npos) {
             std::ranges::fill_n(w.begin() + static_cast<std::ptrdiff_t>(at), label.size(), ' ');
             at += label.size();
@@ -118,7 +118,7 @@ std::size_t skip_space(std::string_view s, std::size_t i) {
 // The offset just past the bracket that closes the one at `open`, or npos.
 std::size_t past_close(std::string_view s, std::size_t open, char left, char right) {
     int depth = 0;
-    // substrate generic algorithm: a balanced-bracket scan; the depth is the loop's state.
+    // substrate generic algorithm: cursor scan: a balanced-bracket scan; the depth is the loop's state.
     for (std::size_t i = open; i < s.size(); ++i) {
         if (s[i] == left)
             ++depth;
@@ -164,7 +164,7 @@ std::optional<Decl> read_decl(std::string_view                                  
     // an id-expression, and the declaration begins where the chain ends.
     if (starts_with_word(w, at, "requires")) {
         std::size_t k = skip_space(w, at + 8);
-        // substrate generic algorithm: a cursor scan over a chain of primary expressions.
+        // substrate generic algorithm: cursor scan over a chain of primary expressions.
         while (k < end) {
             if (w[k] == '(') {
                 const std::size_t closed = past_close(w, k, '(', ')');
@@ -172,7 +172,7 @@ std::optional<Decl> read_decl(std::string_view                                  
                     return std::nullopt;
                 k = closed;
             } else {
-                // substrate generic algorithm: a cursor scan over an id-expression.
+                // substrate generic algorithm: cursor scan over an id-expression.
                 while (k < end && (is_identifier_char(w[k]) || w[k] == ':'))
                     ++k;
                 if (k < end && w[k] == '<') {
@@ -194,14 +194,14 @@ std::optional<Decl> read_decl(std::string_view                                  
     }
     d.head_end = at;
     // Not a function: an alias, an assertion, a class head, or a friend class.
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
     for (const std::string_view skipped :
          {"using", "typedef", "static_assert", "namespace", "enum", "struct", "class", "union"})
         if (starts_with_word(w, at, skipped))
             return std::nullopt;
     if (starts_with_word(w, at, "friend")) {
         const std::size_t next = skip_space(w, at + 6);
-        // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+        // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
         for (const std::string_view kind : {"class", "struct", "union"})
             if (starts_with_word(w, next, kind))
                 return std::nullopt;
@@ -214,7 +214,7 @@ std::optional<Decl> read_decl(std::string_view                                  
     if (const std::size_t op =
             [&] {
                 std::size_t pos = at;
-                // substrate generic algorithm: finds the first whole-word `operator` before any `(`.
+                // substrate generic algorithm: cursor scan: finds the first whole-word `operator` before any `(`.
                 while (pos < end) {
                     if (w[pos] == '(')
                         return std::string_view::npos;
@@ -242,11 +242,11 @@ std::optional<Decl> read_decl(std::string_view                                  
         if (open == std::string_view::npos || open >= end)
             return std::nullopt;
         std::size_t k = open;
-        // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+        // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
         while (k > at && std::isspace(static_cast<unsigned char>(w[k - 1])) != 0)
             --k;
         std::size_t e = k;
-        // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+        // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
         while (k > at && (is_identifier_char(w[k - 1]) || w[k - 1] == '~'))
             --k;
         if (k == e)
@@ -262,14 +262,14 @@ std::optional<Decl> read_decl(std::string_view                                  
         return std::nullopt;
 
     // The decl-specifier words before the name.
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
     for (std::size_t i = at; i < name_begin;) {
         if (!is_identifier_char(w[i])) {
             ++i;
             continue;
         }
         std::size_t j = i;
-        // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+        // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
         while (j < name_begin && is_identifier_char(w[j]))
             ++j;
         Decl::Word word{std::string(w.substr(i, j - i)), i, j};
@@ -282,7 +282,7 @@ std::optional<Decl> read_decl(std::string_view                                  
         d.prefix.push_back(word);
         i = j;
     }
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
     for (const Decl::Word& word : d.prefix) {
         d.is_constexpr = d.is_constexpr || word.word == "constexpr";
         d.is_explicit  = d.is_explicit || word.word == "explicit";
@@ -292,7 +292,7 @@ std::optional<Decl> read_decl(std::string_view                                  
 
     // The tail after the parameter list.
     d.tail_insert = end;
-    // substrate generic algorithm: a word scan of the tail.
+    // substrate generic algorithm: cursor scan: a word scan of the tail.
     for (std::size_t i = d.params_end; i < end;) {
         if (starts_with_word(w, i, "noexcept") && (i == 0 || !is_identifier_char(w[i - 1]))) {
             d.is_noexcept    = true;
@@ -328,7 +328,7 @@ std::optional<Decl> read_decl(std::string_view                                  
         ++i;
     }
     // Insert before the whitespace that precedes the marker, not after it.
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
     while (d.tail_insert > d.params_end && std::isspace(static_cast<unsigned char>(w[d.tail_insert - 1])) != 0)
         --d.tail_insert;
     return d;
@@ -341,7 +341,7 @@ std::vector<Decl> declarations(const ir::CodeText& code) {
     std::vector<Decl>  out;
     std::size_t        begin  = 0;
     int                parens = 0;
-    // substrate generic algorithm: a statement scan; the start and the depth are the loop's state.
+    // substrate generic algorithm: cursor scan: a statement scan; the start and the depth are the loop's state.
     for (std::size_t i = 0; i < w.size(); ++i) {
         const char c = w[i];
         if (c == '(')
@@ -409,7 +409,7 @@ enum class Compared {
 
 std::vector<Finding> disagreements(const Decl& s, const Decl& d, Compared compared) {
     std::vector<Finding> out;
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
     for (const Specifier& spec : kSpecifiers) {
         if ((compared == Compared::Unpatchable && spec.patchable) || (compared == Compared::Item && !spec.patchable))
             continue;
@@ -452,7 +452,7 @@ struct ElsewherePair {
 std::vector<ElsewherePair>
 pair_elsewhere(const std::vector<Decl>& synopsis, std::vector<std::size_t> unpaired, const Elsewhere& elsewhere) {
     std::vector<ElsewherePair> out;
-    // substrate generic algorithm: a fold over the levels, nearest first, whose
+    // substrate generic algorithm: awaiting rewrite: a fold over the levels, nearest first, whose
     // state is the declarations still unpaired.
     for (const std::vector<ir::CodeText>& level : elsewhere) {
         if (unpaired.empty())
@@ -483,7 +483,7 @@ compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::v
         bases | std::views::transform(declarations) | std::ranges::to<std::vector>();
 
     std::vector<Finding> out;
-    // substrate generic algorithm: collects each pair's findings, in synopsis order.
+    // substrate generic algorithm: effect walk: collects each pair's findings, in synopsis order.
     for (const auto& [si, di] : pairing.pairs)
         out.append_range(disagreements(s[si], d[di], Compared::All));
     // A declaration the class does not make is one it may have from a base
@@ -492,18 +492,18 @@ compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::v
     // is each of its specializations, and the line has to agree with all
     // that declare the name. The same finding from several of them is one.
     // Only one that no base declares is the note.
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
     for (const std::size_t i : pairing.only_a) {
         const std::vector<Decl> one{s[i]};
         bool                    found = false;
         std::vector<Finding>    findings;
-        // substrate generic algorithm: each class the member may come from, compared in turn.
+        // substrate generic algorithm: effect walk: each class the member may come from, compared in turn.
         for (const std::vector<Decl>& base : b) {
             const diff::Matching in_base = pair_up(one, base);
             if (in_base.pairs.empty())
                 continue;
             found = true;
-            // substrate generic algorithm: keeps each distinct finding once.
+            // substrate generic algorithm: effect walk: keeps each distinct finding once.
             for (Finding& f : disagreements(s[i], base[in_base.pairs.front().second], Compared::Base))
                 if (std::ranges::none_of(findings, [&](const Finding& g) { return g.message == f.message; }))
                     findings.push_back(std::move(f));
@@ -513,7 +513,7 @@ compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::v
         else
             out.push_back({s[i].shown, "the synopsis declares this, and the code does not", Severity::Note});
     }
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
     for (const std::size_t i : pairing.only_b)
         out.push_back({d[i].shown, "the code declares this, and the synopsis does not"});
     return out;
@@ -564,7 +564,7 @@ Patched patch(const ir::CodeText& synopsis, const ir::CodeText& declared, const 
     };
     const auto remove_word = [&](const Decl::Word& word) {
         std::size_t end = word.end;
-        // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+        // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
         while (end < w.size() && w[end] == ' ')
             ++end;
         edits.push_back({word.begin, end - word.begin, {}});
@@ -594,7 +594,7 @@ Patched patch(const ir::CodeText& synopsis, const ir::CodeText& declared, const 
                     edits.push_back({sd.tail_insert, 0, " " + dd.noexcept_text});
             } else {
                 std::size_t begin = sd.noexcept_begin;
-                // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+                // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
                 while (begin > sd.params_end && w[begin - 1] == ' ')
                     --begin;
                 edits.push_back({begin, sd.noexcept_end - begin, {}});
@@ -602,7 +602,7 @@ Patched patch(const ir::CodeText& synopsis, const ir::CodeText& declared, const 
         }
     };
 
-    // substrate generic algorithm: each paired declaration contributes its edits.
+    // substrate generic algorithm: effect walk: each paired declaration contributes its edits.
     for (const auto& [si, di] : pairing.pairs) {
         write_specifiers(s[si], d[di]);
         unpatched.append_range(disagreements(s[si], d[di], Compared::Unpatchable));
@@ -611,10 +611,10 @@ Patched patch(const ir::CodeText& synopsis, const ir::CodeText& declared, const 
     // class -- takes them from the item that declares it (issue #329).
     std::ranges::for_each(pair_elsewhere(s, pairing.only_a, elsewhere),
                           [&](const ElsewherePair& pair) { write_specifiers(s[pair.synopsis], pair.item); });
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
     for (const std::size_t i : pairing.only_a)
         unpatched.push_back({s[i].shown, "the synopsis declares this, and the code does not", Severity::Note});
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
     for (const std::size_t i : pairing.only_b)
         unpatched.push_back({d[i].shown, "the code declares this, and the synopsis does not"});
 
@@ -625,23 +625,24 @@ Patched patch(const ir::CodeText& synopsis, const ir::CodeText& declared, const 
     out.code      = synopsis;
     // Apply back to front so each offset is still the original's; then move the
     // spans by what was inserted or removed before them.
-    // substrate generic algorithm: a scatter of edits into the text, which mutates it.
+    // substrate generic algorithm: scatter of edits into the text, which mutates it.
     for (const Edit& edit : edits | std::views::reverse)
         out.code.text.replace(edit.pos, edit.remove, edit.insert);
     const auto moved = [&](std::size_t old) {
         std::ptrdiff_t shift = 0;
-        // substrate generic algorithm: a sum over the edits that end at or before `old`.
+        // substrate generic algorithm: effect walk: a sum over the edits that end at or before `old`.
         for (const Edit& edit : edits)
             if (edit.pos + edit.remove <= old)
                 shift += static_cast<std::ptrdiff_t>(edit.insert.size()) - static_cast<std::ptrdiff_t>(edit.remove);
         return static_cast<std::size_t>(static_cast<std::ptrdiff_t>(old) + shift);
     };
-    // substrate generic algorithm: a cursor scan over the text; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
     for (ir::Span& span : out.code.spans) {
         span.begin = moved(span.begin);
         span.end   = moved(span.end);
     }
-    // substrate generic algorithm: the same move for the line-break hints, which are offsets into the text too.
+    // substrate generic algorithm: cursor scan: the same move for the line-break hints, which are offsets into the
+    // text too.
     for (ir::LayoutHint& hint : out.code.hints)
         hint.at = moved(hint.at);
     return out;

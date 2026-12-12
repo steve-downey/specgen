@@ -131,7 +131,7 @@ pair_item(const ir::SpecItem& item, const std::vector<ir::Node>& baseline, std::
 // takes one, so a form set by hand stays.
 void take_form(ir::CodeText& code, const ir::CodeText& from) {
     std::vector<bool> taken(from.spans.size(), false);
-    // substrate generic algorithm: each span claims the first unclaimed span of
+    // substrate generic algorithm: awaiting rewrite: each span claims the first unclaimed span of
     // the baseline that says the same, which writes the claim table.
     for (ir::Span& span : code.spans) {
         const auto indices = std::views::iota(std::size_t{0}, from.spans.size());
@@ -217,7 +217,7 @@ std::optional<ir::SpecItem> describe_by_declaration(const ir::Synopsis&         
         item != nullptr && ir::has_description(item->descr))
         return *item;
     ir::SpecItem from;
-    // substrate generic algorithm: a scan forward from the paired declaration
+    // substrate generic algorithm: awaiting rewrite: a scan forward from the paired declaration
     // that stops at the first node declaring something, gathering the
     // paragraphs before it and claiming each.
     for (std::size_t j = *best + 1; j < baseline.size() && !claimed[j]; ++j) {
@@ -238,7 +238,7 @@ std::optional<ir::SpecItem> describe_by_declaration(const ir::Synopsis&         
 // The description `item` ends with, given the baseline's.
 void inherit_description(ir::SpecItem& item, const ir::SpecItem& from, std::vector<Diagnostic>& out) {
     ir::ItemDescr resolved = from.descr;
-    // substrate generic algorithm: each of the item's own elements acts on the
+    // substrate generic algorithm: effect walk: each of the item's own elements acts on the
     // baseline's element of its kind, which mutates the description built so far.
     for (ir::DescriptionElement& own : item.descr.elements) {
         const auto same_kind = std::ranges::find_if(
@@ -261,7 +261,7 @@ void inherit_description(ir::SpecItem& item, const ir::SpecItem& from, std::vect
     if (!item.descr.leading.empty())
         resolved.leading = std::move(item.descr.leading);
 
-    // substrate generic algorithm: each claim lands on the element it names.
+    // substrate generic algorithm: scatter: each claim lands on the element it names.
     for (const ir::InheritedCover& cover : item.covers) {
         const auto target = std::ranges::find_if(
             resolved.elements, [&](const ir::DescriptionElement& e) { return e.kind == cover.kind; });
@@ -283,7 +283,7 @@ void inherit_description(ir::SpecItem& item, const ir::SpecItem& from, std::vect
 // The baseline's synopsis of the same class that nothing has claimed.
 const ir::Synopsis*
 pair_synopsis(const ir::Synopsis& synopsis, const std::vector<ir::Node>& baseline, std::vector<bool>& claimed) {
-    // substrate generic algorithm: a search that writes the claim table at the hit.
+    // substrate generic algorithm: awaiting rewrite: a search that writes the claim table at the hit.
     for (std::size_t i = 0; i < baseline.size(); ++i) {
         const auto* candidate = std::get_if<ir::Synopsis>(&baseline[i]);
         if (candidate != nullptr && !claimed[i] && candidate->name == synopsis.name) {
@@ -329,7 +329,7 @@ void resolve_nodes(std::vector<ir::Node>&                     current,
     // The synopsis just before the node being resolved, which a description
     // beside it pairs by (`ir::SpecItem::describes_synopsis`).
     const ir::Synopsis* beside = nullptr;
-    // substrate generic algorithm: nodes of different kinds resolve differently,
+    // substrate generic algorithm: awaiting rewrite: nodes of different kinds resolve differently,
     // and an item's claim on a baseline item is state shared across the siblings.
     for (ir::Node& node : current) {
         std::visit(
