@@ -198,22 +198,35 @@ Before writing one, name which algorithm it actually is:
 - A write **at the current position** is an append: build the result with
   `transform` into a fresh container, not by indexing into one pre-sized to
   match the input.
-- **Two sequences walked together is `views::zip`, not `iota` plus two
-  subscripts.** What decides whether an index survives is where the pass
-  *writes*, not whether it happens to mention one: a read at the current
-  position is a zip element, a read at another position is ordinary random
-  access and is fine, and only a **write** at another position (a scatter)
-  actually needs the index.
+- **An index is kept only when it is the result or the target of a write.**
+  A pairing returns indices, and a scatter writes through them; nothing else
+  needs one. In particular:
+  - An index whose only use is a subscript is the sequence itself. Two
+    sequences walked together are `views::zip`; an index that is wanted
+    beside the element is `views::enumerate`.
+  - An index that counts prefixes names its prefix by the element that ends
+    it: `take_while`, or `foundation::after_last` for the last place a
+    predicate holds.
+  - **A read of a neighbour is a run or a window**, not `xs[i + 1]`:
+    `chunk_by` for runs of alike elements, `adjacent`/`pairwise`/`slide` for
+    a fixed window. `zip(xs, xs | drop(1))` loses the last element, so it
+    fits only a pass that has nothing to do there. A neighbour read that
+    reads worse in those terms is a marked loop with its reason.
+- **A walk from a node to its parent, or along any `next` link, is
+  `foundation::linked(first, next)`**, a range of the nodes, and the
+  question asked of the chain is an algorithm over that range.
 - **A loop whose whole job is a side effect stays a loop.** If the body
   triggers an effect per element (appending through a callback, recursing
   into a collector, assigning to the element it is iterating) and builds no
   result, `std::ranges::for_each` would replace the `for` keyword with a call
   and change nothing else. This tree declines that trade: it hides the loop
   instead of removing it, and the gate would then be satisfied by a costume.
-  Keep the loop and mark it. Filtering such a walk is still an improvement and
-  is encouraged — `views::filter(pred)` states up front what an `if` at the
-  top of the body buries — so the marked form is usually
-  `for (x : range | views::filter(pred))`.
+  **So a `ranges::for_each` whose callable captures by reference and returns
+  `void` is held to this rule as a loop:** it is a fold, a transform, or a
+  marked effect walk. Keep the loop and mark it. Filtering such a walk is
+  still an improvement and is encouraged — `views::filter(pred)` states up
+  front what an `if` at the top of the body buries — so the marked form is
+  usually `for (x : range | views::filter(pred))`.
 - Only a genuine scatter, or a loop that *implements* one of the primitives
   above rather than calling it, stays a raw loop — and it then carries the
   exact comment `// substrate generic algorithm` plus a one-line reason. This
@@ -222,6 +235,23 @@ Before writing one, name which algorithm it actually is:
   in the contiguous comment block immediately above it**; a comment above the
   enclosing function credits none of the loops inside it, because a reader
   standing at the loop should be able to see why it is allowed to be there.
+- **A marker's reason opens with what kind of loop it is**, one of:
+  - `implements <name>`: the loop is the body of a named primitive
+    (`implements linked`, `implements fold_left_short`);
+  - `scatter`: it writes at positions the data computes;
+  - `effect walk`: an effect per element, and no result;
+  - `tree walk`: a recursion over a structure that is not a chain;
+  - `cursor scan`: a hand scanner over text, where the position is the
+    state. These wait on the grammar work in #449, and their number per file
+    may fall and may not rise without a reviewed change to its baseline.
+
+  What follows the kind says why this loop is that kind. "The position is
+  the loop's state" describes every loop, and is not a reason.
+
+The index, `for_each` and marker-reason rules are newer than the code: a
+check for each joins `style` once its findings are at zero
+([loop-expression-review](plans/loop-expression-review.md)), and until then
+they decide new code and review.
 
 **`specgen-no-raw-loops`** is the check this doctrine runs as: a clang-tidy
 plugin (`tools/tidy/`, loaded into the pinned LLVM's own `clang-tidy`) that
