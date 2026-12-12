@@ -52,7 +52,7 @@ SkippedRanges collect_skipped_ranges(clang::ASTUnit& ast) {
     if (record == nullptr)
         return result;
 
-    // substrate generic algorithm: a filter-map whose bounds conversion needs
+    // substrate generic algorithm: awaiting rewrite: a filter-map whose bounds conversion needs
     // the SourceManager and can reject either endpoint after decomposition.
     for (const clang::SourceRange range : record->getSkippedRanges()) {
         if (!range.isValid())

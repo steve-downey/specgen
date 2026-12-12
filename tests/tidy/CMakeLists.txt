@@ -25,6 +25,7 @@ endif()
 set(probes
     marked_trailing
     marked_block
+    marker_kinds
     unmarked_forms
     marker_above_function
     marker_separated

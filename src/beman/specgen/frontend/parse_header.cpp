@@ -104,7 +104,7 @@ std::vector<std::string> parse_sources(std::string_view header_path, const clang
     };
 
     std::vector<std::string> sources;
-    // substrate generic algorithm: a filter-map over a DenseMap's own iterator
+    // substrate generic algorithm: effect walk: a filter-map over a DenseMap's own iterator
     // pair, which is not a range and so cannot be piped through views.
     for (clang::SourceManager::fileinfo_iterator it = sm.fileinfo_begin(); it != sm.fileinfo_end(); ++it) {
         const clang::FileID file = sm.translateFile(it->first);

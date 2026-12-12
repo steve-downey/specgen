@@ -25,7 +25,11 @@
 
 #include <llvm/ADT/StringRef.h>
 
+#include <algorithm>
+#include <array>
+#include <cctype>
 #include <cstddef>
+#include <optional>
 
 namespace beman::specgen::tidy {
 
@@ -48,16 +52,19 @@ bool is_comment_line(llvm::StringRef line) {
     return trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with("*");
 }
 
-// Does `site` carry `marker`: on its own line (the trailing-comment form), or
-// in the contiguous run of comment lines directly above it (the block form)?
-// Shared by every check whose escape hatch is a marker comment, so the
-// doctrines agree on what "marked" means.
-bool marked_at(const clang::SourceManager& sm, clang::SourceLocation site, llvm::StringRef marker) {
+// The line that carries `marker` for `site`: its own line (the
+// trailing-comment form), or one in the contiguous run of comment lines
+// directly above it (the block form). Shared by every check whose escape
+// hatch is a marker comment, so the doctrines agree on what "marked" means.
+// An unreadable buffer is reported as marked by an empty line, since there is
+// nothing to read and so nothing to report.
+std::optional<llvm::StringRef>
+marker_line(const clang::SourceManager& sm, clang::SourceLocation site, llvm::StringRef marker) {
     const auto [file, offset]    = sm.getDecomposedLoc(site);
     bool                  broken = false;
     const llvm::StringRef buffer = sm.getBufferData(file, &broken);
     if (broken)
-        return true; // nothing to read, so nothing to report
+        return llvm::StringRef();
 
     // The site's own line first: the trailing-comment form.
     // (llvm::StringRef::rfind searches [0, From), so npos + 1 lands on
@@ -66,13 +73,13 @@ bool marked_at(const clang::SourceManager& sm, clang::SourceLocation site, llvm:
     std::size_t       line_end   = buffer.find('\n', offset);
     if (line_end == llvm::StringRef::npos)
         line_end = buffer.size();
-    if (buffer.slice(line_begin, line_end).contains(marker))
-        return true;
+    if (const llvm::StringRef own = buffer.slice(line_begin, line_end); own.contains(marker))
+        return own;
 
     // Then the contiguous comment block directly above: walk upward
     // while each line is a comment line, stopping at the first that is
     // not -- a marker separated from its site by code marks nothing.
-    // substrate generic algorithm: an upward unfold over the buffer's
+    // substrate generic algorithm: cursor scan: an upward unfold over the buffer's
     // line structure with two early exits; there is no range of lines to
     // fold until this loop manufactures it.
     for (std::size_t begin = line_begin; begin > 0;) {
@@ -81,10 +88,34 @@ bool marked_at(const clang::SourceManager& sm, clang::SourceLocation site, llvm:
         if (!is_comment_line(prev))
             break;
         if (prev.contains(marker))
-            return true;
+            return prev;
         begin = prev_begin;
     }
-    return false;
+    return std::nullopt;
+}
+
+// The kinds a loop marker's reason opens with (docs/CODING_RULES.md, "No raw
+// loops"). `implements` takes the name of what the loop implements.
+constexpr std::array<llvm::StringRef, 6> kLoopKinds = {
+    "implements", "scatter", "effect walk", "tree walk", "cursor scan", "awaiting rewrite"};
+
+// Whether the text after the marker on `line` opens with a kind: `: `, then
+// the kind, ending at a word boundary; `implements` must name something. An
+// empty line is an unreadable buffer and passes.
+bool reason_has_kind(llvm::StringRef line, llvm::StringRef marker) {
+    if (line.empty())
+        return true;
+    llvm::StringRef reason = line.substr(line.find(marker) + marker.size());
+    if (!reason.consume_front(": "))
+        return false;
+    return std::ranges::any_of(kLoopKinds, [&](llvm::StringRef kind) {
+        if (!reason.starts_with(kind))
+            return false;
+        const llvm::StringRef rest = reason.substr(kind.size());
+        if (kind == "implements")
+            return rest.size() > 1 && rest.front() == ' ' && std::isalnum(static_cast<unsigned char>(rest[1])) != 0;
+        return rest.empty() || std::isalnum(static_cast<unsigned char>(rest.front())) == 0;
+    });
 }
 
 } // namespace
@@ -93,7 +124,8 @@ bool marked_at(const clang::SourceManager& sm, clang::SourceLocation site, llvm:
 // range-`for`, `while`, and `do` outside a substrate generic algorithm is a
 // defect unless it carries the marker on the loop line (trailing-comment
 // form) or in the contiguous run of comment lines directly above it (block
-// form). The AST supplies the loop sites — one per template, at the macro
+// form), and the marker's reason opens with the kind of loop it is. The AST
+// supplies the loop sites — one per template, at the macro
 // *use* for a loop a macro produces — and the raw source buffer supplies the
 // marker rule, read exactly as tools/check-raw-loops.cmake reads it, so the
 // doctrine and the marked sites do not change with the mechanism.
@@ -121,12 +153,19 @@ class NoRawLoopsCheck : public clang::tidy::ClangTidyCheck {
         const clang::SourceLocation site = sm.getExpansionLoc(loop->getBeginLoc());
         if (site.isInvalid())
             return;
-        if (marked_at(sm, site, kMarker))
+        const std::optional<llvm::StringRef> line = marker_line(sm, site, kMarker);
+        if (!line) {
+            diag(site,
+                 "raw loop outside a substrate generic algorithm; convert it to a named algorithm, or mark it "
+                 "'// substrate generic algorithm: <kind> <reason>' on the loop line or in the comment block "
+                 "directly above it");
             return;
-
-        diag(site,
-             "raw loop outside a substrate generic algorithm; convert it to a named algorithm, or mark it "
-             "'// substrate generic algorithm: <reason>' on the loop line or in the comment block directly above it");
+        }
+        if (!reason_has_kind(*line, kMarker))
+            diag(site,
+                 "the marker's reason does not open with its kind; write '// substrate generic algorithm: "
+                 "<kind> <reason>', the kind one of 'implements <name>', 'scatter', 'effect walk', "
+                 "'tree walk', 'cursor scan' or 'awaiting rewrite'");
     }
 };
 
@@ -157,7 +196,7 @@ class NoRawSwitchCheck : public clang::tidy::ClangTidyCheck {
             return;
         const clang::SourceManager& sm   = *result.SourceManager;
         const clang::SourceLocation site = sm.getExpansionLoc(statement->getBeginLoc());
-        if (site.isInvalid() || marked_at(sm, site, kSwitchMarker))
+        if (site.isInvalid() || marker_line(sm, site, kSwitchMarker))
             return;
         diag(site,
              "switch over an enumeration; use foundation::table or foundation::match so that a missing "

@@ -45,7 +45,7 @@ DocumentFiles DocumentFiles::discover(clang::ASTUnit& ast, const clang::SourceMa
     std::optional<unsigned> region_begin;
     std::string             region_stable;
     std::optional<unsigned> region_end;
-    // substrate generic algorithm: a find-then-find over one ordered pass --
+    // substrate generic algorithm: effect walk: a find-then-find over one ordered pass --
     // the opener, then the fence that matches it -- whose state is which of
     // the two is still being looked for.
     for (const auto& [offset, comment] : *comments) {
@@ -81,12 +81,12 @@ DocumentFiles DocumentFiles::discover(clang::ASTUnit& ast, const clang::SourceMa
         if (!std::ranges::contains(candidates, file))
             candidates.push_back(file);
     };
-    // substrate generic algorithm: a for_each-shaped walk driving note_file's
+    // substrate generic algorithm: effect walk: a for_each-shaped walk driving note_file's
     // side effect over the translation unit's own declaration list.
     for (const clang::Decl* decl : std::ranges::subrange(ast.top_level_begin(), ast.top_level_end()))
         note_file(decl);
 
-    // substrate generic algorithm: a filter-map with a side effect -- a
+    // substrate generic algorithm: effect walk: a filter-map with a side effect -- a
     // candidate is kept only if its inclusion is the one inside the region,
     // and what is kept is a Part built from the file's buffer.
     for (clang::FileID file : candidates) {
@@ -101,7 +101,7 @@ DocumentFiles DocumentFiles::discover(clang::ASTUnit& ast, const clang::SourceMa
     std::ranges::sort(doc.parts_, {}, &Part::include_offset);
 
     unsigned shift = 0;
-    // substrate generic algorithm: a running sum assigning each part its base,
+    // substrate generic algorithm: cursor scan: a running sum assigning each part its base,
     // which is a scan whose state is the sum of the parts before it.
     for (Part& part : doc.parts_) {
         part.base = part.include_offset + 1 + shift;
@@ -120,7 +120,7 @@ void collect_top_level_decl(clang::Decl*                decl,
                             const DocumentFiles&        doc,
                             std::vector<clang::Decl*>&  out) {
     if (auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(decl)) {
-        // substrate generic algorithm: recursive descent over a decl tree --
+        // substrate generic algorithm: tree walk: recursive descent over a decl tree --
         // the recursion is the algorithm, and this loop only feeds it one
         // child at a time; it is not a fold over a range that already
         // exists, and this tree declines ranges::for_each as a costume for a
@@ -131,7 +131,7 @@ void collect_top_level_decl(clang::Decl*                decl,
         return;
     }
     if (auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(decl)) {
-        // substrate generic algorithm: same recursive tree descent as above.
+        // substrate generic algorithm: tree walk: same recursive tree descent as above.
         for (clang::Decl* child : linkage->decls())
             collect_top_level_decl(child, sm, doc, out);
         return;
@@ -213,14 +213,14 @@ void collect_expos_scope_decl(clang::Decl*                decl,
     if (!loc.isValid() || sm.isInSystemHeader(loc))
         return;
     if (auto* ns = llvm::dyn_cast<clang::NamespaceDecl>(decl)) {
-        // substrate generic algorithm: the same recursive tree descent as
+        // substrate generic algorithm: tree walk: the same recursive tree descent as
         // collect_top_level_decl, for the same reason.
         for (clang::Decl* child : ns->decls())
             collect_expos_scope_decl(child, sm, main_file, out);
         return;
     }
     if (auto* linkage = llvm::dyn_cast<clang::LinkageSpecDecl>(decl)) {
-        // substrate generic algorithm: same recursive tree descent as above.
+        // substrate generic algorithm: tree walk: same recursive tree descent as above.
         for (clang::Decl* child : linkage->decls())
             collect_expos_scope_decl(child, sm, main_file, out);
         return;

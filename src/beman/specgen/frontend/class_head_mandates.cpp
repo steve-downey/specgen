@@ -64,7 +64,7 @@ std::string class_instantiation_name(const clang::CXXRecordDecl* record) {
         return record->getNameAsString();
 
     std::vector<std::string> arguments;
-    // substrate generic algorithm: this is a transform with an early return
+    // substrate generic algorithm: effect walk: this is a transform with an early return
     // from the enclosing function when any parameter cannot be named; a view
     // cannot express that fallback without materializing an error channel.
     for (const clang::NamedDecl* param : *tmpl->getTemplateParameters()) {
@@ -104,7 +104,7 @@ std::optional<ClassMandates> derive_class_mandates(const clang::CXXRecordDecl* r
     // All direct assertions belong to this class's general wording, wherever
     // an access label happens to occur. Nested records are separate synopses
     // and are deliberately not recursed into.
-    // substrate generic algorithm: a filtered flat-map into the shared leaves
+    // substrate generic algorithm: effect walk: a filtered flat-map into the shared leaves
     // accumulator; split_conjuncts recursively appends zero or more results.
     for (const clang::Decl* member : record->decls()) {
         const auto* assert_decl = llvm::dyn_cast<clang::StaticAssertDecl>(member);

@@ -83,7 +83,7 @@ clang::SourceLocation specifier_opening(clang::SourceLocation attribute, const S
     // An attribute-specifier is short; a bound keeps a malformed one from
     // sending this to the top of the file.
     constexpr int kTokens = 32;
-    // substrate generic algorithm: a bounded backward token scan that stops at
+    // substrate generic algorithm: cursor scan: a bounded backward token scan that stops at
     // the first match or the first token that cannot be inside a specifier.
     for (int n = 0; n < kTokens; ++n) {
         const std::optional<clang::Token> token = clang::Lexer::findPreviousToken(at, src.sm, src.lang_opts, false);

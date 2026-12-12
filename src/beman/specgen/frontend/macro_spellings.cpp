@@ -53,7 +53,7 @@ std::optional<Body> keyword_body(const clang::Preprocessor& pp, const clang::Mac
     if (info.isFunctionLike() || info.isBuiltinMacro())
         return std::nullopt;
     Body body;
-    // substrate generic algorithm: a short-circuiting transform over the
+    // substrate generic algorithm: effect walk: a short-circuiting transform over the
     // macro's tokens, which fails on the first that is not a keyword or a name.
     for (const clang::Token& token : info.tokens()) {
         const bool keyword = clang::tok::getKeywordSpelling(token.getKind()) != nullptr;
@@ -84,7 +84,7 @@ std::size_t past_comment_or_literal(std::string_view text, std::size_t i) {
     if (text[i] == '"' || text[i] == '\'') {
         const char  quote = text[i];
         std::size_t j     = i + 1;
-        // substrate generic algorithm: a cursor scan to a literal's closing
+        // substrate generic algorithm: cursor scan to a literal's closing
         // quote, past its escapes.
         while (j < text.size() && text[j] != quote && text[j] != '\n')
             j += text[j] == '\\' ? 2 : 1;
@@ -97,7 +97,7 @@ std::vector<Edit> edits_of(const ir::CodeText& code, const std::map<std::string,
     const std::string_view text = code.text;
     std::vector<Edit>      out;
     std::size_t            i = 0;
-    // substrate generic algorithm: a lexer's scan, whose step is a comment, a
+    // substrate generic algorithm: cursor scan: a lexer's scan, whose step is a comment, a
     // literal, a word or one character; the position is its state.
     while (i < text.size()) {
         if (const std::size_t past = past_comment_or_literal(text, i); past != i) {
@@ -109,7 +109,7 @@ std::vector<Edit> edits_of(const ir::CodeText& code, const std::map<std::string,
             continue;
         }
         std::size_t end = i;
-        // substrate generic algorithm: a cursor scan to the end of a word.
+        // substrate generic algorithm: cursor scan to the end of a word.
         while (end < text.size() && is_identifier_char(text[end]))
             ++end;
         const auto found = macros.find(std::string(text.substr(i, end - i)));
@@ -119,13 +119,13 @@ std::vector<Edit> edits_of(const ir::CodeText& code, const std::map<std::string,
             Edit edit{i, end, found->second};
             if (edit.text.empty()) {
                 std::size_t after = end;
-                // substrate generic algorithm: a cursor scan over a run of blanks.
+                // substrate generic algorithm: cursor scan over a run of blanks.
                 while (after < text.size() && is_blank(text[after]))
                     ++after;
                 if (after > end) {
                     edit.end = after;
                 } else {
-                    // substrate generic algorithm: a cursor scan back over a run of blanks.
+                    // substrate generic algorithm: cursor scan back over a run of blanks.
                     while (edit.begin > 0 && is_blank(text[edit.begin - 1]))
                         --edit.begin;
                 }
@@ -154,14 +154,14 @@ std::map<std::string, std::string> specifier_macros(const clang::Preprocessor& p
     // later `#undef`, or a later redefinition, does not change it.
     std::map<const clang::IdentifierInfo*, std::set<clang::SourceLocation>> used;
     if (clang::PreprocessingRecord* record = pp.getPreprocessingRecord())
-        // substrate generic algorithm: a filter over the record's entities into a map of sets.
+        // substrate generic algorithm: effect walk: a filter over the record's entities into a map of sets.
         for (const clang::PreprocessedEntity* entity : *record)
             if (const auto* expansion = llvm::dyn_cast_if_present<clang::MacroExpansion>(entity);
                 expansion != nullptr && !expansion->isBuiltinMacro() && expansion->getDefinition() != nullptr)
                 used[expansion->getName()].insert(expansion->getDefinition()->getLocation());
 
     std::map<std::string, Body> bodies;
-    // substrate generic algorithm: a filter-map over the preprocessor's macro
+    // substrate generic algorithm: effect walk: a filter-map over the preprocessor's macro
     // table into a map keyed by name.
     for (const auto& [identifier, state] : pp.macros(false)) {
         // Every definition the name has had, latest first.
@@ -200,7 +200,7 @@ std::map<std::string, std::string> specifier_macros(const clang::Preprocessor& p
         if (found == bodies.end() || depth > 16)
             return std::nullopt;
         std::string spelled;
-        // substrate generic algorithm: a short-circuiting join over the body.
+        // substrate generic algorithm: tree walk: a short-circuiting join over the body.
         for (const BodyToken& token : found->second) {
             std::string piece = token.spelling;
             if (!token.keyword) {

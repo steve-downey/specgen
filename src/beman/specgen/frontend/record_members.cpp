@@ -42,7 +42,7 @@ void append_real_record_members(const clang::CXXRecordDecl*    record,
                                 bool                           enclosed_private,
                                 bool                           nested_anonymous,
                                 std::vector<RealRecordMember>& out) {
-    // substrate generic algorithm: recursive tree flattening with inherited
+    // substrate generic algorithm: tree walk: recursive tree flattening with inherited
     // access and provenance state; only anonymous record nodes are expanded.
     for (const clang::Decl* member : record->decls()) {
         if (member->isImplicit() || llvm::isa<clang::IndirectFieldDecl>(member))
@@ -77,7 +77,7 @@ void append_real_record_members(const clang::CXXRecordDecl*    record,
 // lexed rather than derived from the expansion.
 std::optional<clang::SourceLocation> deleted_or_defaulted_semi(clang::SourceLocation end, const Source& src) {
     int depth = 0;
-    // substrate generic algorithm: a token-at-a-time scan whose stepping
+    // substrate generic algorithm: cursor scan: a token-at-a-time scan whose stepping
     // primitive, `Lexer::findNextToken`, is also its termination condition --
     // it returns nothing at end of file. There is no token range to fold
     // over, and the depth counter is state the walk carries, not a result it
@@ -129,7 +129,7 @@ unsigned spliced_tail_begin(const clang::FunctionDecl* fn, const clang::Stmt* bo
         return body_begin;
 
     clang::SourceLocation first_init;
-    // substrate generic algorithm: a min-fold over the written initializers'
+    // substrate generic algorithm: awaiting rewrite: a min-fold over the written initializers'
     // locations — CXXConstructorDecl::inits() is a pointer range, and the
     // written/implicit split plus the location projection has no std::ranges
     // name that reads better than the fold itself.
@@ -179,7 +179,7 @@ std::optional<DeletedTail> deleted_tail(const clang::Decl* decl, const Source& s
 
     std::optional<unsigned> equal_end;
     int                     depth = 0;
-    // substrate generic algorithm: the same token-at-a-time scan as
+    // substrate generic algorithm: cursor scan: the same token-at-a-time scan as
     // deleted_or_defaulted_semi, stopping at the `;` that function found and
     // keeping the last `=` seen outside a bracket.
     for (std::optional<clang::Token> tok =

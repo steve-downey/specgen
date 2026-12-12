@@ -242,23 +242,33 @@ Before writing one, name which algorithm it actually is:
   - `effect walk`: an effect per element, and no result;
   - `tree walk`: a recursion over a structure that is not a chain;
   - `cursor scan`: a hand scanner over text, where the position is the
-    state. These wait on the grammar work in #449, and their number per file
-    may fall and may not rise without a reviewed change to its baseline.
+    state. These wait on the grammar work in #449;
+  - `awaiting rewrite`: a loop that is one of the shapes above, a search, a
+    pairing or a neighbour read, and that has not been rewritten yet.
 
-  What follows the kind says why this loop is that kind. "The position is
-  the loop's state" describes every loop, and is not a reason.
+  The marker reads `// substrate generic algorithm: <kind> <reason>`, the
+  kind straight after the colon and on the marker's line. What follows the
+  kind says why this loop is that kind. "The position is the loop's state"
+  describes every loop, and is not a reason.
 
-The index, `for_each` and marker-reason rules are newer than the code: a
-check for each joins `style` once its findings are at zero
+  The number of `cursor scan` and of `awaiting rewrite` markers in each file
+  may fall and may not rise. `tools/tidy/marker-baseline.tsv` records them,
+  `style.marker-baseline` checks it, and a change to either count changes
+  that file in the same pull request:
+  `cmake -DREPO_ROOT=. -DUPDATE=ON -P tools/tidy/marker-baseline.cmake`.
+
+The index and `for_each` rules are newer than the code: a check for each
+joins `style` once its findings are at zero
 ([loop-expression-review](plans/loop-expression-review.md)), and until then
-they decide new code and review.
+they decide new code and review. The marker's kind is checked now.
 
 **`specgen-no-raw-loops`** is the check this doctrine runs as: a clang-tidy
 plugin (`tools/tidy/`, loaded into the pinned LLVM's own `clang-tidy`) that
 matches every `for`, range-`for`, `while`, and `do` outside template
 instantiations — at the expansion location, so a loop a macro produces is a
 site at the macro's use — and reads the marker rule off the raw source
-buffer. It runs as build edges, one clang-tidy per TU under the build's own
+buffer, a marker counting only when its reason opens with a kind. It runs as
+build edges, one clang-tidy per TU under the build's own
 `-j` with specgen findings promoted to errors (`tools/tidy/style-gates.cmake`,
 target `style.specgen-no-raw-loops`), and the ctest case
 **`style.no-raw-loops`** (`ctest -R style` selects it) builds that target

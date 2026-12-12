@@ -152,7 +152,7 @@ std::string number_added_pnums(const std::string& text) {
     out.reserve(text.size());
     const bool             trailing_newline = text.ends_with('\n');
     const std::string_view body = std::string_view(text).substr(0, text.size() - (trailing_newline ? 1 : 0));
-    // substrate generic algorithm: a line walk whose state is the open blocks,
+    // substrate generic algorithm: effect walk: a line walk whose state is the open blocks,
     // the open heading and the paragraph count together -- a fold with
     // several accumulators, written as the loop it is.
     for (auto&& piece : body | std::views::split('\n')) {

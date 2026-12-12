@@ -87,7 +87,7 @@ void collect_file_decls(clang::Decl*                decl,
                         const Wanted&               wanted,
                         std::vector<clang::Decl*>&  out) {
     if (llvm::isa<clang::NamespaceDecl, clang::LinkageSpecDecl>(decl)) {
-        // substrate generic algorithm: recursive descent over a decl tree, the
+        // substrate generic algorithm: tree walk: recursive descent over a decl tree, the
         // same shape as collect_top_level_decl's.
         for (clang::Decl* child : llvm::cast<clang::DeclContext>(decl)->decls())
             collect_file_decls(child, sm, wanted, out);
@@ -144,7 +144,7 @@ std::expected<SourceHarvest, BuildFailure> harvest_source_file(const SourceFile&
     std::vector<clang::Decl*> header_decls;
     std::vector<clang::Decl*> source_decls;
     std::vector<clang::Decl*> expos_decls;
-    // substrate generic algorithm: the same iterator-pair-turned-subrange,
+    // substrate generic algorithm: effect walk: the same iterator-pair-turned-subrange,
     // for_each-shaped side effect as build_document_with_sources' walks.
     for (clang::Decl* decl : std::ranges::subrange(parsed.ast->top_level_begin(), parsed.ast->top_level_end())) {
         collect_file_decls(decl, sm, is_document_file, header_decls);
@@ -175,7 +175,7 @@ std::expected<SourceHarvest, BuildFailure> harvest_source_file(const SourceFile&
             db::Diagnostic{beman::specgen::Severity::Error, line_of(decl), std::move(message), source.path});
     };
 
-    // substrate generic algorithm: a filter-map with three distinct
+    // substrate generic algorithm: effect walk: a filter-map with three distinct
     // rejections, each a finding, over the source file's declarations.
     for (const clang::Decl* decl : source_decls) {
         if (!has_docblock(decl, sm))
@@ -237,7 +237,7 @@ SourceMarkupMap match_source_markup(const std::vector<clang::Decl*>&            
     SourceMarkupMap        matched;
     std::set<DeclPosition> used;
     const auto             match_members = [&](this const auto& self, const clang::CXXRecordDecl* record) -> void {
-        // substrate generic algorithm: a recursive walk over class bodies that
+        // substrate generic algorithm: tree walk: a recursive walk over class bodies that
         // fills two lookups at once.
         for (const clang::Decl* member : record->decls()) {
             if (const clang::CXXRecordDecl* nested = as_record_decl(member);

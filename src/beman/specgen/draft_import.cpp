@@ -57,7 +57,7 @@ std::vector<std::string> split_lines(std::string_view text) {
     // std::views::split on a string_view does, but yields subranges that must
     // be rebuilt as strings one at a time anyway.
     std::size_t begin = 0;
-    // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     while (begin <= text.size()) {
         const std::size_t end = text.find('\n', begin);
         if (end == std::string_view::npos) {
@@ -81,7 +81,7 @@ struct ProseLine {
 };
 
 ProseLine strip_comment(std::string_view line) {
-    // substrate generic algorithm: the first unescaped `%` is a scan with
+    // substrate generic algorithm: cursor scan: the first unescaped `%` is a scan with
     // look-behind, which no ranges algorithm expresses without an index.
     for (std::size_t i = 0; i < line.size(); ++i) {
         if (line[i] == '\\') {
@@ -104,7 +104,7 @@ ProseLine strip_comment(std::string_view line) {
 std::string join_prose(Lines lines) {
     std::string out;
     bool        space = false;
-    // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     for (const std::string& raw : lines) {
         const ProseLine line = strip_comment(raw);
         if (line.text.empty())
@@ -135,7 +135,7 @@ std::optional<Braced> read_braced(std::string_view s, std::size_t pos, char open
         return std::nullopt;
     int         depth = 0;
     std::size_t i     = pos;
-    // substrate generic algorithm: a balanced-delimiter scan with an escape
+    // substrate generic algorithm: cursor scan: a balanced-delimiter scan with an escape
     // look-behind.
     for (; i < s.size(); ++i) {
         if (s[i] == '\\') {
@@ -226,7 +226,7 @@ struct Importer {
 // miscellaneous entry are not declarations.
 std::vector<std::string> declared_entities(const std::vector<ir::IndexEntry>& index) {
     std::vector<std::string> names;
-    // substrate generic algorithm: collects the distinct names in order of first appearance.
+    // substrate generic algorithm: effect walk: collects the distinct names in order of first appearance.
     for (const ir::IndexEntry& entry : index) {
         if (entry.kind == ir::IndexKind::Zombie || entry.kind == ir::IndexKind::Misc)
             continue;
@@ -267,7 +267,7 @@ std::optional<HintAt> layout_hint_at(std::string_view s, std::size_t pos) {
     // `\linebreak[2]` asks for a break with a given urgency; there is no kind for that.
     if (s.substr(next).starts_with("["))
         return std::nullopt;
-    // substrate generic algorithm: a cursor scan over the spaces a control word swallows.
+    // substrate generic algorithm: cursor scan over the spaces a control word swallows.
     while (next < s.size() && s[next] == ' ')
         ++next;
     return HintAt{it->second, false, next};
@@ -284,7 +284,7 @@ struct HintedName {
 HintedName read_hinted_name(std::string_view raw) {
     HintedName  out;
     std::size_t i = 0;
-    // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     while (i < raw.size()) {
         if (raw[i] == '\\') {
             if (const auto hint = layout_hint_at(raw, i)) {
@@ -308,7 +308,7 @@ struct CodeBuilder {
     void named_span(ir::SpanKind kind, std::string_view raw, std::optional<bool> no_correction = std::nullopt) {
         HintedName        name  = read_hinted_name(raw);
         const std::size_t begin = code.text.size();
-        // substrate generic algorithm: rebases each hint from the name onto the text.
+        // substrate generic algorithm: effect walk: rebases each hint from the name onto the text.
         for (ir::LayoutHint& h : name.hints) {
             h.at += begin;
             code.hints.push_back(h);
@@ -320,13 +320,13 @@ struct CodeBuilder {
     void append(const ir::CodeText& other) {
         const std::size_t shift = code.text.size();
         code.text += other.text;
-        // substrate generic algorithm: rebases each span onto the joined text.
+        // substrate generic algorithm: effect walk: rebases each span onto the joined text.
         for (ir::Span span : other.spans) {
             span.begin += shift;
             span.end += shift;
             code.spans.push_back(std::move(span));
         }
-        // substrate generic algorithm: rebases each hint onto the joined text.
+        // substrate generic algorithm: effect walk: rebases each hint onto the joined text.
         for (ir::LayoutHint h : other.hints) {
             h.at += shift;
             code.hints.push_back(h);
@@ -350,7 +350,7 @@ std::optional<std::string_view> text_escape(std::string_view s, std::size_t pos,
 std::optional<std::string> plain_code_argument(std::string_view arg) {
     std::string out;
     std::size_t i = 0;
-    // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     while (i < arg.size()) {
         if (arg[i] != '\\') {
             out += arg[i++];
@@ -373,7 +373,7 @@ std::optional<std::string> plain_code_argument(std::string_view arg) {
 // `\tcode` alike.
 std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeBuilder& out) {
     std::size_t end = pos + 1;
-    // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     while (end < s.size() && is_letter(s[end]))
         ++end;
     const std::string_view name = s.substr(pos + 1, end - pos - 1);
@@ -609,14 +609,14 @@ ir::CodeText Importer::parse_code(std::string_view raw, bool listing, std::optio
         const std::size_t added = out.code.text.size() - step_text;
         const bool copied = added == now - step_at &&
                             std::string_view(out.code.text).substr(step_text) == raw.substr(step_at, now - step_at);
-        // substrate generic algorithm: one origin per byte the step appended.
+        // substrate generic algorithm: effect walk: one origin per byte the step appended.
         for (std::size_t k = 0; k < added; ++k)
             origin.push_back(copied ? ir::CodeSource::Range{step_at + k, step_at + k + 1}
                                     : ir::CodeSource::Range{step_at, now});
         step_at   = now;
         step_text = out.code.text.size();
     };
-    // substrate generic algorithm: a single left-to-right scan that consumes
+    // substrate generic algorithm: cursor scan: a single left-to-right scan that consumes
     // a variable-length macro or escape at each step; the position is the
     // loop's state.
     while (i < raw.size()) {
@@ -634,7 +634,7 @@ ir::CodeText Importer::parse_code(std::string_view raw, bool listing, std::optio
             CodeBuilder trial;
             std::size_t j  = 0;
             bool        ok = !inner.empty();
-            // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+            // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
             while (ok && j < inner.size()) {
                 if (inner[j] != '\\') {
                     ok = false;
@@ -804,7 +804,7 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
     };
 
     std::size_t i = 0;
-    // substrate generic algorithm: a left-to-right scan that consumes a
+    // substrate generic algorithm: cursor scan: a left-to-right scan that consumes a
     // variable-length macro at each step.
     while (i < text.size()) {
         const char c = text[i];
@@ -862,7 +862,7 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             continue;
         }
         std::size_t end = i + 1;
-        // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+        // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
         while (end < text.size() && is_letter(text[end]))
             ++end;
         const std::string name(text.substr(i + 1, end - i - 1));
@@ -1001,7 +1001,7 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             if (plain) {
                 // The draft's footnote sets its mark against the word before it.
                 const auto at_end = [&](const ir::LayoutHint& hint) { return hint.at >= pending.text.size(); };
-                // substrate generic algorithm: trims the spaces at the end of the pending text.
+                // substrate generic algorithm: cursor scan: trims the spaces at the end of the pending text.
                 while (pending.text.ends_with(' ') && std::ranges::none_of(pending.hints, at_end))
                     pending.text.pop_back();
                 flush();
@@ -1020,7 +1020,7 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
         } else {
             // Any other macro, with the groups that follow it, as written.
             std::size_t stop = end;
-            // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+            // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
             while (const auto group = read_braced(text, stop))
                 stop = group->next;
             raw(text.substr(i, stop - i), "\\" + name + " has no IR kind and is kept as raw LaTeX");
@@ -1099,7 +1099,7 @@ ir::ListItem Importer::parse_item(const EvItem& item) {
 // The index of the line closing the environment `name` opened at `open`.
 std::size_t environment_end(Lines lines, std::size_t open, const std::string& name) {
     int depth = 0;
-    // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     for (std::size_t i = open; i < lines.size(); ++i) {
         const std::string_view t = trim(lines[i]);
         if (t.starts_with("\\begin{" + name + "}"))
@@ -1121,7 +1121,7 @@ std::optional<ir::ElementKind> element_tag(std::string_view line, std::string& r
     if (t.size() < 2 || t.front() != '\\')
         return std::nullopt;
     std::size_t end = 1;
-    // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     while (end < t.size() && is_letter(t[end]))
         ++end;
     const auto kind = ir::element_from_name(t.substr(1, end - 1));
@@ -1153,7 +1153,7 @@ std::optional<ir::IndexEntry> parse_index(std::string_view line) {
         {"\\indexlibraryzombie", {ir::IndexKind::Zombie, 1}},
         {"\\indexlibrarymisc", {ir::IndexKind::Misc, 2}}};
     const std::string_view t = trim(line);
-    // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     for (const auto& [prefix, shape] : table) {
         if (!t.starts_with(prefix) || (t.size() > prefix.size() && is_letter(t[prefix.size()])))
             continue;
@@ -1172,7 +1172,7 @@ std::vector<std::string> split_cells(std::string_view row) {
     std::vector<std::string> cells;
     std::string              current;
     int                      depth = 0;
-    // substrate generic algorithm: a split on a delimiter that is only a
+    // substrate generic algorithm: cursor scan: a split on a delimiter that is only a
     // delimiter outside braces and when not escaped, so it carries state.
     for (std::size_t i = 0; i < row.size(); ++i) {
         const char c = row[i];
@@ -1203,10 +1203,10 @@ std::optional<EvTable> parse_table(bool flat, std::string_view text) {
     std::size_t              pos = 0;
     std::vector<std::string> groups;
     const std::size_t        wanted = flat ? 5 : 4;
-    // substrate generic algorithm: the header groups are read one after the
+    // substrate generic algorithm: cursor scan: the header groups are read one after the
     // other, each from where the last ended.
     while (groups.size() < wanted) {
-        // substrate generic algorithm: skipping the whitespace between groups.
+        // substrate generic algorithm: cursor scan: skipping the whitespace between groups.
         while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos])) != 0)
             ++pos;
         const auto group = read_braced(text, pos);
@@ -1221,7 +1221,7 @@ std::optional<EvTable> parse_table(bool flat, std::string_view text) {
     table.column2 = groups[flat ? 4 : 3];
 
     std::string_view rest = text.substr(pos);
-    // substrate generic algorithm: rows are separated by a literal `\rowsep`,
+    // substrate generic algorithm: cursor scan: rows are separated by a literal `\rowsep`,
     // found one after another.
     while (!trim(rest).empty()) {
         const std::size_t sep   = rest.find("\\rowsep");
@@ -1256,10 +1256,10 @@ std::optional<EvTable> parse_floattable(std::string_view text) {
     EvTable                  table;
     std::size_t              pos = 0;
     std::vector<std::string> groups;
-    // substrate generic algorithm: the header groups are read one after the
+    // substrate generic algorithm: cursor scan: the header groups are read one after the
     // other, each from where the last ended.
     while (groups.size() < 3) {
-        // substrate generic algorithm: skipping the whitespace between groups.
+        // substrate generic algorithm: cursor scan: skipping the whitespace between groups.
         while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos])) != 0)
             ++pos;
         const auto group = read_braced(text, pos);
@@ -1275,7 +1275,7 @@ std::optional<EvTable> parse_floattable(std::string_view text) {
     std::size_t            data = 0;
     if (!spec.starts_with('l'))
         return std::nullopt;
-    // substrate generic algorithm: a cursor scan over the column letters.
+    // substrate generic algorithm: cursor scan over the column letters.
     while (at < spec.size()) {
         if (!is_letter(spec[at]))
             return std::nullopt;
@@ -1311,7 +1311,7 @@ std::optional<EvTable> parse_floattable(std::string_view text) {
     };
     bool             header = true;
     std::string_view rest   = body;
-    // substrate generic algorithm: rows end at `\\`, found one after another.
+    // substrate generic algorithm: cursor scan: rows end at `\\`, found one after another.
     while (!trim(rest).empty()) {
         const std::size_t      end   = rest.find("\\\\");
         const std::string_view piece = trim(rest.substr(0, end));
@@ -1354,7 +1354,7 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
     };
 
     std::size_t i = 0;
-    // substrate generic algorithm: the scan consumes a variable number of
+    // substrate generic algorithm: cursor scan: the scan consumes a variable number of
     // lines per step (an environment, a tag line), so the index is its state.
     while (i < lines.size()) {
         const std::string_view line = lines[i];
@@ -1370,7 +1370,7 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
             std::string rest(trim(t.substr(5)));
             if (rest.empty()) {
                 std::size_t j = i + 1;
-                // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's
+                // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's
                 // state.
                 while (j < lines.size() && trim(lines[j]).empty())
                     ++j;
@@ -1452,7 +1452,7 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                 std::optional<std::string> nested;
                 const Lines                item_lines(body);
                 std::size_t                k = 0;
-                // substrate generic algorithm: a cursor scan over variable-width input; a nested environment is
+                // substrate generic algorithm: cursor scan over variable-width input; a nested environment is
                 // taken whole, so the position is the loop's state.
                 while (k < item_lines.size()) {
                     const std::string& item_line = item_lines[k];
@@ -1545,14 +1545,14 @@ Body Importer::parse_body(Lines lines) {
     std::vector<Event> events;
     scan_events(*this, lines, events);
     Body body;
-    // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     for (const Event& event : events) {
         std::visit(
             overloaded{[&](const EvPnum&) {},
                        [&](const EvProse& e) { body.push_back(ir::BodyParagraph{parse_prose(e.text), false}); },
                        [&](const EvItemize& e) {
                            ir::Itemize list;
-                           // substrate generic algorithm: a cursor scan over variable-width input; the position is the
+                           // substrate generic algorithm: cursor scan over variable-width input; the position is the
                            // loop's state.
                            for (const EvItem& item : e.items)
                                list.items.push_back(parse_item(item));
@@ -1599,7 +1599,7 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
     const auto opens_paragraph = [&] { return std::exchange(new_para, false) && !target->empty(); };
 
     std::size_t k = 0;
-    // substrate generic algorithm: "Equivalent to:" looks one event ahead and
+    // substrate generic algorithm: cursor scan: "Equivalent to:" looks one event ahead and
     // consumes it, so the index is the loop's state.
     while (k < events.size()) {
         const Event& event     = events[k++];
@@ -1627,7 +1627,7 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
                 },
                 [&](const EvItemize& e) {
                     ir::Itemize list;
-                    // substrate generic algorithm: a cursor scan over variable-width input; the position
+                    // substrate generic algorithm: cursor scan over variable-width input; the position
                     // is the loop's state.
                     for (const EvItem& item : e.items)
                         list.items.push_back(parse_item(item));
@@ -1686,7 +1686,7 @@ std::vector<ir::CodeText> Importer::split_signatures(Lines lines) {
                               : std::nullopt));
         start = end;
     };
-    // substrate generic algorithm: a declaration ends at the first `;` outside
+    // substrate generic algorithm: cursor scan: a declaration ends at the first `;` outside
     // any bracket, so the scan carries the bracket depth; it cannot be split
     // by a delimiter alone.
     for (std::size_t i = 0; i < text.size(); ++i) {
@@ -1715,7 +1715,7 @@ std::vector<ir::CodeText> Importer::split_signatures(Lines lines) {
 std::string declared_class(std::string_view code) {
     std::vector<std::string> names;
     std::size_t              i = 0;
-    // substrate generic algorithm: a token scan that skips a bracketed
+    // substrate generic algorithm: cursor scan: a token scan that skips a bracketed
     // parameter list wholesale.
     while (i < code.size()) {
         if (!is_letter(code[i])) {
@@ -1723,7 +1723,7 @@ std::string declared_class(std::string_view code) {
             continue;
         }
         std::size_t end = i;
-        // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+        // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
         while (end < code.size() &&
                (is_letter(code[end]) || std::isdigit(static_cast<unsigned char>(code[end])) != 0 || code[end] == '_'))
             ++end;
@@ -1732,7 +1732,7 @@ std::string declared_class(std::string_view code) {
             const std::size_t open  = code.find('<', end);
             std::size_t       j     = open;
             int               depth = 0;
-            // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+            // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
             while (open != std::string_view::npos && j < code.size()) {
                 depth += code[j] == '<' ? 1 : code[j] == '>' ? -1 : 0;
                 ++j;
@@ -1744,11 +1744,11 @@ std::string declared_class(std::string_view code) {
         }
         if ((word == "class" || word == "struct") && !trim(code.substr(0, i)).ends_with("enum")) {
             std::size_t name_begin = end;
-            // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+            // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
             while (name_begin < code.size() && std::isspace(static_cast<unsigned char>(code[name_begin])) != 0)
                 ++name_begin;
             std::size_t name_end = name_begin;
-            // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+            // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
             while (name_end < code.size() &&
                    (is_letter(code[name_end]) || std::isdigit(static_cast<unsigned char>(code[name_end])) != 0 ||
                     code[name_end] == '_'))
@@ -1784,10 +1784,10 @@ std::vector<ir::Node> Importer::parse_region(Lines lines) {
                 const auto  blank = [](const std::string& l) { return trim(l).empty(); };
                 std::size_t first = loose_begin;
                 std::size_t last  = loose_begin + loose.size();
-                // substrate generic algorithm: trims a run of blank lines from each end.
+                // substrate generic algorithm: cursor scan: trims a run of blank lines from each end.
                 while (first < last && blank(lines[first]))
                     ++first;
-                // substrate generic algorithm: the same trim, from the other end.
+                // substrate generic algorithm: cursor scan: the same trim, from the other end.
                 while (last > first && blank(lines[last - 1]))
                     --last;
                 ir::SpecItem prose{.decl = {}, .descr = std::move(descr)};
@@ -1800,7 +1800,7 @@ std::vector<ir::Node> Importer::parse_region(Lines lines) {
     };
 
     std::size_t i = 0;
-    // substrate generic algorithm: an item spans a variable number of lines
+    // substrate generic algorithm: cursor scan: an item spans a variable number of lines
     // (its itemdecl, then its itemdescr), so the index is the loop's state.
     while (i < lines.size()) {
         const std::string_view t = trim(lines[i]);
@@ -1825,7 +1825,7 @@ std::vector<ir::Node> Importer::parse_region(Lines lines) {
                 item.decl.entities      = declared_entities(item.decl.index);
                 std::size_t next        = end + 1;
                 std::size_t probe       = next;
-                // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's
+                // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's
                 // state.
                 while (probe < lines.size() && trim(lines[probe]).empty())
                     ++probe;
@@ -1883,13 +1883,13 @@ ir::Section Importer::parse_section(Lines lines, std::size_t header, std::size_t
         out.children.append_range(parse_region(lines.subspan(own_begin, own_end - own_begin)));
     };
     std::size_t i = header + 1;
-    // substrate generic algorithm: a subsection consumes a variable number of
+    // substrate generic algorithm: cursor scan: a subsection consumes a variable number of
     // lines, so the index is the loop's state.
     while (i < end) {
         if (const auto sub = parse_rsec(lines[i]); sub && sub->level > head.level) {
             flush_own();
             std::size_t sub_end = i + 1;
-            // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+            // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
             while (sub_end < end) {
                 const auto next = parse_rsec(lines[sub_end]);
                 if (next && next->level <= sub->level)
@@ -1918,7 +1918,7 @@ Result Importer::run(std::string_view tex, const Options& options) {
     line_starts = lines | std::views::transform([](const std::string& line) { return line.size() + 1; }) |
                   std::ranges::to<std::vector<std::size_t>>();
     std::exclusive_scan(line_starts.begin(), line_starts.end(), line_starts.begin(), std::size_t{0});
-    // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     for (const std::string& name : options.sections) {
         const auto header = std::ranges::find_if(lines, [&](const std::string& l) {
             const auto h = parse_rsec(l);
@@ -1931,7 +1931,7 @@ Result Importer::run(std::string_view tex, const Options& options) {
         const std::size_t begin = static_cast<std::size_t>(header - lines.begin());
         const int         level = parse_rsec(*header)->level;
         std::size_t       end   = begin + 1;
-        // substrate generic algorithm: a cursor scan over variable-width input; the position is the loop's state.
+        // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
         while (end < lines.size()) {
             const auto next = parse_rsec(lines[end]);
             if (next && next->level <= level)
@@ -1965,7 +1965,8 @@ namespace {
 bool declares_section(std::string_view tex, std::string_view name) {
     const std::string needle = std::format("[{}]", name);
     std::size_t       at     = 0;
-    // substrate generic algorithm: a search that resumes after each miss; the position is the loop's state.
+    // substrate generic algorithm: cursor scan: a search that resumes after each miss; the position is the loop's
+    // state.
     while ((at = tex.find(needle, at)) != std::string_view::npos) {
         const std::size_t line_begin = tex.rfind('\n', at) == std::string_view::npos ? 0 : tex.rfind('\n', at) + 1;
         if (tex.substr(line_begin, at - line_begin).find("\\rSec") != std::string_view::npos)
@@ -1988,7 +1989,8 @@ TreeResult import_from_directory(const std::filesystem::path& directory, std::sp
     TreeResult                         result;
     std::error_code                    ec;
     std::vector<std::filesystem::path> files;
-    // substrate generic algorithm: directory iteration is an input range with an error channel, not a fold.
+    // substrate generic algorithm: effect walk: directory iteration is an input range with an error channel, not a
+    // fold.
     for (std::filesystem::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec))
         if (it->path().extension() == ".tex")
             files.push_back(it->path());
@@ -2000,7 +2002,8 @@ TreeResult import_from_directory(const std::filesystem::path& directory, std::sp
     std::ranges::sort(files);
 
     std::map<std::string, ir::Node> found;
-    // substrate generic algorithm: each file claims the names it declares among those still unclaimed.
+    // substrate generic algorithm: awaiting rewrite: each file claims the names it declares among those still
+    // unclaimed.
     for (const auto& file : files) {
         const std::optional<std::string> tex = read_text(file);
         if (!tex)
@@ -2014,11 +2017,11 @@ TreeResult import_from_directory(const std::filesystem::path& directory, std::sp
         Result imported = import_sections(*tex, {.sections = here, .source_name = file.string()});
         result.sources.push_back(file.string());
         result.diagnostics.append_range(std::move(imported.diagnostics));
-        // substrate generic algorithm: pairs each name with the node imported for it.
+        // substrate generic algorithm: awaiting rewrite: pairs each name with the node imported for it.
         for (auto&& [name, node] : std::views::zip(here, imported.document.nodes))
             found.emplace(name, std::move(node));
     }
-    // substrate generic algorithm: assembles the result in the order the names came.
+    // substrate generic algorithm: effect walk: assembles the result in the order the names came.
     for (const std::string& name : names) {
         if (auto it = found.find(name); it != found.end())
             result.document.nodes.push_back(std::move(it->second));

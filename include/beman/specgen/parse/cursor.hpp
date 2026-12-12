@@ -80,7 +80,7 @@ constexpr auto is_space(char c) -> bool { return c == ' ' || c == '\t' || c == '
 
 /// Advances @p cur past all leading whitespace, returning the updated cursor.
 constexpr auto skip_intertoken_space(cursor cur) -> cursor {
-    while (!cur.empty() && is_space(cur.peek())) { // substrate generic algorithm
+    while (!cur.empty() && is_space(cur.peek())) { // substrate generic algorithm: implements skip_intertoken_space
         cur = cur.bump();
     }
     return cur;

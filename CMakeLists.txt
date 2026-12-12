@@ -426,6 +426,16 @@ if(BEMAN_SPECGEN_BUILD_TESTS)
         )
     endif()
 
+    # The ratchet on `cursor scan` and `awaiting rewrite` loop markers per
+    # file (docs/CODING_RULES.md, "No raw loops"): plain CMake over the
+    # sources, so it runs with or without the plugin toolchain.
+    add_test(
+        NAME style.marker-baseline
+        COMMAND
+            ${CMAKE_COMMAND} "-DREPO_ROOT=${PROJECT_SOURCE_DIR}" -P
+            "${PROJECT_SOURCE_DIR}/tools/tidy/marker-baseline.cmake"
+    )
+
     add_subdirectory(tests/beman/specgen)
     # The specgen-no-raw-loops check's own probe tests; the file returns
     # immediately when the plugin toolchain probe came up empty.

@@ -29,7 +29,7 @@ namespace {
 // multi-line raw comment must never read as more leading whitespace before
 // the tag.
 constexpr auto skip_blank(parse::cursor cur) -> parse::cursor {
-    while (!cur.empty() && (cur.peek() == ' ' || cur.peek() == '\t')) // substrate generic algorithm
+    while (!cur.empty() && (cur.peek() == ' ' || cur.peek() == '\t')) // substrate generic algorithm: cursor scan
         cur = cur.bump();
     return cur;
 }
@@ -86,7 +86,7 @@ std::string unwrap_title(std::string_view title) {
     std::string out;
     out.reserve(title.size());
     std::size_t pos = 0;
-    // substrate generic algorithm: a scan whose newline case consumes a
+    // substrate generic algorithm: cursor scan: a scan whose newline case consumes a
     // variable-length run (trailing blanks behind, indentation, decoration,
     // and leading blanks ahead) and emits a single joiner.
     while (pos < title.size()) {
@@ -95,18 +95,18 @@ std::string unwrap_title(std::string_view title) {
             ++pos;
             continue;
         }
-        // substrate generic algorithm: trim the joiner's left side in place.
+        // substrate generic algorithm: effect walk: trim the joiner's left side in place.
         while (!out.empty() && (out.back() == ' ' || out.back() == '\t' || out.back() == '\r'))
             out.pop_back();
         ++pos;
-        // substrate generic algorithm: skip the continuation's indentation.
+        // substrate generic algorithm: cursor scan: skip the continuation's indentation.
         while (pos < title.size() && (title[pos] == ' ' || title[pos] == '\t'))
             ++pos;
         if (pos + 1 < title.size() && title[pos] == '/' && title[pos + 1] == '/') {
             pos += 2;
             if (pos < title.size() && (title[pos] == '/' || title[pos] == '!'))
                 ++pos;
-            // substrate generic algorithm: skip the blanks after the
+            // substrate generic algorithm: cursor scan: skip the blanks after the
             // decoration.
             while (pos < title.size() && (title[pos] == ' ' || title[pos] == '\t'))
                 ++pos;

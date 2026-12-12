@@ -66,7 +66,7 @@ std::vector<GroupCandidate> group_items(std::vector<GroupCandidate> candidates, 
             diagnostics->push_back(Diagnostic{Severity::Error, line, std::move(message)});
     };
 
-    // substrate generic algorithm: this is a left-to-right stateful fold over
+    // substrate generic algorithm: cursor scan: this is a left-to-right stateful fold over
     // push order. Each step can register a primary, resolve a prior primary,
     // merge into one of several earlier output positions, or retain the
     // candidate while updating adjacency. A transform/fold expression would
@@ -181,7 +181,7 @@ void place_prose(std::vector<GroupCandidate>& pushed) {
     const auto first = std::ranges::find_if(pushed, [](const GroupCandidate& c) { return !c.prose; });
     std::ranges::for_each(pushed.begin(), first, [](GroupCandidate& c) { c.key = 0; });
     std::optional<unsigned> next;
-    // substrate generic algorithm: a backward scan carrying the key of the
+    // substrate generic algorithm: cursor scan: a backward scan carrying the key of the
     // next non-prose candidate; that key is the loop's state.
     for (GroupCandidate& c : std::ranges::subrange(first, pushed.end()) | std::views::reverse) {
         if (c.prose)
@@ -255,7 +255,7 @@ BuildResult build_tree(std::span<DocEvent> events) {
             open_offset, ir::Section{std::move(closed.stable), std::move(closed.title), std::move(children)}, false});
     };
 
-    // substrate generic algorithm (decision document-build-stages): "parse a flat sequence into a tree
+    // substrate generic algorithm: effect walk (decision document-build-stages): "parse a flat sequence into a tree
     // by depth" is stated directly as a fold carrying a frame stack rather
     // than forced into unfold_with — the events arrive linearly with
     // explicit depths, so an unfold would need lookahead plumbing for no
@@ -270,7 +270,7 @@ BuildResult build_tree(std::span<DocEvent> events) {
                     // inside, then open its own. The root frame (depth
                     // 0) is never closed here since every \rSec depth
                     // is >= 1.
-                    // substrate generic algorithm: a loop-until-a-
+                    // substrate generic algorithm: effect walk: a loop-until-a-
                     // stack-condition, not a sequence walk — nothing
                     // is being traversed, only `stack`'s own state is
                     // read and `close_top` mutates it in place.
@@ -349,7 +349,7 @@ BuildResult build_tree(std::span<DocEvent> events) {
                         own.describes_synopsis = syn.describes_synopsis;
                         stack.back().pushed.push_back(GroupCandidate{syn.offset, std::move(own), false});
                     }
-                    // substrate generic algorithm: distributes each
+                    // substrate generic algorithm: scatter: distributes each
                     // in-class member to the pending bucket for its
                     // own \rSec target — a scatter keyed by data
                     // (PendingItem::stable), not by position, so no
@@ -404,7 +404,7 @@ BuildResult build_tree(std::span<DocEvent> events) {
     }
 
     // Flush whatever sections are still open at EOF.
-    // substrate generic algorithm: the same loop-until-a-stack-condition
+    // substrate generic algorithm: effect walk: the same loop-until-a-stack-condition
     // shape as the SectionOpen case above — no sequence to traverse, only
     // `stack.size()` read and `close_top` mutating it in place.
     while (stack.size() > 1)

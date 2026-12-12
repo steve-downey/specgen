@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
+**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) has its marker-kind check in `style`; the other three checks wait on their rewrites. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
 
 ## Question
 
@@ -288,6 +288,11 @@ Each of the first three takes the substrate marker as its escape, exactly as a l
 Each lands with zero findings, so after the rewrites for its shape; the fourth lands first, since rewording 360 reasons into the vocabulary is mechanical and the ratchet starts from whatever the count then is.
 The vocabulary itself is settled in stage 3 from what the census finds; the expected kinds are scatter, implements a named primitive, effect walk, tree walk, and cursor scan.
 
+**Status (2026-12-12).** The marker-kind check is in `specgen-no-raw-loops`: a marker counts only when its reason opens with a kind, and probe `marker_kinds` pins the message for one that does not.
+Every marker was reworded from its census shape, with the overrides read by hand: 201 `cursor scan`, 111 `effect walk`, 29 `awaiting rewrite`, 19 `implements <name>`, 19 `tree walk`, 13 `scatter`.
+The ratchet is `style.marker-baseline`, a ctest over `tools/tidy/marker-baseline.tsv` that counts `cursor scan` and `awaiting rewrite` per file; a count that moves either way fails until the baseline is regenerated in the same pull request, so a fall is recorded and a rise is reviewed.
+The sixth kind, `awaiting rewrite`, is the [marker-gate](#marker-gate) log entry of this date.
+
 ### Stage 5 — rewrites
 
 Outside this review; listed so its size is known.
@@ -324,6 +329,9 @@ All decided by the user on 2026-12-06, in an interview against this plan's recom
 **Decision.** Both mechanisms: a closed vocabulary of reason kinds that every marker opens with, and a per-file ratchet on the `cursor scan` kind so that it only shrinks.
 **Why.** The vocabulary turns the boilerplate into an explicit, greppable category; the ratchet makes a new hand scanner a reviewed change to a baseline and not one more marker.
 **Decided by.** The user.
+**Log.**
+
+- 2026-12-12: About 35 markers fit none of the five kinds: the prefix-walk searches, the pairing loops tangled with #452, and a few position and neighbour walks, all due for stage 5. The user chose a sixth kind, `awaiting rewrite`, ratcheted per file like `cursor scan`, over rewriting them first or forcing them into the nearest kind. After the hand reading, 29 remain.
 
 ### neighbour-read-escape
 

@@ -12,7 +12,7 @@ namespace beman::specgen::grammar {
 
 std::optional<SectionEndFence> section_end_fence(std::string_view raw) {
     std::size_t begin = 0;
-    // substrate generic algorithm: preserve byte offsets while scanning a
+    // substrate generic algorithm: cursor scan: preserve byte offsets while scanning a
     // possibly merged RawComment for the exact physical fence line.
     while (begin <= raw.size()) {
         const std::size_t newline = raw.find('\n', begin);

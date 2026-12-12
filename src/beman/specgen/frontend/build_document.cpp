@@ -161,16 +161,16 @@ OwnedComments owned_comments(const std::vector<clang::Decl*>&                dec
         if (begin_file == end_file && doc.contains(begin_file))
             owned.bodies.emplace_back(doc.offset_in(begin_file, begin), doc.offset_in(end_file, end));
     };
-    // substrate generic algorithm: record ownership for each processed declaration.
+    // substrate generic algorithm: effect walk: record ownership for each processed declaration.
     for (const clang::Decl* decl : decls) {
         note_declaration(decl);
         if (const clang::CXXRecordDecl* record = as_record_decl(decl);
             record != nullptr && record->isThisDeclarationADefinition())
-            // substrate generic algorithm: class members feed the same ownership collector.
+            // substrate generic algorithm: effect walk: class members feed the same ownership collector.
             for (const RealRecordMember& member : real_record_members(record))
                 note_declaration(member.decl);
     }
-    // substrate generic algorithm: namespace markup is consumed by the specified pre-pass.
+    // substrate generic algorithm: cursor scan: namespace markup is consumed by the specified pre-pass.
     for (const clang::NamespaceDecl* ns : marked_namespaces)
         note_attached_docblock(ns);
     return owned;
@@ -194,7 +194,7 @@ std::vector<RawItem> collect_raw_items(const std::vector<clang::Decl*>&   decls,
                            }));
     const auto collect_comments = [&](clang::FileID file) {
         if (const std::map<unsigned, clang::RawComment*>* comments = ctx.Comments.getCommentsInFile(file)) {
-            // substrate generic algorithm: one RawComment expands to one or
+            // substrate generic algorithm: effect walk: one RawComment expands to one or
             // more RawItems, so this is a flat-map into the existing event
             // buffer.
             for (const auto& [offset, comment] : *comments) {
@@ -210,7 +210,7 @@ std::vector<RawItem> collect_raw_items(const std::vector<clang::Decl*>&   decls,
         }
     };
     collect_comments(doc.main());
-    // substrate generic algorithm: a for_each-shaped walk driving
+    // substrate generic algorithm: effect walk: a for_each-shaped walk driving
     // collect_comments' side effect over the followed files.
     for (const DocumentFiles::Part& part : doc.parts())
         collect_comments(part.file);
@@ -228,7 +228,7 @@ std::vector<RawItem> collect_raw_items(const std::vector<clang::Decl*>&   decls,
 std::string region_comment_lines(std::string_view comment_text, std::string& current_ref) {
     std::string refs;
     std::size_t line_begin = 0;
-    // substrate generic algorithm: scan physical lines so only exact draft
+    // substrate generic algorithm: cursor scan: scan physical lines so only exact draft
     // Ref headers survive from a possibly merged RawComment.
     while (line_begin <= comment_text.size()) {
         const std::size_t      newline  = comment_text.find('\n', line_begin);
@@ -389,7 +389,7 @@ void EventFold::boundary_diagnostic(const RawItem& opener, std::string message) 
 // there is none: the first structural conflict, or no fence at all.
 std::expected<EventFold::RegionEnd, std::string> EventFold::region_end(std::size_t          open,
                                                                        const SectionHeader& header) const {
-    // substrate generic algorithm: bounded lookahead for the first
+    // substrate generic algorithm: awaiting rewrite: bounded lookahead for the first
     // structural conflict or exact matching END fence.
     for (std::size_t j = open + 1; j < raw_items_.size(); ++j) {
         const RawItem& candidate = raw_items_[j];
@@ -410,7 +410,7 @@ std::expected<EventFold::RegionEnd, std::string> EventFold::region_end(std::size
 }
 
 std::vector<db::DocEvent> EventFold::run() && {
-    // substrate generic algorithm: a stateful source-order fold whose steps
+    // substrate generic algorithm: cursor scan: a stateful source-order fold whose steps
     // consume either one ordinary item or a complete bounded synopsis range.
     for (std::size_t i = 0; i < raw_items_.size();) {
         const RawItem& opener = raw_items_[i];
@@ -451,7 +451,7 @@ std::vector<db::DocEvent> EventFold::run() && {
 void EventFold::gather_region(std::size_t open, const SectionHeader& header, const RegionEnd& end) {
     Region region;
     region.gathered.offset = raw_items_[open].offset + 1;
-    // substrate generic algorithm: a source-order fold composing semantic
+    // substrate generic algorithm: cursor scan: a source-order fold composing semantic
     // CodeText fragments while the outer cursor skips the consumed range.
     for (std::size_t j = open + 1; j <= end.index; ++j) {
         RawItem item = raw_items_[j];
@@ -670,7 +670,7 @@ std::string EventFold::comment_namespace(const RawItem& item) const {
                sm.isBeforeInTranslationUnit(decl->getBeginLoc(), at) &&
                sm.isBeforeInTranslationUnit(at, decl->getEndLoc());
     };
-    // substrate generic algorithm: a descent through nested scopes, one level
+    // substrate generic algorithm: tree walk: a descent through nested scopes, one level
     // a step, until no scope at this level holds the comment.
     for (;;) {
         const auto decls = context->decls();
@@ -755,7 +755,7 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     const DocumentFiles doc = DocumentFiles::discover(*parsed.ast, sm);
 
     std::vector<clang::Decl*> decls;
-    // substrate generic algorithm: same iterator-pair-turned-subrange,
+    // substrate generic algorithm: effect walk: same iterator-pair-turned-subrange,
     // for_each-shaped side effect as collect_interleaved's identical walk
     // above.
     for (clang::Decl* decl : std::ranges::subrange(parsed.ast->top_level_begin(), parsed.ast->top_level_end()))
@@ -768,7 +768,7 @@ std::expected<DocumentBuild, BuildFailure> build_document_with_sources(std::stri
     // collected: the marked declaration may live in an included header while
     // the signature naming it is here (issue #36).
     std::vector<clang::Decl*> expos_decls = decls;
-    // substrate generic algorithm: the same iterator-pair-turned-subrange,
+    // substrate generic algorithm: effect walk: the same iterator-pair-turned-subrange,
     // for_each-shaped side effect as the walk just above.
     for (clang::Decl* decl : std::ranges::subrange(parsed.ast->top_level_begin(), parsed.ast->top_level_end()))
         collect_expos_scope_decl(decl, sm, main_file, expos_decls);

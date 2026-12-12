@@ -205,7 +205,7 @@ std::optional<UnrecognizedSectionHeader> unrecognized_section_header(std::string
 
     std::size_t line_begin  = 0;
     unsigned    line_offset = 0;
-    // substrate generic algorithm: scanning preserves both the byte position
+    // substrate generic algorithm: cursor scan: scanning preserves both the byte position
     // in the merged RawComment and the physical-line offset used by the
     // diagnostic; views::split would discard the first and require a second
     // stateful pass to recover the latter.

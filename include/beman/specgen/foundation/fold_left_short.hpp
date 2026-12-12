@@ -58,7 +58,7 @@ template <std::ranges::input_range Range, class Acc, class F>
 constexpr auto fold_left_short(const Range& range, Acc init, F f) {
     using effect_type =
         std::remove_cvref_t<std::invoke_result_t<F&, Acc, std::ranges::range_reference_t<const Range>>>;
-    for (const auto& element : range) { // substrate generic algorithm
+    for (const auto& element : range) { // substrate generic algorithm: implements fold_left_short
         auto step = std::invoke(f, std::move(init), element);
         if (!step.has_value()) {
             return step;

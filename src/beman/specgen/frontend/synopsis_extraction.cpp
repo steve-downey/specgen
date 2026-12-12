@@ -95,7 +95,7 @@ std::string drop_blank_lines_before_close(std::string text) {
 // mask taken from it (issue #33).
 unsigned cv_run_begin(llvm::StringRef buffer, unsigned begin, unsigned floor) {
     static constexpr std::string_view qualifiers[] = {"const", "volatile"};
-    // substrate generic algorithm: a backwards walk over a run of tokens
+    // substrate generic algorithm: cursor scan: a backwards walk over a run of tokens
     // whose length is not known in advance, each step's start being the next
     // step's end -- no adaptor over the buffer says that.
     for (;;) {
@@ -361,7 +361,7 @@ bool ClassSynopsis::inside_direct_declaration(unsigned pos) const {
 void ClassSynopsis::collect_ref_groups() {
     if (comments_ == nullptr)
         return;
-    // substrate generic algorithm: the outer traversal is a filtered fold
+    // substrate generic algorithm: cursor scan: the outer traversal is a filtered fold
     // over Clang's ordered raw-comment map into ref_groups_; the inner
     // traversal is a stateful physical-line scan because StringRef has no
     // line view that preserves byte offsets and the missing-final-newline
@@ -371,7 +371,7 @@ void ClassSynopsis::collect_ref_groups() {
          })) {
         const llvm::StringRef raw           = comment->getRawText(cc_.sm);
         const unsigned        comment_begin = cc_.file_offset(comment->getBeginLoc());
-        // substrate generic algorithm: a stateful physical-line scan over
+        // substrate generic algorithm: cursor scan: a stateful physical-line scan over
         // StringRef preserves each line's source offset and handles a final
         // line without a newline, which no available line view provides.
         for (std::size_t begin = 0; begin < raw.size();) {
@@ -438,7 +438,7 @@ void ClassSynopsis::omit_empty_declarations() {
     std::optional<unsigned> run_begin;
     bool                    at_boundary    = true;
     unsigned                directive_line = 0;
-    // substrate generic algorithm: a token-at-a-time scan of the class body,
+    // substrate generic algorithm: cursor scan: a token-at-a-time scan of the class body,
     // as deleted_tail makes, carrying the run of unowned tokens, whether a
     // declaration could start here, and the line of a preprocessing directive
     // from one token to the next.
@@ -489,7 +489,7 @@ void ClassSynopsis::finish_group() {
 }
 
 void ClassSynopsis::open_groups_before(unsigned offset) {
-    // substrate generic algorithm: advance a persistent cursor through an
+    // substrate generic algorithm: cursor scan: advance a persistent cursor through an
     // ordered vector, closing each prior group exactly once. A range query
     // would still need both the cursor mutation and finish_group side effect.
     while (next_group_ < ref_groups_.size() && ref_groups_[next_group_].begin < offset) {
@@ -520,7 +520,7 @@ void ClassSynopsis::mark_survivor() {
 // Called only for a nested class the member walk keeps whole, so none of
 // these edits lands inside a range that walk removes or replaces.
 void ClassSynopsis::nested_function_edits(const clang::CXXRecordDecl* nested) {
-    // substrate generic algorithm: a side-effecting fold into the shared
+    // substrate generic algorithm: effect walk: a side-effecting fold into the shared
     // edit lists, recursing into the classes nested in this one.
     for (const clang::Decl* member : nested->decls()) {
         if (member->isImplicit() || member->getBeginLoc().isInvalid())
@@ -578,7 +578,7 @@ bool ClassSynopsis::anonymous_aggregate(const clang::Decl* member) {
     });
     if (!has_expos)
         return false;
-    // substrate generic algorithm: a conditional edit fold over the already
+    // substrate generic algorithm: effect walk: a conditional edit fold over the already
     // flattened descendants, preserving source order.
     for (const RealRecordMember& descendant : descendants) {
         const auto* named = llvm::dyn_cast<clang::NamedDecl>(descendant.decl);
@@ -869,7 +869,7 @@ void ClassSynopsis::drop_orphaned_labels() {
             return true;
         return label.access == clang::AS_public && !record_->isClass() && !label.anything_before;
     };
-    // substrate generic algorithm: the filtering is real (views::filter,
+    // substrate generic algorithm: effect walk: the filtering is real (views::filter,
     // above), but what remains is a call into the same omit_line fold the
     // member walk feeds -- not a build-a-container step, just triggering a
     // side effect per matching element. `std::ranges::for_each` would swap
@@ -900,7 +900,7 @@ void ClassSynopsis::respell_names() {
             qualifier_edits.append_range(namespace_qualifier_edits(node, cc_));
             uses.append_range(marked_uses(node, cc_));
         };
-        // substrate generic algorithm: a for_each-shaped walk driving the
+        // substrate generic algorithm: effect walk: a for_each-shaped walk driving the
         // gather's side effect over two unlike roots -- the parameters, then
         // the clause -- not a transform building a container.
         for (const clang::NamedDecl* param : *head_params)
@@ -915,7 +915,7 @@ void ClassSynopsis::respell_names() {
                             }) |
                             std::views::transform([](const auto& p) { return SynopsisEdit{p.first, p.second, ""}; }));
 
-    // substrate generic algorithm: each use allocates a unique sentinel while
+    // substrate generic algorithm: effect walk: each use allocates a unique sentinel while
     // conditionally emitting its qualifier deletion, so this is a stateful
     // flat-map into two coupled outputs rather than a transform.
     for (const MarkedUse& use : uses) {
@@ -974,7 +974,7 @@ void ClassSynopsis::plain_comment_edit(unsigned raw_begin, llvm::StringRef raw, 
 void ClassSynopsis::strip_comments() {
     if (comments_ == nullptr)
         return;
-    // substrate generic algorithm: the offset-bounds check is filtered above,
+    // substrate generic algorithm: cursor scan: the offset-bounds check is filtered above,
     // but what a surviving comment turns into (stripped_comment_start's scan,
     // the line-start recomputation, the trailing \r\n absorption) is a
     // conditional, multi-step computation of its SynopsisEdits -- a
@@ -995,7 +995,7 @@ void ClassSynopsis::strip_comments() {
         if (raw_text.starts_with("/*")) {
             plain_comment_edit(raw_begin, raw_text, 0, plain_end);
         } else {
-            // substrate generic algorithm: a physical-line scan that keeps
+            // substrate generic algorithm: cursor scan: a physical-line scan that keeps
             // each line's byte offset, as the ref-group scan does.
             for (std::size_t begin = 0; begin < plain_end;) {
                 const std::size_t newline = raw_text.find('\n', begin);
@@ -1025,7 +1025,7 @@ beman::specgen::ir::CodeText ClassSynopsis::extract() {
     name_the_class();
     collect_ref_groups();
 
-    // substrate generic algorithm: a fold into the edits, labels and removed
+    // substrate generic algorithm: effect walk: a fold into the edits, labels and removed
     // ranges with several branches per member, walked in `record_`'s own
     // class-body order -- the order the members were written in the header,
     // not a derived one. That order is a contract, not an accident: it is
@@ -1039,7 +1039,7 @@ beman::specgen::ir::CodeText ClassSynopsis::extract() {
 
     drop_orphaned_labels();
     respell_names();
-    // substrate generic algorithm: each dominant edit erases any nested edits
+    // substrate generic algorithm: cursor scan: each dominant edit erases any nested edits
     // already accumulated, so applying the sequence mutates the same target
     // collection that it consumes conceptually rather than transforming it.
     for (SynopsisEdit& edit : seebelow_edits_)
@@ -1097,7 +1097,7 @@ std::string ExtractionEdits::sentinel(SpanInfo info) {
 void ExtractionEdits::apply(std::string& text, unsigned text_begin, unsigned text_end) {
     sort_back_to_front(edits);
     unsigned applied_begin = text_end + 1; // lowest offset touched so far
-    // substrate generic algorithm: a mutation whose correctness depends on
+    // substrate generic algorithm: scatter: a mutation whose correctness depends on
     // descending position is a scatter, not a fold in disguise. The
     // `applied_begin` watermark skips an edit whose end reaches into
     // territory a further-right edit already consumed.
@@ -1220,7 +1220,7 @@ beman::specgen::ir::CodeText extract_freestanding_declaration(const clang::Named
         namespace_qualifier_edits(const_cast<clang::NamedDecl*>(named), cc) |
         std::views::filter([&](const auto& range) { return range.first >= decl_begin && range.second <= decl_end; }) |
         std::views::transform([](const auto& range) { return SynopsisEdit{range.first, range.second, ""}; }));
-    // substrate generic algorithm: the declaration's resolved uses allocate
+    // substrate generic algorithm: scatter: the declaration's resolved uses allocate
     // sentinels while scattering name and optional qualifier edits.
     for (const MarkedUse& use : marked_uses(const_cast<clang::NamedDecl*>(named), cc)) {
         if (use.name_begin < decl_begin || use.name_end > decl_end)

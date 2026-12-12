@@ -731,7 +731,7 @@ std::string renumber_line(std::string_view line, Renumbering& state) {
     std::string out;
     out.reserve(line.size());
     std::size_t pos = 0;
-    // substrate generic algorithm: a position-tracking left-to-right walk
+    // substrate generic algorithm: cursor scan: a position-tracking left-to-right walk
     // performing array substitution, the same primitive
     // backend/code_spans.hpp's render_code_spans is marked for -- and here the
     // replacement depends on how many paragraphs the walk has already passed,
@@ -783,7 +783,7 @@ std::string renumber_added(const std::string& text) {
     out.reserve(text.size());
     const bool             trailing_newline = text.ends_with('\n');
     const std::string_view body = std::string_view(text).substr(0, text.size() - (trailing_newline ? 1 : 0));
-    // substrate generic algorithm: a line walk whose state is the stack of
+    // substrate generic algorithm: effect walk: a line walk whose state is the stack of
     // open divs and the paragraph count together -- a fold with two
     // accumulators, written as the loop it is.
     for (auto&& piece : body | std::views::split('\n')) {
@@ -836,7 +836,7 @@ std::string drop_sref_for_new_root(const std::string& text, std::span<const std:
     std::string                out;
     out.reserve(text.size());
     std::size_t pos = 0;
-    // substrate generic algorithm: the same position-tracking left-to-right
+    // substrate generic algorithm: cursor scan: the same position-tracking left-to-right
     // walk renumber_added performs, substituting a bracketed name's own
     // trailing class rather than a paragraph-number token.
     while (pos < text.size()) {

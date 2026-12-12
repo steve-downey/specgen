@@ -67,7 +67,7 @@ std::expected<std::string, std::string> run(const std::vector<std::string>& argv
 
     std::string            output;
     std::array<char, 4096> buffer{};
-    // substrate generic algorithm: reading a pipe to its end is the read
+    // substrate generic algorithm: effect walk: reading a pipe to its end is the read
     // loop itself, each read's length deciding the next.
     for (ssize_t n = ::read(pipe_fds[0], buffer.data(), buffer.size()); n > 0;
          n         = ::read(pipe_fds[0], buffer.data(), buffer.size()))

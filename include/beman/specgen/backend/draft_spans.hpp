@@ -184,7 +184,7 @@ inline std::string draft_listing_text(std::string_view text) {
     constexpr std::string_view words = "// exposition only";
     std::string                out;
     std::size_t                pos = 0;
-    // substrate generic algorithm: a find-and-replace scan; the position is
+    // substrate generic algorithm: cursor scan: a find-and-replace scan; the position is
     // the loop's state.
     for (std::size_t at = text.find(words); at != std::string_view::npos; at = text.find(words, pos)) {
         out += text.substr(pos, at - pos);
@@ -266,7 +266,7 @@ inline std::string draft_layout_hint_macro(const ir::LayoutHint& hint, std::stri
 inline std::string draft_escape_prose_text(std::string_view text) {
     std::string out;
     out.reserve(text.size());
-    // substrate generic algorithm: a per-character escape, one character to
+    // substrate generic algorithm: cursor scan: a per-character escape, one character to
     // one or two.
     for (const char ch : text) {
         if (ch == '&' || ch == '%' || ch == '#')
@@ -286,7 +286,7 @@ std::string
 draft_hinted_text(std::string_view text, const std::vector<ir::LayoutHint>& hints, EscapeText&& escape_text = {}) {
     std::string out;
     std::size_t pos = 0;
-    // substrate generic algorithm: the position-tracking walk of
+    // substrate generic algorithm: cursor scan: the position-tracking walk of
     // code_spans.hpp, over a hint table with no spans.
     for (const ir::LayoutHint& hint : hints) {
         if (hint.at < pos || hint.at > text.size())
