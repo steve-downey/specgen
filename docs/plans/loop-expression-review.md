@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
+**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
 
 ## Question
 
@@ -272,6 +272,8 @@ Expected additions, subject to stage 2:
 - A marker's reason names what the loop implements. "The position is the loop's state" describes every loop and stops being accepted as a reason.
 
 Substrate additions to `foundation/` (each with its one marked loop, tests, and a `DIVERGENCES.md` entry where typeclass nearly had it) are listed here and built in stage 5.
+
+**Status.** The rulings are in `docs/CODING_RULES.md`, signed off by the user on 2026-12-12. They differ from the expected list above in three ways: an index is kept only as a result or a write target, as [random-access-clause](#random-access-clause) ruled; a chain of `next` links is `foundation::linked`, from the tree-walk exemplar; and the vocabulary is written out, with `implements <name>` as the form of a named primitive. The substrate additions were built during stage 2 (`after_last`, `traverse`, `linked`, `best_first_matching`, `hunks`).
 
 ### Stage 4 — the gate
 
