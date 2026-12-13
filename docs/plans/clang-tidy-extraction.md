@@ -3,7 +3,7 @@
 
 # Plan: the house clang-tidy checks as a project of their own
 
-**Status.** IN PROGRESS. [Stage 1](#stage-1--stand-up) is done (2026-12-13): [steve-downey/algorithms-check](https://github.com/steve-downey/algorithms-check) exists and builds and tests the checks. specgen still uses its own copy in `tools/tidy/` until [stage 3](#stage-3--specgen-consumes). The questions at the end are decided, except which further rules become checks beyond the three chosen in [more-rules](#more-rules).
+**Status.** IN PROGRESS. Stages [1](#stage-1--stand-up), [2](#stage-2--package) and [3](#stage-3--specgen-consumes) are done (2026-12-13): [steve-downey/algorithms-check](https://github.com/steve-downey/algorithms-check) builds and tests the checks and is a package, and specgen runs its gates from it. The questions at the end are decided, except which further rules become checks beyond the three chosen in [more-rules](#more-rules).
 
 ## Goal
 
@@ -113,12 +113,23 @@ Turn `style-gates.cmake`, the probe and the scope script into the CMake package,
 Add the fixture project and its end-to-end test.
 Write the runtime check that [plugin-runtime](#plugin-runtime) settles on: load the plugin once at configure time and fail with the reason if it does not load.
 
+**Status.** DONE (2026-12-13).
+`cmake/algorithms-check.cmake` defines `algorithms_check_style_gates`, `algorithms_check_marker_baseline` and `algorithms_check_strip_test`, and `tests/fixture` tests them from outside, clean and with planted findings.
+The load check runs as the first build edge, not at configure time: the plugin does not exist until the build makes it.
+
 ### Stage 3 — specgen-consumes
 
 specgen takes the project ([consumption](#consumption)), deletes `tools/tidy/*.cpp`, the probes and the gate scripts, and calls the package.
 Its gate names, ctest names and findings must come out the same: the check is that `ctest -R style` reports the same TU count and zero findings, and that stripping markers from `docblock.cpp` still finds what it found.
 `docs/CODING_RULES.md`, `docs/building.md` and `AGENTS.md` follow.
 This ships nothing new. `vendor/algorithms-check` joins the paths `tools/release/check-version.sh` exempts ([version-exemption](#version-exemption)); the edit to the top-level `CMakeLists.txt` is not exempt, so the stage still takes a patch bump.
+
+**Status.** DONE (2026-12-13), pending merge.
+specgen takes algorithms-check as a squashed subtree at `vendor/algorithms-check` and deletes its own copy in `tools/tidy/` and `tests/tidy/`; `tools/tidy/` keeps only the marker baseline.
+The gates cover the same 150 TUs with the same three checks, and every ctest case keeps its name except `style.tidy-plugin-loads`, now `style.plugin-loads`.
+A planted raw loop and raw switch gave the same messages as before; `.clang-tidy` sets the switch check's remedy to `foundation::table` or `foundation::match`.
+The baseline lost one `cursor scan` marker, the one in the deleted plugin source.
+The plugin's own sources are no longer under specgen's gates, and algorithms-check does not yet gate itself.
 
 ### Stage 4 — new-checks
 
