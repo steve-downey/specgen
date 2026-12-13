@@ -63,17 +63,17 @@ bool is_space(char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '
 std::vector<std::pair<std::size_t, std::size_t>> word_bounds(std::string_view text) {
     std::vector<std::pair<std::size_t, std::size_t>> out;
     std::size_t                                      pos = 0;
-    // substrate generic algorithm: a position-tracking scan cutting the text
+    // substrate generic algorithm: cursor scan: a position-tracking scan cutting the text
     // at word boundaries is the tokenizer itself, with nothing smaller to
     // fold over.
     while (pos < text.size()) {
         std::size_t end = pos;
         if (!is_space(text[pos]))
-            // substrate generic algorithm: the scan's inner step, to the end
+            // substrate generic algorithm: cursor scan: the scan's inner step, to the end
             // of the word.
             while (end < text.size() && !is_space(text[end]))
                 ++end;
-        // substrate generic algorithm: the scan's inner step, over the
+        // substrate generic algorithm: cursor scan: the scan's inner step, over the
         // whitespace the word carries.
         while (end < text.size() && is_space(text[end]))
             ++end;
@@ -84,7 +84,7 @@ std::vector<std::pair<std::size_t, std::size_t>> word_bounds(std::string_view te
 }
 
 std::string_view rstripped(std::string_view text) {
-    // substrate generic algorithm: a scan back over trailing whitespace is
+    // substrate generic algorithm: cursor scan: a scan back over trailing whitespace is
     // the trim itself.
     while (!text.empty() && is_space(text.back()))
         text.remove_suffix(1);
@@ -276,10 +276,10 @@ ir::Paragraph settle_whitespace(ir::Paragraph in) {
         return change_of(x) == ir::Change::Removed && change_of(y) == ir::Change::Added;
     };
     ir::Paragraph out;
-    // substrate generic algorithm: an effect per replacement, or per inline
+    // substrate generic algorithm: effect walk: an effect per replacement, or per inline
     // that is no part of one.
     for (auto group : in | std::views::chunk_by(replaces)) {
-        // substrate generic algorithm: an effect per inline of the group.
+        // substrate generic algorithm: effect walk: an effect per inline of the group.
         for (ir::Inline& piece : group) {
             auto* run = std::get_if<ir::ChangedInline>(&piece);
             if (run == nullptr) {
@@ -344,7 +344,7 @@ struct Line {
 std::vector<Line> lines_of(const ir::CodeText& code) {
     std::vector<Line> out;
     std::size_t       start = 0;
-    // substrate generic algorithm: a position-tracking scan cutting the text
+    // substrate generic algorithm: cursor scan: a position-tracking scan cutting the text
     // at line ends and assigning each span to the line holding it.
     while (start <= code.text.size()) {
         const std::size_t end  = code.text.find('\n', start);
@@ -394,13 +394,13 @@ std::vector<CodeToken> code_tokens(const Line& line) {
     std::size_t            pos        = 0;
     auto                   span       = line.spans.begin();
     const auto             take_space = [&](std::size_t end) {
-        // substrate generic algorithm: the lexer's inner step, over the
+        // substrate generic algorithm: cursor scan: the lexer's inner step, over the
         // whitespace a token carries.
         while (end < line.text.size() && is_space(line.text[end]))
             ++end;
         return end;
     };
-    // substrate generic algorithm: a position-tracking scan over the line,
+    // substrate generic algorithm: cursor scan: a position-tracking scan over the line,
     // the lexer itself.
     while (pos < line.text.size()) {
         if (span != line.spans.end() && span->begin == pos) {
@@ -417,7 +417,7 @@ std::vector<CodeToken> code_tokens(const Line& line) {
         if (is_space(line.text[pos])) {
             end = take_space(pos);
         } else if (is_identifier_char(line.text[pos])) {
-            // substrate generic algorithm: the lexer's inner step, to the end
+            // substrate generic algorithm: cursor scan: the lexer's inner step, to the end
             // of an identifier or number, stopping short of a span.
             while (end < line.text.size() && is_identifier_char(line.text[end]) &&
                    (span == line.spans.end() || end < span->begin))
@@ -519,18 +519,18 @@ void append_script(BuiltCode&                    out,
         out.append(
             replaced ? rstripped(ta[e.a].text) : std::string_view(ta[e.a].text), ta[e.a].span, ir::Change::Removed);
     };
-    // substrate generic algorithm: an effect per hunk; what a token's neighbours
+    // substrate generic algorithm: cursor scan: an effect per hunk; what a token's neighbours
     // decide about it is decided by the hunk it ends.
     for (const Hunk& hunk : hunks(script)) {
         const bool replaced     = !hunk.removed.empty() && !hunk.added.empty();
         const bool only_removed = !hunk.removed.empty() && hunk.added.empty();
-        // substrate generic algorithm: an effect per kept token.
+        // substrate generic algorithm: cursor scan: an effect per kept token.
         for (const Edit& e : hunk.kept)
             keep(e, only_removed && &e == &hunk.kept.back());
-        // substrate generic algorithm: an effect per removed token.
+        // substrate generic algorithm: cursor scan: an effect per removed token.
         for (const Edit& e : hunk.removed)
             remove(e, replaced && &e == &hunk.removed.back());
-        // substrate generic algorithm: an effect per added token.
+        // substrate generic algorithm: cursor scan: an effect per added token.
         for (const Edit& e : hunk.added) {
             before_current(e.b);
             out.append(tb[e.b].text, tb[e.b].span, ir::Change::Added);
@@ -581,7 +581,7 @@ void append_merged_group(BuiltCode&                      out,
     const std::vector<Edit> script       = join_islands(edit_script(ta, tb, same_code_token), options.island);
     std::size_t             cursor       = 0;
     const auto              flush_layout = [&](std::size_t upto) {
-        // substrate generic algorithm: emits the layout tokens before a kept or added one.
+        // substrate generic algorithm: effect walk: emits the layout tokens before a kept or added one.
         while (cursor < upto)
             out.append(tb_all[cursor++].text, std::nullopt, ir::Change::Same);
     };
@@ -640,7 +640,7 @@ ir::CodeText diff_code(const ir::CodeText& a, const ir::CodeText& b, const Optio
             }
         }
         std::vector<std::size_t> added_tail;
-        // substrate generic algorithm: a walk over two index lists in step,
+        // substrate generic algorithm: awaiting rewrite: a walk over two index lists in step,
         // whose outcome for a pair decides where the second index goes.
         for (std::size_t k = 0; k < std::max(deleted.size(), inserted.size()); ++k) {
             const bool has_d = k < deleted.size();
@@ -1006,13 +1006,13 @@ diff_nodes(const std::vector<ir::Node>& a, const std::vector<ir::Node>& b, const
     std::vector<std::size_t> pair_a(a.size(), unpaired);
     std::vector<std::size_t> pair_b(b.size(), unpaired);
     const auto               pair_by = [&](auto&& matches) {
-        // substrate generic algorithm: a scatter -- each unpaired baseline
+        // substrate generic algorithm: scatter -- each unpaired baseline
         // node claims the first unpaired current node it matches, writing
         // into both tables.
         for (std::size_t i = 0; i < a.size(); ++i) {
             if (pair_a[i] != unpaired)
                 continue;
-            // substrate generic algorithm: the scatter's inner search for the
+            // substrate generic algorithm: awaiting rewrite: the scatter's inner search for the
             // first unpaired match, which writes into both tables.
             for (std::size_t j = 0; j < b.size(); ++j) {
                 if (pair_b[j] == unpaired && matches(i, j)) {
@@ -1053,10 +1053,10 @@ diff_nodes(const std::vector<ir::Node>& a, const std::vector<ir::Node>& b, const
                 scores, 0.0, [](double best, double score) { return std::max(best, score); });
         };
         std::vector<Candidate> candidates;
-        // substrate generic algorithm: enumerates the cross product of the unpaired
+        // substrate generic algorithm: awaiting rewrite: enumerates the cross product of the unpaired
         // baseline and current items that are eligible, scoring each.
         for (std::size_t i = 0; i < a.size(); ++i)
-            // substrate generic algorithm: the inner half of the same enumeration.
+            // substrate generic algorithm: awaiting rewrite: the inner half of the same enumeration.
             for (std::size_t j = 0; j < b.size(); ++j)
                 if (pair_a[i] == unpaired && pair_b[j] == unpaired && eligible(i, j)) {
                     const double score = alike(i, j);
@@ -1064,7 +1064,7 @@ diff_nodes(const std::vector<ir::Node>& a, const std::vector<ir::Node>& b, const
                         candidates.push_back({i, j, score});
                 }
         std::ranges::stable_sort(candidates, std::greater<>{}, &Candidate::score);
-        // substrate generic algorithm: claims the candidates best first, each
+        // substrate generic algorithm: awaiting rewrite: claims the candidates best first, each
         // writing both pairing tables.
         for (const Candidate& c : candidates) {
             if (pair_a[c.i] == unpaired && pair_b[c.j] == unpaired) {
@@ -1285,7 +1285,7 @@ void read_escapes(ir::DescriptionBody& body) {
     // `Equivalent to:` and its code, typed as prose and a code block, is the
     // block the importer reads the draft's as, and the one `\effects-equiv`
     // extracts.
-    // substrate generic algorithm: a pairwise rewrite that replaces two blocks with one.
+    // substrate generic algorithm: awaiting rewrite: a pairwise rewrite that replaces two blocks with one.
     for (std::size_t i = 0; i + 1 < body.size(); ++i) {
         const auto* lead = std::get_if<ir::BodyParagraph>(&body[i]);
         auto*       code = std::get_if<ir::AuthoredCode>(&body[i + 1]);
@@ -1294,7 +1294,7 @@ void read_escapes(ir::DescriptionBody& body) {
             body.erase(body.begin() + static_cast<std::ptrdiff_t>(i) + 1);
         }
     }
-    // substrate generic algorithm: a visit that rewrites each block's code in place.
+    // substrate generic algorithm: effect walk: a visit that rewrites each block's code in place.
     for (ir::BodyBlock& block : body) {
         if (auto* b = std::get_if<ir::EquivalentTo>(&block))
             read_escapes(b->code);
@@ -1308,14 +1308,14 @@ void read_escapes(ir::DescriptionBody& body) {
 }
 
 void read_escapes(ir::InformativeBody& body) {
-    // substrate generic algorithm: a visit that rewrites each block's code in place.
+    // substrate generic algorithm: effect walk: a visit that rewrites each block's code in place.
     for (ir::InformativeBlock& block : body)
         if (auto* b = std::get_if<ir::AuthoredCode>(&block))
             read_escapes(b->code);
 }
 
 void read_escapes(std::vector<ir::Node>& nodes) {
-    // substrate generic algorithm: a visit that rewrites each node's listings in place.
+    // substrate generic algorithm: effect walk: a visit that rewrites each node's listings in place.
     for (ir::Node& node : nodes) {
         if (auto* section = std::get_if<ir::Section>(&node)) {
             read_escapes(section->children);
@@ -1326,11 +1326,11 @@ void read_escapes(std::vector<ir::Node>& nodes) {
             if (synopsis->name.empty())
                 synopsis->name = draft_import::declared_class_name(synopsis->code.text);
         } else if (auto* item = std::get_if<ir::SpecItem>(&node)) {
-            // substrate generic algorithm: a visit that rewrites each signature in place.
+            // substrate generic algorithm: effect walk: a visit that rewrites each signature in place.
             for (ir::CodeText& signature : item->decl.signatures)
                 read_escapes(signature);
             read_escapes(item->descr.leading);
-            // substrate generic algorithm: a visit that rewrites each element's body in place.
+            // substrate generic algorithm: effect walk: a visit that rewrites each element's body in place.
             for (ir::DescriptionElement& element : item->descr.elements)
                 read_escapes(element.body);
         }

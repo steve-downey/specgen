@@ -41,7 +41,7 @@ monoid(Combine, T) -> monoid<T, Combine>;
 template <std::ranges::input_range Range, typename T, typename Combine>
 constexpr T mconcat(const Range& range, const monoid<T, Combine>& m) {
     T acc = m.identity;
-    for (auto&& element : range) { // substrate generic algorithm
+    for (auto&& element : range) { // substrate generic algorithm: implements mconcat
         acc = m.combine(std::move(acc), element);
     }
     return acc;
@@ -54,7 +54,7 @@ constexpr T mconcat(const Range& range, const monoid<T, Combine>& m) {
 template <std::ranges::input_range Range, typename MapFn, typename T, typename Combine>
 constexpr T mconcat_map(const Range& range, const MapFn& map_fn, const monoid<T, Combine>& m) {
     T acc = m.identity;
-    for (auto&& element : range) { // substrate generic algorithm
+    for (auto&& element : range) { // substrate generic algorithm: implements mconcat_map
         acc = m.combine(std::move(acc), map_fn(element));
     }
     return acc;

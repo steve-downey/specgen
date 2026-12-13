@@ -51,7 +51,7 @@ namespace {
 template <typename Accept>
 std::optional<std::size_t> vocabulary_start(llvm::StringRef raw, Accept accept) {
     std::size_t line_begin = 0;
-    // substrate generic algorithm: the function's own contract is a byte
+    // substrate generic algorithm: cursor scan: the function's own contract is a byte
     // offset into raw, so each line's starting offset must survive scanning
     // it -- views::split('\n') would hand back substrings and throw that
     // offset away, forcing the same bookkeeping back in through a side

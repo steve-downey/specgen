@@ -45,7 +45,7 @@ std::optional<AliasMask> alias_mask(const grammar::Markers& markers) {
 clang::SourceLocation alias_last_token(const clang::TypeAliasDecl* alias, const Source& src) {
     const clang::SourceLocation given = alias->getEndLoc();
     clang::SourceLocation       last  = given;
-    // substrate generic algorithm: a forward token walk to the declaration's
+    // substrate generic algorithm: cursor scan: a forward token walk to the declaration's
     // own `;`, whose distance is not known in advance; findNextToken advances
     // every step and gives out at end of file, so this terminates.
     for (std::optional<clang::Token> tok = clang::Lexer::findNextToken(last, src.sm, src.lang_opts); tok;
@@ -174,7 +174,7 @@ std::vector<std::pair<unsigned, unsigned>> parameter_name_ranges(const clang::Fu
     // How often `name` stands as a whole word in the declaration.
     const auto uses = [&](llvm::StringRef name) {
         std::size_t count = 0;
-        // substrate generic algorithm: a cursor scan over the text for whole-word matches.
+        // substrate generic algorithm: cursor scan over the text for whole-word matches.
         for (std::size_t at = declaration.find(name); at != llvm::StringRef::npos; at = declaration.find(name, at + 1))
             if ((at == 0 || !foundation::is_identifier_char(declaration[at - 1])) &&
                 (at + name.size() == declaration.size() ||

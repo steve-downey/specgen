@@ -94,7 +94,7 @@ void cover_derivations(AttachedItem& attached) {
     if (attached.item.as_draft || attached.item.covers.empty())
         return;
     auto& elements = attached.item.descr.elements;
-    // substrate generic algorithm: one pass per element kind the claims name.
+    // substrate generic algorithm: effect walk: one pass per element kind the claims name.
     for (const ir::ElementKind kind : {ir::ElementKind::Constraints, ir::ElementKind::Mandates}) {
         std::vector<ir::Paragraph> claims =
             attached.item.covers | std::views::filter([&](const ir::InheritedCover& c) { return c.kind == kind; }) |
@@ -148,7 +148,7 @@ void cover_derivations(AttachedItem& attached) {
 std::vector<std::pair<unsigned, unsigned>> conditional_body_edits(
     const llvm::StringRef& buffer, clang::FileID file, unsigned begin, unsigned end, const SkippedRanges& skipped) {
     std::vector<std::pair<unsigned, unsigned>> edits;
-    // substrate generic algorithm: clip-and-filter into an existing edit set;
+    // substrate generic algorithm: effect walk: clip-and-filter into an existing edit set;
     // the optional output makes a plain transform the wrong shape.
     for (const SkippedRange& range : skipped) {
         if (range.file != file)
@@ -173,7 +173,7 @@ std::vector<std::pair<unsigned, unsigned>> conditional_body_edits(
                word == "elifndef" || word == "else" || word == "endif";
     };
 
-    // substrate generic algorithm: a position-tracking scan whose next input
+    // substrate generic algorithm: cursor scan: a position-tracking scan whose next input
     // offset is the newline discovered by the current iteration.
     for (unsigned line_begin = begin; line_begin < end;) {
         const std::size_t found = buffer.find('\n', line_begin);
@@ -206,7 +206,7 @@ std::vector<std::pair<unsigned, unsigned>> body_comment_edits(const clang::ASTCo
         const unsigned    line_begin =
             previous_newline == llvm::StringRef::npos ? 0 : static_cast<unsigned>(previous_newline + 1);
         unsigned deletion_begin = comment_begin;
-        // substrate generic algorithm: walk one lexical boundary backward to
+        // substrate generic algorithm: cursor scan: walk one lexical boundary backward to
         // absorb indentation without inspecting any preceding source line.
         while (deletion_begin > line_begin &&
                (buffer[deletion_begin - 1] == ' ' || buffer[deletion_begin - 1] == '\t'))
@@ -217,7 +217,7 @@ std::vector<std::pair<unsigned, unsigned>> body_comment_edits(const clang::ASTCo
         if (standalone) {
             deletion_begin  = line_begin;
             unsigned suffix = comment_end;
-            // substrate generic algorithm: walk the same physical line forward
+            // substrate generic algorithm: cursor scan: walk the same physical line forward
             // so a whole-line removal consumes its horizontal tail and newline.
             while (suffix < end && (buffer[suffix] == ' ' || buffer[suffix] == '\t'))
                 ++suffix;
@@ -229,7 +229,7 @@ std::vector<std::pair<unsigned, unsigned>> body_comment_edits(const clang::ASTCo
         return std::pair{deletion_begin, comment_end};
     };
 
-    // substrate generic algorithm: a bounded filter-map from Clang's absolute
+    // substrate generic algorithm: effect walk: a bounded filter-map from Clang's absolute
     // comment table into zero or more deletion ranges for this fragment.
     for (const auto& entry : *comments) {
         const clang::RawComment* comment       = entry.second;
@@ -246,7 +246,7 @@ std::vector<std::pair<unsigned, unsigned>> body_comment_edits(const clang::ASTCo
             continue;
         }
 
-        // substrate generic algorithm: a position-tracking scan is required
+        // substrate generic algorithm: cursor scan: a position-tracking scan is required
         // because each merged physical line needs its absolute source offset.
         for (std::size_t line_begin = 0; line_begin < raw.size();) {
             const std::size_t     newline  = raw.find('\n', line_begin);
@@ -271,7 +271,7 @@ std::vector<std::pair<unsigned, unsigned>> body_comment_edits(const clang::ASTCo
 std::vector<std::pair<unsigned, unsigned>>
 normalize_body_deletions(unsigned text_begin, unsigned text_size, std::vector<std::pair<unsigned, unsigned>> edits) {
     const unsigned text_end = text_begin + text_size;
-    // substrate generic algorithm: normalize the caller-owned interval set in
+    // substrate generic algorithm: effect walk: normalize the caller-owned interval set in
     // place before the following stateful overlap fold.
     for (auto& [begin, end] : edits) {
         begin = std::max(begin, text_begin);
@@ -281,7 +281,7 @@ normalize_body_deletions(unsigned text_begin, unsigned text_size, std::vector<st
     std::sort(edits.begin(), edits.end());
 
     std::vector<std::pair<unsigned, unsigned>> merged;
-    // substrate generic algorithm: an ordered interval-union fold whose state
+    // substrate generic algorithm: effect walk: an ordered interval-union fold whose state
     // is the last range already emitted.
     for (const auto& edit : edits) {
         if (!merged.empty() && edit.first <= merged.back().second)
@@ -304,7 +304,7 @@ std::string apply_body_edits(std::string                                       t
     sort_back_to_front(replacements);
 
     unsigned applied_begin = text_begin + static_cast<unsigned>(text.size());
-    // substrate generic algorithm: descending-offset string mutation with an
+    // substrate generic algorithm: scatter: descending-offset string mutation with an
     // overlap watermark; later edits determine whether earlier ones survive.
     for (const SynopsisEdit& edit : replacements) {
         if (edit.end > applied_begin)
@@ -325,7 +325,7 @@ bool same_binding(std::string_view written, std::string_view stated, const std::
             std::ranges::to<std::string>();
         std::ranges::for_each(ns_drop_set, [&out](const std::string& ns) {
             const std::string qualifier = ns + "::";
-            // substrate generic algorithm: erase every occurrence of one qualifier.
+            // substrate generic algorithm: cursor scan: erase every occurrence of one qualifier.
             for (std::size_t at = out.find(qualifier); at != std::string::npos; at = out.find(qualifier, at))
                 out.erase(at, qualifier.size());
         });
@@ -410,7 +410,7 @@ beman::specgen::ir::CodeText extract_equiv_body(const clang::CompoundStmt*      
         return std::ranges::any_of(
             deletions, [&](const auto& deletion) { return use_begin < deletion.second && deletion.first < use_end; });
     };
-    // substrate generic algorithm: each surviving semantic use allocates a
+    // substrate generic algorithm: effect walk: each surviving semantic use allocates a
     // unique sentinel and appends its coordinated replacement metadata.
     for (const MarkedUse& use : semantic_uses) {
         if (use.name_begin < begin || use.name_end > end || is_deleted(use.name_begin, use.name_end))
@@ -466,7 +466,7 @@ void fill_equiv_bodies(const clang::FunctionDecl*                   fn,
 
     const ir::CodeText code =
         extract_equiv_body(body, fn->getASTContext(), cc, expos_names, ir::let_bindings(descr.leading), derived_lets);
-    // substrate generic algorithm: a for_each-shaped mutation of the elements
+    // substrate generic algorithm: effect walk: a for_each-shaped mutation of the elements
     // it iterates, not a container rebuild -- filtering states the predicate
     // up front instead of burying it in the loop body's if, but this tree
     // declines ranges::for_each for exactly the reason synopsis_extraction.cpp's
@@ -481,7 +481,7 @@ void fill_equiv_bodies(const clang::FunctionDecl*                   fn,
     // revisited. Anything that reorders this -- re-reading the filtered range,
     // or caching an iterator across the assignment -- loses that guarantee.
     for (ir::DescriptionElement& el : descr.elements | std::views::filter(is_empty_slot))
-        for (auto& block : el.body) { // substrate generic algorithm: fill each extraction placeholder.
+        for (auto& block : el.body) { // substrate generic algorithm: effect walk: fill each extraction placeholder.
             if (auto* e = std::get_if<ir::EquivalentTo>(&block); e != nullptr && e->code.text.empty())
                 e->code = code;
         }
@@ -531,7 +531,7 @@ with_parameter_renames(const clang::FunctionDecl*                       def,
     std::map<const clang::Decl*, std::string> out = expos_set;
     if (def == decl_form)
         return out;
-    // substrate generic algorithm: a pairwise walk that inserts into a map
+    // substrate generic algorithm: awaiting rewrite: a pairwise walk that inserts into a map
     // keyed by the definition's parameter, not a transform of either range.
     for (const auto& [definition_param, declared_param] :
          std::views::zip(def->parameters(), decl_form->parameters())) {

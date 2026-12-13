@@ -9,7 +9,7 @@ project(
     beman.specgen
     DESCRIPTION "Standard-library description wording generator"
     LANGUAGES CXX
-    VERSION 0.69.1
+    VERSION 0.69.2
 )
 
 # The language floor is C++26, and the GCC that builds it is 16 (decision
@@ -425,6 +425,16 @@ if(BEMAN_SPECGEN_BUILD_TESTS)
             PROPERTIES PASS_REGULAR_EXPRESSION "specgen-no-raw-loops"
         )
     endif()
+
+    # The ratchet on `cursor scan` and `awaiting rewrite` loop markers per
+    # file (docs/CODING_RULES.md, "No raw loops"): plain CMake over the
+    # sources, so it runs with or without the plugin toolchain.
+    add_test(
+        NAME style.marker-baseline
+        COMMAND
+            ${CMAKE_COMMAND} "-DREPO_ROOT=${PROJECT_SOURCE_DIR}" -P
+            "${PROJECT_SOURCE_DIR}/tools/tidy/marker-baseline.cmake"
+    )
 
     add_subdirectory(tests/beman/specgen)
     # The specgen-no-raw-loops check's own probe tests; the file returns

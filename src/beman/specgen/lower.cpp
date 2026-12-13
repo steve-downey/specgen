@@ -27,7 +27,7 @@ using beman::specgen::foundation::overloaded;
 std::vector<ir::TermPiece> term_pieces(std::string_view body) {
     std::vector<ir::TermPiece> out;
     bool                       code = false;
-    // substrate generic algorithm: a split on backticks that alternates the
+    // substrate generic algorithm: cursor scan: a split on backticks that alternates the
     // kind of each piece.
     for (const auto part : body | std::views::split('`')) {
         const std::string piece(std::string_view(part.begin(), part.end()));

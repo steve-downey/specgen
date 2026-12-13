@@ -146,7 +146,7 @@ class ForeignQualifierCollector : public clang::RecursiveASTVisitor<ForeignQuali
     // one joins the chain into the single string the drop set is keyed on and
     // this one needs each link's decl.
     void record(clang::NestedNameSpecifier qualifier) {
-        // substrate generic algorithm: the same NestedNameSpecifier unfold
+        // substrate generic algorithm: tree walk: the same NestedNameSpecifier unfold
         // qualifier_namespace_name performs (this file, step 07) -- each
         // qualifier yields only its own prefix, so the chain does not exist
         // as a range until the walk produces it.
@@ -219,7 +219,7 @@ class ForeignDeclCollector : public clang::RecursiveASTVisitor<ForeignDeclCollec
 
     bool VisitUnresolvedLookupExpr(clang::UnresolvedLookupExpr* expr) {
         if (expr != nullptr)
-            for (clang::NamedDecl* candidate : expr->decls()) // substrate generic algorithm
+            for (clang::NamedDecl* candidate : expr->decls()) // substrate generic algorithm: effect walk
                 record(candidate);
         return true;
     }
@@ -371,7 +371,7 @@ std::optional<std::vector<std::string>> collect_paper_entities(const std::vector
                                                                const clang::SourceManager&      sm) {
     std::set<std::string> declared;
     PaperEntityCollector  collector(sm, declared);
-    // substrate generic algorithm: a for_each-shaped RecursiveASTVisitor walk.
+    // substrate generic algorithm: tree walk: a for_each-shaped RecursiveASTVisitor walk.
     for (clang::Decl* decl : decls)
         collector.TraverseDecl(decl);
     std::vector<std::string> entities(declared.begin(), declared.end());
@@ -387,7 +387,7 @@ std::vector<beman::specgen::ir::ForeignNamespace> collect_foreign_namespaces(con
     // whichever decl wrote the qualifier first.
     std::map<std::string, std::string> found;
     ForeignQualifierCollector          collector(drop, specified, found);
-    // substrate generic algorithm: a for_each-shaped walk driving
+    // substrate generic algorithm: tree walk: a for_each-shaped walk driving
     // RecursiveASTVisitor's side effect (appending to `found`), the same
     // shape build_document's collect_top_level_decl loop has -- not a
     // transform building a container from a range.
@@ -406,7 +406,7 @@ collect_foreign_declarations(const std::vector<clang::Decl*>&                 de
                              const DocumentFiles&                             doc) {
     std::map<std::string, std::string> found;
     ForeignDeclCollector               collector(expos, sm, doc, found);
-    for (clang::Decl* decl : decls) // substrate generic algorithm
+    for (clang::Decl* decl : decls) // substrate generic algorithm: effect walk
         collector.TraverseDecl(decl);
 
     // The same walk over the same declarations, asking the other question:
@@ -416,7 +416,7 @@ collect_foreign_declarations(const std::vector<clang::Decl*>&                 de
     // where a *written* declaration lives -- and only their names ever meet.
     std::set<std::string> declared;
     DocumentNameCollector names(sm, doc, declared);
-    for (clang::Decl* decl : decls) // substrate generic algorithm
+    for (clang::Decl* decl : decls) // substrate generic algorithm: effect walk
         names.TraverseDecl(decl);
 
     return found | std::views::filter([&declared](const auto& kv) { return !declared.contains(kv.first); }) |
@@ -462,7 +462,7 @@ collect_implementation_records(const std::vector<clang::Decl*>&                 
     // neither, so it is withheld.
     std::set<std::string> elsewhere;
     OtherDeclarationNames others(recorded, elsewhere);
-    // substrate generic algorithm: a for_each-shaped RecursiveASTVisitor walk.
+    // substrate generic algorithm: tree walk: a for_each-shaped RecursiveASTVisitor walk.
     for (clang::Decl* decl : decls)
         others.TraverseDecl(decl);
     return found | std::views::filter([&](const auto& kv) { return !elsewhere.contains(kv.first); }) |

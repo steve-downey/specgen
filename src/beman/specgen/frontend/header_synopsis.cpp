@@ -67,7 +67,7 @@ void append_structure_comment_items(std::vector<RawItem>& out, unsigned raw_begi
 
     std::size_t chunk_begin = 0;
     std::size_t line_begin  = 0;
-    // substrate generic algorithm: a source-position-preserving partition at
+    // substrate generic algorithm: cursor scan: a source-position-preserving partition at
     // structural lines; views::split would discard the byte offsets needed to
     // put the resulting events and diagnostics at their physical locations.
     while (line_begin < raw.size()) {
@@ -94,7 +94,7 @@ void append_structure_comment_items(std::vector<RawItem>& out, unsigned raw_begi
                 return text.find('{') != std::string_view::npos && !parsed &&
                        parsed.error().where.offset == text.size();
             };
-            // substrate generic algorithm: the same offset-preserving line
+            // substrate generic algorithm: cursor scan: the same offset-preserving line
             // scan as the outer loop, consuming continuations until the
             // title closes or the run of plain `//` lines ends.
             while (after_line < raw.size() && title_open(after_line)) {
@@ -133,7 +133,7 @@ void enclose_in_namespace(beman::specgen::ir::CodeText& code, std::string_view n
     std::string              text = std::format("namespace {} {{\n", name);
     std::vector<std::size_t> moved(code.text.size());
     bool                     line_start = true;
-    // substrate generic algorithm: one pass building the indented text and
+    // substrate generic algorithm: cursor scan: one pass building the indented text and
     // the old-to-new offset map the spans are rewritten through.
     for (std::size_t k = 0; k < code.text.size(); ++k) {
         const char c = code.text[k];
@@ -314,7 +314,7 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
             return range.first >= decl_begin && range.second <= decl_end && outside_body(range.first, range.second);
         }) |
         std::views::transform([](const auto& range) { return SynopsisEdit{range.first, range.second, ""}; }));
-    // substrate generic algorithm: a conditional edit fold over resolved
+    // substrate generic algorithm: effect walk: a conditional edit fold over resolved
     // marked uses; each accepted use can contribute two source edits.
     for (const MarkedUse& use : marked_uses(decl, cc)) {
         if (use.name_begin < decl_begin || use.name_end > decl_end)
@@ -335,7 +335,7 @@ beman::specgen::ir::CodeText extract_header_declaration(clang::Decl*            
     if (const clang::FunctionDecl* fn = function_or_template(decl);
         fn != nullptr && form.constraints_stated != nullptr &&
         form.constraints_stated->contains(fn->getCanonicalDecl())) {
-        // substrate generic algorithm: each dominant edit erases the edits
+        // substrate generic algorithm: effect walk: each dominant edit erases the edits
         // nested in it, which mutates the list it is added to.
         for (SynopsisEdit& removal : requires_clause_removals(fn, cc))
             if (removal.begin >= decl_begin && removal.end <= decl_end)

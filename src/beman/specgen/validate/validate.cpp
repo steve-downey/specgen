@@ -492,14 +492,14 @@ std::size_t ordinary_text_end(std::string_view text, std::size_t pos) {
     // A character-literal prefix such as u8 is not a numeric token.
     if (text[pos] == '\'') {
         auto begin = pos;
-        // substrate generic algorithm: find the start of the token preceding an apostrophe.
+        // substrate generic algorithm: cursor scan: find the start of the token preceding an apostrophe.
         while (begin > 0 && is_identifier_char(text[begin - 1]))
             --begin;
         if (begin < pos && text[begin] >= '0' && text[begin] <= '9')
             return pos;
     }
     const char quote = text[pos++];
-    // substrate generic algorithm: consume a quoted literal including escaped bytes.
+    // substrate generic algorithm: cursor scan: consume a quoted literal including escaped bytes.
     while (pos < text.size()) {
         const char ch = text[pos++];
         if (ch == quote)
@@ -518,7 +518,7 @@ std::vector<IdentifierRun> identifier_runs(std::string_view text) {
     std::size_t                ignored_end       = 0;
     std::size_t                previous_end      = 0;
     bool                       previous_standard = false;
-    // substrate generic algorithm: a lexical scan retaining occurrence and qualifier context.
+    // substrate generic algorithm: cursor scan: a lexical scan retaining occurrence and qualifier context.
     while (pos < text.size()) {
         if (pos >= ignored_end)
             ignored_end = ordinary_text_end(text, pos);
@@ -528,11 +528,11 @@ std::vector<IdentifierRun> identifier_runs(std::string_view text) {
             continue;
         }
         const std::size_t begin = pos;
-        // substrate generic algorithm: consume this identifier run.
+        // substrate generic algorithm: cursor scan: consume this identifier run.
         while (pos < text.size() && is_identifier_char(text[pos]))
             ++pos;
         std::size_t after = pos;
-        // substrate generic algorithm: find the following nonblank token.
+        // substrate generic algorithm: cursor scan: find the following nonblank token.
         while (after < text.size() && (text[after] == ' ' || text[after] == '\t' || text[after] == '\n'))
             ++after;
         std::string_view gap   = text.substr(previous_end, begin - previous_end);
@@ -1089,7 +1089,8 @@ std::optional<std::string>
 normalized_expression(std::string_view text, const Bindings& bindings, std::set<std::string> active) {
     std::string out;
     std::size_t pos = 0;
-    // substrate generic algorithm: identifier-aware normalization and variable-width binding substitution.
+    // substrate generic algorithm: cursor scan: identifier-aware normalization and variable-width binding
+    // substitution.
     while (pos < text.size()) {
         const auto literal_end = ordinary_text_end(text, pos);
         if (literal_end > pos) {
@@ -1110,7 +1111,7 @@ normalized_expression(std::string_view text, const Bindings& bindings, std::set<
             continue;
         }
         const auto begin = pos;
-        // substrate generic algorithm: consume a complete identifier before substituting it.
+        // substrate generic algorithm: cursor scan: consume a complete identifier before substituting it.
         while (pos < text.size() && is_identifier_char(text[pos]))
             ++pos;
         const std::string name(text.substr(begin, pos - begin));
@@ -1152,7 +1153,7 @@ std::string predicate_subject(std::string_view text, const Bindings& bindings) {
         std::string_view(*expanded).substr(prefix.size(), expanded->size() - prefix.size() - 1);
     int                        depth = 0;
     std::optional<std::size_t> comma;
-    // substrate generic algorithm: locate the sole top-level template-argument separator.
+    // substrate generic algorithm: cursor scan: locate the sole top-level template-argument separator.
     for (const auto [pos, ch] : args | std::views::enumerate) {
         if (ch == '<' || ch == '(' || ch == '[' || ch == '{')
             ++depth;
@@ -1178,7 +1179,7 @@ Bindings description_bindings(const ir::ItemDescr& description) {
     std::set<std::string> ambiguous;
     // A paragraph may bind several names, "Let `U` be `X` and `V` be `Y`."
     // (decision let-binding-wording).
-    // substrate generic algorithm: collect local declarations with duplicate-name tracking.
+    // substrate generic algorithm: effect walk: collect local declarations with duplicate-name tracking.
     for (const auto* input : ir::body_paragraphs(description.leading, false)) {
         const auto stated = ir::let_sentence(unmarked_paragraph(*input));
         if (!stated)
@@ -1205,7 +1206,8 @@ std::optional<ConjunctPolarity>
 find_subject(const ir::Paragraph& input, const std::string& subject, const Bindings& bindings) {
     const auto paragraph  = unmarked_paragraph(input);
     const auto normalized = predicate_subject(subject, bindings);
-    // substrate generic algorithm: recognize a relation spanning two code inlines and the prose between them.
+    // substrate generic algorithm: awaiting rewrite: recognize a relation spanning two code inlines and the prose
+    // between them.
     for (std::size_t pos = 0; pos + 2 < paragraph.size(); ++pos) {
         const auto* left     = std::get_if<ir::CodeInline>(&paragraph[pos]);
         const auto* relation = std::get_if<ir::TextInline>(&paragraph[pos + 1]);

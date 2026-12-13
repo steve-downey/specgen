@@ -48,7 +48,7 @@ class Reader {
     }
 
     void skip_ws() {
-        // substrate generic algorithm -- whitespace scan; part of the
+        // substrate generic algorithm: cursor scan: whitespace scan; part of the
         // Reader lexer (see the class doc above).
         while (pos_ < text_.size() &&
                (text_[pos_] == ' ' || text_[pos_] == '\t' || text_[pos_] == '\n' || text_[pos_] == '\r'))
@@ -84,7 +84,7 @@ class Reader {
             return fail("expected string");
         ++pos_;
         out.clear();
-        // substrate generic algorithm -- the string-body scan, part of the
+        // substrate generic algorithm: cursor scan: the string-body scan, part of the
         // Reader lexer (see the class doc above).
         while (pos_ < text_.size()) {
             const char c = text_[pos_++];
@@ -126,7 +126,7 @@ class Reader {
                 if (pos_ + 4 > text_.size())
                     return fail("truncated \\u escape");
                 unsigned cp = 0;
-                // substrate generic algorithm -- the four hex digits of a \u
+                // substrate generic algorithm: cursor scan: the four hex digits of a \u
                 // escape. What is folded here is not a range: each iteration
                 // consumes one character from `pos_`, the lexer's own cursor,
                 // and can abandon the whole parse. That is the character-scan
@@ -171,7 +171,7 @@ class Reader {
         skip_ws();
         const std::size_t start = pos_;
         std::size_t       value = 0;
-        // substrate generic algorithm -- digit accumulation, part of the
+        // substrate generic algorithm: cursor scan: digit accumulation, part of the
         // Reader lexer (see the class doc above).
         while (pos_ < text_.size() && text_[pos_] >= '0' && text_[pos_] <= '9') {
             value = value * 10 + static_cast<std::size_t>(text_[pos_] - '0');
@@ -205,7 +205,7 @@ class Reader {
             return false;
         if (consume('}'))
             return true;
-        // substrate generic algorithm -- comma-separated members, part of
+        // substrate generic algorithm: cursor scan: comma-separated members, part of
         // the Reader lexer (see the class doc above).
         do {
             std::string key;
@@ -225,7 +225,7 @@ class Reader {
             return false;
         if (consume(']'))
             return true;
-        // substrate generic algorithm -- comma-separated elements, part of
+        // substrate generic algorithm: cursor scan: comma-separated elements, part of
         // the Reader lexer (see the class doc above).
         do {
             if (!on_item())

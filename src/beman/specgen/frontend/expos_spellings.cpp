@@ -51,7 +51,7 @@ std::map<std::string, std::string> expos_spellings(const clang::CXXRecordDecl*  
                          });
 
     std::map<std::string, std::string> spellings;
-    // substrate generic algorithm: a scatter into a map keyed by data, the
+    // substrate generic algorithm: scatter into a map keyed by data, the
     // same shape document_build.cpp's pending-bucket population is marked
     // for. Not `ranges::to<map>`: two overloads in one class can share a
     // written spelling, and assignment keeps the *last* of them, whereas
@@ -73,7 +73,7 @@ std::set<std::string> taken_names(const clang::CXXRecordDecl*                   
     // The class and every class it is nested in: a nested class's wording can
     // name the enclosing class's members too, as `end()` on an iterator names
     // its view's (issue #432).
-    // substrate generic algorithm: an effect per enclosing class.
+    // substrate generic algorithm: effect walk: an effect per enclosing class.
     for (const clang::CXXRecordDecl* scope : foundation::linked(record, [](const clang::CXXRecordDecl* r) {
              return llvm::dyn_cast<clang::CXXRecordDecl>(r->getParent());
          })) {
@@ -111,7 +111,7 @@ std::string apply_expos_sentinels(std::string                               text
     std::string out;
     out.reserve(text.size());
     std::size_t pos = 0;
-    // substrate generic algorithm: a position-tracking left-to-right walk
+    // substrate generic algorithm: cursor scan: a position-tracking left-to-right walk
     // that rewrites whole-identifier matches into sentinels is the
     // array-substitution primitive itself (the same shape backend/code_spans.hpp's
     // render_code_spans marks) -- there is no smaller unit to fold over.
@@ -144,7 +144,7 @@ std::string apply_ref_sentinels(std::string text, unsigned& span_n, std::map<std
     std::string out;
     out.reserve(text.size());
     std::size_t pos = 0;
-    // substrate generic algorithm: a position-tracking left-to-right walk that
+    // substrate generic algorithm: cursor scan: a position-tracking left-to-right walk that
     // rewrites matches into sentinels is the array-substitution primitive
     // itself -- the same shape apply_expos_sentinels above is marked for.
     while (true) {
@@ -249,7 +249,7 @@ ir::CodeText rename_expos_uses(std::string_view                          text,
         out.spans.push_back(ir::Span{begin, out.text.size(), ir::SpanKind::ExposId, std::string(display)});
     };
     std::size_t pos = 0;
-    // substrate generic algorithm: the same position-tracking left-to-right
+    // substrate generic algorithm: cursor scan: the same position-tracking left-to-right
     // substitution walk as apply_expos_sentinels above, writing spans rather
     // than sentinels because authored prose is never reformatted.
     while (pos < text.size()) {
@@ -258,7 +258,7 @@ ir::CodeText rename_expos_uses(std::string_view                          text,
             // A literal, copied through its closing quote; an unterminated one
             // runs to the end of the span.
             std::size_t end = pos + 1;
-            // substrate generic algorithm: a scan for the closing quote that
+            // substrate generic algorithm: cursor scan: a scan for the closing quote that
             // steps over backslash escapes, which no find primitive expresses.
             while (end < text.size() && text[end] != c)
                 end += text[end] == '\\' ? 2 : 1;

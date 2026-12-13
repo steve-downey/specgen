@@ -159,7 +159,7 @@ std::optional<Arguments> parse_arguments(const std::vector<std::string>& argv, i
     args.clang_args.assign(dash_dash == argv.end() ? argv.end() : std::next(dash_dash), argv.end());
     const std::vector<std::string> head(argv.begin(), dash_dash);
 
-    // substrate generic algorithm: an option scan whose `next` advances the
+    // substrate generic algorithm: cursor scan: an option scan whose `next` advances the
     // index from inside the body, the shape the driver's commands share.
     for (std::size_t i = 0; i < head.size(); ++i) {
         const std::string& arg  = head[i];

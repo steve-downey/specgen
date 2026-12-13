@@ -47,7 +47,7 @@ namespace beman::specgen::json {
 /// spelling (decision format-print-output).
 inline void write_json_string(std::string_view s, std::string& out) {
     out += '"';
-    // substrate generic algorithm -- character-level escaping appended
+    // substrate generic algorithm: cursor scan: character-level escaping appended
     // straight to the sink: it produces no value and accumulates nothing of
     // its own, so there is no fold or transform underneath it. Its bytes are
     // also the frozen contract noted above, a second reason not to

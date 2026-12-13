@@ -75,7 +75,7 @@ const clang::Decl* inherited_function(const clang::Decl* decl) {
 
 ir::CodeText members(const clang::CXXRecordDecl* record, const clang::PrintingPolicy& policy) {
     std::string out;
-    // substrate generic algorithm: prints each kept member into one buffer.
+    // substrate generic algorithm: effect walk: prints each kept member into one buffer.
     for (const clang::Decl* decl : record->decls()) {
         if (const clang::Decl* kept = inherited_function(decl)) {
             llvm::raw_string_ostream os(out);
@@ -90,10 +90,10 @@ void collect(const clang::CXXRecordDecl*            record,
              const clang::PrintingPolicy&           policy,
              std::set<const clang::CXXRecordDecl*>& seen,
              std::vector<ir::CodeText>&             out) {
-    // substrate generic algorithm: a walk of the base graph that writes the
+    // substrate generic algorithm: tree walk: a walk of the base graph that writes the
     // seen set and the result, each class once.
     for (const clang::CXXBaseSpecifier& base : record->bases()) {
-        // substrate generic algorithm: the same walk, over what one base may be.
+        // substrate generic algorithm: tree walk: the same walk, over what one base may be.
         for (const clang::CXXRecordDecl* candidate : base_candidates(base.getType())) {
             if (!seen.insert(candidate).second)
                 continue;

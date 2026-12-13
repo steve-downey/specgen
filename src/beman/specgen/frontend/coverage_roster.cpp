@@ -70,7 +70,7 @@ build_roster(const clang::CXXRecordDecl*                                     rec
 
     std::vector<ir::SynopsisEntry> roster;
 
-    // substrate generic algorithm: a fold into `roster` over `record`'s own
+    // substrate generic algorithm: effect walk: a fold into `roster` over `record`'s own
     // class-body order -- the same walk, in the same contractual order,
     // extract_synopsis and collect_inclass_items make, with a
     // first-match-wins ladder per member. A views pipeline would have to

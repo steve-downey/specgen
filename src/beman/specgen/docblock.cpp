@@ -199,7 +199,7 @@ constexpr std::string_view macro_prefixes[]{"\\placeholder{",
 std::string unescape_prose(std::string_view text) {
     std::string out;
     out.reserve(text.size());
-    // substrate generic algorithm: a cursor scan that drops the backslash of
+    // substrate generic algorithm: cursor scan that drops the backslash of
     // three control symbols.
     for (std::size_t i = 0; i < text.size(); ++i) {
         if (text[i] == '\\' && i + 1 < text.size() && (text[i + 1] == '&' || text[i + 1] == '%' || text[i + 1] == '#'))
@@ -243,12 +243,12 @@ auto ref_run() {
         constexpr std::string_view prefix = "\\iref{";
         if (!cur.remaining().starts_with(prefix))
             return std::unexpected(parse::parse_error{cur.position(), "\\iref reference"});
-        // substrate generic algorithm: consume the fixed prefix while
+        // substrate generic algorithm: cursor scan: consume the fixed prefix while
         // preserving the cursor's source-position accounting.
         for ([[maybe_unused]] char c : prefix)
             cur = cur.bump();
         std::string stable_name;
-        // substrate generic algorithm: delimiter scan that simultaneously
+        // substrate generic algorithm: cursor scan: delimiter scan that simultaneously
         // advances the parse cursor and collects the reference payload.
         while (!cur.empty() && cur.peek() != '}') {
             stable_name.push_back(cur.peek());
@@ -266,13 +266,13 @@ auto macro_run() {
         const std::string_view prefix = macro_prefix_at(cur.remaining());
         if (prefix.empty())
             return std::unexpected(parse::parse_error{cur.position(), "inline macro"});
-        // substrate generic algorithm: consume the fixed prefix while
+        // substrate generic algorithm: cursor scan: consume the fixed prefix while
         // preserving the cursor's source-position accounting.
         for ([[maybe_unused]] char c : prefix)
             cur = cur.bump();
         std::string body;
         int         depth = 1;
-        // substrate generic algorithm: brace-balanced scan that advances the
+        // substrate generic algorithm: cursor scan: brace-balanced scan that advances the
         // cursor and collects the argument together.
         while (!cur.empty()) {
             if (cur.peek() == '{')
@@ -303,7 +303,7 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
     ProseParagraph para;
     // many() never fails, so the scan below always has a value.
     auto segments = parse::many(inline_segment())(parse::cursor{text});
-    // substrate generic algorithm: folds into two accumulators at once (para
+    // substrate generic algorithm: effect walk: folds into two accumulators at once (para
     // and diags), and which one -- or both, or neither -- a given segment
     // feeds is decided inside the visited alternative, not by a uniform
     // per-element rule. A ranges::fold_left over a {para, diags} pair
@@ -601,7 +601,7 @@ ParseResult parse_docblock(std::string_view raw) {
     // the list around it.
     auto list_at = [&](std::size_t depth) -> Itemize* {
         Itemize* list = current_list();
-        // substrate generic algorithm: a descent through the last item of each level.
+        // substrate generic algorithm: tree walk: a descent through the last item of each level.
         for (std::size_t d = 0; d < depth && list != nullptr; ++d)
             list = list->items.empty() || list->items.back().blocks.empty()
                        ? nullptr
@@ -817,7 +817,7 @@ ParseResult parse_docblock(std::string_view raw) {
         }
     };
 
-    // substrate generic algorithm: multi-way stateful sequencing across
+    // substrate generic algorithm: cursor scan: multi-way stateful sequencing across
     // lines, not a fold. It threads five pieces of state (para_lines,
     // para_line, last_rank, block.leading, block.elements) and
     // calls flush_paragraph() from several different branches depending on
@@ -1166,7 +1166,7 @@ ParseResult parse_docblock(std::string_view raw) {
                     list->items.back().blocks.emplace_back(Itemize{});
                     item_indents.push_back(indent);
                 } else {
-                    // substrate generic algorithm: closes the lists it is not indented as deep as.
+                    // substrate generic algorithm: effect walk: closes the lists it is not indented as deep as.
                     while (item_indents.size() > 1 && indent < item_indents.back())
                         item_indents.pop_back();
                 }

@@ -112,17 +112,17 @@ std::vector<Edit> edit_script(const A& a, const B& b, Eq eq = {}) {
     Frontier              v(max);
     std::ptrdiff_t        depth = -1;
 
-    // substrate generic algorithm: Myers' forward pass is the primitive
+    // substrate generic algorithm: implements edit_script: Myers' forward pass is the primitive
     // itself -- each depth extends every reachable diagonal by one edit and
     // then slides along its matches, and no smaller algorithm composes into
     // it.
     for (std::ptrdiff_t d = 0; d <= max && depth < 0; ++d) {
-        // substrate generic algorithm: the diagonals of one depth, stepped by
+        // substrate generic algorithm: implements edit_script: the diagonals of one depth, stepped by
         // two because an edit moves the walk from one parity to the other.
         for (std::ptrdiff_t k = -d; k <= d; k += 2) {
             std::size_t x = steps_down(v, d, k) ? v[k + 1] : v[k - 1] + 1;
             std::size_t y = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(x) - k);
-            // substrate generic algorithm: the snake -- slide along the
+            // substrate generic algorithm: implements edit_script: the snake -- slide along the
             // diagonal while the two sequences agree.
             while (x < n && y < m && eq(a[static_cast<std::ptrdiff_t>(x)], b[static_cast<std::ptrdiff_t>(y)])) {
                 ++x;
@@ -142,7 +142,7 @@ std::vector<Edit> edit_script(const A& a, const B& b, Eq eq = {}) {
     std::vector<Edit> script;
     std::size_t       x = n;
     std::size_t       y = m;
-    // substrate generic algorithm: the backtrack over the saved frontiers is
+    // substrate generic algorithm: implements edit_script: the backtrack over the saved frontiers is
     // the second half of the same primitive -- each step is one edit plus the
     // snake that preceded it.
     for (std::ptrdiff_t d = depth; d > 0; --d) {
@@ -151,7 +151,7 @@ std::vector<Edit> edit_script(const A& a, const B& b, Eq eq = {}) {
         const std::ptrdiff_t prev_k = steps_down(prev, d, k) ? k + 1 : k - 1;
         const std::size_t    prev_x = prev[prev_k];
         const std::size_t    prev_y = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(prev_x) - prev_k);
-        // substrate generic algorithm: the snake again, read backwards.
+        // substrate generic algorithm: implements edit_script: the snake again, read backwards.
         while (x > prev_x && y > prev_y) {
             --x;
             --y;
@@ -165,7 +165,7 @@ std::vector<Edit> edit_script(const A& a, const B& b, Eq eq = {}) {
         y = prev_y;
     }
     // The depth-0 snake from the origin, if any.
-    // substrate generic algorithm: the same backwards snake, at the origin.
+    // substrate generic algorithm: implements edit_script: the same backwards snake, at the origin.
     while (x > 0 && y > 0) {
         --x;
         --y;
@@ -206,7 +206,7 @@ inline std::vector<Edit> join_islands(std::vector<Edit> script, std::size_t isla
         out.append_range(change);
         change.clear();
     };
-    // substrate generic algorithm: a scatter -- each run either joins the open
+    // substrate generic algorithm: awaiting rewrite: each run either joins the open
     // change run or closes it, which is a fold whose accumulator is two
     // containers.
     for (std::size_t i = 0; i < runs.size(); ++i) {

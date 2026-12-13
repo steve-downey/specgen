@@ -92,7 +92,7 @@ std::string fold_lines(std::string_view text) {
     std::string out;
     out.reserve(text.size());
     std::size_t pos = 0;
-    // substrate generic algorithm: what a run folds to depends on the text
+    // substrate generic algorithm: cursor scan: what a run folds to depends on the text
     // either side of it, which a run-at-a-time transform cannot see.
     while (pos < text.size()) {
         const std::size_t end = std::min(text.find_first_not_of(whitespace, pos), text.size());
@@ -140,7 +140,7 @@ beman::specgen::ir::CodeText code_rewritten(const clang::Stmt*                  
         std::ranges::to<std::vector<SynopsisEdit>>();
     std::map<std::string, SpanInfo> sentinels;
     unsigned                        span_n = 0;
-    // substrate generic algorithm: build a sentinel table and one-or-two edits
+    // substrate generic algorithm: effect walk: build a sentinel table and one-or-two edits
     // per resolved use; the shared counter couples both output collections.
     for (const MarkedUse& use : marked_uses(walked, cc)) {
         if (use.plain) {
@@ -155,7 +155,7 @@ beman::specgen::ir::CodeText code_rewritten(const clang::Stmt*                  
     }
     sort_back_to_front(edits);
     unsigned applied_begin = std::numeric_limits<unsigned>::max();
-    // substrate generic algorithm: descending offset mutation with an overlap
+    // substrate generic algorithm: scatter: descending offset mutation with an overlap
     // watermark, identical in kind to the synopsis/itemdecl edit applicators.
     for (const SynopsisEdit& edit : edits) {
         if (edit.begin < text_begin || edit.end > text_begin + text.size() || edit.end > applied_begin)

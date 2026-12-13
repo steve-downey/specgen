@@ -27,7 +27,7 @@ inline bool is_escaped_character(std::string_view rest) {
 // an escaped character is the character (issue #351).
 inline std::string unescaped(std::string_view text) {
     std::string out;
-    // substrate generic algorithm: a cursor scan that drops the backslash of
+    // substrate generic algorithm: cursor scan that drops the backslash of
     // an escaped character.
     for (std::size_t i = 0; i < text.size(); ++i) {
         if (is_escaped_character(text.substr(i)))
@@ -48,7 +48,7 @@ inline std::string render_section_title(std::string_view title, char code_delimi
     std::string                out;
     std::size_t                pos   = 0;
     constexpr std::string_view tcode = "\\tcode";
-    // substrate generic algorithm: a markup scan with variable-width braced arguments.
+    // substrate generic algorithm: cursor scan: a markup scan with variable-width braced arguments.
     while (pos < title.size()) {
         if (title.substr(pos).starts_with(tcode)) {
             const auto argument = parse::braced()(parse::cursor{title.substr(pos + tcode.size())});
@@ -78,7 +78,7 @@ inline std::string render_section_title(std::string_view title, char code_delimi
 inline std::string render_section_title_draft(std::string_view title) {
     std::string out;
     std::size_t pos = 0;
-    // substrate generic algorithm: a markup scan whose step is a code span, a
+    // substrate generic algorithm: cursor scan: a markup scan whose step is a code span, a
     // control sequence's first two characters, or one character.
     while (pos < title.size()) {
         if (title[pos] == '`') {

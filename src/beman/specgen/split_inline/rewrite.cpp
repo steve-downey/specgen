@@ -143,7 +143,7 @@ class Source {
         std::vector<Tok> tokens;
         clang::Lexer     lexer(main_, sm_.getBufferOrFake(main_), sm_, lo_);
         clang::Token     tok;
-        // substrate generic algorithm: the raw lexer is a pull source with
+        // substrate generic algorithm: cursor scan: the raw lexer is a pull source with
         // no range adaptor; this is the unfold that fills the token table.
         while (!lexer.LexFromRawLexer(tok)) {
             const unsigned begin = sm_.getFileOffset(tok.getLocation());
@@ -184,7 +184,7 @@ std::vector<Region> conditional_regions(const Source& src) {
     std::vector<Region>   regions;
     std::vector<unsigned> open;
     const auto            toks = src.tokens_in(0, src.size());
-    // substrate generic algorithm: a bracket matcher over directive tokens,
+    // substrate generic algorithm: cursor scan: a bracket matcher over directive tokens,
     // whose state is the stack of open `#if`s.
     for (auto it = toks.begin(); it != toks.end(); ++it) {
         if (!(it->at_line_start && it->spelling == "#") || std::next(it) == toks.end())
@@ -731,7 +731,7 @@ class Planner {
         const auto  matching_close = [&](auto open_it, std::string_view open, std::string_view close) {
             int  depth = 0;
             auto it    = open_it;
-            // substrate generic algorithm: a bracket matcher, the depth
+            // substrate generic algorithm: cursor scan: a bracket matcher, the depth
             // being its state.
             for (; it != toks.end(); ++it) {
                 if (it->spelling == open)
@@ -741,7 +741,7 @@ class Planner {
             }
             return it;
         };
-        // substrate generic algorithm: a scan that skips ahead over the
+        // substrate generic algorithm: cursor scan: a scan that skips ahead over the
         // tokens it drops, so the position advances from inside the body.
         for (auto it = toks.begin(); it != toks.end(); ++it) {
             const bool is_specifier =
@@ -761,7 +761,7 @@ class Planner {
                 last = std::prev(toks.end());
             unsigned skip_to = last->end;
             // and the blank after it, so `static int f` reads `int f`.
-            // substrate generic algorithm: a find_if_not over bytes, inline
+            // substrate generic algorithm: cursor scan: a find_if_not over bytes, inline
             // for the offset it leaves behind.
             while (skip_to < end && (src_.buffer()[skip_to] == ' ' || src_.buffer()[skip_to] == '\t'))
                 ++skip_to;
@@ -875,7 +875,7 @@ class Planner {
             const unsigned e     = src_.end_of(p->getEndLoc());
             int            depth = 0;
             unsigned       cut   = e;
-            // substrate generic algorithm: a bracket-depth scan for the
+            // substrate generic algorithm: cursor scan: a bracket-depth scan for the
             // first `=` at depth zero, the default argument's.
             for (const Tok& t : src_.tokens_in(b, e)) {
                 if (t.spelling == "<" || t.spelling == "(" || t.spelling == "[" || t.spelling == "{")
@@ -959,7 +959,7 @@ class Planner {
         // Its lines. A first line with code before the comment is a trailing
         // comment of that code, coalesced in; it never opens the run.
         std::vector<unsigned> starts{src_.line_start(cb)};
-        // substrate generic algorithm: an unfold of the line starts inside
+        // substrate generic algorithm: cursor scan: an unfold of the line starts inside
         // [cb, ce), which the buffer has no view for.
         for (unsigned next = src_.next_line_start(cb); next < ce; next = src_.next_line_start(next))
             starts.push_back(next);
@@ -983,7 +983,7 @@ class Planner {
             return std::nullopt;
         const unsigned       body_begin = src_.offset(owner->getBraceRange().getBegin());
         std::optional<Group> group;
-        // substrate generic algorithm: the last match wins, over an ordered
+        // substrate generic algorithm: awaiting rewrite: the last match wins, over an ordered
         // map whose range has no reverse find with a projection to the
         // comment's first line.
         for (const auto& [at, comment] : *comments) {

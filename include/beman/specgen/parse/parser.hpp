@@ -112,7 +112,7 @@ parser(F) -> parser<F>;
         cur                = cur.bump();
         const cursor begin = cur;
         unsigned     depth = 1;
-        // substrate generic algorithm: balanced-delimiter scan with escaped-byte pairs.
+        // substrate generic algorithm: cursor scan: balanced-delimiter scan with escaped-byte pairs.
         while (!cur.empty()) {
             const char ch = cur.peek();
             if (ch == '\\') {
@@ -182,7 +182,7 @@ template <class T>
 ///                      the returned parser (a string_view is captured).
 [[nodiscard]] constexpr auto keyword(std::string_view keyword_text) {
     return parser{[keyword_text](cursor cur) -> parse_result<std::string_view> {
-        for (char expected : keyword_text) { // substrate generic algorithm
+        for (char expected : keyword_text) { // substrate generic algorithm: implements keyword
             if (cur.empty() || cur.peek() != expected) {
                 return std::unexpected(parse_error{cur.position(), "expected keyword"});
             }
@@ -285,7 +285,7 @@ template <parser_like P>
     return parser{[p](cursor cur) {
         using V = decltype(p(cur)->value);
         std::vector<V> result{};
-        while (true) { // substrate generic algorithm
+        while (true) { // substrate generic algorithm: implements many
             auto r = p(cur);
             if (!r.has_value())
                 break;
@@ -313,7 +313,7 @@ template <parser_like P>
         std::vector<V> result{};
         result.push_back(std::move(first->value));
         cur = first->rest;
-        while (true) { // substrate generic algorithm
+        while (true) { // substrate generic algorithm: implements some
             auto r = p(cur);
             if (!r.has_value())
                 break;
@@ -377,7 +377,8 @@ template <parser_like P>
 [[nodiscard]] constexpr auto digits() {
     return parser{[](cursor cur) -> parse_result<int> {
         const auto start = cur;
-        while (!cur.empty() && cur.peek() >= '0' && cur.peek() <= '9') { // substrate generic algorithm
+        // substrate generic algorithm: implements digits
+        while (!cur.empty() && cur.peek() >= '0' && cur.peek() <= '9') {
             cur = cur.bump();
         }
         const std::size_t count = cur.position().offset - start.position().offset;

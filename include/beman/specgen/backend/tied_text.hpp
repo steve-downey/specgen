@@ -23,7 +23,7 @@ namespace beman::specgen::backend {
 inline std::string tied_text(const ir::TextInline& v, std::string_view no_break) {
     std::string out;
     std::size_t pos = 0;
-    // substrate generic algorithm: the position-tracking walk of
+    // substrate generic algorithm: cursor scan: the position-tracking walk of
     // code_spans.hpp, over a hint table with no spans.
     for (const ir::LayoutHint& hint : v.hints) {
         if (hint.at < pos || !ir::tied_space(hint, v.text))
