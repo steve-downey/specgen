@@ -301,65 +301,20 @@ enable_language(C)
 find_package(Clang ${BEMAN_SPECGEN_LLVM_VERSION} REQUIRED CONFIG)
 message(STATUS "beman.specgen: Clang front end (LLVM ${LLVM_PACKAGE_VERSION})")
 
-# The clang-tidy plugin toolchain (docs/plans/no-raw-loops-tidy-plugin.md,
-# decision llvm-toolchain-pin: the pin covers clang-tidy and any plugin built
-# against it). Two probes against the *pinned* LLVM, never PATH: a plugin
-# built against one LLVM's headers and loaded into another's binary fails to
-# load at best and crashes at worst. The binaries ship with every install of
-# the pin; the clang-tidy headers come from clang-tools-extra, which some
-# distributions package separately, so the plugin target and the gate that
-# uses it hang off this probe rather than assuming. The text gate needs
-# nothing built, so its replacement must say when it is unavailable rather
-# than silently passing — hence a STATUS line either way.
-find_program(
-    BEMAN_SPECGEN_CLANG_TIDY
-    clang-tidy
-    PATHS ${LLVM_TOOLS_BINARY_DIR}
-    NO_DEFAULT_PATH
-)
-find_path(
-    BEMAN_SPECGEN_CLANG_TIDY_INCLUDE_DIR
-    clang-tidy/ClangTidyCheck.h
-    PATHS ${CLANG_INCLUDE_DIRS}
-    NO_DEFAULT_PATH
-)
-if(BEMAN_SPECGEN_CLANG_TIDY AND BEMAN_SPECGEN_CLANG_TIDY_INCLUDE_DIR)
-    set(BEMAN_SPECGEN_TIDY_PLUGIN_TOOLCHAIN TRUE)
-    message(
-        STATUS
-        "beman.specgen: clang-tidy plugin toolchain (${BEMAN_SPECGEN_CLANG_TIDY}; headers under ${BEMAN_SPECGEN_CLANG_TIDY_INCLUDE_DIR})"
-    )
-else()
-    set(BEMAN_SPECGEN_TIDY_PLUGIN_TOOLCHAIN FALSE)
-    set(_specgen_tidy_missing "")
-    if(NOT BEMAN_SPECGEN_CLANG_TIDY)
-        list(
-            APPEND _specgen_tidy_missing
-            "clang-tidy in ${LLVM_TOOLS_BINARY_DIR}"
-        )
-    endif()
-    if(NOT BEMAN_SPECGEN_CLANG_TIDY_INCLUDE_DIR)
-        list(
-            APPEND _specgen_tidy_missing
-            "clang-tidy/ClangTidyCheck.h under the Clang include directories"
-        )
-    endif()
-    list(JOIN _specgen_tidy_missing "; " _specgen_tidy_missing)
-    message(
-        STATUS
-        "beman.specgen: clang-tidy plugin toolchain unavailable (missing: ${_specgen_tidy_missing})"
-    )
-    unset(_specgen_tidy_missing)
-endif()
-
 add_subdirectory(src/beman/specgen/frontend)
 # The split_inline rewrite, on the front end (docs/plans/split-inline.md).
 add_subdirectory(src/beman/specgen/split_inline)
 
-# The clang-tidy plugin rides the probe above, not BEMAN_SPECGEN_BUILD_TOOLS:
-# it is lint infrastructure, not the driver, and its CMakeLists returns
-# immediately when the probe came up empty.
-add_subdirectory(tools/tidy)
+# The clang-tidy checks and the style gates built on them come from the
+# algorithms-check subtree (docs/plans/clang-tidy-extraction.md), built
+# against the same pinned LLVM (decision llvm-toolchain-pin: the pin covers
+# clang-tidy and any plugin built against it). It is lint infrastructure, not
+# the driver, so it does not ride BEMAN_SPECGEN_BUILD_TOOLS; and a missing
+# clang-tidy or clang-tidy headers does not fail the configure: the gates
+# then fail as tests that name what is missing, never a silent green.
+set(ALGORITHMS_CHECK_LLVM_VERSION "${BEMAN_SPECGEN_LLVM_VERSION}")
+set(ALGORITHMS_CHECK_REQUIRED OFF)
+add_subdirectory(vendor/algorithms-check)
 
 if(BEMAN_SPECGEN_BUILD_TOOLS)
     add_subdirectory(tools/specgen)
@@ -369,77 +324,33 @@ endif()
 if(BEMAN_SPECGEN_BUILD_TESTS)
     enable_testing()
 
-    # The clang-tidy style gates (docs/CODING_RULES.md): "no raw loops", "no
-    # raw switch", and include-what-you-use. The work is build edges, one
-    # clang-tidy per check per TU, scheduled by the build tool like any
-    # compile (tools/tidy/style-gates.cmake, included below once every target
-    # exists). Each case builds its check's target with -j 1: a no-op when
-    # the build already ran the edges, a serial rerun of the stale ones
-    # otherwise -- never a fan-out hidden inside one ctest slot. The cases
-    # share a lock because two builds in one build tree at once are not safe.
-    # Without the plugin toolchain each fails loudly naming what is missing,
-    # never a silent green.
-    foreach(_check IN ITEMS no-raw-loops no-raw-switch include-cleaner)
-        if(BEMAN_SPECGEN_TIDY_PLUGIN_TOOLCHAIN)
-            if(_check STREQUAL "include-cleaner")
-                set(_target style.misc-include-cleaner)
-            else()
-                set(_target style.specgen-${_check})
-            endif()
-            add_test(
-                NAME style.${_check}
-                COMMAND
-                    ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --config
-                    $<CONFIG> --target ${_target} --parallel 1
-            )
-            set_tests_properties(
-                style.${_check}
-                PROPERTIES RESOURCE_LOCK specgen-build-tree
-            )
-        else()
-            add_test(
-                NAME style.${_check}
-                COMMAND
-                    ${CMAKE_COMMAND} -P
-                    "${PROJECT_SOURCE_DIR}/tools/tidy/no-raw-loops-unavailable.cmake"
-            )
-        endif()
-    endforeach()
-    unset(_check)
-    unset(_target)
-
-    # The plugin-load smoke (docs/plans/no-raw-loops-tidy-plugin.md, stage
-    # tidy-plugin-target): the pinned clang-tidy dlopens the plugin and lists
-    # the specgen checks, which proves registration reached the registry the
-    # binary reads — the exact seam a mismatched toolchain breaks.
-    if(BEMAN_SPECGEN_TIDY_PLUGIN_TOOLCHAIN)
-        add_test(
-            NAME style.tidy-plugin-loads
-            COMMAND
-                ${BEMAN_SPECGEN_CLANG_TIDY} --load
-                $<TARGET_FILE:beman.specgen.tidy> --list-checks
-                --checks=-*,specgen-*
-        )
-        set_tests_properties(
-            style.tidy-plugin-loads
-            PROPERTIES PASS_REGULAR_EXPRESSION "specgen-no-raw-loops"
-        )
-    endif()
-
     # The ratchet on `cursor scan` and `awaiting rewrite` loop markers per
     # file (docs/CODING_RULES.md, "No raw loops"): plain CMake over the
     # sources, so it runs with or without the plugin toolchain.
-    add_test(
+    algorithms_check_marker_baseline(
         NAME style.marker-baseline
-        COMMAND
-            ${CMAKE_COMMAND} "-DREPO_ROOT=${PROJECT_SOURCE_DIR}" -P
-            "${PROJECT_SOURCE_DIR}/tools/tidy/marker-baseline.cmake"
+        BASELINE "${PROJECT_SOURCE_DIR}/tools/tidy/marker-baseline.tsv"
+        KINDS "cursor scan" "awaiting rewrite"
+        GLOBS
+            "src/*.cpp"
+            "src/*.hpp"
+            "include/*.hpp"
+            "tools/*.cpp"
+            "tools/*.hpp"
+            "examples/*.cpp"
+            "examples/*.hpp"
+    )
+
+    # Every marker in a production file is needed: break them all in a copy
+    # and require one finding for each.
+    algorithms_check_strip_test(
+        NAME tidy.no-raw-loops.strip-markers
+        SOURCE "${PROJECT_SOURCE_DIR}/src/beman/specgen/docblock.cpp"
+        INCLUDE_DIRS "${PROJECT_SOURCE_DIR}/include"
+        STANDARD c++2c
     )
 
     add_subdirectory(tests/beman/specgen)
-    # The specgen-no-raw-loops check's own probe tests; the file returns
-    # immediately when the plugin toolchain probe came up empty.
-    add_subdirectory(tests/tidy)
     # Golden and example-rerun cases run through the driver, so they are
     # registered only where it is built. The example parity cases are not: they
     # compare two checked-in files, so they run even with BUILD_TOOLS off.
@@ -486,8 +397,29 @@ if(BEMAN_SPECGEN_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()
 
-# The clang-tidy style gates' build edges, after every target they scan.
-include(tools/tidy/style-gates.cmake)
+# The clang-tidy style gates (docs/CODING_RULES.md): "no raw loops", "no raw
+# switch", and include-what-you-use, as build edges, after every target they
+# scan: one clang-tidy per check per TU, scheduled by the build tool like any
+# compile. With the tests, each is a ctest case style.<check> that builds its
+# target serially, and style.plugin-loads checks the plugin loads. The
+# census is built by name (docs/plans/loop-expression-review.md).
+set(_specgen_style_tests "")
+if(BEMAN_SPECGEN_BUILD_TESTS)
+    set(_specgen_style_tests TESTS)
+endif()
+algorithms_check_style_gates(
+    CHECKS
+        no-raw-loops=algorithms-no-raw-loops
+        no-raw-switch=algorithms-no-raw-switch
+        include-cleaner=misc-include-cleaner
+    HEADER_FILTER "^${PROJECT_SOURCE_DIR}/(include|src|tools|examples)/"
+    DEPENDS beman.specgen
+    CENSUS_TARGET census
+    CENSUS_OUT "${PROJECT_SOURCE_DIR}/docs/plans/loop-expression-census.md"
+    CENSUS_SHAPES "${PROJECT_SOURCE_DIR}/docs/plans/loop-expression-shapes.tsv"
+    ${_specgen_style_tests}
+)
+unset(_specgen_style_tests)
 
 # Coverage
 configure_file("cmake/gcovr.cfg.in" gcovr.cfg @ONLY)

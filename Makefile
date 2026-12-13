@@ -206,7 +206,7 @@ regenerate: check-llvm ## Rerun cmake if the build tree is stale
 ctest: regenerate ## Run CTest on current build
 	$(CTEST) --test-dir $(_build_path) --output-on-failure -C $(CONFIG)
 
-# The clang-tidy style gates are build edges (tools/tidy/style-gates.cmake),
+# The clang-tidy style gates are build edges (algorithms_check_style_gates),
 # one clang-tidy per check per TU under the build's own -j, so they cost what
 # a compile of the same TUs costs and rerun only what an edit touched.
 .PHONY: style

@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # Loop markers per file whose kind is `cursor scan` or `awaiting rewrite`,
-# checked by tools/tidy/marker-baseline.cmake (ctest -R style.marker-baseline).
-# Regenerate with: cmake -DREPO_ROOT=. -DUPDATE=ON -P tools/tidy/marker-baseline.cmake
+# checked by ctest -R style.marker-baseline (algorithms_check_marker_baseline).
+# Regenerate with: cmake --build --preset gcc-release --target style.marker-baseline.update
 include/beman/specgen/backend/code_spans.hpp	cursor scan	3
 include/beman/specgen/backend/draft_spans.hpp	cursor scan	3
 include/beman/specgen/backend/section_title.hpp	cursor scan	3
@@ -57,4 +57,3 @@ src/beman/specgen/validate/validate.cpp	awaiting rewrite	1
 tools/specgen/main.cpp	cursor scan	4
 tools/specgen/main.cpp	awaiting rewrite	1
 tools/split_inline/main.cpp	cursor scan	1
-tools/tidy/specgen_tidy_module.cpp	cursor scan	1
