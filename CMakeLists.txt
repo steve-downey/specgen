@@ -342,13 +342,19 @@ if(BEMAN_SPECGEN_BUILD_TESTS)
     )
 
     # Every marker in a production file is needed: break them all in a copy
-    # and require one finding for each.
-    algorithms_check_strip_test(
-        NAME tidy.no-raw-loops.strip-markers
-        SOURCE "${PROJECT_SOURCE_DIR}/src/beman/specgen/docblock.cpp"
-        INCLUDE_DIRS "${PROJECT_SOURCE_DIR}/include"
-        STANDARD c++2c
-    )
+    # and require one finding for each. Registered only where the plugin
+    # toolchain is: the release image has none, and runs every test but the
+    # style.* gates, whose absence those gates already report.
+    get_property(_specgen_tidy GLOBAL PROPERTY ALGORITHMS_CHECK_AVAILABLE)
+    if(_specgen_tidy)
+        algorithms_check_strip_test(
+            NAME tidy.no-raw-loops.strip-markers
+            SOURCE "${PROJECT_SOURCE_DIR}/src/beman/specgen/docblock.cpp"
+            INCLUDE_DIRS "${PROJECT_SOURCE_DIR}/include"
+            STANDARD c++2c
+        )
+    endif()
+    unset(_specgen_tidy)
 
     add_subdirectory(tests/beman/specgen)
     # Golden and example-rerun cases run through the driver, so they are
