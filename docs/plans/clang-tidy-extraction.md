@@ -118,7 +118,7 @@ Write the runtime check that [plugin-runtime](#plugin-runtime) settles on: load 
 specgen takes the project ([consumption](#consumption)), deletes `tools/tidy/*.cpp`, the probes and the gate scripts, and calls the package.
 Its gate names, ctest names and findings must come out the same: the check is that `ctest -R style` reports the same TU count and zero findings, and that stripping markers from `docblock.cpp` still finds what it found.
 `docs/CODING_RULES.md`, `docs/building.md` and `AGENTS.md` follow.
-This ships nothing new, but it edits the top-level `CMakeLists.txt` and adds `vendor/algorithms-check`, which `tools/release/check-version.sh` does not exempt, so as the script stands it needs a patch bump. Adding the subtree's path to the exemption list is the alternative, and is the user's call.
+This ships nothing new. `vendor/algorithms-check` joins the paths `tools/release/check-version.sh` exempts ([version-exemption](#version-exemption)); the edit to the top-level `CMakeLists.txt` is not exempt, so the stage still takes a patch bump.
 
 ### Stage 4 — new-checks
 
@@ -158,6 +158,14 @@ A doctrine that one project follows is a style; this stage is what makes it port
 **Status.** DECIDED.
 **Decision.** A `git subtree` at `vendor/algorithms-check`, as [subtree-consumption](../decisions/subtree-consumption.md) does for `tree_algorithms`.
 **Why.** It works offline, the version is in the tree, and a change to the checks is a reviewed subtree pull. `vendor/` is already outside the gates' scope.
+**Decided by.** The user.
+
+### version-exemption
+
+**Question.** Does `vendor/algorithms-check` join the paths `tools/release/check-version.sh` exempts from the version bump, or is a change to it a patch bump?
+**Status.** DECIDED.
+**Decision.** It is exempt, as `tools/tidy/` was.
+**Why.** Taking the checks from a subtree is a change in how the code is organised and should be invisible to specgen's users: the plugin is lint tooling, has no install rule, and nothing a release ships is built from it.
 **Decided by.** The user.
 
 ### llvm-range
