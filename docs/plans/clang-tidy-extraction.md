@@ -1,0 +1,202 @@
+<!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+<!-- markdownlint-disable MD013 -->
+
+# Plan: the house clang-tidy checks as a project of their own
+
+**Status.** PROPOSED (2026-12-12). Nothing is moved yet. The questions at the end are decided, except which further rules become checks beyond the three chosen in [more-rules](#more-rules).
+
+## Goal
+
+Move specgen's clang-tidy checks and the machinery that runs them into a repository of their own, so that other projects can take the same doctrine.
+The doctrine is in `docs/CODING_RULES.md`: no raw loops, a marker's reason that opens with its kind, no raw switch over an enumeration.
+The new project then also becomes the home of the checks for the patterns the loop-expression review ruled on ([loop-expression-review](loop-expression-review.md), stage 4), so that those checks are written once and every project can use them.
+
+specgen becomes the first consumer.
+Its gates, its results and its build time do not change; only where the check code lives does.
+
+## What there is to move
+
+Everything lives under `tools/tidy/` and `tests/tidy/`, plus the toolchain probe in the top-level `CMakeLists.txt`.
+
+| Piece | Today | General, or specgen's |
+| --- | --- | --- |
+| `specgen-no-raw-loops` | `tools/tidy/specgen_tidy_module.cpp` | General. The marker text and the kind vocabulary are constants, and become options. |
+| `specgen-no-raw-switch` | the same file | General. Its marker text becomes an option. Its message names `foundation::table` and `foundation::match`, which are specgen's. |
+| `specgen-census` | `tools/tidy/specgen_census_check.cpp` | General as a report. Its guess rules, in `census-report.py`, are tuned to specgen's marker wording. |
+| The marker search | `marker_line` in the module | General, and shared by every marker check. |
+| The plugin's build | `tools/tidy/CMakeLists.txt` | General: a `MODULE` library, no `libclangTidy` link, RTTI to match LLVM, no sanitizers. |
+| The toolchain probe | top-level `CMakeLists.txt` | General: find the pinned `clang-tidy` and the `clang-tidy/` headers, or say which is missing. |
+| The gates as build edges | `tools/tidy/style-gates.cmake` | General in its mechanism. The scope rules (`src/`, `tools/`, `examples/`, header-set TUs, excluding `tests/` and `vendor/`) are specgen's. |
+| The scrubbed compile database | `tools/tidy/no-raw-loops-scope.cmake` | General. |
+| The marker baseline | `tools/tidy/marker-baseline.cmake` | General. The `.tsv` it reads is specgen's. |
+| The probes | `tests/tidy/probes/`, `run-check.cmake`, `run-scope.cmake` | General. |
+| The strip test | `tests/tidy/run-strip.cmake` | General in method. It strips markers from `src/beman/specgen/docblock.cpp`, which is specgen's, so the new project needs a fixture of its own. specgen can keep the test as its own check that the plugin it loads still sees its markers. |
+| The census report and shapes | `census-report.py`, `docs/plans/loop-expression-*` | The report script moves; the census and the shapes file stay with specgen. |
+| The doctrine | `docs/CODING_RULES.md` | Split: the general rules go into the new project's documentation, and specgen's section keeps its own substrate names (`foundation::linked`, `after_last`) and links to the rest. |
+
+Nothing outside the lint path depends on any of this.
+The plugin is not part of the shipped binary, the release build or the vcpkg port.
+
+## What is hard about it
+
+**The plugin is tied to one clang-tidy.**
+A plugin is loaded into the `clang-tidy` binary that it was built against, and to no other; its symbols resolve against that binary at load time ([no-raw-loops-tidy-plugin](no-raw-loops-tidy-plugin.md), "The `--load` mechanism").
+specgen pins LLVM 23.1.
+Another project may use its distribution's clang-tidy, or none.
+So the project ships source and a CMake package that builds the plugin against whatever `clang-tidy` the consumer finds, never a binary.
+Its CI builds and tests against each LLVM major it supports: see [llvm-range](#llvm-range).
+
+**The C++ runtime has to match.**
+On this machine the plugin, built with GCC 16, needs `GLIBCXX_3.4.36`, which the system `clang-tidy-23` cannot provide; every build sets `LD_LIBRARY_PATH` to GCC 16's `lib64` to load it.
+A consumer who meets this without the explanation will think the plugin is broken.
+The project must either detect it, by loading the plugin once at configure time and reporting why it failed, or avoid it by building the plugin with the compiler that built `clang-tidy`: see [plugin-runtime](#plugin-runtime).
+
+**The messages name specgen's substrate.**
+"Use `foundation::table` or `foundation::match`" helps nobody whose tree has neither.
+Every name a message suggests becomes a check option, with a neutral default that names only the standard library.
+
+**The check names change.**
+`specgen-no-raw-loops` becomes `algorithms-no-raw-loops`, and `specgen-no-raw-switch` becomes `algorithms-no-raw-switch`.
+specgen refers to the names in its gate list, its ctest names, its probes' expected output and its documentation.
+There are no `NOLINT(specgen-...)` comments to rewrite.
+
+## The new project
+
+**Layout.** The house layout for a tool (the house style's Personal flavour: see [project-home](#project-home)):
+
+- `src/` — the check sources, one file per check, and the module that registers them.
+- `cmake/` — the probe, the plugin's build, the gates as build edges, the scope script and the baseline script, as one CMake package: `find_package(algorithms_check)`, or `add_subdirectory` from a subtree.
+- `tests/probes/` — one source per rule edge with its expected findings, as now.
+- `tests/fixture/` — a small project with marked and unmarked loops, for the strip test and for the package's own end-to-end test: configure it, build its `style` target, and compare the findings.
+- `docs/` — the doctrine, rule by rule, with what each check sees and what it cannot.
+
+**The CMake interface.** A consumer writes something like:
+
+```cmake
+find_package(algorithms_check REQUIRED) # or add_subdirectory(vendor/algorithms-check)
+algorithms_check_style_gates(
+    CHECKS   no-raw-loops no-raw-switch misc-include-cleaner
+    SCOPE    src tools examples          # directories whose TUs are checked
+    EXCLUDE  tests vendor "\\.test\\.cpp$"
+    HEADER_SETS ON                       # each FILE_SET header as its own TU
+    CONFIG   ${PROJECT_SOURCE_DIR}/.clang-tidy-gates)   # check options
+```
+
+It gets the `style` and `style.<check>` targets and the ctest cases it does today.
+The options file carries the marker text, the kinds, the suggested names and the baseline path.
+
+**Check options.** For `no-raw-loops`: `Marker`, `Kinds` (empty means a marker needs no kind), `ImplementsKind`.
+For `no-raw-switch`: `Marker`, `Suggestion`.
+For the baseline: the kinds it counts and the file it reads.
+The defaults are neutral, naming only the standard library, and specgen sets its `foundation::` names in its options file; see [option-defaults](#option-defaults).
+
+## Stages
+
+### Stage 1 — stand-up
+
+Create the repository with the layout above, from the house template.
+Extract, with their history ([history](#history)), the two check sources, the probes and the CMake scripts.
+Rename the checks to the new prefix, turn the constants into options, and make the messages name what the options say.
+CI builds the plugin against LLVM 23 ([llvm-range](#llvm-range)) and runs the probes.
+specgen is not touched.
+
+### Stage 2 — package
+
+Turn `style-gates.cmake`, the probe and the scope script into the CMake package, with the scope as arguments.
+Add the fixture project and its end-to-end test.
+Write the runtime check that [plugin-runtime](#plugin-runtime) settles on: load the plugin once at configure time and fail with the reason if it does not load.
+
+### Stage 3 — specgen-consumes
+
+specgen takes the project ([consumption](#consumption)), deletes `tools/tidy/*.cpp`, the probes and the gate scripts, and calls the package.
+Its gate names, ctest names and findings must come out the same: the check is that `ctest -R style` reports the same TU count and zero findings, and that stripping markers from `docblock.cpp` still finds what it found.
+`docs/CODING_RULES.md`, `docs/building.md` and `AGENTS.md` follow.
+This ships nothing new, but it edits the top-level `CMakeLists.txt` and adds `vendor/algorithms-check`, which `tools/release/check-version.sh` does not exempt, so as the script stands it needs a patch bump. Adding the subtree's path to the exemption list is the alternative, and is the user's call.
+
+### Stage 4 — new-checks
+
+The checks the loop-expression review ruled for, written in the new project with probes, and turned on in specgen as each reaches zero findings there:
+
+- a `ranges::for_each` whose callable captures by reference and returns `void`, held to the loop rule;
+- a `views::iota` whose element is used only as a subscript;
+- a subscript at a constant offset from a loop variable or an `iota` element, a neighbour read;
+- a walk along a `next` link written as a loop, `for (p = first; p; p = p->next)`, which the rules now say is a chain range (`foundation::linked` in specgen, an option elsewhere).
+
+These replace specgen's [loop-expression-review](loop-expression-review.md) stage 4 for the three index and `for_each` checks, which are written here and not in specgen ([order](#order)); the marker-kind check and its baseline landed in specgen first and move in stage 3.
+Three more come from [more-rules](#more-rules): output discipline, visitation, and the stop-on-first-error loop.
+Which other rules in `docs/CODING_RULES.md` deserve a check is [more-rules](#more-rules).
+
+### Stage 5 — second-consumer
+
+Turn the package on in one other project, to find what specgen's layout hid.
+The obvious candidates are the repositories derived from `steve-downey/example`, which share a layout, or `transpose`, which shares the doctrine's origins.
+A doctrine that one project follows is a style; this stage is what makes it portable.
+
+## Questions
+
+### project-home
+
+**Question.** What is the project called, and is it a Beman project or a personal one?
+**Status.** DECIDED.
+**Decision.** A personal repository, `steve-downey/algorithms-check`, in the Personal flavour. The check prefix is `algorithms`.
+**Why.** Named for what the checks do, which is ask for the named algorithm, and not for what they are for. It covers `no-raw-switch` and the checks to come as well as the loops, which `loop-style-check` would not. It is not a Beman project as such.
+**Decided by.** The user.
+**Log.**
+
+- 2026-12-12: The user offered `loop-style-check` and `algorithms-check`, and chose the second once it was clear the project carries `no-raw-switch` and more.
+
+### consumption
+
+**Question.** How does specgen take the project: as a `git subtree` under `vendor/`, by `FetchContent` at a pinned tag, or as an installed package?
+**Status.** DECIDED.
+**Decision.** A `git subtree` at `vendor/algorithms-check`, as [subtree-consumption](../decisions/subtree-consumption.md) does for `tree_algorithms`.
+**Why.** It works offline, the version is in the tree, and a change to the checks is a reviewed subtree pull. `vendor/` is already outside the gates' scope.
+**Decided by.** The user.
+
+### llvm-range
+
+**Question.** Which LLVM versions does the project support?
+**Status.** DECIDED.
+**Decision.** LLVM 23 only, matching specgen's pin. The `clang-tidy` binary is a required `clang-tidy-23`, named by a Makefile variable so a host can point it elsewhere.
+**Why.** Supporting 22 buys little; the version to prepare for is 24, which removes `ClangTidyModuleRegistry.h`. A single version keeps the checks free of `#if`s until that move is made deliberately, as specgen's own LLVM pin is.
+**Decided by.** The user.
+
+### plugin-runtime
+
+**Question.** How does a consumer avoid, or at least understand, a plugin that will not load because its C++ runtime is newer than the `clang-tidy` that loads it?
+**Status.** DECIDED.
+**Decision.** Both: the package loads the plugin once at configure time, `clang-tidy --load <plugin> --list-checks`, and on failure reports the loader's message and the fix; and it sets the runtime library path on the gate edges, so nobody exports `LD_LIBRARY_PATH` by hand.
+**Why.** A plugin built with GCC 16 needs a newer `libstdc++` than the system `clang-tidy-23` brings. Failing at configure time with the reason beats a failure at the first gate edge, and setting the path in the package removes the step every contributor now has to know.
+**Decided by.** The user.
+
+### option-defaults
+
+**Question.** Are the defaults specgen's values, or neutral ones?
+**Status.** DECIDED.
+**Decision.** Neutral defaults that name only the standard library. `// substrate generic algorithm` stays the default marker, as the doctrine's own term. specgen sets its `foundation::` names in its options file.
+**Why.** A project that adopts the checks should not see `foundation::` in its messages.
+**Decided by.** The user.
+
+### history
+
+**Question.** Does the new repository carry the history of `tools/tidy/` and `tests/tidy/`?
+**Status.** DECIDED.
+**Decision.** Carry it: `git filter-repo --path tools/tidy --path tests/tidy` into the new repository, then move the paths to the new layout in a commit there.
+**Why.** `git blame` on a check then gives the reason a line was written, which a copy throws away.
+**Decided by.** The user.
+
+### more-rules
+
+**Question.** Which of the rules in `docs/CODING_RULES.md` beyond loops and switches should become checks?
+**Status.** DECIDED.
+**Decision.** Three become checks in [stage 4](#stage-4--new-checks): output discipline, a stream insertion of anything but bytes already built ([format-print-output](../decisions/format-print-output.md)); visitation, `std::visit` with a lambda that is an `if constexpr` chain over the alternatives, where `overloaded` makes a missing alternative a compile error; and the stop-on-first-error loop, whose finding names `fold_left_short` (an option, as the other suggestions are) in place of the general loop message.
+**Why.** Each is a rule the code already follows by review alone. The header discipline, one header, one facility, one test file, stays out: it is a layout rule and fits `beman-tidy` better than clang-tidy.
+**Decided by.** The user.
+
+### order
+
+**Question.** Does the marker-kind work now on the `marker-reasons` branch land in specgen first, or wait for the new project?
+**Status.** DECIDED.
+**Decision.** The marker-kind check and its baseline landed in specgen first (#560) and move with the rest in [stage 3](#stage-3--specgen-consumes). The three remaining loop checks, a capturing `void` `for_each`, an `iota` used only as a subscript, and a neighbour subscript, are written once, in the new project.
+**Why.** Nothing is written twice, and specgen's stage 5 rewrites can go ahead meanwhile, so each check meets a tree already at zero findings.
+**Decided by.** The user.
