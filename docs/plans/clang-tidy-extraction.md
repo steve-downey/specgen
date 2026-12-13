@@ -3,7 +3,7 @@
 
 # Plan: the house clang-tidy checks as a project of their own
 
-**Status.** PROPOSED (2026-12-12). Nothing is moved yet. The questions at the end are decided, except which further rules become checks beyond the three chosen in [more-rules](#more-rules).
+**Status.** IN PROGRESS. [Stage 1](#stage-1--stand-up) is done (2026-12-13): [steve-downey/algorithms-check](https://github.com/steve-downey/algorithms-check) exists and builds and tests the checks. specgen still uses its own copy in `tools/tidy/` until [stage 3](#stage-3--specgen-consumes). The questions at the end are decided, except which further rules become checks beyond the three chosen in [more-rules](#more-rules).
 
 ## Goal
 
@@ -99,6 +99,13 @@ Extract, with their history ([history](#history)), the two check sources, the pr
 Rename the checks to the new prefix, turn the constants into options, and make the messages name what the options say.
 CI builds the plugin against LLVM 23 ([llvm-range](#llvm-range)) and runs the probes.
 specgen is not touched.
+
+**Status.** DONE (2026-12-13).
+The repository carries the 26 specgen commits that touched `tools/tidy/` and `tests/tidy/`, with their `#N` references rewritten to `steve-downey/specgen#N`.
+The checks are `algorithms-no-raw-loops`, `algorithms-no-raw-switch` and `algorithms-census`, each its own component under `src/smd/algorithms_check/`.
+The loop check takes `Marker`, `Kinds` and `ImplementsKind`, and the switch check `Marker` and `Suggestion`; with the defaults the loop messages read as specgen's did, and the switch message no longer names `foundation::`.
+Eighteen tests pass under GCC 16 and Clang 23, locally and in CI: a load test, the probes carried from specgen, and new probes for the options and the census.
+The gate scripts under `cmake/` and the strip test are carried unchanged and not wired; they are [stage 2](#stage-2--package).
 
 ### Stage 2 — package
 
