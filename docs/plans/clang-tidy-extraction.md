@@ -3,7 +3,7 @@
 
 # Plan: the house clang-tidy checks as a project of their own
 
-**Status.** PROPOSED (2026-12-12). Nothing is moved yet. The questions at the end are open, each with a recommendation.
+**Status.** PROPOSED (2026-12-12). Nothing is moved yet. The questions at the end are decided, except which further rules become checks beyond the three chosen in [more-rules](#more-rules).
 
 ## Goal
 
@@ -56,16 +56,16 @@ The project must either detect it, by loading the plugin once at configure time 
 Every name a message suggests becomes a check option, with a neutral default that names only the standard library.
 
 **The check names change.**
-`specgen-no-raw-loops` becomes `<prefix>-no-raw-loops`.
+`specgen-no-raw-loops` becomes `algorithms-no-raw-loops`, and `specgen-no-raw-switch` becomes `algorithms-no-raw-switch`.
 specgen refers to the names in its gate list, its ctest names, its probes' expected output and its documentation.
 There are no `NOLINT(specgen-...)` comments to rewrite.
 
 ## The new project
 
-**Layout.** The house layout for a tool (the house style's Beman flavour or its Personal one: see [project-home](#project-home)):
+**Layout.** The house layout for a tool (the house style's Personal flavour: see [project-home](#project-home)):
 
 - `src/` — the check sources, one file per check, and the module that registers them.
-- `cmake/` — the probe, the plugin's build, the gates as build edges, the scope script and the baseline script, as one CMake package: `find_package(<name>)`, or `add_subdirectory` from a subtree.
+- `cmake/` — the probe, the plugin's build, the gates as build edges, the scope script and the baseline script, as one CMake package: `find_package(algorithms_check)`, or `add_subdirectory` from a subtree.
 - `tests/probes/` — one source per rule edge with its expected findings, as now.
 - `tests/fixture/` — a small project with marked and unmarked loops, for the strip test and for the package's own end-to-end test: configure it, build its `style` target, and compare the findings.
 - `docs/` — the doctrine, rule by rule, with what each check sees and what it cannot.
@@ -73,8 +73,8 @@ There are no `NOLINT(specgen-...)` comments to rewrite.
 **The CMake interface.** A consumer writes something like:
 
 ```cmake
-find_package(<name> REQUIRED)            # or add_subdirectory(vendor/<name>)
-<name>_style_gates(
+find_package(algorithms_check REQUIRED) # or add_subdirectory(vendor/algorithms-check)
+algorithms_check_style_gates(
     CHECKS   no-raw-loops no-raw-switch misc-include-cleaner
     SCOPE    src tools examples          # directories whose TUs are checked
     EXCLUDE  tests vendor "\\.test\\.cpp$"
@@ -88,16 +88,16 @@ The options file carries the marker text, the kinds, the suggested names and the
 **Check options.** For `no-raw-loops`: `Marker`, `Kinds` (empty means a marker needs no kind), `ImplementsKind`.
 For `no-raw-switch`: `Marker`, `Suggestion`.
 For the baseline: the kinds it counts and the file it reads.
-The defaults are specgen's present values, so specgen's own configuration is short; see [option-defaults](#option-defaults).
+The defaults are neutral, naming only the standard library, and specgen sets its `foundation::` names in its options file; see [option-defaults](#option-defaults).
 
 ## Stages
 
 ### Stage 1 — stand-up
 
 Create the repository with the layout above, from the house template.
-Copy, with history if the user wants it ([history](#history)), the two check sources, the probes and the CMake scripts.
+Extract, with their history ([history](#history)), the two check sources, the probes and the CMake scripts.
 Rename the checks to the new prefix, turn the constants into options, and make the messages name what the options say.
-CI builds the plugin against each supported LLVM and runs the probes.
+CI builds the plugin against LLVM 23 ([llvm-range](#llvm-range)) and runs the probes.
 specgen is not touched.
 
 ### Stage 2 — package
@@ -111,7 +111,7 @@ Write the runtime check that [plugin-runtime](#plugin-runtime) settles on: load 
 specgen takes the project ([consumption](#consumption)), deletes `tools/tidy/*.cpp`, the probes and the gate scripts, and calls the package.
 Its gate names, ctest names and findings must come out the same: the check is that `ctest -R style` reports the same TU count and zero findings, and that stripping markers from `docblock.cpp` still finds what it found.
 `docs/CODING_RULES.md`, `docs/building.md` and `AGENTS.md` follow.
-This ships nothing new, but it edits the top-level `CMakeLists.txt` and adds `vendor/<name>`, which `tools/release/check-version.sh` does not exempt, so as the script stands it needs a patch bump. Adding the subtree's path to the exemption list is the alternative, and is the user's call.
+This ships nothing new, but it edits the top-level `CMakeLists.txt` and adds `vendor/algorithms-check`, which `tools/release/check-version.sh` does not exempt, so as the script stands it needs a patch bump. Adding the subtree's path to the exemption list is the alternative, and is the user's call.
 
 ### Stage 4 — new-checks
 
@@ -122,7 +122,8 @@ The checks the loop-expression review ruled for, written in the new project with
 - a subscript at a constant offset from a loop variable or an `iota` element, a neighbour read;
 - a walk along a `next` link written as a loop, `for (p = first; p; p = p->next)`, which the rules now say is a chain range (`foundation::linked` in specgen, an option elsewhere).
 
-These replace specgen's [loop-expression-review](loop-expression-review.md) stage 4 for the three index and `for_each` checks; the marker-kind check and its baseline land in specgen first, as they are doing now, and move in stage 3.
+These replace specgen's [loop-expression-review](loop-expression-review.md) stage 4 for the three index and `for_each` checks, which are written here and not in specgen ([order](#order)); the marker-kind check and its baseline landed in specgen first and move in stage 3.
+Three more come from [more-rules](#more-rules): output discipline, visitation, and the stop-on-first-error loop.
 Which other rules in `docs/CODING_RULES.md` deserve a check is [more-rules](#more-rules).
 
 ### Stage 5 — second-consumer
@@ -136,52 +137,66 @@ A doctrine that one project follows is a style; this stage is what makes it port
 ### project-home
 
 **Question.** What is the project called, and is it a Beman project or a personal one?
-**Status.** OPEN.
-**Recommendation.** A personal repository under `steve-downey`, in the Personal flavour, named for the job, not the first check: something like `doctrine-tidy` or `house-tidy`. `beman-tidy` is taken, by Beman's repository-layout linter, and the checks encode one author's doctrine, not a Beman standard. Move it to Beman later if Beman adopts the doctrine.
+**Status.** DECIDED.
+**Decision.** A personal repository, `steve-downey/algorithms-check`, in the Personal flavour. The check prefix is `algorithms`.
+**Why.** Named for what the checks do, which is ask for the named algorithm, and not for what they are for. It covers `no-raw-switch` and the checks to come as well as the loops, which `loop-style-check` would not. It is not a Beman project as such.
+**Decided by.** The user.
+**Log.**
+
+- 2026-12-12: The user offered `loop-style-check` and `algorithms-check`, and chose the second once it was clear the project carries `no-raw-switch` and more.
 
 ### consumption
 
 **Question.** How does specgen take the project: as a `git subtree` under `vendor/`, by `FetchContent` at a pinned tag, or as an installed package?
-**Status.** OPEN.
-**Recommendation.** A subtree, as [subtree-consumption](../decisions/subtree-consumption.md) already does for `tree_algorithms`. It works offline, the version is in the tree, and a change to the checks is a reviewed subtree pull. `vendor/` is already outside the gates' scope. `FetchContent` would download at configure time for a lint-only dependency, and an installed package would make every contributor install it.
+**Status.** DECIDED.
+**Decision.** A `git subtree` at `vendor/algorithms-check`, as [subtree-consumption](../decisions/subtree-consumption.md) does for `tree_algorithms`.
+**Why.** It works offline, the version is in the tree, and a change to the checks is a reviewed subtree pull. `vendor/` is already outside the gates' scope.
+**Decided by.** The user.
 
 ### llvm-range
 
 **Question.** Which LLVM versions does the project support?
-**Status.** OPEN.
-**Recommendation.** The current and the previous major, 22 and 23, tested in CI, with the minimum enforced at configure time. The clang-tidy module interface moves a little in each release (`ClangTidyModuleRegistry.h` was deprecated in 22 and goes in 24), so a wide range costs `#if`s in every check.
+**Status.** DECIDED.
+**Decision.** LLVM 23 only, matching specgen's pin. The `clang-tidy` binary is a required `clang-tidy-23`, named by a Makefile variable so a host can point it elsewhere.
+**Why.** Supporting 22 buys little; the version to prepare for is 24, which removes `ClangTidyModuleRegistry.h`. A single version keeps the checks free of `#if`s until that move is made deliberately, as specgen's own LLVM pin is.
+**Decided by.** The user.
 
 ### plugin-runtime
 
 **Question.** How does a consumer avoid, or at least understand, a plugin that will not load because its C++ runtime is newer than the `clang-tidy` that loads it?
-**Status.** OPEN.
-**Recommendation.** Both. The package loads the plugin once at configure time, `clang-tidy --load <plugin> --list-checks`, as `style.tidy-plugin-loads` does after the build today, and on failure reports the loader's message and the fix. specgen keeps building with GCC 16 and sets the runtime path for the gate edges in the package, so nobody has to export `LD_LIBRARY_PATH` by hand.
+**Status.** DECIDED.
+**Decision.** Both: the package loads the plugin once at configure time, `clang-tidy --load <plugin> --list-checks`, and on failure reports the loader's message and the fix; and it sets the runtime library path on the gate edges, so nobody exports `LD_LIBRARY_PATH` by hand.
+**Why.** A plugin built with GCC 16 needs a newer `libstdc++` than the system `clang-tidy-23` brings. Failing at configure time with the reason beats a failure at the first gate edge, and setting the path in the package removes the step every contributor now has to know.
+**Decided by.** The user.
 
 ### option-defaults
 
 **Question.** Are the defaults specgen's values, or neutral ones?
-**Status.** OPEN.
-**Recommendation.** Neutral defaults that name only the standard library, `// substrate generic algorithm` kept as the default marker since it is the doctrine's own term. specgen sets its substrate names in its options file. A project that adopts the checks should not inherit `foundation::` in its messages.
+**Status.** DECIDED.
+**Decision.** Neutral defaults that name only the standard library. `// substrate generic algorithm` stays the default marker, as the doctrine's own term. specgen sets its `foundation::` names in its options file.
+**Why.** A project that adopts the checks should not see `foundation::` in its messages.
+**Decided by.** The user.
 
 ### history
 
 **Question.** Does the new repository carry the history of `tools/tidy/` and `tests/tidy/`?
-**Status.** OPEN.
-**Recommendation.** Yes, with `git filter-repo --path tools/tidy --path tests/tidy` into the new repository, and the paths moved there. `git blame` on a check then gives the reason a line was written, which a copy throws away.
+**Status.** DECIDED.
+**Decision.** Carry it: `git filter-repo --path tools/tidy --path tests/tidy` into the new repository, then move the paths to the new layout in a commit there.
+**Why.** `git blame` on a check then gives the reason a line was written, which a copy throws away.
+**Decided by.** The user.
 
 ### more-rules
 
 **Question.** Which of the rules in `docs/CODING_RULES.md` beyond loops and switches should become checks?
-**Status.** OPEN.
-**Leads.** Not yet weighed:
-
-- Output discipline ([format-print-output](../decisions/format-print-output.md)): a stream insertion of anything but bytes already built.
-- Visitation: `std::visit` with a lambda that has `if constexpr` chains, where `overloaded` makes a missing alternative a compile error.
-- Error taxonomy: a loop that stops on the first error, which `fold_left_short` replaces. The loop rule catches the loop already; the check would only improve the message.
-- The header discipline, "one header, one facility, one test file", which is a layout rule and fits `beman-tidy` better than clang-tidy.
+**Status.** DECIDED.
+**Decision.** Three become checks in [stage 4](#stage-4--new-checks): output discipline, a stream insertion of anything but bytes already built ([format-print-output](../decisions/format-print-output.md)); visitation, `std::visit` with a lambda that is an `if constexpr` chain over the alternatives, where `overloaded` makes a missing alternative a compile error; and the stop-on-first-error loop, whose finding names `fold_left_short` (an option, as the other suggestions are) in place of the general loop message.
+**Why.** Each is a rule the code already follows by review alone. The header discipline, one header, one facility, one test file, stays out: it is a layout rule and fits `beman-tidy` better than clang-tidy.
+**Decided by.** The user.
 
 ### order
 
 **Question.** Does the marker-kind work now on the `marker-reasons` branch land in specgen first, or wait for the new project?
-**Status.** OPEN.
-**Recommendation.** Land it in specgen first. It is nearly done, it gives the loop-expression review its first gate, and it moves with everything else in stage 3. Waiting would hold a finished change on a repository that does not exist yet.
+**Status.** DECIDED.
+**Decision.** The marker-kind check and its baseline landed in specgen first (#560) and move with the rest in [stage 3](#stage-3--specgen-consumes). The three remaining loop checks, a capturing `void` `for_each`, an `iota` used only as a subscript, and a neighbour subscript, are written once, in the new project.
+**Why.** Nothing is written twice, and specgen's stage 5 rewrites can go ahead meanwhile, so each check meets a tree already at zero findings.
+**Decided by.** The user.
