@@ -1,0 +1,1 @@
+switch_options.hpp:17:5: warning: switch over an enumeration; use the table, or mark it '// exhaustive by hand: <reason>' on the switch line or in the comment block directly above it [algorithms-no-raw-switch]
