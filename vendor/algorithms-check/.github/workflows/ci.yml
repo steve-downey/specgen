@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+name: Continuous Integration Tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Build the plugin against the pinned LLVM release and run every probe
+  # through that release's clang-tidy. Every lane runs in the beman gcc:16
+  # container, whose GCC 16 is one of the two compilers and whose libstdc++
+  # both use; the clang lane's compiler comes from the same LLVM release the
+  # plugin is built against.
+  #
+  # A lane's name is what branch protection requires; renaming one strands
+  # the rule.
+  build-and-test:
+    name: ${{ matrix.lane.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lane:
+          - name: GCC 16
+            cc: gcc
+            cxx: g++
+          - name: Clang 23
+            cc: clang
+            cxx: clang++
+    container:
+      image: ghcr.io/bemanproject/infra-containers-gcc:16
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      # Download (cached), unpack, and link the pinned LLVM release; see the
+      # action for why each piece is there.
+      - name: Install LLVM/Clang 23 (dev)
+        uses: ./.github/actions/install-llvm
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_C_COMPILER=${{ matrix.lane.cc }}
+          -DCMAKE_CXX_COMPILER=${{ matrix.lane.cxx }}
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          -DClang_DIR=/opt/llvm23/lib/cmake/clang
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

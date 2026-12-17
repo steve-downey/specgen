@@ -124,7 +124,7 @@ A case missing from either, or written twice, fails to compile, and the
 diagnostic names the enumerator. A case that must leave the enclosing function
 returns a value that says so and acts on it after the `match`.
 
-The gate is `style.no-raw-switch`: the `specgen-no-raw-switch` clang-tidy check,
+The gate is `style.no-raw-switch`: the `algorithms-no-raw-switch` clang-tidy check,
 same scope as `style.no-raw-loops`. The line it draws is the type of the
 `switch` condition, so the `char` switches in `json/*.hpp` and
 `depfile.cpp` are outside it with no marker. A `switch` over an enumeration
@@ -254,27 +254,30 @@ Before writing one, name which algorithm it actually is:
   The number of `cursor scan` and of `awaiting rewrite` markers in each file
   may fall and may not rise. `tools/tidy/marker-baseline.tsv` records them,
   `style.marker-baseline` checks it, and a change to either count changes
-  that file in the same pull request:
-  `cmake -DREPO_ROOT=. -DUPDATE=ON -P tools/tidy/marker-baseline.cmake`.
+  that file in the same pull request: building the
+  `style.marker-baseline.update` target rewrites it.
 
 The index and `for_each` rules are newer than the code: a check for each
 joins `style` once its findings are at zero
 ([loop-expression-review](plans/loop-expression-review.md)), and until then
 they decide new code and review. The marker's kind is checked now.
 
-**`specgen-no-raw-loops`** is the check this doctrine runs as: a clang-tidy
-plugin (`tools/tidy/`, loaded into the pinned LLVM's own `clang-tidy`) that
+**`algorithms-no-raw-loops`** is the check this doctrine runs as: a clang-tidy
+plugin (`vendor/algorithms-check/`, a subtree of
+[algorithms-check](https://github.com/steve-downey/algorithms-check), loaded
+into the pinned LLVM's own `clang-tidy`) that
 matches every `for`, range-`for`, `while`, and `do` outside template
 instantiations — at the expansion location, so a loop a macro produces is a
 site at the macro's use — and reads the marker rule off the raw source
 buffer, a marker counting only when its reason opens with a kind. It runs as
 build edges, one clang-tidy per TU under the build's own
-`-j` with specgen findings promoted to errors (`tools/tidy/style-gates.cmake`,
-target `style.specgen-no-raw-loops`), and the ctest case
+`-j` with its findings promoted to errors (`algorithms_check_style_gates` in
+the top-level `CMakeLists.txt`, target `style.algorithms-no-raw-loops`), and
+the ctest case
 **`style.no-raw-loops`** (`ctest -R style` selects it) builds that target
-serially; when configure's toolchain probe found no clang-tidy plugin
-toolchain, the case fails loudly naming what is missing rather than going
-silently green.
+serially; when configure found no clang-tidy plugin toolchain (its
+`algorithms-check: unavailable` STATUS line), the case fails loudly naming
+what is missing rather than going silently green.
 
 Its scope is the compile database itself: every production translation unit
 under `src/`, `tools/`, and `examples/`, plus every `FILE_SET` header as its
@@ -288,15 +291,15 @@ the ctest case fails, naming the file and line.
 
 ```sh
 ctest --test-dir build/gcc-release -R style.no-raw-loops   # the gate (~45 s)
-clang-tidy --load build/gcc-release/tools/tidy/libbeman.specgen.tidy.so \
-    --checks=-*,specgen-no-raw-loops -p build/gcc-release/no-raw-loops <file>
+clang-tidy --load build/gcc-release/vendor/algorithms-check/src/smd/algorithms_check/libalgorithms_check.so \
+    --checks=-*,algorithms-no-raw-loops -p build/gcc-release/style <file>
 ```
 
-The one-file form uses the pinned `clang-tidy` (configure's probe prints its
-path) and points `-p` at the gate's scrubbed database copy, which exists
-after the gate has run once. The check's own probe battery lives under
-`tests/tidy/` (`ctest -R tidy.`); the design history is
-`docs/plans/no-raw-loops-tidy-plugin.md`.
+The one-file form uses the pinned `clang-tidy` (configure prints its path)
+and points `-p` at the gate's scrubbed database copy, which exists after the
+gate has run once. The check's own probe battery is algorithms-check's; the
+design history is `docs/plans/no-raw-loops-tidy-plugin.md`, and the move to
+its own project `docs/plans/clang-tidy-extraction.md`.
 
 The live check above is what enforces the doctrine.
 

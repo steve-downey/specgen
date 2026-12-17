@@ -62,10 +62,13 @@ agrees docs/user-guide.md "$(sed -n 's/.*`specgen \([0-9][0-9.]*\) (git <commit>
 # changes the binary, bump it anyway: that is the author's call, as patch or
 # minor is.
 #
-# tools/tidy/ is on the list because it is the clang-tidy plugin and the
-# gates built on it: nothing there has an install rule, the release stages
+# vendor/algorithms-check/ is on the list because it is the clang-tidy plugin
+# and the gates built on it (docs/plans/clang-tidy-extraction.md,
+# version-exemption): nothing there has an install rule, the release stages
 # only the specgen_Runtime component (stage.sh), and the release image has no
-# clang-tidy to build the plugin with. The rest of tools/ is not on it:
+# clang-tidy to build the plugin with. tools/tidy/ holds what specgen gives
+# it, the marker baseline, and .clang-tidy its options; both are lint
+# configuration. The rest of tools/ is not on it:
 # tools/specgen/ and tools/split_inline/ are the programs a release ships, and
 # the other scripts here build the release. This script is the exception among
 # those, since it only checks; were it not listed, a change to this list could
@@ -76,7 +79,7 @@ agrees docs/user-guide.md "$(sed -n 's/.*`specgen \([0-9][0-9.]*\) (git <commit>
 # an edit not yet committed counts.
 ships_nothing() {
     if git diff --name-only "$(git merge-base "$1" HEAD)" |
-        grep -v -E '^(docs/.*|[^/]*\.md|\.gitignore|\.pre-commit-config\.yaml|\.github/.*|\.emacs\.d/.*|tools/tidy/.*|tools/release/check-version\.sh)$' |
+        grep -v -E '^(docs/.*|[^/]*\.md|\.gitignore|\.pre-commit-config\.yaml|\.github/.*|\.emacs\.d/.*|\.clang-tidy|tools/tidy/.*|vendor/algorithms-check/.*|tools/release/check-version\.sh)$' |
         grep -q .; then
         return 1
     fi

@@ -52,17 +52,18 @@ Gotchas that bite:
   (`tests/split_inline/cases/`); regenerate an `expected.hpp` by running the tool
   from the case directory, never by hand.
 - The "No raw loops" doctrine (docs/CODING_RULES.md) is gated by
-  `style.no-raw-loops`: the `specgen-no-raw-loops` clang-tidy plugin check,
+  `style.no-raw-loops`: the `algorithms-no-raw-loops` clang-tidy plugin check
+  (from the `vendor/algorithms-check` subtree),
   scope `src/`, `tools/`, `examples/`, and every `FILE_SET` header as its own
   TU. A new loop needs its marker before the suite is green.
-- The clang-tidy gates are **build edges** (`tools/tidy/style-gates.cmake`,
+- The clang-tidy gates are **build edges** (`algorithms_check_style_gates`,
   target `style`): one clang-tidy per check per TU, under the build's `-j`
   like the compiler; `make style` runs them, `make test` runs them before
   ctest. Never run clang-tidy, a compiler, or any per-file tool through
   something that fans out on its own (`run-clang-tidy`, `xargs -P`):
   `run-clang-tidy` inside three ctest cases once took the machine down.
 - A `switch` over an enumeration is a defect, gated by `style.no-raw-switch`
-  (the `specgen-no-raw-switch` check): use `foundation::table` or
+  (the `algorithms-no-raw-switch` check): use `foundation::table` or
   `foundation::match` (`foundation/enumeration.hpp`) so a missing enumerator is
   a compile error. A new enumeration needs its `foundation::enumerators<E>`
   list beside it. CI builds with `-Wall -Wextra -Werror=switch
@@ -109,8 +110,9 @@ The full statements live in `docs/architecture.md`; headlines only:
   `CMakeLists.txt`, `pyproject.toml`, `vcpkg.json` and `docs/user-guide.md`.
   A PR that touches only documentation, repository configuration or the lint
   tooling (`docs/`, top-level Markdown, `.gitignore`, `.pre-commit-config.yaml`,
-  `.github/`, `.emacs.d/`, `tools/tidy/`, and `tools/release/check-version.sh`
-  itself) does not bump; a change to `release-binary.yml` that alters the binary bumps
+  `.github/`, `.emacs.d/`, `tools/tidy/`, `.clang-tidy`,
+  `vendor/algorithms-check/`, and `tools/release/check-version.sh` itself)
+  does not bump; a change to `release-binary.yml` that alters the binary bumps
   anyway.
   `tools/release/check-version.sh origin/main` checks it, and the required
   *Version bump* check fails without it.

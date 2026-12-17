@@ -1,0 +1,14 @@
+[project]
+name = "algorithms-check"
+version = "0.1.0"
+description = "clang-tidy checks that ask for the named algorithm instead of the raw loop or switch"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "cmake==4.3.4",
+  "ninja>=1.13",
+  "pre-commit>=4.6.0",
+]

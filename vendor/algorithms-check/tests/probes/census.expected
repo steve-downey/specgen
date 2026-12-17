@@ -1,0 +1,4 @@
+census.hpp:6:5: warning: census loop: function=census; kind=for; reason=implements sum [algorithms-census]
+census.hpp:9:5: warning: census loop: function=census; kind=while; reason=cursor scan over the block form, whose reason goes on below. [algorithms-census]
+census.hpp:10:5: warning: census loop: function=census; kind=for; reason=(unmarked) [algorithms-census]
+census.hpp:10:45: warning: census neighbour: function=census; read=xs[i - 1]; index=i; index-kind=for index; element=other [algorithms-census]

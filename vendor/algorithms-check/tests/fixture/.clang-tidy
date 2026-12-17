@@ -1,0 +1,7 @@
+# tests/fixture/.clang-tidy
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# The consumer's options reach the gates: the fixture allows two kinds only,
+# so a marker of any other kind is a finding.
+CheckOptions:
+  algorithms-no-raw-loops.Kinds: 'effect walk;cursor scan'

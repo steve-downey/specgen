@@ -140,9 +140,11 @@ markdownlint, and the rest).
 
 The "No raw loops" and "No raw switch over an enumeration" doctrines
 (`docs/CODING_RULES.md`) are enforced separately, by the clang-tidy plugin
-checks `specgen-no-raw-loops` and `specgen-no-raw-switch`, and the rule against
-relying on a transitive include by `misc-include-cleaner`. They are **build
-edges** (`tools/tidy/style-gates.cmake`): one clang-tidy process per check per
+checks `algorithms-no-raw-loops` and `algorithms-no-raw-switch` (from the
+`vendor/algorithms-check` subtree), and the rule against relying on a
+transitive include by `misc-include-cleaner`. They are **build edges**
+(`algorithms_check_style_gates`, called last in the top-level
+`CMakeLists.txt`): one clang-tidy process per check per
 TU, each writing a stamp, scheduled by the build tool under its own `-j`
 exactly like the compiler. The targets are `style.<check>` and `style`, which
 the build presets build beside `all` and `make test` builds before it runs
@@ -162,22 +164,27 @@ The scope is every production TU under `src/`, `tools/` and `examples/` plus
 every `FILE_SET` header as its own verification TU, listed at configure time
 from the targets and checked against the compile database at build time (a TU
 the two disagree on fails the build). It needs the pinned LLVM's `clang-tidy`
-and the clang-tools-extra headers; configure's
-`beman.specgen: clang-tidy plugin toolchain` STATUS line says whether the probe
-found them, and without them the ctest cases fail naming the missing piece
-rather than going silently green. The edges re-parse with clang against a
+and the clang-tools-extra headers; configure's `algorithms-check:` STATUS
+lines say whether it found them, and without them the ctest cases fail naming
+the missing piece rather than going silently green. Before any edge runs the
+plugin is loaded once (`style.plugin-loads` is the same as a test), and a
+plugin that does not load stops the build with the reason. The C++ runtime the
+plugin needs is put on the loader's path by the edges themselves. The edges re-parse with clang against a
 scrubbed copy of the compile database: instrumentation flags, `-Werror`, and
 the GCC module-scanning flags are removed, and a multi-config database (the
 Makefile lane) is reduced to one entry per file, so the gates give one answer
-per lane and parse each TU once. `ctest -R tidy.` runs the checks' own probe
-battery.
+per lane and parse each TU once. The checks' own probe battery runs in
+algorithms-check; `tidy.no-raw-loops.strip-markers` here breaks every marker in
+`docblock.cpp` and requires a finding for each. The checks' options, such as
+the remedy the switch check names, are in `.clang-tidy`.
 
 ### The loop-expression census
 
 `cmake --build --preset gcc-release --target census` rewrites `docs/plans/loop-expression-census.md`.
 It is not a gate, and neither `style` nor `make test` builds it.
-It runs the report-only plugin check `specgen-census` over the same TUs as the gates, as the same kind of edge.
-Each edge keeps what clang-tidy printed; `tools/tidy/census-report.py` reads those files and writes the census.
+It runs the report-only plugin check `algorithms-census` over the same TUs as the gates, as the same kind of edge.
+Each edge keeps what clang-tidy printed.
+`vendor/algorithms-check/tools/census-report.py` reads those files and writes the census.
 The check lists every `views::iota`, every `for_each`, every subscript at a literal offset, and every loop with
 its marker's reason.
 Each site's shape comes from `docs/plans/loop-expression-shapes.tsv` where a person has read the site, and is
@@ -248,8 +255,9 @@ that touches only documentation and repository configuration (`docs/`, the
 top-level Markdown, `.gitignore`, `.pre-commit-config.yaml`, `.github/` and
 `.emacs.d/`, the Emacs setup the documentation is exported with) ships nothing
 new and does not bump. Neither does one that touches the lint tooling:
-`tools/tidy/`, the clang-tidy plugin and its gates, which has no install rule
-and which the release image cannot even build, and
+`vendor/algorithms-check/`, the clang-tidy plugin and its gates, which has no
+install rule and which the release image cannot even build, `tools/tidy/` and
+`.clang-tidy`, which configure it, and
 `tools/release/check-version.sh` itself. Such a change does not bump; it lands as a GitHub Release of the version already
 out, and PyPI, which has that version, skips it. `.github/` is
 on that list so that Dependabot's pull requests, which move an action's pin

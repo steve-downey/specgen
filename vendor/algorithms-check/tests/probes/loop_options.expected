@@ -1,0 +1,3 @@
+loop_options.hpp:8:5: warning: the marker's reason does not open with its kind; write '// raw loop: <kind> <reason>', the kind one of 'uses <name>' or 'walks' [algorithms-no-raw-loops]
+loop_options.hpp:9:5: warning: the marker's reason does not open with its kind; write '// raw loop: <kind> <reason>', the kind one of 'uses <name>' or 'walks' [algorithms-no-raw-loops]
+loop_options.hpp:10:5: warning: raw loop outside a raw loop; convert it to a named algorithm, or mark it '// raw loop: <kind> <reason>' on the loop line or in the comment block directly above it [algorithms-no-raw-loops]
