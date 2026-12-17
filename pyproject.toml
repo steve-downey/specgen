@@ -17,7 +17,7 @@ dependencies = []
 # (issue #470).
 [dependency-groups]
 dev = [
-    "cmake==4.3.2",
+    "cmake==4.5.1",
     "clang-format==22.1.5",
     "pre-commit>=4.5.1",
 ]
