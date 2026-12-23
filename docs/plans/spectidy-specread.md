@@ -273,8 +273,10 @@ tool would be choosing for the author.
 
 Whether specgen's validator should report what `check-source.sh` would, on the wording it generates, before
 the editors' CI does: *decl-specifier* order, `template<`, the parameter name in a deleted special member,
-a subclause without a sibling, a self-reference, "shall" in a note. **Recommendation: yes, as a separate small
-plan.** It is independent of both tools, and a paper's author meets these in review today.
+a subclause without a sibling, a self-reference, "shall" in a note.
+
+**Status:** decided, 2026-12-23. **Decided by:** the project owner. Yes: it is
+[#565](https://github.com/steve-downey/specgen/issues/565), independent of both tools.
 
 ### skeleton-items
 
