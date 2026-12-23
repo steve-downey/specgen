@@ -923,6 +923,37 @@ specgen_add_golden(
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_bit_cast/expected.json"
 )
 
+# A keyword named in prose: [optional.ctor] writes "the expression inside
+# \keyword{explicit}" three times. It is code that is one keyword span, which
+# the LaTeX backend writes back as the macro and the others as code, and the
+# import reports nothing about it.
+specgen_add_golden(
+    draft_optional_ctor
+    MODE import
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/optional.ctor.slice"
+    SECTION optional.ctor
+)
+specgen_add_golden(
+    draft_optional_ctor_findings
+    MODE import-diagnose
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/optional.ctor.slice"
+    SECTION optional.ctor
+)
+specgen_add_golden(
+    draft_optional_ctor_wording
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_optional_ctor/expected.json"
+)
+specgen_add_golden(
+    draft_optional_ctor_wording
+    BACKEND mpark
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_optional_ctor/expected.json"
+)
+specgen_add_golden(
+    draft_optional_ctor_wording
+    BACKEND org
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_optional_ctor/expected.json"
+)
+
 # A list item holding a code block (issue #367): [expected.object.assign]
 # writes three `\item`s whose text ends "equivalent to:" and a codeblock. The
 # item is its paragraph and the code block after it, in every backend.

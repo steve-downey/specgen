@@ -1863,7 +1863,7 @@ prose:
 | `\placeholder{p}`, `\cv{}` | a placeholder | `*p*` | italic |
 | `\cvqual{cv2}` | a placeholder for cv-qualifiers | `*cv2*` | italic |
 | `\oldconcept{X}` | a C++17 named requirement | `*Cpp17X*` | italic |
-| `\keyword{k}` | a keyword, named as one | `` `k` `` | `~k~` |
+| `\keyword{k}` | a keyword, named as one | `` `k` `` | code; `\keyword{k}` in its LaTeX export |
 | `\tref{t}` | a reference to a table | a link to its caption | a link |
 | `\term{x}`, `\defn{x}` | a term, used or defined | `*x*` | italic |
 | `\Fundescx{X}` | an element named in running text | `*X*` | italic |

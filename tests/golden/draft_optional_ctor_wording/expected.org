@@ -1,0 +1,220 @@
+** Constructors [optional.ctor]
+:PROPERTIES:
+:CUSTOM_ID: optional.ctor
+:UNNUMBERED: t
+:WG21_WORDING: t
+:END:
+
+#+begin_pnum
+The exposition-only variable template @@latex:\exposid{converts-from-any-cvref}@@@@html:<code><var>converts-from-any-cvref</var></code>@@ is used by some constructors for ~optional~.
+
+#+begin_codeblock
+template<class T, class W>
+constexpr bool @\exposid{converts-from-any-cvref}@ =  // exposition only
+  disjunction_v<is_constructible<T, W&>, is_convertible<W&, T>,
+                is_constructible<T, W>, is_convertible<W, T>,
+                is_constructible<T, const W&>, is_convertible<const W&, T>,
+                is_constructible<T, const W>, is_convertible<const W, T>>;
+#+end_codeblock
+#+end_pnum
+
+#+begin_itemdecl
+constexpr optional() noexcept;
+constexpr optional(nullopt_t) noexcept;
+#+end_itemdecl
+
+#+begin_pnum
+/Postconditions/: ~*this~ does not contain a value.
+#+end_pnum
+
+#+begin_pnum
+/Remarks/: No contained value is initialized. For every object type ~T~ these constructors are constexpr constructors ([[https://eel.is/c++draft/dcl.constexpr][@@html:[dcl.constexpr]@@@@latex:{[}dcl.constexpr{]}@@]]).
+#+end_pnum
+
+#+begin_itemdecl
+constexpr optional(const optional& rhs);
+#+end_itemdecl
+
+#+begin_pnum
+/Effects/: If ~rhs~ contains a value, direct-non-list-initializes @@latex:\exposid{val}@@@@html:<code><var>val</var></code>@@ with @@latex:\tcode{rhs.\exposid{val}}@@@@html:<code>rhs.<var>val</var></code>@@.
+#+end_pnum
+
+#+begin_pnum
+/Postconditions/: ~rhs.has_value() == this->has_value()~.
+#+end_pnum
+
+#+begin_pnum
+/Throws/: Any exception thrown by the selected constructor of ~T~.
+#+end_pnum
+
+#+begin_pnum
+/Remarks/: This constructor is defined as deleted unless ~is_copy_constructible_v<T>~ is ~true~. If ~is_trivially_copy_constructible_v<T>~ is ~true~, this constructor is trivial.
+#+end_pnum
+
+#+begin_itemdecl
+constexpr optional(optional&& rhs) noexcept(@\seebelow@);
+#+end_itemdecl
+
+#+begin_pnum
+/Constraints/: ~is_move_constructible_v<T>~ is ~true~.
+#+end_pnum
+
+#+begin_pnum
+/Effects/: If ~rhs~ contains a value, direct-non-list-initializes @@latex:\exposid{val}@@@@html:<code><var>val</var></code>@@ with @@latex:\tcode{std::move(rhs.\exposid{val})}@@@@html:<code>std::move(rhs.<var>val</var>)</code>@@. ~rhs.has_value()~ is unchanged.
+#+end_pnum
+
+#+begin_pnum
+/Postconditions/: ~rhs.has_value() == this->has_value()~.
+#+end_pnum
+
+#+begin_pnum
+/Throws/: Any exception thrown by the selected constructor of ~T~.
+#+end_pnum
+
+#+begin_pnum
+/Remarks/: The exception specification is equivalent to ~is_nothrow_move_constructible_v<T>~. If ~is_trivially_move_constructible_v<T>~ is ~true~, this constructor is trivial.
+#+end_pnum
+
+#+begin_itemdecl
+template<class... Args> constexpr explicit optional(in_place_t, Args&&... args);
+#+end_itemdecl
+
+#+begin_pnum
+/Constraints/: ~is_constructible_v<T, Args...>~ is ~true~.
+#+end_pnum
+
+#+begin_pnum
+/Effects/: Direct-non-list-initializes @@latex:\exposid{val}@@@@html:<code><var>val</var></code>@@ with ~std::forward<Args>(args)...~.
+#+end_pnum
+
+#+begin_pnum
+/Postconditions/: ~*this~ contains a value.
+#+end_pnum
+
+#+begin_pnum
+/Throws/: Any exception thrown by the selected constructor of ~T~.
+#+end_pnum
+
+#+begin_pnum
+/Remarks/: If ~T~'s constructor selected for the initialization is a constexpr constructor, this constructor is a constexpr constructor.
+#+end_pnum
+
+#+begin_itemdecl
+template<class U, class... Args>
+  constexpr explicit optional(in_place_t, initializer_list<U> il, Args&&... args);
+#+end_itemdecl
+
+#+begin_pnum
+/Constraints/: ~is_constructible_v<T, initializer_list<U>&, Args...>~ is ~true~.
+#+end_pnum
+
+#+begin_pnum
+/Effects/: Direct-non-list-initializes @@latex:\exposid{val}@@@@html:<code><var>val</var></code>@@ with ~il, std::forward<Args>(args)...~.
+#+end_pnum
+
+#+begin_pnum
+/Postconditions/: ~*this~ contains a value.
+#+end_pnum
+
+#+begin_pnum
+/Throws/: Any exception thrown by the selected constructor of ~T~.
+#+end_pnum
+
+#+begin_pnum
+/Remarks/: If ~T~'s constructor selected for the initialization is a constexpr constructor, this constructor is a constexpr constructor.
+#+end_pnum
+
+#+begin_itemdecl
+template<class U = remove_cv_t<T>> constexpr explicit(@\seebelow@) optional(U&& v);
+#+end_itemdecl
+
+#+begin_pnum
+/Constraints/:
+
+- ~is_constructible_v<T, U>~ is ~true~,
+- ~is_same_v<remove_cvref_t<U>, in_place_t>~ is ~false~,
+- ~is_same_v<remove_cvref_t<U>, optional>~ is ~false~, and
+- if ~T~ is @@latex:\cv{}@@@@html:<i>cv</i>@@ ~bool~, ~remove_cvref_t<U>~ is not a specialization of ~optional~.
+#+end_pnum
+
+#+begin_pnum
+/Effects/: Direct-non-list-initializes @@latex:\exposid{val}@@@@html:<code><var>val</var></code>@@ with ~std::forward<U>(v)~.
+#+end_pnum
+
+#+begin_pnum
+/Postconditions/: ~*this~ contains a value.
+#+end_pnum
+
+#+begin_pnum
+/Throws/: Any exception thrown by the selected constructor of ~T~.
+#+end_pnum
+
+#+begin_pnum
+/Remarks/: If ~T~'s selected constructor is a constexpr constructor, this constructor is a constexpr constructor. The expression inside @@latex:\keyword{explicit}@@@@html:<code>explicit</code>@@ is equivalent to:
+
+#+begin_codeblock
+!is_convertible_v<U, T>
+#+end_codeblock
+#+end_pnum
+
+#+begin_itemdecl
+template<class U> constexpr explicit(@\seebelow@) optional(const optional<U>& rhs);
+#+end_itemdecl
+
+#+begin_pnum
+/Constraints/:
+
+- ~is_constructible_v<T, const U&>~ is ~true~, and
+- if ~T~ is not @@latex:\cv{}@@@@html:<i>cv</i>@@ ~bool~, @@latex:\tcode{\exposid{converts-from-any-cvref}<T, optional<U>>}@@@@html:<code><var>converts-from-any-cvref</var>&lt;T, optional&lt;U&gt;&gt;</code>@@ is ~false~.
+#+end_pnum
+
+#+begin_pnum
+/Effects/: If ~rhs~ contains a value, direct-non-list-initializes @@latex:\exposid{val}@@@@html:<code><var>val</var></code>@@ with ~rhs.operator*()~.
+#+end_pnum
+
+#+begin_pnum
+/Postconditions/: ~rhs.has_value() == this->has_value()~.
+#+end_pnum
+
+#+begin_pnum
+/Throws/: Any exception thrown by the selected constructor of ~T~.
+#+end_pnum
+
+#+begin_pnum
+/Remarks/: The expression inside @@latex:\keyword{explicit}@@@@html:<code>explicit</code>@@ is equivalent to:
+
+#+begin_codeblock
+!is_convertible_v<const U&, T>
+#+end_codeblock
+#+end_pnum
+
+#+begin_itemdecl
+template<class U> constexpr explicit(@\seebelow@) optional(optional<U>&& rhs);
+#+end_itemdecl
+
+#+begin_pnum
+/Constraints/:
+
+- ~is_constructible_v<T, U>~ is ~true~, and
+- if ~T~ is not @@latex:\cv{}@@@@html:<i>cv</i>@@ ~bool~, @@latex:\tcode{\exposid{converts-from-any-cvref}<T, optional<U>>}@@@@html:<code><var>converts-from-any-cvref</var>&lt;T, optional&lt;U&gt;&gt;</code>@@ is ~false~.
+#+end_pnum
+
+#+begin_pnum
+/Effects/: If ~rhs~ contains a value, direct-non-list-initializes @@latex:\exposid{val}@@@@html:<code><var>val</var></code>@@ with ~std::move(rhs).operator*()~. ~rhs.has_value()~ is unchanged.
+#+end_pnum
+
+#+begin_pnum
+/Postconditions/: ~rhs.has_value() == this->has_value()~.
+#+end_pnum
+
+#+begin_pnum
+/Throws/: Any exception thrown by the selected constructor of ~T~.
+#+end_pnum
+
+#+begin_pnum
+/Remarks/: The expression inside @@latex:\keyword{explicit}@@@@html:<code>explicit</code>@@ is equivalent to:
+
+#+begin_codeblock
+!is_convertible_v<U, T>
+#+end_codeblock
+#+end_pnum
