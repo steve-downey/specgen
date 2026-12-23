@@ -229,7 +229,13 @@ What stops a body being written, each a refusal that leaves the stub:
 
 *Constraints* and *Mandates* are not written as `requires` and `static_assert` here. The drift validator
 already compares them with the code in both directions, and writing them from prose is the heuristic this
-plan declined in its first section.
+plan declined in its first section. The project owner agreed on 2026-12-23: it is not a mechanical tool's job,
+and a tool would do it well enough to be dangerous.
+
+That is also where this part stops. A body the Standard gives in prose is written by the author, with an agent
+if they like, and the tool's share is to leave that work well set up: the stub compiles, `header expand` puts
+the description above it as text, and `--validate` afterwards compares what was written with the wording. The
+stub's `std::unreachable()` is the list of what is left.
 
 ## Steps
 
