@@ -39,6 +39,7 @@ using namespace std::string_view_literals;
 inline constexpr auto kElementNames =
     foundation::table<ElementKind>(foundation::is<ElementKind::Constraints>("constraints"sv),
                                    foundation::is<ElementKind::Mandates>("mandates"sv),
+                                   foundation::is<ElementKind::ConstantWhen>("constantwhen"sv),
                                    foundation::is<ElementKind::Expects>("expects"sv),
                                    foundation::is<ElementKind::HardExpects>("hardexpects"sv),
                                    foundation::is<ElementKind::Effects>("effects"sv),

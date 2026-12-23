@@ -577,9 +577,14 @@ inline references and participates in reference and leakage validation.
 
 ### 4.1 Description elements
 
-Tags mirror the std macros: `\constraints`, `\mandates`, `\expects`, `\hardexpects`,
-`\effects`, `\sync`, `\ensures`, `\result`, `\returns`, `\throws`, `\complexity`, `\errors`,
-`\remarks`, `\recommended`.
+Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expects`,
+`\hardexpects`, `\effects`, `\sync`, `\ensures`, `\result`, `\returns`, `\throws`, `\complexity`,
+`\errors`, `\remarks`, `\recommended`.
+
+- `\constantwhen` is the draft's *Constant When*: the conditions under which a call is a
+  constant subexpression. It is serialized as `constantwhen`, sits between *Mandates* and
+  *Preconditions* as [structure.specifications] lists it, and nothing is derived for it
+  (issue #566).
 
 - `\hardexpects` is **not** `\expects`: it is a distinct description element, serialized as
   `hardexpects`, emitted as the draft's `\hardexpects` macro, and labelled
@@ -1078,7 +1083,7 @@ have no independent item description.
 - **Code nodes are `{text, span table}`.**
 - No typography, no paragraph numbers, no per-backend escapes.
 - Concretely (`include/beman/specgen/ir.hpp`): `SpanKind`/`Span`/`CodeText`;
-  `Inline`/`Paragraph` for prose; fourteen `ElementKind`s in canonical
+  `Inline`/`Paragraph` for prose; fifteen `ElementKind`s in canonical
   [structure.specifications] order (the §4.1 tags), with `DescriptionElement` carrying
   one ordered `DescriptionBody`: `BodyParagraph`, `Itemize`, `Table2D`, `Table1D`,
   extracted `EquivalentTo`, authored `AuthoredCode`, `Note`, or `Example` blocks.
@@ -1411,7 +1416,7 @@ written against ([backend-direct-algebra](decisions/backend-direct-algebra.md),
 - A description element's *label* ("Preconditions" for `\expects`, "Error conditions" for
   `\errors`) comes from `backend::element_label` (`backend/element_label.hpp`), not from `ir::element_name`, which
   spells the LaTeX macro and is simultaneously the IR's frozen JSON key. The two agree on
-  eight of fourteen kinds, which is exactly enough to make a hand-written table look right
+  eight of fifteen kinds, which is exactly enough to make a hand-written table look right
   and be wrong.
 - mpark's span escape is `$x$` (its shorthand for `@*x*@`) and it is **not**
   backslash-escaped: the framework's scanner has no backslash handling, so a literal `@` or
@@ -1750,7 +1755,7 @@ The build assembles the tool from these components, each following the shared CM
 ([subtree-consumption](decisions/subtree-consumption.md)).
 
 - **Semantic IR** — `include/beman/specgen/ir.hpp`, `src/beman/specgen/ir.cpp`.
-  The §7 node vocabulary: spans and `CodeText`, prose inlines and paragraphs, the fourteen
+  The §7 node vocabulary: spans and `CodeText`, prose inlines and paragraphs, the fifteen
   `ElementKind`s in canonical order, `DescriptionElement` + `EquivalentTo`,
   `ItemDecl` (signatures plus semantic entity names)/`ItemDescr`/`SpecItem`, `IndexEntry`,
   `Section`/`Synopsis`/`FreeParagraph`/

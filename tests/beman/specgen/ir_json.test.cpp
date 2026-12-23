@@ -401,7 +401,7 @@ TEST_CASE("ir_json - round-trip preserves every element kind") {
     INFO(parse_failure(parsed));
     REQUIRE(parsed.has_value());
     const auto& elements = std::get<SpecItem>(parsed->nodes[0]).descr.elements;
-    REQUIRE(elements.size() == 14);
+    REQUIRE(elements.size() == 15);
     for (int i = 0; i <= static_cast<int>(ElementKind::Recommended); ++i)
         CHECK(elements[static_cast<std::size_t>(i)].kind == static_cast<ElementKind>(i));
 }

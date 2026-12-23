@@ -892,6 +892,37 @@ specgen_add_golden(
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_func_wrap_ref/expected.json"
 )
 
+# [bit.cast] has a Constant When element (issue #566), which the draft added to
+# [structure.specifications] between Mandates and Preconditions. It is an
+# element of its own in the IR and in every backend, and the import reports
+# nothing about it.
+specgen_add_golden(
+    draft_bit_cast
+    MODE import
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/bit.cast.slice"
+    SECTION bit.cast
+)
+specgen_add_golden(
+    draft_bit_cast_findings
+    MODE import-diagnose
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/bit.cast.slice"
+    SECTION bit.cast
+)
+specgen_add_golden(
+    draft_bit_cast_wording
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_bit_cast/expected.json"
+)
+specgen_add_golden(
+    draft_bit_cast_wording
+    BACKEND mpark
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_bit_cast/expected.json"
+)
+specgen_add_golden(
+    draft_bit_cast_wording
+    BACKEND org
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_bit_cast/expected.json"
+)
+
 # A list item holding a code block (issue #367): [expected.object.assign]
 # writes three `\item`s whose text ends "equivalent to:" and a codeblock. The
 # item is its paragraph and the code block after it, in every backend.

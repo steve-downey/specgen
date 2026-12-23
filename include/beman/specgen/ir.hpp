@@ -551,8 +551,9 @@ PlainInline without_typesetting(PlainInline piece);
 enum class ElementKind {
     Constraints,
     Mandates,
-    Expects,     // Preconditions
-    HardExpects, // Hardened preconditions
+    ConstantWhen, // Constant When
+    Expects,      // Preconditions
+    HardExpects,  // Hardened preconditions
     Effects,
     Sync,    // Synchronization
     Ensures, // Postconditions
@@ -571,6 +572,7 @@ template <>
 inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::ElementKind> = std::array{
     beman::specgen::ir::ElementKind::Constraints,
     beman::specgen::ir::ElementKind::Mandates,
+    beman::specgen::ir::ElementKind::ConstantWhen,
     beman::specgen::ir::ElementKind::Expects,
     beman::specgen::ir::ElementKind::HardExpects,
     beman::specgen::ir::ElementKind::Effects,
