@@ -35,15 +35,16 @@ written at all, and one thing `\asdraft` cannot do:
    edited where it stands. `\asdraft` replaces whole elements; a paper that rewords half an *Effects* retypes
    the other half.
 
-**"Standard synopsis form" has no order without a synopsis to copy.** The order of a class synopsis in the
-draft is editorial and differs by clause. For an existing facility the draft's synopsis is the order. For a new
-one the author's order is the synopsis, and a tool that reorders it is imposing a taste. So a reordering that
-needs no reference is small: the definition region follows the class body (design §1, "mirroring the structure
-and order of the clauses"), which is well defined and which `split_inline` already does for the definitions it
-moves but not for the ones that were out of line before. Every other reordering needs the draft, and belongs
-with the tool that reads it. The line between the two tools is better drawn by *input* than by action:
-`spectidy` takes a header and nothing else and changes no meaning; `specread` takes a header and a draft and
-makes the one conform to the other.
+**"Standard synopsis form" is a stereotype, written down twice, and the two disagree.** The first draft of
+this plan said the order was editorial and had no reference; the draft says otherwise (see *Background*).
+[structure.specifications]/2 gives an order for the descriptions of member functions, the wiki's style
+guidelines list the good subclause headings, and the class synopses follow one order 96% of the time. So a
+header can be put in that order with no draft to copy, and can be checked against it. Two limits remain. The
+stereotype orders *groups*, not the members inside one, so within a group the author's order stands unless a
+draft synopsis says otherwise. And the one pair the stereotype does not settle is the commonest, modifiers and
+observers. The line between the tools is still better drawn by *input* than by action: `spectidy` takes a
+header and nothing else and changes no meaning; `specread` takes a header and a draft and makes the one conform
+to the other.
 
 **The IR should not learn to generate C++.** The IR is a wording ontology: code is text and a span table, and
 design §2's rule is that the AST is never printed and all code text is the author's tokens. A declaration the
@@ -61,6 +62,61 @@ runtime one (decision parser-combinators), and the importer is built on it. Ther
 compilable stub library, 10,900 lines of emitter for 66 headers. `specread` shares only the LaTeX reading, which
 specgen has in C++ against the IR. Nothing is ported. If the two are to meet, it is by `smdstl` reading
 specgen's IR JSON in place of its own lexer, which is that project's decision.
+
+## Background: how library wording is written and checked
+
+Read at `steve-downey/draft` 65890fab (2026-11-17, level with upstream `main`) and the upstream wiki, so that the
+two tools aim at what the editors check and not at a recollection of it.
+
+**What the Standard says of itself** (`lib-intro.tex`, [description]):
+
+- [structure.specifications]/2 orders the descriptions of a class's member functions: constructors and
+  destructor; copying, moving and assignment; comparison operators; modifiers; observers; operators and other
+  non-member functions.
+- [structure.specifications]/3 defines the elements, in order: *Constraints*, *Mandates*, *Constant When*,
+  *Preconditions*, *Hardened preconditions*, *Effects*, *Synchronization*, *Postconditions*, *Result*, *Returns*,
+  *Throws*, *Complexity*, *Remarks*, *Error conditions*. Paragraph 4 gives *Equivalent to* its meaning.
+  **`\constantwhen` is new and specgen has no kind for it:** `ir::ElementKind` has fourteen kinds and this is
+  not one, and `specgen import` 0.69.3 on [bit.cast] warns "`\constantwhen` has no IR kind and is kept as raw
+  LaTeX". Seven uses in the library clauses. It wants an issue of its own, ahead of anything here.
+- [expos.only.entity], [functions.within.classes] and [objects.within.classes]: exposition-only declarations
+  carry `// exposition only`; special members with the defaulted meaning are not described; private members
+  are shown only for exposition.
+
+**What the editors' guidelines add** (wiki, *Specification Style Guidelines*):
+
+- Subclause headings and labels: Constructors [*.cons], Assignment [*.assign], Operations [*.ops], Member
+  functions [*.members], Observers [*.obs], Modifiers [*.mod], Comparison [*.cmp]; no part of a parent heading
+  repeated; no run of subclauses of one function each.
+- A synopsis shows declarations only, except typedefs, `= default` and `= delete`, delegating constructors,
+  and hidden friends; implicitly generated special members are listed `= default` and not described.
+- *decl-specifier* order: `friend`/`typedef`/storage class/`virtual`, `inline`, `constexpr`, `explicit`, then
+  the type. `// exposition only` and `// freestanding` on the synopsis declaration only, never an itemdecl.
+- A *Let* paragraph goes ahead of the elements, never in *Remarks*. "Equivalent to:" with a colon before a
+  statement or block, "Equivalent to `e`." for a `void` expression. No *Requires*.
+- An itemdecl need not copy the synopsis line's layout; alignment never spans itemdecls.
+
+**What is checked mechanically** (`tools/check-source.sh`, `element-order.awk`, `check-output.sh`):
+
+- element order per `itemdescr` (the awk script knows eleven elements, and not *Constant When*, *Hardened
+  preconditions*, *Result* or *Recommended practice*); an element introducer alone on its line, after a `\pnum`;
+- in library declarations: `template<` with no space, not `explicit constexpr`, not `constexpr static`, no
+  `using ... = typename`, `) const &` spaced, no parameter name in a deleted special member;
+- a class definition under a "Class" heading inside `namespace std`; `\expos` and not the words; code comments
+  at a column that is a multiple of four; labels in `[a-z.0-9]`;
+- structure: no hanging paragraph, no subclause without a sibling, no reference to its own subclause, no
+  "shall", "should" or "may" in a note;
+- after the build: no undefined reference or overfull box, every concept name in code marked up, every header,
+  concept and grammar term defined.
+
+Nothing checks the order of a class synopsis or of its subclauses.
+
+**What the synopses do.** Over the library clauses at that revision, the `// \ref{...}, title` group comments of
+the 115 class synopses that have two or more: among the 22 commonest titles, two titles that occur in one class
+occur in the same order 289 times of 302 (95.7%). The order is constructors, destructor, assignment, swap, then
+capacity, iterators and element access where a container has them, then observers and modifiers. Seven of the
+thirteen exceptions are one pair: modifiers come before observers in 9 classes and after in 7. The Standard's
+own paragraph says modifiers first; the wiki lists observers first.
 
 ## Design
 
@@ -93,14 +149,17 @@ detached `\verbatim-itemdecl` blocks is the open question `skeleton-items`.
 
 ### 3. `spectidy`
 
-`split_inline` grown by one pass, with its contract unchanged: the output compiles under the header's flags, is
+`split_inline` grown by two passes, with its contract unchanged: the output compiles under the header's flags, is
 a fixed point, and `specgen generate` renders the same wording from it.
 
 - **Split.** As now.
 - **Order the definition region.** Every out-of-line member definition, moved or not, goes under the `\rSec`
   section its `\ref` group names, in class-body order. Free functions keep their place relative to their
   section.
-- **Nothing in the class body moves.** That is `specread`'s, where there is an order to move to.
+- **Order the groups.** The `\ref` groups of a class body, and the sections that follow them, into the
+  stereotype order of *Background*. A group moves whole; the members inside it keep the author's order.
+  Non-static data members never change order among themselves, since that is initialization order and layout.
+  A group whose title the stereotype does not know stays where it is relative to its neighbours.
 
 The same refusals as `split_inline` (macros, an `#if` the class is not inside), and one new oracle: the set of
 declarations and each record's layout are the same before and after.
@@ -118,9 +177,9 @@ alone:
 - **Report.** A draft item with no declaration; a declaration with no draft item, which is the paper's addition
   or the implementation's own and wants `\omit` or `\expos`. With `--insert`, a missing declaration is written
   into the class at the draft's position when its text is C++, and as a `\verbatim-itemdecl` when it is not.
-- **Reorder.** The class body into the draft synopsis's order. Non-static data members never change order
-  among themselves, since that is initialization order and layout; a member moved across an access specifier
-  takes its access with it; a move that would put a use ahead of its declaration is refused.
+- **Reorder.** The class body into the draft synopsis's order, members within a group included, which the
+  stereotype cannot give. The same limit on data members as `spectidy`; a member moved across an access
+  specifier takes its access with it; a move that would put a use ahead of its declaration is refused.
 - **Materialize.** `--expand <stable-or-name>` replaces an `\asdraft` with the description it stood for, through
   part 1, for the items a paper is about to change.
 
@@ -167,9 +226,25 @@ exists.
 
 ### reorder-without-draft
 
-Whether `spectidy` reorders a class body with no draft to copy, into a house order (types, constructors,
-destructor, assignment, swap, observers, modifiers). **Recommendation: no**, for the reason in the first section.
-Grouping without reordering, writing `\ref` comments over runs the author already has, is the most it should do.
+Whether `spectidy` reorders a class body with no draft to copy. **Recommendation: groups only, in the
+stereotype order, and a validator note before a rewriter.** The measurement in *Background* says the order
+exists; the first draft of this plan recommended against, and was wrong. The cheap first form is a `--validate`
+note, "group *modifiers* precedes *assignment*", which costs no rewriting and shows on the corpus and the acid
+test how often the stereotype and a real header disagree. The rewriter follows if the note proves right.
+
+### modifiers-observers
+
+Which of modifiers and observers comes first when no draft decides. [structure.specifications]/2 says
+modifiers; the wiki's list and the commoner habit of recent clauses (`optional`, `expected`) say observers; the
+draft is 9 to 7. **Recommendation: neither is a finding and neither is moved.** It is the one pair where the
+tool would be choosing for the author.
+
+### mirror-the-checks
+
+Whether specgen's validator should report what `check-source.sh` would, on the wording it generates, before
+the editors' CI does: *decl-specifier* order, `template<`, the parameter name in a deleted special member,
+a subclause without a sibling, a self-reference, "shall" in a note. **Recommendation: yes, as a separate small
+plan.** It is independent of both tools, and a paper's author meets these in review today.
 
 ### skeleton-items
 
