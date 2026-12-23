@@ -86,6 +86,11 @@ std::string write_text(Sink& sink, std::string_view text) {
 // to restore, from the names of the class the docblock is in, for an
 // exposition-only name; a docblock has no way to write any other span there.
 std::string write_code(Sink& sink, const ir::CodeInline& code) {
+    // A keyword named as one is a prose macro of its own.
+    if (const auto spans = ir::without_typesetting(code.code).spans;
+        spans.size() == 1 && spans.front().kind == ir::SpanKind::Keyword && spans.front().begin == 0 &&
+        spans.front().end == code.code.text.size() && !code.mathematics)
+        return std::format("\\keyword{{{}}}", code.code.text);
     if (code.mathematics)
         sink.finding("mathematics", code.code.text);
     if (code.code.text.contains('`'))

@@ -401,6 +401,8 @@ std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeB
         return named(ir::SpanKind::ConceptDefinition);
     if (name == "libmacro")
         return named(ir::SpanKind::Macro);
+    if (name == "keyword")
+        return named(ir::SpanKind::Keyword);
     if (name == "placeholder" || name == "placeholdernc")
         return named(ir::SpanKind::Placeholder, written(name == "placeholdernc"));
     if (name == "cvqual")
@@ -894,6 +896,12 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
         } else if ((name == "exposid" || name == "exposidnc") && arg) {
             flush();
             out.push_back(code_inline_of(whole_named_span(ir::SpanKind::ExposId, arg->inner, name == "exposidnc")));
+            i = arg->next;
+        } else if (name == "keyword" && arg) {
+            // A keyword named in prose: code that is one span, which the LaTeX
+            // backend writes back as the macro it was.
+            flush();
+            out.push_back(code_inline_of(whole_named_span(ir::SpanKind::Keyword, arg->inner, false)));
             i = arg->next;
         } else if (name == "seebelow" || name == "seebelownc") {
             flush();

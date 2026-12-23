@@ -66,6 +66,9 @@ struct InlinePhrase {
     ir::Phrase  phrase = ir::Phrase::ImplementationDefined;
     std::string index  = {};
 }; // \impldef{index}, \ntbs{}, \ntmbs{} (issue #355)
+struct InlineKeyword {
+    std::string name;
+}; // \keyword{x}: a keyword of the language, named as one
 using ProseInline    = std::variant<InlineText,
                                     InlineCode,
                                     InlineRef,
@@ -74,7 +77,8 @@ using ProseInline    = std::variant<InlineText,
                                     InlineConcept,
                                     InlineTableRef,
                                     InlineTerm,
-                                    InlinePhrase>;
+                                    InlinePhrase,
+                                    InlineKeyword>;
 using ProseParagraph = std::vector<ProseInline>;
 
 struct Table2DRow {

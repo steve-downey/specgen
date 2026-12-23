@@ -1016,6 +1016,7 @@ backticks too, and each backend writes them in its own form:
 | `\placeholder{p}`, `\cv{}` | a placeholder |
 | `\cvqual{cv2}` | a placeholder for cv-qualifiers |
 | `\oldconcept{X}` | a C++17 named requirement, printed "Cpp17X" |
+| `\keyword{k}` | a keyword of the language, named as one: code, and `\keyword{k}` again in draft LaTeX |
 | `\term{x}`, `\defn{x}`, `\Fundescx{X}` | a term, italic; backticks inside mark code |
 | `\impldef{index}`, `\ntbs{}`, `\ntmbs{}` | "implementation-defined", "NTBS", "NTMBS" |
 
@@ -1862,6 +1863,7 @@ prose:
 | `\placeholder{p}`, `\cv{}` | a placeholder | `*p*` | italic |
 | `\cvqual{cv2}` | a placeholder for cv-qualifiers | `*cv2*` | italic |
 | `\oldconcept{X}` | a C++17 named requirement | `*Cpp17X*` | italic |
+| `\keyword{k}` | a keyword, named as one | `` `k` `` | `~k~` |
 | `\tref{t}` | a reference to a table | a link to its caption | a link |
 | `\term{x}`, `\defn{x}` | a term, used or defined | `*x*` | italic |
 | `\Fundescx{X}` | an element named in running text | `*X*` | italic |

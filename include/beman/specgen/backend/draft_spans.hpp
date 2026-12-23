@@ -140,7 +140,10 @@ inline std::string draft_span_macro(const ir::Span& span, std::string_view spell
             [&] { return std::format("\\deflibconcept{{{}}}", spelling); }),
         // A macro a header synopsis specifies, in the code font and indexed
         // as a global name, as the draft writes `#define @\libmacro{errno}@`.
-        foundation::when<ir::SpanKind::Macro>([&] { return std::format("\\libmacro{{{}}}", spelling); }));
+        foundation::when<ir::SpanKind::Macro>([&] { return std::format("\\libmacro{{{}}}", spelling); }),
+        // A keyword named in prose, in the code font and indexed as a
+        // keyword: `\keyword{explicit}`.
+        foundation::when<ir::SpanKind::Keyword>([&] { return std::format("\\keyword{{{}}}", spelling); }));
 }
 
 // Outside a codeblock we are already in LaTeX, so the macro is written

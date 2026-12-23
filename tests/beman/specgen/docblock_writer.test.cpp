@@ -274,6 +274,16 @@ TEST_CASE("docblock_writer - notes, examples and tables") {
     CHECK(trip.read.elements.front().body == descr.elements.front().body);
 }
 
+TEST_CASE("docblock_writer - a keyword named as one is its prose macro") {
+    ir::CodeInline keyword{ir::CodeText{"explicit", {ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}}}};
+    const auto     trip = round_trip(described(
+        {element(ir::ElementKind::Remarks, {ir::BodyParagraph{{text("Inside "), keyword, text(".")}}})}));
+    CHECK(trip.written.text == "\\remarks Inside \\keyword{explicit}.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}
+
 TEST_CASE("docblock_writer - an exposition-only name in a code inline is the front end's to mark") {
     ir::CodeInline named{ir::CodeText{"val.reset()", {ir::Span{0, 3, ir::SpanKind::ExposId, "val"}}}};
     const auto     trip = round_trip(described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{named}}})}));
