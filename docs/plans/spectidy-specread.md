@@ -198,6 +198,39 @@ this command's own problem and the least known part after the census.
 `specgen header expand <header> --draft <dir> <stable-or-name>...` replaces an `\asdraft` with the description
 it stood for, through part 1, for the items a paper is about to change.
 
+### 7. Later: bodies from the wording
+
+Not at first (project owner, 2026-12-23), but to be designed for: where the Standard says enough, an inserted
+definition can have a body and not `std::unreachable()`. Two elements say enough by themselves. *Effects:
+Equivalent to* is code by definition ([structure.specifications]/4), and a *Returns* that is one expression and
+a full stop is `return E;`. Roughly, with a regular expression over the library clauses at 65890fab and not
+the importer: of 5,527 descriptions, 1,214 have an *Equivalent to* and 1,112 a single-expression *Returns*, and
+about 1,950 give the whole body one way or the other, a third of the library.
+
+This is the inverse of two derivations specgen already has. `\effects-equiv` and `\returns-expr` read a body
+into those elements, so the law is a round trip again: the body written from the draft's element, read back by
+the marker, gives the element. Where that holds, the inserted definition can carry `\effects-equiv` in place of
+`\asdraft` for that element, and the wording is then derived from code that came from the wording, which is the
+state a paper wants to start from. The draft-import plan found the round trip fails on phrasing more often
+than it holds (`std::move` against `move`, one code block against *Effects* then *Returns*), so the marker is
+switched only where the comparison passes, and `\asdraft` stays otherwise; the body is useful either way.
+
+What stops a body being written, each a refusal that leaves the stub:
+
+- a name the code does not have: a *Let* binding (`VT`), a placeholder, *see below*, mathematics;
+- an exposition-only name with no member of the header to stand for it. This makes the mapping from the
+  draft's exposition names to the header's identifiers a question to answer before this part, not after it;
+- a *Returns* in prose, or beside an *Effects* that is prose;
+- per [structure.specifications]/4, a *Returns* beside an *Equivalent to* replaces the code's own `return`,
+  and a *Throws*, *Postconditions* or *Complexity* supersedes the code's; the first is a rewrite of the body,
+  the others leave it alone and stay wording;
+- a body that does not compile. `conform` re-parses what it writes, as `split_inline` does, and a definition
+  whose body adds an error goes back to the stub with a finding that says which.
+
+*Constraints* and *Mandates* are not written as `requires` and `static_assert` here. The drift validator
+already compares them with the code in both directions, and writing them from prose is the heuristic this
+plan declined in its first section.
+
 ## Steps
 
 Each is a PR that ends green. A command's first ship is a minor version.
@@ -211,7 +244,8 @@ Each is a PR that ends green. A command's first ship is a minor version.
    `tests/split_inline/`, the layout oracle.
 5. `header conform` scaffold and report; then `--insert`; then `--reorder`. One PR each.
 6. `header expand`; then `header new`.
-7. The acid test (docs/acid-test.md) rerun with the commands in place of its hand stages, as the acceptance
+7. Bodies from the wording (part 7), after the exposition-name mapping is settled. Not scheduled.
+8. The acid test (docs/acid-test.md) rerun with the commands in place of its hand stages, as the acceptance
    test. `split_inline` is removed.
 
 Issues [#566](https://github.com/steve-downey/specgen/issues/566) (*Constant When*) and
