@@ -211,10 +211,40 @@ the Standard says is in one place.
 
 ### executables
 
-How many Clang-linked executables ship. Each is static against Clang and about the size of the others (the
-`split_inline` decision notes the archive doubled). **Recommendation: `spectidy` replaces `split_inline`,** with
-`split_inline` kept as a name for one release, and `specread` is a second. One rewriter with two commands is
-smaller, and is the answer if the archive's size matters more than the names.
+How the rewriters are invoked. Raised by the user, 2026-12-23: one process that both reads a header's markup
+and rewrites the header is the wrong mental model, whatever its options; a tool that behaves by the name it
+was run under is worse; perhaps `specgen [options] command [subcommand] [command-options]`.
+
+**Recommendation: one executable, with the rewriters under one command group.**
+
+```text
+specgen generate | render | import | dump-decls      as now: these never write a header
+specgen header split   <header>                      split_inline, unchanged
+specgen header order   <header>                      definition region and groups (spectidy's passes)
+specgen header conform <header> --draft <dir>        scaffold, report, --insert, --reorder (specread)
+specgen header expand  <header> --draft <dir> <name> an \asdraft into its text
+```
+
+What the `split_inline` ruling protected was not the second binary but a property: a run either reads markup
+and writes wording, or rewrites source, and the author can tell which from the command line and from every
+diagnostic. A command group keeps that if three things hold, and they are the contract of the change. Only a
+`header` command writes a header, and no other command ever does. A `header` command builds no IR from
+markup and renders nothing; `conform` and `expand` read the *draft's* IR and the header's declarations. And a
+diagnostic names its command, `specgen header split: file:line: ...`, so there is no question whose reading of
+a comment is meant.
+
+What it buys: one Clang-linked binary in the archive and the wheel where this plan would otherwise make three;
+one compile-argument precedence, one LLVM pin and one version stated once. What it costs: the decision record
+[split-inline-in-place-namespace](../decisions/split-inline-in-place-namespace.md) is superseded in part and
+says so; `split_inline` stays as its own executable for one release and then goes, and is not replaced by a
+link or a shim that looks at its name. The existing commands keep their spelling, so no consumer's makefile
+and no capture under `examples/cli/` moves; there is no `wording` group for symmetry. The global options are
+few (`--version`, `--help`, perhaps a diagnostic format), since `render` and `import` are Clang-free and the
+Clang tail belongs to the commands that parse. `tools/specgen/main.cpp` parses its arguments by hand in 2,400
+lines; a second level of command is the moment to answer issue #450, and that refactoring is a PR of its own
+before the first `header` command lands.
+
+The names `spectidy` and `specread` then name nothing, and go.
 
 ### transcribe-or-inherit
 
