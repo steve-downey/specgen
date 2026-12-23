@@ -203,6 +203,13 @@ What the numbers say about the rest of this plan:
 The clauses differ: `ranges.tex` 626 of 740 (85%) and `time.tex` 491 of 543 (90%), against `meta.tex` 85 of
 266 (32%), `algorithms.tex` 105 of 236 and `numerics.tex` 275 of 621 (both 44%), where the mathematics is.
 
+Since the census, by what was closed:
+
+| closed | read back the same | share | with raw LaTeX |
+| --- | ---: | ---: | ---: |
+| (the census) | 4,880 | 69.8% | 1,684 |
+| `\keyword`, a `Keyword` span kind | 4,969 | 71.1% | 1,580 |
+
 Two things the census does not measure. It compares as the wording diff does, which reads mathematics and code
 of one spelling as the same words, so a lost `$N$` shows as a finding and not as a difference. And it reads
 item descriptions only: a class's own description and a subclause's free paragraphs are not in the count.

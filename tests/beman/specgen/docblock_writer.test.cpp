@@ -276,8 +276,8 @@ TEST_CASE("docblock_writer - notes, examples and tables") {
 
 TEST_CASE("docblock_writer - a keyword named as one is its prose macro") {
     ir::CodeInline keyword{ir::CodeText{"explicit", {ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}}}};
-    const auto     trip = round_trip(described(
-        {element(ir::ElementKind::Remarks, {ir::BodyParagraph{{text("Inside "), keyword, text(".")}}})}));
+    const auto     trip = round_trip(
+        described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{{text("Inside "), keyword, text(".")}}})}));
     CHECK(trip.written.text == "\\remarks Inside \\keyword{explicit}.");
     CHECK(trip.written.findings.empty());
     CHECK(trip.diagnostics.empty());
