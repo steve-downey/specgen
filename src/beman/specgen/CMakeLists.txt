@@ -11,6 +11,7 @@ target_sources(
         ir.cpp
         ir_json.cpp
         docblock.cpp
+        docblock_writer.cpp
         markers.cpp
         rsec.cpp
         section_markers.cpp

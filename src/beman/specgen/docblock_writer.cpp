@@ -1,0 +1,556 @@
+// src/beman/specgen/docblock_writer.cpp                           -*-C++-*-
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+#include <beman/specgen/docblock_writer.hpp>
+
+#include <beman/specgen/backend/code_spans.hpp>
+#include <beman/specgen/backend/draft_spans.hpp>
+#include <beman/specgen/diff.hpp>
+#include <beman/specgen/docblock.hpp>
+#include <beman/specgen/foundation/enumeration.hpp>
+#include <beman/specgen/ir.hpp>
+#include <beman/specgen/lower.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <format>
+#include <iterator>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace beman::specgen::docblock_writer {
+
+namespace {
+
+using namespace std::string_view_literals;
+
+// The widest line the writer makes, before decoration. A paragraph is broken
+// at its spaces to fit; the reader joins the lines with one space each, so
+// where the break falls changes nothing.
+constexpr std::size_t kWidth = 96;
+
+// The indentation of one level of list: an `\item` inside an item, and a
+// `\codeblock` under one, are read as its by being indented past it.
+constexpr std::size_t kStep = 2;
+
+inline constexpr auto kTermMacros =
+    foundation::table<ir::TermRole>(foundation::is<ir::TermRole::Term>("term"sv),
+                                    foundation::is<ir::TermRole::Definition>("defn"sv),
+                                    foundation::is<ir::TermRole::ElementName>("Fundescx"sv));
+
+inline constexpr auto kPhraseMacros =
+    foundation::table<ir::Phrase>(foundation::is<ir::Phrase::ImplementationDefined>("impldef"sv),
+                                  foundation::is<ir::Phrase::Ntbs>("ntbs"sv),
+                                  foundation::is<ir::Phrase::Ntmbs>("ntmbs"sv));
+
+constexpr std::string_view kExpositionName = "exposition-only name in inline code";
+
+// Where the markup goes, and what could not be said in it.
+struct Sink {
+    std::vector<std::string> lines;
+    std::vector<Finding>     findings;
+    // A tag waiting for the text of its first line: `\effects`, `\note`. A
+    // paragraph that comes next starts on the tag's line; anything else leaves
+    // the tag a line of its own.
+    std::string head;
+
+    void finding(std::string_view construct, std::string_view detail = {}) {
+        findings.push_back(Finding{std::string(construct), std::string(detail)});
+    }
+    void line(std::string text) { lines.push_back(std::move(text)); }
+    void blank(std::size_t count) { lines.insert(lines.end(), count, std::string{}); }
+    void flush_head(std::size_t indent) {
+        if (!head.empty())
+            line(std::string(indent, ' ') + std::exchange(head, {}));
+    }
+};
+
+// --- prose -------------------------------------------------------------------
+
+// Text as a docblock's prose reads it back. A backtick opens a code span and
+// a prose macro's name opens the macro, and the grammar has no way to write
+// either as text.
+std::string write_text(Sink& sink, std::string_view text) {
+    if (text.contains('`'))
+        sink.finding("backtick in prose", text);
+    if (text.contains('\\'))
+        sink.finding("backslash in prose", text);
+    return std::string(text);
+}
+
+// Code between backticks. What the spans of an inline say is the front end's
+// to restore, from the names of the class the docblock is in, for an
+// exposition-only name; a docblock has no way to write any other span there.
+std::string write_code(Sink& sink, const ir::CodeInline& code) {
+    if (code.mathematics)
+        sink.finding("mathematics", code.code.text);
+    if (code.code.text.contains('`'))
+        sink.finding("backtick in inline code", code.code.text);
+    // substrate generic algorithm: effect walk: one finding per span the markup cannot carry.
+    for (const ir::Span& span : ir::without_typesetting(code.code).spans)
+        if (span.kind == ir::SpanKind::ExposId)
+            sink.finding(kExpositionName, span.payload);
+        else
+            sink.finding("span in inline code",
+                         std::format("{} in `{}`", ir::span_kind_name(span.kind), code.code.text));
+    return std::format("`{}`", code.code.text);
+}
+
+// One inline as markup. A named visitor: every inline kind there is passes
+// through here, whichever variant holds it (decision visitation-rules).
+struct InlineWriter {
+    Sink& sink;
+
+    std::string operator()(const ir::TextInline& v) const { return write_text(sink, v.text); }
+    std::string operator()(const ir::CodeInline& v) const { return write_code(sink, v); }
+    std::string operator()(const ir::RefInline& v) const {
+        return std::format("\\{}{{{}}}", v.bare ? "ref" : "iref", v.stable_name);
+    }
+    std::string operator()(const ir::ConceptRef& v) const {
+        return std::format("\\{}{{{}}}", v.exposition ? "exposconcept" : "libconcept", v.name);
+    }
+    std::string operator()(const ir::PlaceholderInline& v) const {
+        if (v.cv_qualifier)
+            return std::format("\\cvqual{{{}}}", v.text);
+        return v.text == "cv" ? std::string("\\cv{}") : std::format("\\placeholder{{{}}}", v.text);
+    }
+    std::string operator()(const ir::OldConceptRef& v) const { return std::format("\\oldconcept{{{}}}", v.name); }
+    std::string operator()(const ir::TableRef& v) const { return std::format("\\tref{{{}}}", v.stable_name); }
+    std::string operator()(const ir::RawInline& v) const {
+        sink.finding("raw LaTeX", v.latex);
+        return v.latex;
+    }
+    std::string operator()(const ir::TermInline& v) const {
+        return std::format("\\{}{{{}}}",
+                           kTermMacros[v.role],
+                           v.content | std::views::transform([this](const ir::TermPiece& piece) {
+                               return std::visit(*this, piece);
+                           }) | std::views::join |
+                               std::ranges::to<std::string>());
+    }
+    std::string operator()(const ir::PhraseInline& v) const {
+        return std::format("\\{}{{{}}}", kPhraseMacros[v.phrase], v.index);
+    }
+    std::string operator()(const ir::FootnoteInline& v) const {
+        sink.finding("footnote");
+        return v.content |
+               std::views::transform([this](const ir::FootnotePiece& piece) { return std::visit(*this, piece); }) |
+               std::views::join | std::ranges::to<std::string>();
+    }
+    std::string operator()(const ir::ChangedInline& v) const {
+        sink.finding("change mark");
+        return v.inlines |
+               std::views::transform([this](const ir::PlainInline& piece) { return std::visit(*this, piece); }) |
+               std::views::join | std::ranges::to<std::string>();
+    }
+};
+
+std::string write_paragraph(Sink& sink, const ir::Paragraph& paragraph) {
+    return paragraph |
+           std::views::transform([&](const ir::Inline& piece) { return std::visit(InlineWriter{sink}, piece); }) |
+           std::views::join | std::ranges::to<std::string>();
+}
+
+// Whether text that begins with a backslash is a macro and its argument:
+// `\libconcept{`, and not `\item` or a lone `\\`.
+bool opens_macro(std::string_view text) {
+    const auto name = text.substr(1);
+    const auto end =
+        std::ranges::find_if_not(name, [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); });
+    return end != name.begin() && end != name.end() && *end == '{';
+}
+
+// `text` over as many lines as it takes to keep each within the width, the
+// first after `first` and the others after `rest`. A break replaces one space
+// that stands between two words, the only place where the reader's joining
+// space puts back exactly what was there. It comes before a backslash only if
+// that opens a macro with an argument, which is how the reader tells a prose
+// macro at the start of a line from a tag.
+std::vector<std::string> wrap(std::string_view text, std::string first, std::string_view rest) {
+    std::vector<std::string> out;
+    std::string              current = std::move(first);
+    std::size_t              pos     = 0;
+    // substrate generic algorithm: cursor scan over the text, a line at a time; the position is the loop's state.
+    while (text.size() - pos + current.size() > kWidth) {
+        const auto breakable = [&](std::size_t i) {
+            return text[i] == ' ' && i > pos && text[i - 1] != ' ' && i + 1 < text.size() && text[i + 1] != ' ' &&
+                   (text[i + 1] != '\\' || opens_macro(text.substr(i + 1)));
+        };
+        const std::size_t limit  = pos + (kWidth > current.size() ? kWidth - current.size() : 0);
+        const auto        within = std::views::iota(pos, std::min(limit + 1, text.size())) | std::views::reverse;
+        const auto        beyond = std::views::iota(std::min(limit + 1, text.size()), text.size());
+        auto              at     = std::ranges::find_if(within, breakable);
+        std::size_t       cut    = text.size();
+        if (at != within.end())
+            cut = *at;
+        else if (const auto later = std::ranges::find_if(beyond, breakable); later != beyond.end())
+            cut = *later;
+        if (cut == text.size())
+            break;
+        out.push_back(current + std::string(text.substr(pos, cut - pos)));
+        current = std::string(rest);
+        pos     = cut + 1;
+    }
+    out.push_back(current + std::string(text.substr(pos)));
+    return out;
+}
+
+// A paragraph's lines, at `indent`, after the waiting tag if there is one.
+void write_prose(Sink& sink, std::string_view text, std::size_t indent) {
+    const std::string pad(indent, ' ');
+    std::string       first = pad + std::exchange(sink.head, {});
+    if (first.size() > indent && !text.empty())
+        first += ' ';
+    std::ranges::copy(wrap(text, std::move(first), pad), std::back_inserter(sink.lines));
+}
+
+// --- code --------------------------------------------------------------------
+
+// A listing as its author would type it: each span in the draft's own
+// `@...@` escape, which is how the reader takes it back
+// (`draft_import::parse_listing`).
+std::string listing_text(const ir::CodeText& code) {
+    return backend::render_code_spans(ir::without_typesetting(code),
+                                      backend::draft_span_codeblock,
+                                      backend::draft_span_escaped,
+                                      backend::draft_change_codeblock,
+                                      backend::draft_listing_text);
+}
+
+void write_code_block(Sink& sink, const ir::CodeText& code, std::size_t indent) {
+    const std::string pad(indent, ' ');
+    sink.flush_head(indent);
+    sink.line(pad + "\\codeblock");
+    std::ranges::copy(listing_text(code) | std::views::split('\n') | std::views::transform([&](auto&& part) {
+                          const std::string_view text(part.begin(), part.end());
+                          return text.empty() ? std::string{} : pad + std::string(text);
+                      }),
+                      std::back_inserter(sink.lines));
+    sink.line(pad + "\\endcodeblock");
+}
+
+// --- lists and tables --------------------------------------------------------
+
+void write_list(Sink& sink, const ir::Itemize& list, std::size_t indent);
+
+// What an `\item` holds after its prose. The grammar reads a code block and a
+// list there, and nothing else.
+struct ItemBlockWriter {
+    Sink&       sink;
+    std::size_t indent;
+
+    void operator()(const ir::AuthoredCode& v) const { write_code_block(sink, v.code, indent); }
+    void operator()(const ir::Itemize& v) const { write_list(sink, v, indent); }
+    void operator()(const ir::BodyParagraph&) const { sink.finding("list item holds a block", "paragraph"); }
+    void operator()(const ir::Table2D&) const { sink.finding("list item holds a block", "table"); }
+    void operator()(const ir::Table1D&) const { sink.finding("list item holds a block", "table"); }
+    void operator()(const ir::EquivalentTo&) const { sink.finding("list item holds a block", "equivalent-to"); }
+    void operator()(const ir::Note&) const { sink.finding("list item holds a block", "note"); }
+    void operator()(const ir::Example&) const { sink.finding("list item holds a block", "example"); }
+};
+
+void write_list(Sink& sink, const ir::Itemize& list, std::size_t indent) {
+    sink.flush_head(indent);
+    // substrate generic algorithm: tree walk: an item's blocks hold lists of their own.
+    for (const ir::ListItem& item : list.items) {
+        const std::string text = write_paragraph(sink, item.text);
+        if (text.empty())
+            sink.finding("list item without text");
+        sink.head = "\\item";
+        write_prose(sink, text, indent);
+        // substrate generic algorithm: tree walk: the blocks of one item, each written under it.
+        for (const ir::BodyBlock& block : item.blocks)
+            std::visit(ItemBlockWriter{sink, indent + kStep}, block);
+    }
+}
+
+void write_cell(Sink& sink, std::string_view tag, const ir::Paragraph& cell) {
+    sink.head = std::string(tag);
+    write_prose(sink, write_paragraph(sink, cell), 0);
+}
+
+void write_table(Sink& sink, const ir::Table2D& table) {
+    if (table.floattable_columns)
+        sink.finding("table column layout", *table.floattable_columns);
+    sink.flush_head(0);
+    sink.line(std::format("\\lib2dtab2[{}]{{{}}}", table.stable_name, write_paragraph(sink, table.caption)));
+    write_cell(sink, "\\column", table.column1);
+    write_cell(sink, "\\column", table.column2);
+    // substrate generic algorithm: effect walk: three lines of markup for each row.
+    for (const ir::Table2DRow& row : table.rows) {
+        write_cell(sink, "\\row", row.header);
+        write_cell(sink, "\\cell", row.cell1);
+        write_cell(sink, "\\cell", row.cell2);
+    }
+    sink.line("\\endlib2dtab2");
+}
+
+void write_table(Sink& sink, const ir::Table1D& table) {
+    sink.flush_head(0);
+    sink.line(std::format("\\libtab2[{}]{{{}}}", table.stable_name, write_paragraph(sink, table.caption)));
+    write_cell(sink, "\\column", table.column1);
+    write_cell(sink, "\\column", table.column2);
+    // substrate generic algorithm: effect walk: two lines of markup for each row.
+    for (const ir::Table1DRow& row : table.rows) {
+        write_cell(sink, "\\row", row.cell1);
+        write_cell(sink, "\\cell", row.cell2);
+    }
+    sink.line("\\endlibtab2");
+}
+
+// --- bodies ------------------------------------------------------------------
+
+template <class Block>
+void write_body(Sink& sink, const std::vector<Block>& body, bool numbered);
+
+// One block of a body. The informative kinds are the leaves; a note and an
+// example hold a body of them.
+struct BlockWriter {
+    Sink& sink;
+
+    void operator()(const ir::BodyParagraph& v) const { write_prose(sink, write_paragraph(sink, v.text), 0); }
+    void operator()(const ir::Itemize& v) const { write_list(sink, v, 0); }
+    void operator()(const ir::Table2D& v) const { write_table(sink, v); }
+    void operator()(const ir::Table1D& v) const { write_table(sink, v); }
+    void operator()(const ir::AuthoredCode& v) const { write_code_block(sink, v.code, 0); }
+    // `Equivalent to:` and its code, which is the pair of blocks the reader
+    // of wording takes for this one.
+    void operator()(const ir::EquivalentTo& v) const {
+        write_prose(sink, "Equivalent to:", 0);
+        write_code_block(sink, v.code, 0);
+    }
+    void operator()(const ir::Note& v) const { informative("note", v.body); }
+    void operator()(const ir::Example& v) const { informative("example", v.body); }
+
+    void informative(std::string_view name, const ir::InformativeBody& body) const {
+        sink.flush_head(0);
+        sink.head = std::format("\\{}", name);
+        write_body(sink, body, false);
+        sink.flush_head(0);
+        sink.line(std::format("\\end{}", name));
+    }
+};
+
+template <class Block>
+bool is_paragraph(const Block& block) {
+    return std::holds_alternative<ir::BodyParagraph>(block);
+}
+template <class Block>
+bool is_list(const Block& block) {
+    return std::holds_alternative<ir::Itemize>(block);
+}
+bool is_equivalent_to(const ir::BodyBlock& block) { return std::holds_alternative<ir::EquivalentTo>(block); }
+bool is_equivalent_to(const ir::InformativeBlock&) { return false; }
+
+// Whether a block opens a numbered paragraph of its own.
+struct StartsParagraph {
+    bool operator()(const ir::BodyParagraph& v) const { return !v.continuation; }
+    bool operator()(const ir::EquivalentTo&) const { return true; }
+    bool operator()(const ir::Itemize& v) const { return v.opens_paragraph; }
+    bool operator()(const ir::Table2D& v) const { return v.opens_paragraph; }
+    bool operator()(const ir::Table1D& v) const { return v.opens_paragraph; }
+    bool operator()(const ir::AuthoredCode& v) const { return v.opens_paragraph; }
+    bool operator()(const ir::Note& v) const { return v.opens_paragraph; }
+    bool operator()(const ir::Example& v) const { return v.opens_paragraph; }
+};
+template <class Block>
+bool starts_paragraph(const Block& block) {
+    return std::visit(StartsParagraph{}, block);
+}
+
+// The blank lines that stand between two blocks of a body, which is where a
+// docblock says whether the second opens a numbered paragraph of its own
+// (design §4.1): two blank lines say it does, and after a list one blank line
+// ends the last item so that prose can go on with the paragraph.
+template <class Block>
+std::size_t blanks_between(Sink& sink, const Block& before, const Block& block, bool numbered) {
+    const bool prose = is_paragraph(block) || is_equivalent_to(block);
+    if (is_paragraph(before) && prose) {
+        if (!starts_paragraph(block))
+            sink.finding("paragraph continues a paragraph");
+        return 1;
+    }
+    if (starts_paragraph(block)) {
+        if (!numbered && !prose)
+            return 0;
+        return 2;
+    }
+    if (is_list(before) && is_list(block))
+        sink.finding("list directly after a list");
+    return is_list(before) && prose ? 1 : 0;
+}
+
+template <class Block>
+void write_body(Sink& sink, const std::vector<Block>& body, bool numbered) {
+    // substrate generic algorithm: effect walk: each block after the blank lines its place calls for.
+    for (const auto [i, block] : body | std::views::enumerate) {
+        if (i > 0)
+            sink.blank(blanks_between(sink, body[static_cast<std::size_t>(i) - 1], block, numbered));
+        std::visit(BlockWriter{sink}, block);
+    }
+}
+
+void write_element(Sink& sink, const ir::DescriptionElement& element) {
+    if (element.derived)
+        sink.finding("derived element", ir::element_name(element.kind));
+    if (!element.coverage.empty())
+        sink.finding("coverage claim", ir::element_name(element.kind));
+    if (element.change != ir::Change::Same)
+        sink.finding("change mark", ir::element_name(element.kind));
+    sink.head = std::format("\\{}", ir::element_name(element.kind));
+    write_body(sink, element.body, true);
+    sink.flush_head(0);
+}
+
+// --- what the front end restores ---------------------------------------------
+
+// A code inline of a docblock names an exposition-only member by either of
+// its spellings, and the front end marks the name from the class the docblock
+// is in (design §4.1). The mark is therefore not the docblock's to carry, and
+// a description is compared without it where the question is what the markup
+// alone says.
+void drop_names(ir::CodeInline& code) {
+    std::erase_if(code.code.spans, [](const ir::Span& span) { return span.kind == ir::SpanKind::ExposId; });
+}
+
+template <class Piece>
+void drop_names_in_pieces(std::vector<Piece>& pieces) {
+    // substrate generic algorithm: effect walk: each code piece of a term, a footnote or a marked run.
+    for (Piece& piece : pieces)
+        if (auto* code = std::get_if<ir::CodeInline>(&piece))
+            drop_names(*code);
+}
+
+void drop_names(ir::Paragraph& paragraph) {
+    // substrate generic algorithm: effect walk: each inline, and the pieces of the kinds that hold others.
+    for (ir::Inline& piece : paragraph) {
+        if (auto* code = std::get_if<ir::CodeInline>(&piece))
+            drop_names(*code);
+        else if (auto* term = std::get_if<ir::TermInline>(&piece))
+            drop_names_in_pieces(term->content);
+        else if (auto* footnote = std::get_if<ir::FootnoteInline>(&piece))
+            drop_names_in_pieces(footnote->content);
+        else if (auto* run = std::get_if<ir::ChangedInline>(&piece))
+            drop_names_in_pieces(run->inlines);
+    }
+}
+
+void drop_names(ir::DescriptionBody& body);
+
+// The four kinds of block that hold prose and are in a note as well as out of one.
+template <class Block>
+void drop_names_in_leaf(Block& block) {
+    if (auto* paragraph = std::get_if<ir::BodyParagraph>(&block)) {
+        drop_names(paragraph->text);
+    } else if (auto* list = std::get_if<ir::Itemize>(&block)) {
+        // substrate generic algorithm: tree walk: an item's blocks hold lists of their own.
+        for (ir::ListItem& item : list->items) {
+            drop_names(item.text);
+            drop_names(item.blocks);
+        }
+    } else if (auto* table = std::get_if<ir::Table2D>(&block)) {
+        drop_names(table->caption);
+        drop_names(table->column1);
+        drop_names(table->column2);
+        // substrate generic algorithm: effect walk: the three cells of each row.
+        for (ir::Table2DRow& row : table->rows) {
+            drop_names(row.header);
+            drop_names(row.cell1);
+            drop_names(row.cell2);
+        }
+    } else if (auto* flat = std::get_if<ir::Table1D>(&block)) {
+        drop_names(flat->caption);
+        drop_names(flat->column1);
+        drop_names(flat->column2);
+        // substrate generic algorithm: effect walk: the two cells of each row.
+        for (ir::Table1DRow& row : flat->rows) {
+            drop_names(row.cell1);
+            drop_names(row.cell2);
+        }
+    }
+}
+
+void drop_names(ir::InformativeBody& body) {
+    // substrate generic algorithm: effect walk: each block of a note or an example.
+    for (ir::InformativeBlock& block : body)
+        drop_names_in_leaf(block);
+}
+
+void drop_names(ir::DescriptionBody& body) {
+    // substrate generic algorithm: tree walk: each block, and the body of a note or an example.
+    for (ir::BodyBlock& block : body) {
+        if (auto* note = std::get_if<ir::Note>(&block))
+            drop_names(note->body);
+        else if (auto* example = std::get_if<ir::Example>(&block))
+            drop_names(example->body);
+        else
+            drop_names_in_leaf(block);
+    }
+}
+
+ir::ItemDescr without_names(ir::ItemDescr descr) {
+    drop_names(descr.leading);
+    // substrate generic algorithm: effect walk: the body of each element.
+    for (ir::DescriptionElement& element : descr.elements)
+        drop_names(element.body);
+    return descr;
+}
+
+bool same_wording(const ir::ItemDescr& written, const ir::ItemDescr& read);
+
+// The wording of one description as the one item of a document, which is the
+// shape the wording diff compares.
+ir::Document as_document(const ir::ItemDescr& descr) {
+    ir::Section section;
+    section.stable_name = "written";
+    section.title       = "Written";
+    section.children.emplace_back(ir::SpecItem{.decl = {}, .descr = descr});
+    ir::Document document;
+    document.nodes.emplace_back(std::move(section));
+    return document;
+}
+
+bool same_wording(const ir::ItemDescr& written, const ir::ItemDescr& read) {
+    return !diff::has_marks(diff::compare(as_document(written), as_document(read), {.context = diff::Context::All}));
+}
+
+} // namespace
+
+Written write_description(const ir::ItemDescr& descr) {
+    Sink sink;
+    write_body(sink, descr.leading, true);
+    // substrate generic algorithm: effect walk: each element under its tag.
+    for (const ir::DescriptionElement& element : descr.elements)
+        write_element(sink, element);
+    return Written{sink.lines | std::views::join_with('\n') | std::ranges::to<std::string>(),
+                   std::move(sink.findings)};
+}
+
+std::string decorate(std::string_view markup, std::string_view indent) {
+    if (markup.empty())
+        return {};
+    return markup | std::views::split('\n') | std::views::transform([&](auto&& part) {
+               const std::string_view line(part.begin(), part.end());
+               return std::format("{}//!{}{}\n", indent, line.empty() ? "" : " ", line);
+           }) |
+           std::views::join | std::ranges::to<std::string>();
+}
+
+RoundTrip round_trip(const ir::ItemDescr& descr) {
+    RoundTrip out;
+    out.written      = write_description(descr);
+    auto parsed      = grammar::parse_docblock(decorate(out.written.text));
+    out.diagnostics  = std::move(parsed.diags);
+    out.read         = lowering::lower(parsed.block).descr;
+    ir::ItemDescr in = descr;
+    ir::canonicalize(in);
+    out.same             = same_wording(in, out.read);
+    out.same_given_names = out.same || same_wording(without_names(std::move(in)), out.read);
+    return out;
+}
+
+} // namespace beman::specgen::docblock_writer

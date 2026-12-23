@@ -23,6 +23,7 @@ foreach(
     ir_fold
     ir_json
     docblock
+    docblock_writer
     resume_body
     description_blocks
     markers
