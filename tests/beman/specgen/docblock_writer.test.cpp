@@ -365,8 +365,7 @@ TEST_CASE("docblock_writer - the draft slices read back as the wording the draft
     };
     // The slices that fall short hold what the census counts (docs/plans/spectidy-specread.md):
     // mathematics and its variables in [bit.cast], a placeholder inside a code
-    // inline in [func.wrap.ref], and raw LaTeX the importer has no kind for,
-    // `\range`, in [vector.data].
+    // inline in [func.wrap.ref].
     for (const Slice& slice : {Slice{"bit.cast.slice", "bit.cast", 0, 1},
                                Slice{"expected.object.assign.slice", "expected.object.assign", 7, 7},
                                Slice{"expected.object.swap.slice", "expected.object.swap", 1, 2},
@@ -374,7 +373,7 @@ TEST_CASE("docblock_writer - the draft slices read back as the wording the draft
                                Slice{"func.wrap.ref.slice", "func.wrap.ref", 6, 14},
                                Slice{"optional.assign.slice", "optional.assign", 8, 8},
                                Slice{"optional.ctor.slice", "optional.ctor", 9, 9},
-                               Slice{"vector.data.slice", "vector.data", 0, 1}}) {
+                               Slice{"vector.data.slice", "vector.data", 1, 1}}) {
         const auto  descriptions = descriptions_of(slice.file, slice.section);
         std::size_t same         = 0;
         for (const ir::ItemDescr& descr : descriptions) {

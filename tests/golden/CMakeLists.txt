@@ -954,6 +954,37 @@ specgen_add_golden(
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_optional_ctor/expected.json"
 )
 
+# A range in prose: [vector.data] says "\range{data()}{data() + size()} is a
+# valid range". It is a range inline, which the LaTeX backend writes back as
+# the macro and the others as the code it prints as, and the import reports
+# nothing about it.
+specgen_add_golden(
+    draft_vector_data
+    MODE import
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/vector.data.slice"
+    SECTION vector.data
+)
+specgen_add_golden(
+    draft_vector_data_findings
+    MODE import-diagnose
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/vector.data.slice"
+    SECTION vector.data
+)
+specgen_add_golden(
+    draft_vector_data_wording
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_vector_data/expected.json"
+)
+specgen_add_golden(
+    draft_vector_data_wording
+    BACKEND mpark
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_vector_data/expected.json"
+)
+specgen_add_golden(
+    draft_vector_data_wording
+    BACKEND org
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_vector_data/expected.json"
+)
+
 # A list item holding a code block (issue #367): [expected.object.assign]
 # writes three `\item`s whose text ends "equivalent to:" and a codeblock. The
 # item is its paragraph and the code block after it, in every backend.
