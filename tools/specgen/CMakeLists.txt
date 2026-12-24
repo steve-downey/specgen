@@ -4,7 +4,17 @@
 # The driver. Its render path runs no compiler, which is what lets the backend
 # goldens run on checked-in IR alone; generate parses through the front end.
 add_executable(specgen)
-target_sources(specgen PRIVATE main.cpp)
+target_sources(
+    specgen
+    PRIVATE
+        driver.cpp
+        dump_decls.cpp
+        generate.cpp
+        import.cpp
+        main.cpp
+        render.cpp
+        wording.cpp
+)
 target_link_libraries(specgen PRIVATE beman::specgen)
 target_compile_features(specgen PRIVATE cxx_std_26)
 target_compile_definitions(

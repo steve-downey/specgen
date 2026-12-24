@@ -44,7 +44,7 @@ documents win on rationale, this one wins on "is this diff acceptable."
   `<<` into it — return the text and let the one caller that has a sink write
   it. Streams keep one job: moving bytes that are already built
   (slurping a file or stdin, writing a finished document to an `ofstream`),
-  which is why `read_all` in `tools/specgen/main.cpp` still uses one. A
+  which is why `read_all` in `tools/specgen/driver.cpp` still uses one. A
   format string is a literal; text that merely *is* a string literal, like the
   driver's usage block, is passed as an argument to `"{}"` instead, so a brace
   someone adds to it later is a character and not a parse error.
