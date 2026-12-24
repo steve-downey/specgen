@@ -29,6 +29,17 @@ A `switch` whose condition is an enumeration is a finding unless it carries the 
 An exhaustive table or match over the enumerators makes a missing enumerator a compile error; `-Wswitch` makes it a warning that a `default:` silences.
 A `switch` over an integer or a character is not an enumeration's and is not reported.
 
+**`algorithms-no-raw-link-walk`.**
+A loop that follows a link from node to node until it reaches null is a finding, marked or not, unless its marker's kind is `implements`:
+
+```cpp
+for (const Decl* d = first; d != nullptr; d = d->getParent()) // a finding
+```
+
+The loop's condition tests a pointer against null, alone or under `&&`, and the loop assigns that pointer a node reached from itself: `p->next`, `p->getParent()`, `parent(p)`, `std::invoke(next, p)`, or one of those through a cast.
+The chain is a range of its nodes, written once as a primitive whose own loop is marked `implements <name>`, and each walk asks its question with a named algorithm over that range.
+Stepping by arithmetic or through another standard-library call is a cursor, and is left to `algorithms-no-raw-loops`.
+
 **`algorithms-census`.**
 Not a gate: a report of every loop with its marker's reason, every `std::views::iota`, every `for_each` and the variables its lambda writes, and every subscript at a constant offset from an index.
 `tools/census-report.py` turns what it prints into a table.
@@ -42,6 +53,9 @@ Not a gate: a report of every loop with its marker's reason, every `std::views::
 | | `ImplementsKind` | `implements`, the kind that must name what the loop implements |
 | `algorithms-no-raw-switch` | `Marker` | `enumeration eliminator` |
 | | `Suggestion` | `use an exhaustive table or match over the enumerators so that a missing enumerator is a compile error` |
+| `algorithms-no-raw-link-walk` | `Marker` | `substrate generic algorithm` |
+| | `ImplementsKind` | `implements`, the kind that exempts the primitive's own loop |
+| | `Suggestion` | `make the chain a range of its nodes, written once, and ask the question with a named algorithm over that range` |
 | `algorithms-census` | `Marker` | `substrate generic algorithm` |
 
 A project sets them in its `.clang-tidy`:
@@ -57,7 +71,8 @@ The checks are a clang-tidy plugin, and a plugin loads only into the clang-tidy 
 They are built against LLVM 23.1, and need its CMake package and the clang-tidy headers from clang-tools-extra.
 
 ```sh
-make                                  # configure, build, run the probes
+make                                  # configure, build, check, run the tests
+make style                            # the checks over the plugin's own sources
 make TOOLCHAIN=clang-23               # the same, built by Clang 23
 make CLANG_TIDY=/opt/llvm23/bin/clang-tidy
 ```
@@ -121,10 +136,11 @@ Two cache variables change how it is taken:
 
 Each probe under `tests/probes/` is a freestanding source with the findings it must produce beside it, compared byte for byte; a probe with a `.config` runs under the options that file sets.
 `algorithms-check.loads` proves the plugin loads and registers.
+`style.no-raw-loops`, `style.no-raw-switch`, `style.no-raw-link-walk` and `style.include-cleaner` hold the plugin's own sources to the checks, through the same gates a project calls; a project that takes the package leaves those sources out of its own scope.
 `algorithms-check.fixture` takes `tests/fixture/` the way a project would: the gates must pass on it clean, and fail on exactly the findings planted in `dirty.cpp` when it is configured with `FIXTURE_DIRTY`.
 
 ## Status
 
 The checks build and pass their probes, and the package runs them over a project.
-specgen still uses its own copy; moving it onto this package is next.
+specgen takes it as a subtree at `vendor/algorithms-check`, and the plugin checks its own sources.
 The census report's text still describes specgen's loop-expression review.

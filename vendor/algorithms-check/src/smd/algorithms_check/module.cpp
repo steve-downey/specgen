@@ -15,6 +15,7 @@
 // 24, so only ClangTidyModule.h is included.
 
 #include <smd/algorithms_check/census.hpp>
+#include <smd/algorithms_check/no_raw_link_walk.hpp>
 #include <smd/algorithms_check/no_raw_loops.hpp>
 #include <smd/algorithms_check/no_raw_switch.hpp>
 
@@ -34,6 +35,7 @@ class AlgorithmsCheckModule : public clang::tidy::ClangTidyModule {
 void smd::algorithms_check::AlgorithmsCheckModule::addCheckFactories(clang::tidy::ClangTidyCheckFactories& factories) {
     factories.registerCheck<NoRawLoopsCheck>("algorithms-no-raw-loops");
     factories.registerCheck<NoRawSwitchCheck>("algorithms-no-raw-switch");
+    factories.registerCheck<NoRawLinkWalkCheck>("algorithms-no-raw-link-walk");
     register_census(factories, "algorithms-census");
 }
 
