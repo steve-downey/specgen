@@ -274,6 +274,20 @@ TEST_CASE("docblock_writer - notes, examples and tables") {
     CHECK(trip.read.elements.front().body == descr.elements.front().body);
 }
 
+TEST_CASE("docblock_writer - a range is its macro, and reads back with its bounds' mathematics") {
+    const ir::RangeInline range{ir::RangeKind::HalfOpen,
+                                ir::CodeText{"result - N", {ir::Span{9, 10, ir::SpanKind::MathVariable, "N"}}},
+                                ir::CodeText{"result", {}}};
+    const auto            trip = round_trip(described(
+        {element(ir::ElementKind::Preconditions, {ir::BodyParagraph{{range, text(" is valid.")}}})}));
+    CHECK(trip.written.text == "\\preconditions \\range{result - $N$}{result} is valid.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    CHECK(std::get<ir::RangeInline>(
+              std::get<ir::BodyParagraph>(trip.read.elements.at(0).body.at(0)).text.at(0)) == range);
+}
+
 TEST_CASE("docblock_writer - a keyword named as one is its prose macro") {
     ir::CodeInline keyword{ir::CodeText{"explicit", {ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}}}};
     const auto     trip = round_trip(

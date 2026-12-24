@@ -986,3 +986,16 @@ TEST_CASE("latex - a math span, an ordinal, a subscripted placeholder, and mathe
         R"(\tcode{a[$\rho$]}, the $i^\text{th}$ and $\tcode{I}^\text{th}$, \tcode{$\placeholder{it}_i$}, )"
         R"(\tcode{$\tcode{\placeholder{it}}_i$}, \tcode{$\tcode{Ds}_{\tcode{T}}$}.)"));
 }
+
+TEST_CASE("latex - a range is the draft's macro for its kind, around its bounds") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{
+        {TextInline{"In "},
+         RangeInline{RangeKind::HalfOpen,
+                     CodeText{"result - N", {Span{9, 10, SpanKind::MathVariable, "N"}}},
+                     CodeText{"a & b", {}}},
+         TextInline{" and "},
+         RangeInline{RangeKind::Counted, CodeText{"p", {}}, CodeText{"n", {}}},
+         TextInline{"."}}}};
+    CHECK(latex::render_to_string(item).contains("In \\range{result - $N$}{a \\& b} and \\countedrange{p}{n}.\n"));
+}

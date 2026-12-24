@@ -144,6 +144,9 @@ struct PieceRenderer {
     std::string operator()(const ir::TermInline& v) const { return backend::draft_term(v); }
     std::string operator()(const ir::PhraseInline& v) const { return backend::draft_phrase(v); }
 
+    // A range, as the draft's macro for its kind.
+    std::string operator()(const ir::RangeInline& v) const { return backend::draft_range(v); }
+
     // A footnote, as the draft writes one, in running text (issue #401).
     std::string operator()(const ir::FootnoteInline& v) const {
         return "\\begin{footnote}" +

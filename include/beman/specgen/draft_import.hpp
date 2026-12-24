@@ -58,6 +58,12 @@ Result import_sections(std::string_view tex, const Options& options);
 // IR, which is what lets the differ compare them.
 ir::CodeText parse_listing(std::string_view raw);
 
+// Code as the draft writes it where the code font is already set, the
+// argument of a `\tcode` or a bound of a `\range`: mathematics and the code
+// macros are spans, and the text-mode escapes are the characters they stand
+// for. Nothing when it holds a macro the span vocabulary lacks.
+std::optional<ir::CodeText> parse_code_argument(std::string_view raw);
+
 // A listing the author typed, read by parse_listing the way the draft's own
 // are, so the two compare token for token: one that has no spans yet and
 // something parse_listing reads, an `@...@` escape or a `\` macro such as a

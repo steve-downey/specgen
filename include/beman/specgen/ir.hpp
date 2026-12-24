@@ -393,6 +393,18 @@ struct RawInline {
 
     friend bool operator==(const RawInline&, const RawInline&) = default;
 };
+// A range of the wording, as the draft's range macros write one: its two
+// bounds are code, and the brackets and the comma between them are
+// mathematics. \range{a}{b} is [a, b), \crange [a, b], \brange (a, b],
+// \orange (a, b), and \countedrange{p}{n} is p + [0, n).
+enum class RangeKind { HalfOpen, Closed, OpenClosed, Open, Counted };
+struct RangeInline {
+    RangeKind kind = RangeKind::HalfOpen;
+    CodeText  first;
+    CodeText  last;
+
+    friend bool operator==(const RangeInline&, const RangeInline&) = default;
+};
 // An italic term of the wording (issue #355): the draft's \term{x}, a term
 // used apart from its definition; \defn{x}, a term defined where it stands;
 // and \Fundescx{X}, an element named in running text ("the expressions in the
@@ -432,6 +444,13 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
 };
 
 template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::RangeKind> = std::array{
+    beman::specgen::ir::RangeKind::HalfOpen,   beman::specgen::ir::RangeKind::Closed,
+    beman::specgen::ir::RangeKind::OpenClosed, beman::specgen::ir::RangeKind::Open,
+    beman::specgen::ir::RangeKind::Counted,
+};
+
+template <>
 inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::Phrase> = std::array{
     beman::specgen::ir::Phrase::ImplementationDefined,
     beman::specgen::ir::Phrase::Ntbs,
@@ -448,12 +467,38 @@ std::optional<Phrase>   phrase_from_name(std::string_view);
 // macro: "implementation-defined", "NTBS", "NTMBS".
 std::string_view phrase_words(Phrase);
 
+std::string_view         range_kind_name(RangeKind); // "half-open", "closed", "open-closed", "open", "counted"
+std::optional<RangeKind> range_kind_from_name(std::string_view);
+// The draft's macro for a range, without its backslash: "range", "crange",
+// "brange", "orange", "countedrange"; and the kind a macro of that name is.
+std::string_view         range_macro(RangeKind);
+std::optional<RangeKind> range_from_macro(std::string_view);
+// What a range prints around its bounds: "[", ", " and ")" for a half-open
+// one, and nothing, " + [0, " and ")" for a counted one.
+struct RangeFrame {
+    std::string_view opening;
+    std::string_view separator;
+    std::string_view closing;
+};
+RangeFrame range_frame(RangeKind);
+// A range as the code it prints as, `[first, last)`, the bounds' spans, hints
+// and marks moved along: what a backend with no macro for a range writes, and
+// what a reader of the paragraph's code and words sees.
+CodeText range_code(const RangeInline&);
+
 // A footnote (issue #401): the draft's `\begin{footnote}...\end{footnote}`,
 // which it writes inside running text, so its words belong to the paragraph it
 // interrupts. What it says is prose of the kinds that hold no prose of their
 // own; a footnote holding anything else is kept as raw LaTeX.
-using FootnotePiece = std::
-    variant<TextInline, CodeInline, RefInline, ConceptRef, PlaceholderInline, OldConceptRef, TermInline, PhraseInline>;
+using FootnotePiece = std::variant<TextInline,
+                                   CodeInline,
+                                   RefInline,
+                                   ConceptRef,
+                                   PlaceholderInline,
+                                   OldConceptRef,
+                                   TermInline,
+                                   PhraseInline,
+                                   RangeInline>;
 struct FootnoteInline {
     std::vector<FootnotePiece> content;
 
@@ -475,6 +520,7 @@ using PlainInline = std::variant<TextInline,
                                  RawInline,
                                  TermInline,
                                  PhraseInline,
+                                 RangeInline,
                                  FootnoteInline>;
 
 // A marked run of prose: the wording diff's `[...]{.add}` / `\added{...}`.
@@ -497,6 +543,7 @@ using Inline = std::variant<TextInline,
                             RawInline,
                             TermInline,
                             PhraseInline,
+                            RangeInline,
                             FootnoteInline,
                             ChangedInline>;
 
@@ -508,7 +555,8 @@ using Paragraph = std::vector<Inline>;
 
 // The inline kinds that hold no other inline. A term, a footnote and a changed
 // run are the three that do, and what they hold is prose of the paragraph they
-// stand in.
+// stand in. A range is not one either: its leaf is the code it prints as
+// (`range_code`).
 using LeafInline = std::variant<TextInline,
                                 CodeInline,
                                 RefInline,

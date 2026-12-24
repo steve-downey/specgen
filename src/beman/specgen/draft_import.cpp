@@ -870,7 +870,23 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
         const std::string name(text.substr(i + 1, end - i - 1));
         const auto        arg = read_braced(text, end);
 
-        if (name == "tcode" && arg) {
+        // A range macro takes its two bounds, each code as a \tcode's argument is.
+        const auto range_kind = ir::range_from_macro(name);
+        const auto range_last = range_kind && arg ? read_braced(text, arg->next) : std::nullopt;
+
+        if (range_kind && range_last) {
+            flush();
+            met_unknown_macro = false;
+            ir::CodeText first = parse_code(arg->inner, false);
+            ir::CodeText last  = parse_code(range_last->inner, false);
+            // A bound holding a macro the IR has no kind for keeps the whole
+            // range as the LaTeX it was, as a \tcode holding one is kept.
+            if (met_unknown_macro)
+                out.push_back(ir::RawInline{std::string(text.substr(i, range_last->next - i))});
+            else
+                out.push_back(ir::RangeInline{*range_kind, std::move(first), std::move(last)});
+            i = range_last->next;
+        } else if (name == "tcode" && arg) {
             flush();
             // A concept name the draft wrapped in \tcode (issue #407) is the
             // concept name, as it prints: the wrapper is typesetting, recorded so
@@ -1957,6 +1973,12 @@ Result Importer::run(std::string_view tex, const Options& options) {
 Result import_sections(std::string_view tex, const Options& options) { return Importer{}.run(tex, options); }
 
 ir::CodeText parse_listing(std::string_view raw) { return Importer{}.parse_code(raw, true); }
+
+std::optional<ir::CodeText> parse_code_argument(std::string_view raw) {
+    Importer     importer{};
+    ir::CodeText code = importer.parse_code(raw, false);
+    return importer.met_unknown_macro ? std::nullopt : std::optional{std::move(code)};
+}
 
 ir::CodeText read_typed_listing(const ir::CodeText& code) {
     if (code.spans.empty() && (code.text.contains('@') || code.text.contains('\\')))

@@ -289,3 +289,12 @@ TEST_CASE("lower - \\keyword is code that is one keyword span, as the draft impo
     CHECK(code.spans == std::vector{ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}});
     CHECK(std::get<ir::CodeInline>(text[3]).code.spans.empty());
 }
+
+TEST_CASE("lower - a range macro is a range, as the draft importer reads it") {
+    auto out = lower_text("//! \\preconditions \\range{first}{last} is a valid range.\n");
+    REQUIRE(out.descr.elements.size() == 1);
+    const auto& text = std::get<ir::BodyParagraph>(out.descr.elements[0].body.at(0)).text;
+    REQUIRE(text.size() == 2);
+    CHECK(std::get<ir::RangeInline>(text[0]) ==
+          ir::RangeInline{ir::RangeKind::HalfOpen, ir::CodeText{"first", {}}, ir::CodeText{"last", {}}});
+}
