@@ -1880,8 +1880,8 @@ prose:
 | `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
 | `$N \log N$` | mathematics | pandoc mathematics, `$N \log N$` | `\(N \log N\)` for MathJax; as written in its LaTeX export |
 | `\bigoh{x}` | the order of `x` | `$\mathcal{O}(x)$` | `\(\mathcal{O}(x)\)`; the macro in its LaTeX export |
-| `\libheader{x}` | a library header | `` `<x>` `` | `=<x>=` |
-| `\libheaderref{x}` | a header and its synopsis | `` `<x>` `` and the link to [x.syn] | `=<x>=` and the link |
+| `\libheader{x}` | a library header | `` `<x>` `` | `~<x>~` |
+| `\libheaderref{x}` | a header and its synopsis | `` `<x>` `` and the link to [x.syn] | `~<x>~` and the link |
 | `\grammarterm{x}`, `\fmtgrammarterm{x}` | a nonterminal | `*x*` | italic |
 | `\defnx{words}{index}`, `\defnadj{adjective}{noun}` | a term defined here | `*words*`, `*adjective noun*` | italic |
 | `\range{a}{b}` and `\crange`, `\brange`, `\orange` | a range, by its kind | `` `[a, b)` `` | code; the macro in its LaTeX export |

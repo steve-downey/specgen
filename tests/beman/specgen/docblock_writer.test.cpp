@@ -331,13 +331,13 @@ TEST_CASE("docblock_writer - mathematics, a variable in it and a dollar sign rea
 }
 
 TEST_CASE("docblock_writer - a header reads back, less the index entry its macro makes") {
-    const auto trip = round_trip(described({element(
-        ir::ElementKind::Remarks,
-        {ir::BodyParagraph{{text("Declared in "),
-                            ir::HeaderInline{"vector", ir::HeaderRole::Defined, ""},
-                            text(" and "),
-                            ir::HeaderInline{"assert.h", ir::HeaderRole::Named, "support.c.headers"},
-                            text(".")}}})}));
+    const auto trip = round_trip(described(
+        {element(ir::ElementKind::Remarks,
+                 {ir::BodyParagraph{{text("Declared in "),
+                                     ir::HeaderInline{"vector", ir::HeaderRole::Defined, ""},
+                                     text(" and "),
+                                     ir::HeaderInline{"assert.h", ir::HeaderRole::Named, "support.c.headers"},
+                                     text(".")}}})}));
     CHECK(trip.written.text ==
           "\\remarks Declared in \\libheader{vector} and \\libheaderrefx{assert.h}{support.c.headers}.");
     CHECK(trip.written.findings.empty());

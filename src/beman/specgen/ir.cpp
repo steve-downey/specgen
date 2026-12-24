@@ -138,14 +138,16 @@ inline constexpr auto kRangeMacros =
                                  foundation::is<RangeKind::Open>("orange"sv),
                                  foundation::is<RangeKind::Counted>("countedrange"sv));
 
-inline constexpr auto kHeaderRoleNames = foundation::table<HeaderRole>(foundation::is<HeaderRole::Named>("named"sv),
-                                                                       foundation::is<HeaderRole::Defined>("defined"sv),
-                                                                       foundation::is<HeaderRole::Absent>("absent"sv));
+inline constexpr auto kHeaderRoleNames =
+    foundation::table<HeaderRole>(foundation::is<HeaderRole::Named>("named"sv),
+                                  foundation::is<HeaderRole::Defined>("defined"sv),
+                                  foundation::is<HeaderRole::Absent>("absent"sv));
 
 // The macro of each role that takes the name alone and refers to nothing.
-inline constexpr auto kHeaderMacros = foundation::table<HeaderRole>(foundation::is<HeaderRole::Named>("libheader"sv),
-                                                                    foundation::is<HeaderRole::Defined>("libheaderdef"sv),
-                                                                    foundation::is<HeaderRole::Absent>("libnoheader"sv));
+inline constexpr auto kHeaderMacros =
+    foundation::table<HeaderRole>(foundation::is<HeaderRole::Named>("libheader"sv),
+                                  foundation::is<HeaderRole::Defined>("libheaderdef"sv),
+                                  foundation::is<HeaderRole::Absent>("libnoheader"sv));
 
 inline constexpr auto kRangeFrames =
     foundation::table<RangeKind>(foundation::is<RangeKind::HalfOpen>(RangeFrame{"["sv, ", "sv, ")"sv}),
@@ -256,9 +258,8 @@ bool is_header_macro(std::string_view macro) {
            macro == "libdeprheaderref" || macro == "libheaderrefx";
 }
 
-std::optional<HeaderInline> header_from_macro(std::string_view        macro,
-                                              std::string_view        name,
-                                              const std::string_view* second) {
+std::optional<HeaderInline>
+header_from_macro(std::string_view macro, std::string_view name, const std::string_view* second) {
     if (const auto role = enumerator_named(kHeaderMacros, macro))
         return HeaderInline{std::string(name), *role, {}};
     if (macro == "libheaderref")

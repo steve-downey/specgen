@@ -422,7 +422,8 @@ TEST_CASE("ir - mathematics every backend can set, and the draft's own macros re
 
 TEST_CASE("ir - a header is the draft's macro for its role and reference, read and written") {
     const std::string_view elsewhere = "support.c.headers";
-    for (const auto& [macro, second, header] : std::vector<std::tuple<std::string_view, const std::string_view*, HeaderInline>>{
+    for (const auto& [macro, second, header] :
+         std::vector<std::tuple<std::string_view, const std::string_view*, HeaderInline>>{
              {"libheader", nullptr, {"vector", HeaderRole::Named, ""}},
              {"libheaderdef", nullptr, {"vector", HeaderRole::Defined, ""}},
              {"libnoheader", nullptr, {"vector", HeaderRole::Absent, ""}},

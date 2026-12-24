@@ -187,13 +187,22 @@ using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro, RawMath>;
 // has a parser of its own. They are the ones the draft importer reads, so a
 // sentence typed in a docblock and the same sentence inherited from the draft
 // are the same IR (issue #316). A macro that is not here stays text.
-constexpr std::string_view macro_prefixes[]{
-    "\\placeholder{", "\\cv{",           "\\cvqual{",      "\\oldconcept{",     "\\libconcept{", "\\exposconcept{",
-    "\\ref{",         "\\tref{",         "\\term{",        "\\defn{",           "\\Fundescx{",   "\\impldef{",
-    "\\ntbs{",        "\\ntmbs{",        "\\keyword{",     "\\range{",          "\\crange{",     "\\brange{",
-    "\\orange{",      "\\countedrange{", "\\grammarterm{", "\\fmtgrammarterm{", "\\defnx{",      "\\defnadj{",
-    "\\bigoh{",       "\\libheader{",    "\\libheaderdef{", "\\libnoheader{",    "\\libheaderref{", "\\libdeprheaderref{",
-    "\\libheaderrefx{"};
+constexpr std::string_view macro_prefixes[]{"\\placeholder{",  "\\cv{",
+                                            "\\cvqual{",       "\\oldconcept{",
+                                            "\\libconcept{",   "\\exposconcept{",
+                                            "\\ref{",          "\\tref{",
+                                            "\\term{",         "\\defn{",
+                                            "\\Fundescx{",     "\\impldef{",
+                                            "\\ntbs{",         "\\ntmbs{",
+                                            "\\keyword{",      "\\range{",
+                                            "\\crange{",       "\\brange{",
+                                            "\\orange{",       "\\countedrange{",
+                                            "\\grammarterm{",  "\\fmtgrammarterm{",
+                                            "\\defnx{",        "\\defnadj{",
+                                            "\\bigoh{",        "\\libheader{",
+                                            "\\libheaderdef{", "\\libnoheader{",
+                                            "\\libheaderref{", "\\libdeprheaderref{",
+                                            "\\libheaderrefx{"};
 
 // The macros that take a second argument, directly after the first.
 bool takes_two_arguments(std::string_view macro) {

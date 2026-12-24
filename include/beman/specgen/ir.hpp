@@ -413,13 +413,12 @@ struct HeaderInline {
 // The header a draft macro names, for the macros that name one; `second` is
 // the stable name `\libheaderrefx` takes. Nothing for any other macro, and
 // for `\libheaderrefx` without its second argument.
-std::optional<HeaderInline> header_from_macro(std::string_view      macro,
-                                              std::string_view      name,
-                                              const std::string_view* second = nullptr);
+std::optional<HeaderInline>
+header_from_macro(std::string_view macro, std::string_view name, const std::string_view* second = nullptr);
 // The macro's name alone names a header: one of those `header_from_macro` reads.
 bool is_header_macro(std::string_view macro);
 // The header as the draft writes it: the macro for its role and reference.
-std::string header_macro_text(const HeaderInline&);
+std::string               header_macro_text(const HeaderInline&);
 std::string_view          header_role_name(HeaderRole); // "named", "defined", "absent"
 std::optional<HeaderRole> header_role_from_name(std::string_view);
 // Mathematics in running text that is not code and its subscripts (those are a

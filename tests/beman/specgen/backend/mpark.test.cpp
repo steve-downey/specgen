@@ -1216,5 +1216,5 @@ TEST_CASE("mpark - a header is code, and the reference the draft prints after it
                                          TextInline{" and "},
                                          HeaderInline{"new", HeaderRole::Defined, ""},
                                          TextInline{"."}}}};
-    CHECK(mpark::render_to_string(item).contains("The header `<vector>` ([vector.syn]{.sref}) and `<new>`."));
+    CHECK(mpark::render_to_string(item).contains("The header `<vector>` ([vector.syn](){.sref}) and `<new>`."));
 }

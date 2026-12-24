@@ -929,8 +929,8 @@ TEST_CASE("ir_json - mathematics round-trips") {
 
 TEST_CASE("ir_json - a header round-trips") {
     SpecItem item;
-    item.descr.leading = {BodyParagraph{{HeaderInline{"vector", HeaderRole::Named, "vector.syn"},
-                                         HeaderInline{"new", HeaderRole::Defined, ""}}}};
+    item.descr.leading = {BodyParagraph{
+        {HeaderInline{"vector", HeaderRole::Named, "vector.syn"}, HeaderInline{"new", HeaderRole::Defined, ""}}}};
     Document doc;
     doc.nodes.push_back(item);
     const std::string json = emit_json(doc);

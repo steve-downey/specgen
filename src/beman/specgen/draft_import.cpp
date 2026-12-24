@@ -1006,7 +1006,8 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
                 out.push_back(*header);
                 i = second ? second->next : arg->next;
             } else {
-                raw(text.substr(i, arg->next - i), "\\" + std::string(name) + " without its subclause is kept as raw LaTeX");
+                raw(text.substr(i, arg->next - i),
+                    "\\" + std::string(name) + " without its subclause is kept as raw LaTeX");
                 i = arg->next;
             }
         } else if (name == "bigoh" && arg) {
