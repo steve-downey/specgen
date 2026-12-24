@@ -300,6 +300,10 @@ One pull request per shape, smallest first: position-as-element, prefix-walk, ne
 Each changes `src/` and so bumps the version; none should move a golden, and one that does has found a bug.
 These depend on each other little, so they can go straight to `main` singly; pairing-claims and text-cursor are large enough to want a feature branch each.
 
+**Log.**
+2026-12-24: the user ruled that these rewrites land with the stage 4 checks on one feature branch, `loop-checks`, and reach `main` once, so that PyPI gets one release and not one per rewrite ([stage-4-landing](clang-tidy-extraction.md#stage-4-landing)).
+The checks themselves are now written in algorithms-check ([order](clang-tidy-extraction.md#order)), and the order the rewrites follow is the order of those checks.
+
 ## Questions
 
 All decided by the user on 2026-12-06, in an interview against this plan's recommendations.
