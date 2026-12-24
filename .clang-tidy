@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # Options for the algorithms-check style gates (vendor/algorithms-check):
-# the switch check names specgen's own replacement for a raw switch.
+# the switch and link-walk checks name specgen's own replacements.
 CheckOptions:
+  algorithms-no-raw-link-walk.Suggestion: 'walk foundation::linked(first, next) with a named algorithm'
   algorithms-no-raw-switch.Suggestion: 'use foundation::table or foundation::match so that a missing enumerator is a compile error'

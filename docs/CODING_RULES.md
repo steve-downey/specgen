@@ -214,7 +214,10 @@ Before writing one, name which algorithm it actually is:
     reads worse in those terms is a marked loop with its reason.
 - **A walk from a node to its parent, or along any `next` link, is
   `foundation::linked(first, next)`**, a range of the nodes, and the
-  question asked of the chain is an algorithm over that range.
+  question asked of the chain is an algorithm over that range. The gate is
+  `style.no-raw-link-walk` (the `algorithms-no-raw-link-walk` check): it
+  reports a hand-written walk whether or not it is marked, except the loop
+  inside `linked` itself, whose marker is `implements linked`.
 - **A loop whose whole job is a side effect stays a loop.** If the body
   triggers an effect per element (appending through a callback, recursing
   into a collector, assigning to the element it is iterating) and builds no
