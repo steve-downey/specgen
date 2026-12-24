@@ -60,4 +60,3 @@ tools/specgen/dump_decls.cpp	cursor scan	1
 tools/specgen/generate.cpp	cursor scan	2
 tools/specgen/generate.cpp	awaiting rewrite	1
 tools/specgen/import.cpp	cursor scan	1
-tools/split_inline/main.cpp	cursor scan	1
