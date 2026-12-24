@@ -17,6 +17,8 @@ project(
 # tests are built only when it is the top-level project.
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
+    # The style gates read the compile database (cmake/scope.cmake).
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 endif()
 
 # Whether a missing toolchain fails the configure. A project that would
@@ -187,10 +189,20 @@ set_property(
     GLOBAL
     PROPERTY ALGORITHMS_CHECK_RUNTIME_DIR "${ALGORITHMS_CHECK_RUNTIME_DIR}"
 )
+# The plugin's own sources, left out of a consuming project's gates: they
+# belong to this project, which gates them itself when it is the top-level
+# project, and to nobody's scope otherwise.
+if(PROJECT_IS_TOP_LEVEL)
+    set(_algorithms_check_plugin_sources "")
+else()
+    set(_algorithms_check_plugin_sources "${PROJECT_SOURCE_DIR}/src")
+endif()
 set_property(
     GLOBAL
-    PROPERTY ALGORITHMS_CHECK_PLUGIN_SOURCES "${PROJECT_SOURCE_DIR}/src"
+    PROPERTY
+        ALGORITHMS_CHECK_PLUGIN_SOURCES "${_algorithms_check_plugin_sources}"
 )
+unset(_algorithms_check_plugin_sources)
 include(cmake/algorithms-check.cmake)
 
 if(NOT _algorithms_check_available)
@@ -209,4 +221,15 @@ endif()
 
 if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
     add_subdirectory(tests)
+
+    # The checks hold their own sources to the rules they enforce, through
+    # the same gates a consuming project calls.
+    algorithms_check_style_gates(
+        CHECKS
+            no-raw-loops=algorithms-no-raw-loops
+            no-raw-switch=algorithms-no-raw-switch
+            no-raw-link-walk=algorithms-no-raw-link-walk
+            include-cleaner=misc-include-cleaner
+        TESTS
+    )
 endif()
