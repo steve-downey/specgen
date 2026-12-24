@@ -140,7 +140,8 @@ std::string escape_span(const ir::Span& span, std::string_view spelling) {
         // index.
         foundation::when<ir::SpanKind::ConceptName>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::ConceptDefinition>([&] { return std::string(spelling); }),
-        foundation::when<ir::SpanKind::Macro>([&] { return std::string(spelling); }));
+        foundation::when<ir::SpanKind::Macro>([&] { return std::string(spelling); }),
+        foundation::when<ir::SpanKind::Keyword>([&] { return std::string(spelling); }));
 }
 
 // Code text is the author's own tokens; it is never re-escaped, and in this
@@ -178,7 +179,8 @@ std::string escape_span_in_run(const ir::Span& span, std::string_view spelling) 
         foundation::when<ir::SpanKind::Ordinal>([&] { return '^' + span.payload + '^'; }),
         foundation::when<ir::SpanKind::ConceptName>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::ConceptDefinition>([&] { return std::string(spelling); }),
-        foundation::when<ir::SpanKind::Macro>([&] { return std::string(spelling); }));
+        foundation::when<ir::SpanKind::Macro>([&] { return std::string(spelling); }),
+        foundation::when<ir::SpanKind::Keyword>([&] { return std::string(spelling); }));
 }
 
 // A changed run of code in the framework's embedded-Markdown form:

@@ -274,6 +274,16 @@ TEST_CASE("docblock_writer - notes, examples and tables") {
     CHECK(trip.read.elements.front().body == descr.elements.front().body);
 }
 
+TEST_CASE("docblock_writer - a keyword named as one is its prose macro") {
+    ir::CodeInline keyword{ir::CodeText{"explicit", {ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}}}};
+    const auto     trip = round_trip(
+        described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{{text("Inside "), keyword, text(".")}}})}));
+    CHECK(trip.written.text == "\\remarks Inside \\keyword{explicit}.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}
+
 TEST_CASE("docblock_writer - an exposition-only name in a code inline is the front end's to mark") {
     ir::CodeInline named{ir::CodeText{"val.reset()", {ir::Span{0, 3, ir::SpanKind::ExposId, "val"}}}};
     const auto     trip = round_trip(described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{named}}})}));
@@ -342,14 +352,14 @@ TEST_CASE("docblock_writer - the draft slices read back as the wording the draft
     // The slices that fall short hold what the census counts (docs/plans/spectidy-specread.md):
     // mathematics and its variables in [bit.cast], a placeholder inside a code
     // inline in [func.wrap.ref], and raw LaTeX the importer has no kind for,
-    // `\keyword` and `\range`, in [optional.ctor] and [vector.data].
+    // `\range`, in [vector.data].
     for (const Slice& slice : {Slice{"bit.cast.slice", "bit.cast", 0, 1},
                                Slice{"expected.object.assign.slice", "expected.object.assign", 7, 7},
                                Slice{"expected.object.swap.slice", "expected.object.swap", 1, 2},
                                Slice{"func.wrap.move.slice", "func.wrap.move", 17, 17},
                                Slice{"func.wrap.ref.slice", "func.wrap.ref", 6, 14},
                                Slice{"optional.assign.slice", "optional.assign", 8, 8},
-                               Slice{"optional.ctor.slice", "optional.ctor", 6, 9},
+                               Slice{"optional.ctor.slice", "optional.ctor", 9, 9},
                                Slice{"vector.data.slice", "vector.data", 0, 1}}) {
         const auto  descriptions = descriptions_of(slice.file, slice.section);
         std::size_t same         = 0;

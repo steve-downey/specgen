@@ -190,7 +190,8 @@ constexpr std::string_view macro_prefixes[]{"\\placeholder{",
                                             "\\Fundescx{",
                                             "\\impldef{",
                                             "\\ntbs{",
-                                            "\\ntmbs{"};
+                                            "\\ntmbs{",
+                                            "\\keyword{"};
 
 // Prose text as a docblock writes it, with `\&`, `\%` and `\#` read as the
 // characters they stand for. A bare one is the character already, and the
@@ -349,6 +350,8 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                                para.push_back(InlinePhrase{m.macro == "ntbs" ? ir::Phrase::Ntbs : ir::Phrase::Ntmbs});
                            } else if (m.body.empty()) {
                                diags.push_back({Severity::Error, line, "\\" + m.macro + " requires an argument"});
+                           } else if (m.macro == "keyword") {
+                               para.push_back(InlineKeyword{std::move(m.body)});
                            } else if (m.macro == "placeholder") {
                                para.push_back(InlinePlaceholder{std::move(m.body)});
                            } else if (m.macro == "cvqual") {

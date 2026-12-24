@@ -268,6 +268,27 @@ Expands to zero.
     CHECK(sig.text.substr(sig.spans[0].begin, sig.spans[0].end - sig.spans[0].begin) == "errno");
 }
 
+TEST_CASE("draft_import - a keyword named in prose is code that is one keyword span") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\begin{itemdecl}
+void f();
+\end{itemdecl}
+\begin{itemdescr}
+\pnum
+\remarks
+The expression inside \keyword{explicit} is \keyword{true}.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& text = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.elements.at(0).body.at(0)).text;
+    REQUIRE(text.size() == 5);
+    const auto& code = std::get<ir::CodeInline>(text[1]).code;
+    CHECK(code.text == "explicit");
+    CHECK(code.spans == std::vector{ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}});
+    CHECK(std::get<ir::CodeInline>(text[3]).code.spans.at(0).kind == ir::SpanKind::Keyword);
+}
+
 TEST_CASE("draft_import - escapes in a listing become spans, and an unknown escape stays the author's") {
     constexpr std::string_view tex  = R"(\rSec3[x]{X}
 \begin{itemdecl}

@@ -52,6 +52,7 @@ enum class SpanKind {
     ConceptName,   // payload = the name of a concept a use of it writes (the draft's \libconcept in code)
     ConceptDefinition, // payload = the name of a concept its own definition declares (the draft's \deflibconcept)
     Macro,             // payload = the name of a library macro its `#define` declares (the draft's \libmacro)
+    Keyword,           // payload = a keyword of the language, named as one (the draft's \keyword)
 };
 
 } // namespace beman::specgen::ir
@@ -75,6 +76,7 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::SpanKind::ConceptName,
     beman::specgen::ir::SpanKind::ConceptDefinition,
     beman::specgen::ir::SpanKind::Macro,
+    beman::specgen::ir::SpanKind::Keyword,
 };
 
 namespace beman::specgen::ir {

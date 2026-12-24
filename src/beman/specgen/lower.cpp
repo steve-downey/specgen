@@ -66,6 +66,12 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                        [](const grammar::InlinePhrase& p) -> ir::Inline {
                            return ir::PhraseInline{p.phrase, p.index};
                        },
+                       // Code that is one span, as the draft importer reads the
+                       // same macro, so the backends write it as they write that.
+                       [](const grammar::InlineKeyword& k) -> ir::Inline {
+                           return ir::CodeInline{
+                               ir::CodeText{k.name, {ir::Span{0, k.name.size(), ir::SpanKind::Keyword, k.name}}}};
+                       },
                    },
                    piece);
            }) |

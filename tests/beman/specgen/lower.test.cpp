@@ -10,6 +10,7 @@
 
 #include <string>
 #include <variant>
+#include <vector>
 
 using namespace beman::specgen::lowering;
 namespace grammar = beman::specgen::grammar;
@@ -276,4 +277,15 @@ TEST_CASE("lower - covers naming an element lowers to a claim for the inherited 
     CHECK(lowered.inherited_covers.front().kind == ir::ElementKind::Constraints);
     CHECK_FALSE(lowered.inherited_covers.front().claim.empty());
     CHECK(lowered.descr.elements.empty());
+}
+
+TEST_CASE("lower - \\keyword is code that is one keyword span, as the draft importer reads it") {
+    auto out = lower_text("//! \\remarks The expression inside \\keyword{explicit} is `true`.\n");
+    REQUIRE(out.descr.elements.size() == 1);
+    const auto& text = std::get<ir::BodyParagraph>(out.descr.elements[0].body.at(0)).text;
+    REQUIRE(text.size() == 5);
+    const auto& code = std::get<ir::CodeInline>(text[1]).code;
+    CHECK(code.text == "explicit");
+    CHECK(code.spans == std::vector{ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}});
+    CHECK(std::get<ir::CodeInline>(text[3]).code.spans.empty());
 }
