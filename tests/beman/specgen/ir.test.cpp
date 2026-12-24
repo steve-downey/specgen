@@ -379,3 +379,29 @@ TEST_CASE("ir - a range is the code it prints as, its bounds' spans moved along"
     CHECK(range_macro(RangeKind::Counted) == "countedrange");
     CHECK_FALSE(range_from_macro("tcode").has_value());
 }
+
+TEST_CASE("ir - an adjective definition is its words, and says where the adjective ends") {
+    const TermInline term = adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}});
+    CHECK(term.role == TermRole::AdjectiveDefinition);
+    CHECK(term.content == std::vector<TermPiece>{TextInline{"contiguous container"}});
+    CHECK(term.adjective == 10);
+    const auto parts = adjective_parts(term);
+    REQUIRE(parts.has_value());
+    CHECK(parts->adjective == TextInline{"contiguous"});
+    CHECK(parts->noun == std::vector<TermPiece>{TextInline{"container"}});
+
+    // A noun that opens with code follows the adjective's piece.
+    const TermInline coded = adjective_definition(TextInline{"valid"}, {CodeInline{{"T", {}}}});
+    CHECK(coded.content == std::vector<TermPiece>{TextInline{"valid "}, CodeInline{{"T", {}}}});
+    CHECK(adjective_parts(coded)->noun == std::vector<TermPiece>{CodeInline{{"T", {}}}});
+
+    // Where the adjective ends is not wording, and a term without it has no parts.
+    const auto plain = std::get<TermInline>(without_typesetting(PlainInline{term}));
+    CHECK(plain.adjective == 0);
+    CHECK_FALSE(adjective_parts(plain).has_value());
+
+    CHECK(term_from_macro("defnx") == TermRole::Definition);
+    CHECK(term_from_macro("grammarterm") == TermRole::Grammar);
+    CHECK(term_macro(TermRole::FormatGrammar) == "fmtgrammarterm");
+    CHECK_FALSE(term_from_macro("tcode").has_value());
+}

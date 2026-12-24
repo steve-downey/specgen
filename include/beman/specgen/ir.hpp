@@ -410,11 +410,25 @@ struct RangeInline {
 // and \Fundescx{X}, an element named in running text ("the expressions in the
 // *Effects*"). The words may hold code, as `\term{valid value type for
 // \tcode{expected}}` does, so they are text and code pieces.
-enum class TermRole { Term, Definition, ElementName };
+//
+// Three more roles are the draft's other macros for words set as a term:
+// \grammarterm{x} and \fmtgrammarterm{x}, a nonterminal of the language's
+// grammar and of a format string's; and \defnadj{adjective}{noun}, a term
+// defined where it stands and indexed under its noun, which prints
+// "adjective noun".
+enum class TermRole { Term, Definition, ElementName, Grammar, FormatGrammar, AdjectiveDefinition };
 using TermPiece = std::variant<TextInline, CodeInline>;
 struct TermInline {
     std::vector<TermPiece> content;
     TermRole               role = TermRole::Term;
+    // The index entry of a definition that is indexed under other words than
+    // its own, the draft's \defnx{words}{index}: LaTeX for the index, never
+    // printed, and not wording. Empty for \defn.
+    std::string index = {};
+    // Where an adjective definition's adjective ends: a count of bytes of the
+    // first piece, which is text, with a space after them and the noun after
+    // that. Not wording either: the words are the same wherever it falls.
+    std::size_t adjective = 0;
 
     friend bool operator==(const TermInline&, const TermInline&) = default;
 };
@@ -441,6 +455,9 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::TermRole::Term,
     beman::specgen::ir::TermRole::Definition,
     beman::specgen::ir::TermRole::ElementName,
+    beman::specgen::ir::TermRole::Grammar,
+    beman::specgen::ir::TermRole::FormatGrammar,
+    beman::specgen::ir::TermRole::AdjectiveDefinition,
 };
 
 template <>
@@ -461,10 +478,27 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
 
 namespace beman::specgen::ir {
 
-std::string_view        term_role_name(TermRole); // "term", "definition", "element-name"
+// "term", "definition", "element-name", "grammar", "format-grammar", "adjective-definition"
+std::string_view        term_role_name(TermRole);
 std::optional<TermRole> term_role_from_name(std::string_view);
-std::string_view        phrase_name(Phrase); // "implementation-defined", "ntbs", "ntmbs"
-std::optional<Phrase>   phrase_from_name(std::string_view);
+// The draft's macro for a role, without its backslash: "term", "defn",
+// "Fundescx", "grammarterm", "fmtgrammarterm", "defnadj"; and the role a
+// macro of that name is, \defnx being a definition too.
+std::string_view        term_macro(TermRole);
+std::optional<TermRole> term_from_macro(std::string_view);
+// An adjective definition of `adjective` and the pieces of its noun: the
+// words "adjective noun", and where the adjective ends.
+TermInline adjective_definition(TextInline adjective, std::vector<TermPiece> noun);
+// The two arguments of an adjective definition, its adjective and its noun.
+// Nothing for a term that is not one, or whose `adjective` does not fall
+// before a space of its first piece.
+struct AdjectiveParts {
+    TextInline             adjective;
+    std::vector<TermPiece> noun;
+};
+std::optional<AdjectiveParts> adjective_parts(const TermInline&);
+std::string_view              phrase_name(Phrase); // "implementation-defined", "ntbs", "ntmbs"
+std::optional<Phrase>         phrase_from_name(std::string_view);
 // The words a phrase prints, for a backend that does not write the draft's
 // macro: "implementation-defined", "NTBS", "NTMBS".
 std::string_view phrase_words(Phrase);

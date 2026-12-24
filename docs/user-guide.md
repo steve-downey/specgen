@@ -1020,6 +1020,9 @@ backticks too, and each backend writes them in its own form:
 | `\range{a}{b}` | the range [a, b); `\crange` is [a, b], `\brange` (a, b], `\orange` (a, b) |
 | `\countedrange{p}{n}` | the range p + [0, n) |
 | `\term{x}`, `\defn{x}`, `\Fundescx{X}` | a term, italic; backticks inside mark code |
+| `\grammarterm{x}`, `\fmtgrammarterm{x}` | a nonterminal of the grammar, or of a format string's |
+| `\defnx{words}{index}` | a term defined here and indexed under `index` |
+| `\defnadj{adjective}{noun}` | a term defined here, "adjective noun", indexed under its noun |
 | `\impldef{index}`, `\ntbs{}`, `\ntmbs{}` | "implementation-defined", "NTBS", "NTMBS" |
 
 These are the macros `specgen import` reads from the draft's own text (see
@@ -1871,6 +1874,8 @@ prose:
 | `\Fundescx{X}` | an element named in running text | `*X*` | italic |
 | `\impldef{index}` | "implementation-defined", indexed | the words | the words |
 | `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
+| `\grammarterm{x}`, `\fmtgrammarterm{x}` | a nonterminal | `*x*` | italic |
+| `\defnx{words}{index}`, `\defnadj{adjective}{noun}` | a term defined here | `*words*`, `*adjective noun*` | italic |
 | `\range{a}{b}` and `\crange`, `\brange`, `\orange` | a range, by its kind | `` `[a, b)` `` | code; the macro in its LaTeX export |
 | `\countedrange{p}{n}` | a counted range | `` `p + [0, n)` `` | code; the macro in its LaTeX export |
 

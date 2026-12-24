@@ -61,16 +61,19 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                        },
                        [](const grammar::InlineTableRef& t) -> ir::Inline { return ir::TableRef{t.stable_name}; },
                        [](const grammar::InlineTerm& t) -> ir::Inline {
-                           return ir::TermInline{term_pieces(t.body), t.role};
+                           if (t.role == ir::TermRole::AdjectiveDefinition)
+                               return ir::adjective_definition(ir::TextInline{t.body}, term_pieces(t.second));
+                           return ir::TermInline{
+                               .content = term_pieces(t.body), .role = t.role, .index = t.second, .adjective = 0};
                        },
                        [](const grammar::InlinePhrase& p) -> ir::Inline {
                            return ir::PhraseInline{p.phrase, p.index};
                        },
-                       // Code that is one span, as the draft importer reads the
-                       // same macro, so the backends write it as they write that.
                        [](const grammar::InlineRange& r) -> ir::Inline {
                            return ir::RangeInline{r.kind, r.first, r.last};
                        },
+                       // Code that is one span, as the draft importer reads the
+                       // same macro, so the backends write it as they write that.
                        [](const grammar::InlineKeyword& k) -> ir::Inline {
                            return ir::CodeInline{
                                ir::CodeText{k.name, {ir::Span{0, k.name.size(), ir::SpanKind::Keyword, k.name}}}};

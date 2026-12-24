@@ -298,3 +298,14 @@ TEST_CASE("lower - a range macro is a range, as the draft importer reads it") {
     CHECK(std::get<ir::RangeInline>(text[0]) ==
           ir::RangeInline{ir::RangeKind::HalfOpen, ir::CodeText{"first", {}}, ir::CodeText{"last", {}}});
 }
+
+TEST_CASE("lower - an indexed definition and an adjective definition are terms, as the importer reads them") {
+    auto out = lower_text("//! \\remarks The \\defnx{contained value}{contained value!x} of a "
+                          "\\defnadj{contiguous}{container}.\n");
+    REQUIRE(out.descr.elements.size() == 1);
+    const auto& text = std::get<ir::BodyParagraph>(out.descr.elements[0].body.at(0)).text;
+    REQUIRE(text.size() == 5);
+    CHECK(std::get<ir::TermInline>(text[1]).index == "contained value!x");
+    CHECK(std::get<ir::TermInline>(text[3]) ==
+          ir::adjective_definition(ir::TextInline{"contiguous"}, {ir::TextInline{"container"}}));
+}

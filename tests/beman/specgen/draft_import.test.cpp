@@ -453,6 +453,27 @@ In \range{result - $N$}{result}, \crange{a}{b}, \brange{a}{b}, \orange{a}{b} and
                             "\\countedrange{p}{n}; not \\range{\\frac{1}{2}}{b}."));
 }
 
+TEST_CASE("draft_import - a grammar term, an indexed definition and an adjective definition are terms") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+A \grammarterm{type-id}, a \fmtgrammarterm{width}, the \defnx{contained value}{contained value!\idxcode{optional}} and a \defnadj{contiguous}{container}.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    REQUIRE(para.size() == 9);
+    CHECK(std::get<ir::TermInline>(para.at(1)) == ir::TermInline{{ir::TextInline{"type-id"}}, ir::TermRole::Grammar});
+    CHECK(std::get<ir::TermInline>(para.at(3)).role == ir::TermRole::FormatGrammar);
+    CHECK(std::get<ir::TermInline>(para.at(5)).role == ir::TermRole::Definition);
+    CHECK(std::get<ir::TermInline>(para.at(5)).index == "contained value!\\idxcode{optional}");
+    CHECK(std::get<ir::TermInline>(para.at(7)) ==
+          ir::adjective_definition(ir::TextInline{"contiguous"}, {ir::TextInline{"container"}}));
+
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains("A \\grammarterm{type-id}, a \\fmtgrammarterm{width}, the \\defnx{contained "
+                            "value}{contained value!\\idxcode{optional}} and a \\defnadj{contiguous}{container}."));
+}
+
 TEST_CASE("draft_import - a term and a fixed phrase are inline kinds, and come back as written") {
     // Issue #355, from [expected.bad] and [expected.object.general].
     constexpr std::string_view tex = R"(\rSec3[x]{X}

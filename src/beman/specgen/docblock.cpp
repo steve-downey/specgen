@@ -169,7 +169,7 @@ struct RawMacro {
     std::string macro;
     std::string body;
     bool        terminated;
-    // A range macro's second argument, where one follows the first.
+    // The second argument of a macro that takes two, where one follows the first.
     std::optional<std::string> second = std::nullopt;
 };
 
@@ -180,9 +180,15 @@ using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro>;
 // sentence typed in a docblock and the same sentence inherited from the draft
 // are the same IR (issue #316). A macro that is not here stays text.
 constexpr std::string_view macro_prefixes[]{
-    "\\placeholder{", "\\cv{",    "\\cvqual{", "\\oldconcept{", "\\libconcept{", "\\exposconcept{", "\\ref{",
-    "\\tref{",        "\\term{",  "\\defn{",   "\\Fundescx{",   "\\impldef{",    "\\ntbs{",         "\\ntmbs{",
-    "\\keyword{",     "\\range{", "\\crange{", "\\brange{",     "\\orange{",     "\\countedrange{"};
+    "\\placeholder{", "\\cv{",           "\\cvqual{",      "\\oldconcept{",     "\\libconcept{", "\\exposconcept{",
+    "\\ref{",         "\\tref{",         "\\term{",        "\\defn{",           "\\Fundescx{",   "\\impldef{",
+    "\\ntbs{",        "\\ntmbs{",        "\\keyword{",     "\\range{",          "\\crange{",     "\\brange{",
+    "\\orange{",      "\\countedrange{", "\\grammarterm{", "\\fmtgrammarterm{", "\\defnx{",      "\\defnadj{"};
+
+// The macros that take a second argument, directly after the first.
+bool takes_two_arguments(std::string_view macro) {
+    return ir::range_from_macro(macro).has_value() || macro == "defnx" || macro == "defnadj";
+}
 
 // Prose text as a docblock writes it, with `\&`, `\%` and `\#` read as the
 // characters they stand for. A bare one is the character already, and the
@@ -285,8 +291,7 @@ auto macro_run() {
         };
         RawMacro macro{std::string(prefix.substr(1, prefix.size() - 2)), {}, argument()};
         macro.body = body;
-        // A range macro takes a second argument, directly after the first.
-        if (macro.terminated && ir::range_from_macro(macro.macro) && !cur.empty() && cur.peek() == '{') {
+        if (macro.terminated && takes_two_arguments(macro.macro) && !cur.empty() && cur.peek() == '{') {
             cur              = cur.bump();
             macro.terminated = argument();
             macro.second     = body;
@@ -378,11 +383,13 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                                para.push_back(InlineConcept{std::move(m.body), m.macro == "exposconcept"});
                            } else if (m.macro == "ref") {
                                para.push_back(InlineRef{std::move(m.body), true});
-                           } else if (m.macro == "term" || m.macro == "defn" || m.macro == "Fundescx") {
-                               para.push_back(InlineTerm{std::move(m.body),
-                                                         m.macro == "term"   ? ir::TermRole::Term
-                                                         : m.macro == "defn" ? ir::TermRole::Definition
-                                                                             : ir::TermRole::ElementName});
+                           } else if (const auto role = ir::term_from_macro(m.macro)) {
+                               if (takes_two_arguments(m.macro) && !m.second)
+                                   diags.push_back({Severity::Error, line, "\\" + m.macro + " takes two arguments"});
+                               else if (m.macro == "defnadj" && m.body.contains('`'))
+                                   diags.push_back({Severity::Error, line, "\\defnadj's adjective is plain words"});
+                               else
+                                   para.push_back(InlineTerm{std::move(m.body), *role, m.second.value_or({})});
                            } else if (m.macro == "impldef") {
                                para.push_back(InlinePhrase{ir::Phrase::ImplementationDefined, std::move(m.body)});
                            } else {

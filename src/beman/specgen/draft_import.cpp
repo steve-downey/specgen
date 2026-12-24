@@ -779,17 +779,6 @@ ir::CodeText whole_named_span(ir::SpanKind kind, std::string_view raw, bool no_c
 
 ir::Inline code_inline_of(ir::CodeText code) { return ir::CodeInline{std::move(code)}; }
 
-// The role of a term macro, or nothing for another macro (issue #355).
-std::optional<ir::TermRole> term_role_of(std::string_view name) {
-    if (name == "term")
-        return ir::TermRole::Term;
-    if (name == "defn")
-        return ir::TermRole::Definition;
-    if (name == "Fundescx")
-        return ir::TermRole::ElementName;
-    return std::nullopt;
-}
-
 ir::Paragraph Importer::parse_prose(std::string_view text) {
     ir::Paragraph  out;
     ir::TextInline pending;
@@ -962,27 +951,47 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             flush();
             out.push_back(ir::TableRef{arg->inner});
             i = arg->next;
-        } else if (const auto role = term_role_of(name); role && arg) {
+        } else if (const auto role = ir::term_from_macro(name); role && arg) {
             // A term's words, which may hold code (issue #355). Anything else
             // in them has no place in a term, and the whole stays raw.
             flush();
-            std::vector<ir::TermPiece> content;
-            const ir::Paragraph        words = parse_prose(arg->inner);
-            const bool                 plain = std::ranges::all_of(words, [&](const ir::Inline& piece) {
-                if (const auto* t = std::get_if<ir::TextInline>(&piece))
-                    content.emplace_back(*t);
-                else if (const auto* c = std::get_if<ir::CodeInline>(&piece))
-                    content.emplace_back(*c);
-                else
-                    return false;
-                return true;
-            });
-            if (plain)
-                out.push_back(ir::TermInline{std::move(content), *role});
+            const auto pieces = [&](std::string_view latex) -> std::optional<std::vector<ir::TermPiece>> {
+                std::vector<ir::TermPiece> content;
+                const ir::Paragraph        words = parse_prose(latex);
+                const bool                 plain = std::ranges::all_of(words, [&](const ir::Inline& piece) {
+                    if (const auto* t = std::get_if<ir::TextInline>(&piece))
+                        content.emplace_back(*t);
+                    else if (const auto* c = std::get_if<ir::CodeInline>(&piece))
+                        content.emplace_back(*c);
+                    else
+                        return false;
+                    return true;
+                });
+                return plain ? std::optional{std::move(content)} : std::nullopt;
+            };
+            // \defnx{words}{index} and \defnadj{adjective}{noun} take a second
+            // argument: the index entry, kept as the LaTeX it is, and the noun.
+            const bool        two    = name == "defnx" || name == "defnadj";
+            const auto        second = two ? read_braced(text, arg->next) : std::nullopt;
+            const std::size_t next   = second ? second->next : arg->next;
+            auto              words  = pieces(arg->inner);
+            auto              noun   = name == "defnadj" && second ? pieces(second->inner) : std::nullopt;
+            // An adjective is plain words: one piece of text.
+            const bool adjective =
+                words && words->size() == 1 && std::holds_alternative<ir::TextInline>(words->front());
+            if (two && !second)
+                raw(text.substr(i, next - i), "\\" + name + " lacks its second argument, and is kept as raw LaTeX");
+            else if (!words || (name == "defnadj" && (!noun || !adjective)))
+                raw(text.substr(i, next - i), "\\" + name + " holds what a term cannot, and is kept as raw LaTeX");
+            else if (name == "defnadj")
+                out.push_back(
+                    ir::adjective_definition(std::get<ir::TextInline>(std::move(words->front())), std::move(*noun)));
             else
-                raw(text.substr(i, arg->next - i),
-                    "\\" + name + " holds what a term cannot, and is kept as raw LaTeX");
-            i = arg->next;
+                out.push_back(ir::TermInline{.content   = std::move(*words),
+                                             .role      = *role,
+                                             .index     = name == "defnx" ? second->inner : std::string{},
+                                             .adjective = 0});
+            i = next;
         } else if (name == "impldef" && arg) {
             flush();
             out.push_back(ir::PhraseInline{ir::Phrase::ImplementationDefined, arg->inner});

@@ -464,20 +464,31 @@ inline std::string draft_code_inline(const ir::CodeInline& v) {
 // A term in prose (issue #355): the draft's macro for its role, around its
 // words and code as prose writes them. Shared with the org backend for the
 // reason the code inline is.
+//
+// `write` writes one piece, so a docblock's writer, which marks code with
+// backticks, gives the macros the same shape: the role's macro around the
+// words, \defnx with its index entry for a definition that has one, and
+// \defnadj with its two arguments.
+template <class WritePiece>
+std::string draft_term_with(const ir::TermInline& v, WritePiece write) {
+    const auto words = [&](const std::vector<ir::TermPiece>& pieces) {
+        return pieces | std::views::transform(write) | std::views::join | std::ranges::to<std::string>();
+    };
+    if (const auto parts = ir::adjective_parts(v))
+        return std::format("\\defnadj{{{}}}{{{}}}", write(ir::TermPiece{parts->adjective}), words(parts->noun));
+    if (v.role == ir::TermRole::Definition && !v.index.empty())
+        return std::format("\\defnx{{{}}}{{{}}}", words(v.content), v.index);
+    // An adjective definition that does not say where its adjective ends is a
+    // definition of its words.
+    const ir::TermRole role = v.role == ir::TermRole::AdjectiveDefinition ? ir::TermRole::Definition : v.role;
+    return std::format("\\{}{{{}}}", ir::term_macro(role), words(v.content));
+}
 inline std::string draft_term(const ir::TermInline& v) {
-    const std::string_view macro =
-        foundation::match(v.role,
-                          foundation::when<ir::TermRole::Term>([] { return std::string_view{"\\term{"}; }),
-                          foundation::when<ir::TermRole::Definition>([] { return std::string_view{"\\defn{"}; }),
-                          foundation::when<ir::TermRole::ElementName>([] { return std::string_view{"\\Fundescx{"}; }));
-    std::string out{macro};
-    std::ranges::for_each(v.content, [&](const ir::TermPiece& piece) {
+    return draft_term_with(v, [](const ir::TermPiece& piece) {
         if (const auto* text = std::get_if<ir::TextInline>(&piece))
-            out += draft_hinted_text(text->text, text->hints, draft_escape_prose_text);
-        else
-            out += draft_code_inline(std::get<ir::CodeInline>(piece));
+            return draft_hinted_text(text->text, text->hints, draft_escape_prose_text);
+        return draft_code_inline(std::get<ir::CodeInline>(piece));
     });
-    return out + '}';
 }
 
 // A range in prose as the draft writes it: its macro, around the two bounds

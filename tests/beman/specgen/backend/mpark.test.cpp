@@ -1187,3 +1187,13 @@ TEST_CASE("mpark - a range is the code it prints as") {
                                          TextInline{"."}}}};
     CHECK(mpark::render_to_string(item).contains("In `[first, last)` and `p + [0, n)`."));
 }
+
+TEST_CASE("mpark - a grammar term and an adjective definition are italic words") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"A "},
+                                         TermInline{{TextInline{"type-id"}}, TermRole::Grammar},
+                                         TextInline{" and a "},
+                                         adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}}),
+                                         TextInline{"."}}}};
+    CHECK(mpark::render_to_string(item).contains("A *type-id* and a *contiguous container*."));
+}

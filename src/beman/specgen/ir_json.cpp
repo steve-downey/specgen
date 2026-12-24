@@ -471,6 +471,8 @@ struct json_descriptor<TermInline> {
         field("content", &TermInline::content),
         defaulted_enum_field(
             "role", &TermInline::role, ir::TermRole::Term, ir::term_role_name, ir::term_role_from_name, "term role"),
+        defaulted_field("index", &TermInline::index),
+        defaulted_field("adjective", &TermInline::adjective),
     };
 };
 

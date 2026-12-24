@@ -989,3 +989,13 @@ TEST_CASE("org - a range is the draft's macro in LaTeX and the code it prints as
     CHECK(org::render_to_string(item).contains(
         "In @@latex:\\crange{first}{last}@@@@html:<code>[first, last]</code>@@."));
 }
+
+TEST_CASE("org - a grammar term and an adjective definition are the draft's macros, and italic words in HTML") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TermInline{{TextInline{"type-id"}}, TermRole::Grammar},
+                                         TextInline{" "},
+                                         adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}})}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("@@latex:\\grammarterm{type-id}@@@@html:<i>type-id</i>@@"));
+    CHECK(out.contains("@@latex:\\defnadj{contiguous}{container}@@@@html:<i>contiguous container</i>@@"));
+}

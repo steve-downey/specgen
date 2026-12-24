@@ -304,6 +304,9 @@ Which kinds land first and which wait for a paper that needs them. `PlaceholderI
   a `\tcode`'s argument is, so mathematics in one is a span. `\keyword{x}` became code that is
   one `Keyword` span and not the bare `CodeInline` this plan gave it, so the LaTeX backend
   writes the draft's macro back.
+- 2026-12-24: `\grammarterm`, `\fmtgrammarterm`, `\defnx` and `\defnadj` are roles of
+  `TermInline`. A `\defnx` keeps its index entry, as `\impldef` does, and a `\defnadj` its
+  words and where the adjective ends; neither is wording.
 - 2026-11-19: both are read (issue #367). A list item is an `ir::ListItem`, its paragraph and an
   informative body after it, which holds a code block and the prose after it; the item stays
   the array of inlines it was in the IR unless it has blocks, and is an object then, which an

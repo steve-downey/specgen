@@ -517,6 +517,25 @@ TEST_CASE("docblock - a range macro takes two bounds, read as the draft reads a 
     CHECK(unread.diags.front().message == "\\range has a bound specgen cannot read as code");
 }
 
+TEST_CASE("docblock - a grammar term, an indexed definition and an adjective definition are terms") {
+    auto r = parse_docblock("//! \\remarks A \\grammarterm{type-id}, a \\fmtgrammarterm{width}, the "
+                            "\\defnx{contained value}{contained value!x} and a \\defnadj{contiguous}{container}.\n");
+    CHECK(r.ok());
+    const ProseParagraph& para = paragraph(r.block.elements.front());
+    REQUIRE(para.size() == 9);
+    CHECK(std::get<InlineTerm>(para.at(1)).role == beman::specgen::ir::TermRole::Grammar);
+    CHECK(std::get<InlineTerm>(para.at(3)).role == beman::specgen::ir::TermRole::FormatGrammar);
+    CHECK(std::get<InlineTerm>(para.at(5)).role == beman::specgen::ir::TermRole::Definition);
+    CHECK(std::get<InlineTerm>(para.at(5)).second == "contained value!x");
+    CHECK(std::get<InlineTerm>(para.at(7)).role == beman::specgen::ir::TermRole::AdjectiveDefinition);
+    CHECK(std::get<InlineTerm>(para.at(7)).body == "contiguous");
+    CHECK(std::get<InlineTerm>(para.at(7)).second == "container");
+
+    const auto one = parse_docblock("//! \\remarks A \\defnadj{contiguous} container.\n");
+    REQUIRE(one.diags.size() == 1);
+    CHECK(one.diags.front().message == "\\defnadj takes two arguments");
+}
+
 TEST_CASE("docblock - a term and a fixed phrase are inline kinds, as the importer reads them") {
     // Issue #355.
     auto r = parse_docblock("//! \\remarks A \\term{valid `T`}, \\defn{d}, the \\Fundescx{Effects}, an "
