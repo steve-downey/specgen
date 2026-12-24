@@ -419,3 +419,26 @@ TEST_CASE("ir - mathematics every backend can set, and the draft's own macros re
           "\\mathcal{O}(\\mathtt{N} \\log N) + \\mathit{k}");
     CHECK(portable_math("\\exposid{n}_i") == "\\mathit{n}_i");
 }
+
+TEST_CASE("ir - a header is the draft's macro for its role and reference, read and written") {
+    const std::string_view elsewhere = "support.c.headers";
+    for (const auto& [macro, second, header] : std::vector<std::tuple<std::string_view, const std::string_view*, HeaderInline>>{
+             {"libheader", nullptr, {"vector", HeaderRole::Named, ""}},
+             {"libheaderdef", nullptr, {"vector", HeaderRole::Defined, ""}},
+             {"libnoheader", nullptr, {"vector", HeaderRole::Absent, ""}},
+             {"libheaderref", nullptr, {"vector", HeaderRole::Named, "vector.syn"}},
+             {"libdeprheaderref", nullptr, {"vector", HeaderRole::Named, "depr.vector.syn"}},
+             {"libheaderrefx", &elsewhere, {"vector", HeaderRole::Named, "support.c.headers"}}}) {
+        CAPTURE(macro);
+        CHECK(is_header_macro(macro));
+        CHECK(header_from_macro(macro, "vector", second) == header);
+        CHECK(header_macro_text(header).starts_with('\\' + std::string(macro) + "{vector}"));
+    }
+    CHECK(header_macro_text({"assert.h", HeaderRole::Named, "support.c.headers"}) ==
+          "\\libheaderrefx{assert.h}{support.c.headers}");
+    CHECK_FALSE(is_header_macro("libheaderx"));
+    CHECK_FALSE(header_from_macro("libheaderrefx", "vector").has_value());
+    // Which index entry the macro makes is typesetting; the reference is wording.
+    CHECK(without_typesetting(PlainInline{HeaderInline{"vector", HeaderRole::Defined, "vector.syn"}}) ==
+          PlainInline{HeaderInline{"vector", HeaderRole::Named, "vector.syn"}});
+}

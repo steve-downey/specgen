@@ -393,6 +393,35 @@ struct RawInline {
 
     friend bool operator==(const RawInline&, const RawInline&) = default;
 };
+// A library header named in running text, the draft's `\libheader{vector}`:
+// `<vector>` in the code font. What the draft's macro adds to that is the
+// role, which is the index entry it makes, and `ref`, the subclause the linking
+// forms (`\libheaderref`, `\libheaderrefx`, `\libdeprheaderref`) refer to
+// after the name, as an `\iref` does.
+enum class HeaderRole {
+    Named,   // \libheader: indexed as a use
+    Defined, // \libheaderdef: indexed as the header's definition
+    Absent,  // \libnoheader: indexed as a header the library does not have
+};
+struct HeaderInline {
+    std::string name;
+    HeaderRole  role = HeaderRole::Named;
+    std::string ref; // stable name; empty when the macro refers to none
+
+    friend bool operator==(const HeaderInline&, const HeaderInline&) = default;
+};
+// The header a draft macro names, for the macros that name one; `second` is
+// the stable name `\libheaderrefx` takes. Nothing for any other macro, and
+// for `\libheaderrefx` without its second argument.
+std::optional<HeaderInline> header_from_macro(std::string_view      macro,
+                                              std::string_view      name,
+                                              const std::string_view* second = nullptr);
+// The macro's name alone names a header: one of those `header_from_macro` reads.
+bool is_header_macro(std::string_view macro);
+// The header as the draft writes it: the macro for its role and reference.
+std::string header_macro_text(const HeaderInline&);
+std::string_view          header_role_name(HeaderRole); // "named", "defined", "absent"
+std::optional<HeaderRole> header_role_from_name(std::string_view);
 // Mathematics in running text that is not code and its subscripts (those are a
 // `CodeInline` that says `mathematics`): the draft's `$N \log N$`, kept as the
 // LaTeX between the dollar signs. The importer makes one only of LaTeX every
@@ -483,6 +512,12 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
 };
 
 template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::HeaderRole> = std::array{
+    beman::specgen::ir::HeaderRole::Named,
+    beman::specgen::ir::HeaderRole::Defined,
+    beman::specgen::ir::HeaderRole::Absent,
+};
+template <>
 inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::RangeKind> = std::array{
     beman::specgen::ir::RangeKind::HalfOpen,
     beman::specgen::ir::RangeKind::Closed,
@@ -557,7 +592,8 @@ using FootnotePiece = std::variant<TextInline,
                                    TermInline,
                                    PhraseInline,
                                    RangeInline,
-                                   MathInline>;
+                                   MathInline,
+                                   HeaderInline>;
 struct FootnoteInline {
     std::vector<FootnotePiece> content;
 
@@ -581,6 +617,7 @@ using PlainInline = std::variant<TextInline,
                                  PhraseInline,
                                  RangeInline,
                                  MathInline,
+                                 HeaderInline,
                                  FootnoteInline>;
 
 // A marked run of prose: the wording diff's `[...]{.add}` / `\added{...}`.
@@ -605,6 +642,7 @@ using Inline = std::variant<TextInline,
                             PhraseInline,
                             RangeInline,
                             MathInline,
+                            HeaderInline,
                             FootnoteInline,
                             ChangedInline>;
 

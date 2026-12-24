@@ -1021,6 +1021,8 @@ backticks too, and each backend writes them in its own form:
 | `\countedrange{p}{n}` | the range p + [0, n) |
 | `$...$` | mathematics, as LaTeX; a dollar sign that is text is `\$` |
 | `\bigoh{x}` | the order of `x`, with the draft's script O |
+| `\libheader{x}`, `\libheaderdef{x}`, `\libnoheader{x}` | the header `<x>`; the three differ in the index entry the draft makes |
+| `\libheaderref{x}`, `\libdeprheaderref{x}`, `\libheaderrefx{x}{sec}` | the header `<x>` and a reference to its synopsis: [x.syn], [depr.x.syn], or `sec` |
 | `\term{x}`, `\defn{x}`, `\Fundescx{X}` | a term, italic; backticks inside mark code |
 | `\grammarterm{x}`, `\fmtgrammarterm{x}` | a nonterminal of the grammar, or of a format string's |
 | `\defnx{words}{index}` | a term defined here and indexed under `index` |
@@ -1878,6 +1880,8 @@ prose:
 | `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
 | `$N \log N$` | mathematics | pandoc mathematics, `$N \log N$` | `\(N \log N\)` for MathJax; as written in its LaTeX export |
 | `\bigoh{x}` | the order of `x` | `$\mathcal{O}(x)$` | `\(\mathcal{O}(x)\)`; the macro in its LaTeX export |
+| `\libheader{x}` | a library header | `` `<x>` `` | `=<x>=` |
+| `\libheaderref{x}` | a header and its synopsis | `` `<x>` `` and the link to [x.syn] | `=<x>=` and the link |
 | `\grammarterm{x}`, `\fmtgrammarterm{x}` | a nonterminal | `*x*` | italic |
 | `\defnx{words}{index}`, `\defnadj{adjective}{noun}` | a term defined here | `*words*`, `*adjective noun*` | italic |
 | `\range{a}{b}` and `\crange`, `\brange`, `\orange` | a range, by its kind | `` `[a, b)` `` | code; the macro in its LaTeX export |

@@ -314,6 +314,11 @@ Which kinds land first and which wait for a paper that needs them. `PlaceholderI
   other macro, such as [rand]'s `\state` and `\xor`, stays raw, and the warning names the
   macro. A docblock writes `$...$`, read as the importer reads it, and a dollar sign that is
   text is `\$`.
+- 2026-12-24: `HeaderInline` landed, for `\libheader`, `\libheaderdef`, `\libnoheader`,
+  `\libheaderref`, `\libdeprheaderref` and `\libheaderrefx`. It is its own inline and not the
+  `CodeInline` with an index span this plan gave it: the linking forms print a reference after
+  the name, which a span of code has nowhere to keep. `\libheaderx` and `\libheaderrefxx`,
+  which index one name and show another, are five uses and stay raw.
 - 2026-11-19: both are read (issue #367). A list item is an `ir::ListItem`, its paragraph and an
   informative body after it, which holds a code block and the prose after it; the item stays
   the array of inlines it was in the IR unless it has blocks, and is an object then, which an

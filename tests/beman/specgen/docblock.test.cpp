@@ -563,6 +563,23 @@ TEST_CASE("docblock - mathematics is between dollar signs, and a dollar sign is 
     CHECK(std::get<InlineCode>(paragraph(code.block.elements.front()).at(0)).code == "$x");
 }
 
+TEST_CASE("docblock - a header is named by the draft's macros") {
+    auto r = parse_docblock("//! \\remarks See \\libheader{vector}, \\libheaderref{new} and "
+                            "\\libheaderrefx{assert.h}{support.c.headers}.\n");
+    CHECK(r.ok());
+    const ProseParagraph& para = paragraph(r.block.elements.front());
+    REQUIRE(para.size() == 7);
+    namespace ir = beman::specgen::ir;
+    CHECK(std::get<InlineHeader>(para.at(1)).header == ir::HeaderInline{"vector", ir::HeaderRole::Named, ""});
+    CHECK(std::get<InlineHeader>(para.at(3)).header == ir::HeaderInline{"new", ir::HeaderRole::Named, "new.syn"});
+    CHECK(std::get<InlineHeader>(para.at(5)).header ==
+          ir::HeaderInline{"assert.h", ir::HeaderRole::Named, "support.c.headers"});
+
+    const auto one = parse_docblock("//! \\remarks See \\libheaderrefx{assert.h}.\n");
+    REQUIRE(one.diags.size() == 1);
+    CHECK(one.diags.front().message == "\\libheaderrefx takes two arguments");
+}
+
 TEST_CASE("docblock - a term and a fixed phrase are inline kinds, as the importer reads them") {
     // Issue #355.
     auto r = parse_docblock("//! \\remarks A \\term{valid `T`}, \\defn{d}, the \\Fundescx{Effects}, an "

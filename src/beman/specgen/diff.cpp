@@ -132,6 +132,13 @@ struct PlainTokenizer {
     std::vector<ProseToken> operator()(const ir::PhraseInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::RangeInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::MathInline& v) const { return {v}; }
+    // A header is the code it prints as, and the reference after it.
+    std::vector<ProseToken> operator()(const ir::HeaderInline& v) const {
+        std::vector<ProseToken> tokens = (*this)(ir::CodeInline{ir::CodeText{'<' + v.name + '>'}});
+        if (!v.ref.empty())
+            tokens.append_range((*this)(ir::RefInline{v.ref}));
+        return tokens;
+    }
     std::vector<ProseToken> operator()(const ir::FootnoteInline& v) const { return {v}; }
 };
 

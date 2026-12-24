@@ -395,6 +395,13 @@ struct PieceRenderer {
         return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + std::string(ir::phrase_words(v.phrase)) + "@@";
     }
 
+    // A header is its name in the code font, and the reference the draft
+    // prints after it for the forms that link to the header's synopsis.
+    std::string operator()(const ir::HeaderInline& v) const {
+        const std::string code = (*this)(ir::CodeInline{ir::CodeText{'<' + v.name + '>'}});
+        return v.ref.empty() ? code : code + ' ' + (*this)(ir::RefInline{v.ref});
+    }
+
     // Mathematics: as the draft wrote it in the LaTeX export, and MathJax's,
     // the draft's own macros rewritten, in the HTML one.
     std::string operator()(const ir::MathInline& v) const {
@@ -446,6 +453,7 @@ struct RunPieceRenderer {
     std::string operator()(const ir::PhraseInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::RangeInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::MathInline& v) const { return PieceRenderer{}(v); }
+    std::string operator()(const ir::HeaderInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::FootnoteInline& v) const { return PieceRenderer{}(v); }
 };
 

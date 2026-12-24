@@ -996,6 +996,19 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
                                              .index     = name == "defnx" ? second->inner : std::string{},
                                              .adjective = 0});
             i = next;
+        } else if (ir::is_header_macro(name) && arg) {
+            // A header named in prose. `\libheaderrefx` takes the subclause
+            // it refers to as well.
+            const auto             second = name == "libheaderrefx" ? read_braced(text, arg->next) : std::nullopt;
+            const std::string_view target = second ? second->inner : std::string_view{};
+            if (const auto header = ir::header_from_macro(name, arg->inner, second ? &target : nullptr)) {
+                flush();
+                out.push_back(*header);
+                i = second ? second->next : arg->next;
+            } else {
+                raw(text.substr(i, arg->next - i), "\\" + std::string(name) + " without its subclause is kept as raw LaTeX");
+                i = arg->next;
+            }
         } else if (name == "bigoh" && arg) {
             // The draft's order-of macro sets its own mathematics.
             if (const auto macro = ir::unportable_math_macro(arg->inner)) {

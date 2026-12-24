@@ -330,6 +330,21 @@ TEST_CASE("docblock_writer - mathematics, a variable in it and a dollar sign rea
     CHECK(std::get<ir::MathInline>(read.at(5)).bare);
 }
 
+TEST_CASE("docblock_writer - a header reads back, less the index entry its macro makes") {
+    const auto trip = round_trip(described({element(
+        ir::ElementKind::Remarks,
+        {ir::BodyParagraph{{text("Declared in "),
+                            ir::HeaderInline{"vector", ir::HeaderRole::Defined, ""},
+                            text(" and "),
+                            ir::HeaderInline{"assert.h", ir::HeaderRole::Named, "support.c.headers"},
+                            text(".")}}})}));
+    CHECK(trip.written.text ==
+          "\\remarks Declared in \\libheader{vector} and \\libheaderrefx{assert.h}{support.c.headers}.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}
+
 TEST_CASE("docblock_writer - a keyword named as one is its prose macro") {
     ir::CodeInline keyword{ir::CodeText{"explicit", {ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}}}};
     const auto     trip = round_trip(

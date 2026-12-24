@@ -138,6 +138,15 @@ inline constexpr auto kRangeMacros =
                                  foundation::is<RangeKind::Open>("orange"sv),
                                  foundation::is<RangeKind::Counted>("countedrange"sv));
 
+inline constexpr auto kHeaderRoleNames = foundation::table<HeaderRole>(foundation::is<HeaderRole::Named>("named"sv),
+                                                                       foundation::is<HeaderRole::Defined>("defined"sv),
+                                                                       foundation::is<HeaderRole::Absent>("absent"sv));
+
+// The macro of each role that takes the name alone and refers to nothing.
+inline constexpr auto kHeaderMacros = foundation::table<HeaderRole>(foundation::is<HeaderRole::Named>("libheader"sv),
+                                                                    foundation::is<HeaderRole::Defined>("libheaderdef"sv),
+                                                                    foundation::is<HeaderRole::Absent>("libnoheader"sv));
+
 inline constexpr auto kRangeFrames =
     foundation::table<RangeKind>(foundation::is<RangeKind::HalfOpen>(RangeFrame{"["sv, ", "sv, ")"sv}),
                                  foundation::is<RangeKind::Closed>(RangeFrame{"["sv, ", "sv, "]"sv}),
@@ -232,6 +241,44 @@ std::optional<RangeKind> range_kind_from_name(std::string_view s) { return enume
 std::string_view         range_macro(RangeKind k) { return kRangeMacros[k]; }
 std::optional<RangeKind> range_from_macro(std::string_view s) { return enumerator_named(kRangeMacros, s); }
 RangeFrame               range_frame(RangeKind k) { return kRangeFrames[k]; }
+
+std::string_view          header_role_name(HeaderRole r) { return kHeaderRoleNames[r]; }
+std::optional<HeaderRole> header_role_from_name(std::string_view s) { return enumerator_named(kHeaderRoleNames, s); }
+
+namespace {
+// The subclause `\libheaderref{name}` and `\libdeprheaderref{name}` refer to.
+std::string synopsis_of(std::string_view name) { return std::string(name) + ".syn"; }
+std::string deprecated_synopsis_of(std::string_view name) { return "depr." + synopsis_of(name); }
+} // namespace
+
+bool is_header_macro(std::string_view macro) {
+    return enumerator_named(kHeaderMacros, macro).has_value() || macro == "libheaderref" ||
+           macro == "libdeprheaderref" || macro == "libheaderrefx";
+}
+
+std::optional<HeaderInline> header_from_macro(std::string_view        macro,
+                                              std::string_view        name,
+                                              const std::string_view* second) {
+    if (const auto role = enumerator_named(kHeaderMacros, macro))
+        return HeaderInline{std::string(name), *role, {}};
+    if (macro == "libheaderref")
+        return HeaderInline{std::string(name), HeaderRole::Named, synopsis_of(name)};
+    if (macro == "libdeprheaderref")
+        return HeaderInline{std::string(name), HeaderRole::Named, deprecated_synopsis_of(name)};
+    if (macro == "libheaderrefx" && second != nullptr)
+        return HeaderInline{std::string(name), HeaderRole::Named, std::string(*second)};
+    return std::nullopt;
+}
+
+std::string header_macro_text(const HeaderInline& v) {
+    if (v.role != HeaderRole::Named || v.ref.empty())
+        return "\\" + std::string(kHeaderMacros[v.role]) + '{' + v.name + '}';
+    if (v.ref == synopsis_of(v.name))
+        return "\\libheaderref{" + v.name + '}';
+    if (v.ref == deprecated_synopsis_of(v.name))
+        return "\\libdeprheaderref{" + v.name + '}';
+    return "\\libheaderrefx{" + v.name + "}{" + v.ref + '}';
+}
 
 namespace {
 
@@ -698,6 +745,12 @@ struct TypesettingRemover {
         v.bare = false;
         return v;
     }
+    // Which index entry a header's macro makes is not wording; the
+    // subclause it refers to is printed, and is.
+    PlainInline operator()(HeaderInline v) const {
+        v.role = HeaderRole::Named;
+        return v;
+    }
     PlainInline operator()(RangeInline v) const {
         v.first = without_typesetting(std::move(v.first));
         v.last  = without_typesetting(std::move(v.last));
@@ -736,6 +789,13 @@ struct Leaves {
     Result operator()(const RawInline& v) const { return {v}; }
     Result operator()(const PhraseInline& v) const { return {v}; }
     Result operator()(const MathInline& v) const { return {v}; }
+    // A header is the code it prints as, and the reference after it.
+    Result operator()(const HeaderInline& v) const {
+        Result leaves{CodeInline{CodeText{'<' + v.name + '>'}}};
+        if (!v.ref.empty())
+            leaves.push_back(RefInline{v.ref});
+        return leaves;
+    }
     // A range is the code it prints as.
     Result operator()(const RangeInline& v) const { return {CodeInline{range_code(v)}}; }
     // A term's words and code.

@@ -192,11 +192,13 @@ constexpr std::string_view macro_prefixes[]{
     "\\ref{",         "\\tref{",         "\\term{",        "\\defn{",           "\\Fundescx{",   "\\impldef{",
     "\\ntbs{",        "\\ntmbs{",        "\\keyword{",     "\\range{",          "\\crange{",     "\\brange{",
     "\\orange{",      "\\countedrange{", "\\grammarterm{", "\\fmtgrammarterm{", "\\defnx{",      "\\defnadj{",
-    "\\bigoh{"};
+    "\\bigoh{",       "\\libheader{",    "\\libheaderdef{", "\\libnoheader{",    "\\libheaderref{", "\\libdeprheaderref{",
+    "\\libheaderrefx{"};
 
 // The macros that take a second argument, directly after the first.
 bool takes_two_arguments(std::string_view macro) {
-    return ir::range_from_macro(macro).has_value() || macro == "defnx" || macro == "defnadj";
+    return ir::range_from_macro(macro).has_value() || macro == "defnx" || macro == "defnadj" ||
+           macro == "libheaderrefx";
 }
 
 // Prose text as a docblock writes it, with `\&`, `\%`, `\#` and `\$` read as
@@ -404,6 +406,12 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                         else
                             para.push_back(
                                 InlineMath{ir::MathInline{.tex = "\\bigoh{" + std::move(m.body) + "}", .bare = true}});
+                    } else if (ir::is_header_macro(m.macro)) {
+                        const std::string_view target = m.second ? std::string_view(*m.second) : std::string_view{};
+                        if (const auto header = ir::header_from_macro(m.macro, m.body, m.second ? &target : nullptr))
+                            para.push_back(InlineHeader{*header});
+                        else
+                            diags.push_back({Severity::Error, line, "\\" + m.macro + " takes two arguments"});
                     } else if (const auto range = ir::range_from_macro(m.macro)) {
                         auto first = draft_import::parse_code_argument(m.body);
                         auto last  = m.second ? draft_import::parse_code_argument(*m.second) : std::nullopt;
