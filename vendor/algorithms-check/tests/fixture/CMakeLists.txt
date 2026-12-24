@@ -12,6 +12,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_VERIFY_INTERFACE_HEADER_SETS ON)
 
 option(FIXTURE_DIRTY "Add a source with an unmarked loop and a raw switch")
+option(FIXTURE_PREAMBLE "Open the census with census-preamble.txt")
 
 enable_testing()
 
@@ -20,6 +21,10 @@ add_subdirectory("${ALGORITHMS_CHECK_SOURCE}" algorithms-check)
 add_subdirectory(src/fixture)
 add_subdirectory(tests)
 
+set(_preamble "")
+if(FIXTURE_PREAMBLE)
+    set(_preamble CENSUS_PREAMBLE census-preamble.txt)
+endif()
 algorithms_check_style_gates(
     CHECKS
         no-raw-loops=algorithms-no-raw-loops
@@ -28,6 +33,7 @@ algorithms_check_style_gates(
     CENSUS_TARGET census
     CENSUS_OUT "${PROJECT_BINARY_DIR}/census.md"
     CENSUS_SHAPES "${PROJECT_SOURCE_DIR}/shapes.tsv"
+    ${_preamble}
 )
 algorithms_check_marker_baseline(
     NAME style.marker-baseline

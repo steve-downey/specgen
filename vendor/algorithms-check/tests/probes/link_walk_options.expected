@@ -1,0 +1,1 @@
+link_walk_options.hpp:20:5: warning: a walk along the links from 'n'; use linked(first, next), or, if this loop is that range, mark it '// raw: primitive <name> <reason>' [algorithms-no-raw-link-walk]

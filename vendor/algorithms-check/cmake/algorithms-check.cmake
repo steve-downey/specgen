@@ -66,7 +66,9 @@ endfunction()
 #                                and <TARGET>.plugin-loads
 #     [CENSUS_TARGET <name>      the report-only census, built by name:
 #      CENSUS_OUT <file>         the Markdown it writes
-#      CENSUS_SHAPES <file>])    the shapes a person has read
+#      CENSUS_SHAPES <file>      the shapes a person has read
+#      [CENSUS_PREAMBLE <file>]) Markdown the report opens with, in place
+#                                of a line naming CENSUS_TARGET
 #   )
 #
 # The scope is every compiled source of every target under ROOT, and for a
@@ -83,7 +85,7 @@ function(algorithms_check_style_gates)
         PARSE_ARGV 0
         arg
         "TESTS"
-        "TARGET;ROOT;HEADER_FILTER;CENSUS_TARGET;CENSUS_OUT;CENSUS_SHAPES"
+        "TARGET;ROOT;HEADER_FILTER;CENSUS_TARGET;CENSUS_OUT;CENSUS_SHAPES;CENSUS_PREAMBLE"
         "CHECKS;EXCLUDE;DEPENDS"
     )
     if(arg_UNPARSED_ARGUMENTS)
@@ -283,6 +285,16 @@ function(algorithms_check_style_gates)
         )
     endif()
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(_preamble "")
+    set(_preamble_depends "")
+    if(arg_CENSUS_PREAMBLE)
+        cmake_path(
+            ABSOLUTE_PATH arg_CENSUS_PREAMBLE
+            BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        )
+        set(_preamble --preamble "${arg_CENSUS_PREAMBLE}")
+        set(_preamble_depends "${arg_CENSUS_PREAMBLE}")
+    endif()
 
     # The report-only census over the same TUs, as the same kind of edge,
     # each keeping what clang-tidy printed. Not a gate: the census target is
@@ -320,8 +332,9 @@ function(algorithms_check_style_gates)
         COMMAND
             Python3::Interpreter "${_home}/tools/census-report.py" --root
             "${arg_ROOT}" --reports "${_dir}/$<CONFIG>/algorithms-census"
-            --shapes "${arg_CENSUS_SHAPES}" --out "${arg_CENSUS_OUT}"
-        DEPENDS ${_reports}
+            --shapes "${arg_CENSUS_SHAPES}" --out "${arg_CENSUS_OUT}" --target
+            "${arg_CENSUS_TARGET}" ${_preamble}
+        DEPENDS ${_reports} ${_preamble_depends}
         COMMENT "Writing ${arg_CENSUS_OUT}"
         VERBATIM
     )
@@ -483,7 +496,10 @@ function(
     out
 )
     cmake_path(IS_PREFIX root "${path}" NORMALIZE _under_root)
-    cmake_path(IS_PREFIX skip "${path}" NORMALIZE _skipped)
+    set(_skipped FALSE)
+    if(skip)
+        cmake_path(IS_PREFIX skip "${path}" NORMALIZE _skipped)
+    endif()
     set(${out} FALSE PARENT_SCOPE)
     if(NOT _under_root OR _skipped OR path MATCHES "/_deps/")
         return()

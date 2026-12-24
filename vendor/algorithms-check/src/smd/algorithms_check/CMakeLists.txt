@@ -10,12 +10,23 @@ add_library(algorithms_check MODULE)
 
 target_sources(
     algorithms_check
-    PRIVATE census.cpp marker.cpp module.cpp no_raw_loops.cpp no_raw_switch.cpp
+    PRIVATE
+        census.cpp
+        marker.cpp
+        module.cpp
+        no_raw_link_walk.cpp
+        no_raw_loops.cpp
+        no_raw_switch.cpp
     PRIVATE
         FILE_SET algorithms_check_headers
             TYPE HEADERS
             BASE_DIRS ${PROJECT_SOURCE_DIR}/src
-            FILES census.hpp marker.hpp no_raw_loops.hpp no_raw_switch.hpp
+            FILES
+                census.hpp
+                marker.hpp
+                no_raw_link_walk.hpp
+                no_raw_loops.hpp
+                no_raw_switch.hpp
 )
 
 target_compile_features(algorithms_check PRIVATE cxx_std_23)

@@ -6,6 +6,7 @@
 #include <smd/algorithms_check/marker.hpp>
 
 #include "clang-tidy/ClangTidyCheck.h"
+#include "clang-tidy/ClangTidyDiagnosticConsumer.h"
 #include "clang-tidy/ClangTidyOptions.h"
 
 #include <clang/AST/Stmt.h>

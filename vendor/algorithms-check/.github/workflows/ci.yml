@@ -57,5 +57,10 @@ jobs:
       - name: Build
         run: cmake --build build
 
+      # The checks over the plugin's own sources, as build edges under the
+      # build's own -j.
+      - name: Style
+        run: cmake --build build --target style
+
       - name: Test
         run: ctest --test-dir build --output-on-failure
