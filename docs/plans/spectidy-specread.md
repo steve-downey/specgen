@@ -430,3 +430,28 @@ marker. **Decided: `{ std::unreachable(); }`.**
 
 Where the work starts. **Recommended and decided: the census** of step 1. It is the only step whose size is
 unknown.
+
+### mathematics
+
+How mathematics in prose is read, written and printed; the importer keeps it as raw LaTeX today. **Decided:**
+
+- A `MathInline` holding the draft's LaTeX, for what is raw today. A lone variable, a subscript and an ordinal
+  stay the code with mathematics spans they already are, so no golden of theirs moves.
+- LaTeX writes it as written. mpark writes pandoc mathematics, `$...$`, and org `\(...\)`.
+- `\bigoh{...}` is mathematics too. LaTeX writes the macro; mpark and org expand it to `\mathcal{O}(...)`.
+- The draft's own macros inside a formula are rewritten for mpark and org from a short list (`\tcode{x}` to
+  `\mathtt{x}`, `\bigoh`, `\placeholder`). A formula holding a macro outside the list stays raw, with the
+  warning.
+- A docblock writes `$...$`, as the draft does, and a literal dollar sign is `\$`. The corpus and the examples
+  are checked for a bare one before the reading is switched on.
+
+### header-names
+
+How `\libheader{x}` and its kin are read; raw today. **Decided:** code, `<x>`, with a span that says which
+macro it was, so LaTeX writes the macro back. For the forms that link to the header's synopsis
+(`\libheaderref`, `\libheaderrefx`), mpark and org print the code followed by the reference a `\iref` to that
+synopsis gives, as the draft prints a section number after the name.
+
+### macro-order
+
+**Decided:** the `\constantwhen` corpus header, then mathematics, then the header names; step 3 after them.

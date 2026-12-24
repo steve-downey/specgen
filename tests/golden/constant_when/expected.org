@@ -1,0 +1,23 @@
+** Function template ~reinterpret_bits~ [demo.cast]
+:PROPERTIES:
+:CUSTOM_ID: demo.cast
+:UNNUMBERED: t
+:WG21_WORDING: t
+:END:
+
+#+begin_itemdecl
+template<class To, class From>
+  constexpr To reinterpret_bits(const From& from) noexcept;
+#+end_itemdecl
+
+#+begin_pnum
+/Mandates/: ~sizeof(To) == sizeof(From)~ is ~true~.
+#+end_pnum
+
+#+begin_pnum
+/Constant When/: ~To~, ~From~, and the types of all subobjects of ~To~ and ~From~ are not union types.
+#+end_pnum
+
+#+begin_pnum
+/Returns/: An object of type ~To~ with the value representation of ~from~.
+#+end_pnum

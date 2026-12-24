@@ -1,0 +1,21 @@
+\rSec3[demo.cast]{Function template \tcode{reinterpret_bits}}
+
+\indexlibraryglobal{reinterpret_bits}%
+\begin{itemdecl}
+template<class To, class From>
+  constexpr To reinterpret_bits(const From& from) noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\mandates
+\tcode{sizeof(To) == sizeof(From)} is \tcode{true}.
+
+\pnum
+\constantwhen
+\tcode{To}, \tcode{From}, and the types of all subobjects of \tcode{To} and \tcode{From} are not union types.
+
+\pnum
+\returns
+An object of type \tcode{To} with the value representation of \tcode{from}.
+\end{itemdescr}

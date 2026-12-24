@@ -1381,6 +1381,32 @@ specgen_add_golden(
     INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_free_functions.hpp"
 )
 
+# An authored `\constantwhen` (issue #566): the Constant When element, between
+# Mandates and Returns, in every backend.
+specgen_add_golden(
+    constant_when
+    MODE generate
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_constant_when.hpp"
+)
+specgen_add_golden(
+    constant_when
+    MODE render
+    BACKEND latex
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/constant_when/expected.json"
+)
+specgen_add_golden(
+    constant_when
+    MODE render
+    BACKEND mpark
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/constant_when/expected.json"
+)
+specgen_add_golden(
+    constant_when
+    MODE render
+    BACKEND org
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/constant_when/expected.json"
+)
+
 # Structural markers (design §4.3) — `\also` overload grouping and
 # `\omit`.
 specgen_add_golden(
