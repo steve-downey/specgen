@@ -211,6 +211,7 @@ Since the census, by what was closed:
 | `\keyword`, a `Keyword` span kind | 4,969 | 71.1% | 1,580 |
 | the range macros, a `RangeInline` | 5,125 | 73.3% | 1,343 |
 | grammar terms and the other definitions, roles of `TermInline` | 5,224 | 74.7% | 1,207 |
+| mathematics in prose and `\bigoh`, a `MathInline` | 5,544 | 79.3% | 841 |
 
 Two things the census does not measure. It compares as the wording diff does, which reads mathematics and code
 of one spelling as the same words, so a lost `$N$` shows as a finding and not as a difference. And it reads

@@ -406,9 +406,8 @@ TEST_CASE("docblock_writer - the draft slices read back as the wording the draft
         std::size_t      all;
     };
     // The slices that fall short hold what the census counts (docs/plans/spectidy-specread.md):
-    // mathematics and its variables in [bit.cast], a placeholder inside a code
-    // inline in [func.wrap.ref].
-    for (const Slice& slice : {Slice{"bit.cast.slice", "bit.cast", 0, 1},
+    // a placeholder inside a code inline in [func.wrap.ref].
+    for (const Slice& slice : {Slice{"bit.cast.slice", "bit.cast", 1, 1},
                                Slice{"expected.object.assign.slice", "expected.object.assign", 7, 7},
                                Slice{"expected.object.swap.slice", "expected.object.swap", 1, 2},
                                Slice{"func.wrap.move.slice", "func.wrap.move", 17, 17},

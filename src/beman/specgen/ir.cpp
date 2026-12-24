@@ -262,17 +262,17 @@ namespace {
 // The control words of mathematics that LaTeX, pandoc and MathJax all set.
 // Sorted, for the binary search.
 constexpr std::string_view kStandardMath[]{
-    "Delta",   "Gamma",    "Lambda", "Omega",        "Phi",        "Pi",     "Psi",        "Sigma",   "Theta",
-    "Upsilon", "Xi",       "alpha",  "approx",       "backslash",  "beta",   "bigl",       "bigr",    "bmod",
-    "bot",     "cap",      "cdot",   "cdots",        "chi",        "cup",    "delta",      "dotsb",   "dotsc",
-    "ell",     "epsilon",  "equiv",  "eta",          "exp",        "frac",   "gamma",      "ge",      "geq",
-    "in",      "infty",    "iota",   "kappa",        "lambda",     "land",   "lceil",      "ldots",   "le",
-    "left",    "leq",      "lfloor", "ln",           "lnot",       "log",    "lor",        "mathcal", "mathit",
-    "mathrm",  "mathsf",   "mathtt", "max",          "min",        "mod",    "mu",         "ne",      "neq",
-    "notin",   "nu",       "omega",  "operatorname", "phi",        "pi",     "pm",         "prod",    "psi",
-    "qquad",   "quad",     "rceil",  "rfloor",       "rho",        "right",  "rightarrow", "sigma",   "sqrt",
-    "subset",  "subseteq", "sum",    "tau",          "text",       "textit", "textrm",     "texttt",  "theta",
-    "times",   "to",       "top",    "upsilon",      "varepsilon", "varphi", "xi",         "zeta"};
+    "Delta",    "Gamma",   "Lambda",       "Omega",      "Phi",       "Pi",         "Psi",    "Sigma",   "Theta",
+    "Upsilon",  "Xi",      "alpha",        "approx",     "backslash", "beta",       "bigl",   "bigr",    "bmod",
+    "bot",      "cap",     "cdot",         "cdots",      "chi",       "cup",        "delta",  "dotsb",   "dotsc",
+    "ell",      "epsilon", "equiv",        "eta",        "exp",       "frac",       "gamma",  "ge",      "geq",
+    "in",       "infty",   "iota",         "kappa",      "lambda",    "land",       "lceil",  "ldots",   "le",
+    "left",     "leq",     "lfloor",       "ln",         "lnot",      "log",        "lor",    "mathcal", "mathit",
+    "mathrm",   "mathsf",  "mathtt",       "max",        "min",       "mod",        "mu",     "ne",      "neq",
+    "nu",       "omega",   "operatorname", "phi",        "pi",        "pm",         "prod",   "psi",     "qquad",
+    "quad",     "rceil",   "rfloor",       "rho",        "right",     "rightarrow", "sigma",  "sqrt",    "subset",
+    "subseteq", "sum",     "tau",          "text",       "textit",    "textrm",     "texttt", "theta",   "times",
+    "to",       "top",     "upsilon",      "varepsilon", "varphi",    "xi",         "zeta"};
 static_assert(std::ranges::is_sorted(kStandardMath));
 
 // The draft's own macros a formula may hold, and what each is outside the
