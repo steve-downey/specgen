@@ -884,10 +884,8 @@ TEST_CASE("ir_json - a list item with blocks is an object, one without is the ar
 
 TEST_CASE("ir_json - a range round-trips, its kind by name and its bounds as code") {
     SpecItem item;
-    item.descr.leading = {BodyParagraph{
-        {RangeInline{RangeKind::Closed,
-                     CodeText{"first", {}},
-                     CodeText{"first + N", {Span{8, 9, SpanKind::MathVariable, "N"}}}}}}};
+    item.descr.leading = {BodyParagraph{{RangeInline{
+        RangeKind::Closed, CodeText{"first", {}}, CodeText{"first + N", {Span{8, 9, SpanKind::MathVariable, "N"}}}}}}};
     Document doc;
     doc.nodes.push_back(item);
     const std::string json = emit_json(doc);

@@ -438,7 +438,6 @@ inline std::string draft_code_argument(const ir::CodeText& code) {
         write_hint);
 }
 
-
 // A code inline that is *entirely* one span renders as the bare macro: the
 // draft's \exposid/\seebelow already set the code font, so wrapping them in
 // \tcode would double up. Partial spans still need the wrapper
@@ -455,10 +454,10 @@ inline std::string draft_code_inline(const ir::CodeInline& v) {
                kind != ir::SpanKind::Subscript && kind != ir::SpanKind::Ellipsis &&
                kind != ir::SpanKind::CodeSubscript && kind != ir::SpanKind::Math && kind != ir::SpanKind::Ordinal;
     };
-    const bool whole_span = v.code.spans.size() == 1 && v.code.spans.front().begin == 0 &&
-                            v.code.spans.front().end == v.code.text.size() &&
-                            sets_code_font(v.code.spans.front().kind);
-    const std::string code = draft_code_argument(v.code);
+    const bool        whole_span = v.code.spans.size() == 1 && v.code.spans.front().begin == 0 &&
+                                   v.code.spans.front().end == v.code.text.size() &&
+                                   sets_code_font(v.code.spans.front().kind);
+    const std::string code       = draft_code_argument(v.code);
     return whole_span || v.mathematics ? code : "\\tcode{" + code + '}';
 }
 

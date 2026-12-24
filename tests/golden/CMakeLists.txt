@@ -3657,15 +3657,17 @@ set_tests_properties(
 )
 
 # A warning from reading the draft fails the run under --warnings-as-errors too
-# (issue #372): the importer keeps [vector.data]'s `\range` and `\keyword` as raw
-# LaTeX and says so, whether the draft is read for `\asdraft`
+# (issue #372): the importer keeps a macro it has no kind for as raw LaTeX and
+# says so, whether the draft is read for `\asdraft`
 # (--inherit-draft) or as the baseline (--baseline-draft). The wording is still
 # written, as for a header's own finding. Without the flag the run passes.
+# The text read is [vector.data] with two macros the draft does not have, so
+# the warnings stay whatever the importer learns to read.
 set(_vector_data_header
     "${PROJECT_SOURCE_DIR}/tests/corpus/diff/vector_data_asdraft.hpp"
 )
 set(_vector_data_slice
-    "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/vector.data.slice"
+    "${PROJECT_SOURCE_DIR}/tests/corpus/diff/vector_data_raw.slice"
 )
 configure_file(
     "${_vector_data_slice}"

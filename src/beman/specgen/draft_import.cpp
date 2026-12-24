@@ -876,7 +876,7 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
 
         if (range_kind && range_last) {
             flush();
-            met_unknown_macro = false;
+            met_unknown_macro  = false;
             ir::CodeText first = parse_code(arg->inner, false);
             ir::CodeText last  = parse_code(range_last->inner, false);
             // A bound holding a macro the IR has no kind for keeps the whole

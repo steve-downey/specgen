@@ -445,8 +445,10 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
 
 template <>
 inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::RangeKind> = std::array{
-    beman::specgen::ir::RangeKind::HalfOpen,   beman::specgen::ir::RangeKind::Closed,
-    beman::specgen::ir::RangeKind::OpenClosed, beman::specgen::ir::RangeKind::Open,
+    beman::specgen::ir::RangeKind::HalfOpen,
+    beman::specgen::ir::RangeKind::Closed,
+    beman::specgen::ir::RangeKind::OpenClosed,
+    beman::specgen::ir::RangeKind::Open,
     beman::specgen::ir::RangeKind::Counted,
 };
 

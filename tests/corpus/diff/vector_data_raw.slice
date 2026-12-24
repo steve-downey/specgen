@@ -1,0 +1,21 @@
+% Not the working draft: [vector.data] with two macros the draft does not
+% have, which the importer keeps as raw LaTeX and reports as warnings whatever
+% it learns to read (tests/golden/CMakeLists.txt, issue #372).
+\rSec3[vector.data]{Data}
+
+\indexlibrarymember{data}{vector}%
+\begin{itemdecl}
+constexpr T*       data() noexcept;
+constexpr const T* data() const noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+A pointer such that \notadraftmacro{data()} is a valid range. For a
+non-empty vector, \tcode{data() == addressof(front())} is \alsonotone{true}.
+
+\pnum
+\complexity
+Constant time.
+\end{itemdescr}

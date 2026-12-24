@@ -493,7 +493,6 @@ TEST_CASE("docblock - the draft's prose macros the importer reads are inline kin
     CHECK(paragraph(other.block.elements.front()).size() == 1);
 }
 
-
 TEST_CASE("docblock - a range macro takes two bounds, read as the draft reads a \\tcode's argument") {
     auto r = parse_docblock("//! \\expects \\range{first}{first + $N$} is valid, as is \\crange{a\\{0\\}}{b}.\n");
     CHECK(r.ok());

@@ -278,14 +278,14 @@ TEST_CASE("docblock_writer - a range is its macro, and reads back with its bound
     const ir::RangeInline range{ir::RangeKind::HalfOpen,
                                 ir::CodeText{"result - N", {ir::Span{9, 10, ir::SpanKind::MathVariable, "N"}}},
                                 ir::CodeText{"result", {}}};
-    const auto            trip = round_trip(described(
-        {element(ir::ElementKind::Expects, {ir::BodyParagraph{{range, text(" is valid.")}}})}));
+    const auto            trip =
+        round_trip(described({element(ir::ElementKind::Expects, {ir::BodyParagraph{{range, text(" is valid.")}}})}));
     CHECK(trip.written.text == "\\expects \\range{result - $N$}{result} is valid.");
     CHECK(trip.written.findings.empty());
     CHECK(trip.diagnostics.empty());
     CHECK(trip.same);
-    CHECK(std::get<ir::RangeInline>(
-              std::get<ir::BodyParagraph>(trip.read.elements.at(0).body.at(0)).text.at(0)) == range);
+    CHECK(std::get<ir::RangeInline>(std::get<ir::BodyParagraph>(trip.read.elements.at(0).body.at(0)).text.at(0)) ==
+          range);
 }
 
 TEST_CASE("docblock_writer - a keyword named as one is its prose macro") {

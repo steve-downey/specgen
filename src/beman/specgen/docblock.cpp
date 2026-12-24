@@ -179,26 +179,10 @@ using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro>;
 // has a parser of its own. They are the ones the draft importer reads, so a
 // sentence typed in a docblock and the same sentence inherited from the draft
 // are the same IR (issue #316). A macro that is not here stays text.
-constexpr std::string_view macro_prefixes[]{"\\placeholder{",
-                                            "\\cv{",
-                                            "\\cvqual{",
-                                            "\\oldconcept{",
-                                            "\\libconcept{",
-                                            "\\exposconcept{",
-                                            "\\ref{",
-                                            "\\tref{",
-                                            "\\term{",
-                                            "\\defn{",
-                                            "\\Fundescx{",
-                                            "\\impldef{",
-                                            "\\ntbs{",
-                                            "\\ntmbs{",
-                                            "\\keyword{",
-                                            "\\range{",
-                                            "\\crange{",
-                                            "\\brange{",
-                                            "\\orange{",
-                                            "\\countedrange{"};
+constexpr std::string_view macro_prefixes[]{
+    "\\placeholder{", "\\cv{",    "\\cvqual{", "\\oldconcept{", "\\libconcept{", "\\exposconcept{", "\\ref{",
+    "\\tref{",        "\\term{",  "\\defn{",   "\\Fundescx{",   "\\impldef{",    "\\ntbs{",         "\\ntmbs{",
+    "\\keyword{",     "\\range{", "\\crange{", "\\brange{",     "\\orange{",     "\\countedrange{"};
 
 // Prose text as a docblock writes it, with `\&`, `\%` and `\#` read as the
 // characters they stand for. A bare one is the character already, and the
@@ -376,8 +360,9 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                                if (!m.second) {
                                    diags.push_back({Severity::Error, line, "\\" + m.macro + " takes two arguments"});
                                } else if (!first || !last) {
-                                   diags.push_back(
-                                       {Severity::Error, line, "\\" + m.macro + " has a bound specgen cannot read as code"});
+                                   diags.push_back({Severity::Error,
+                                                    line,
+                                                    "\\" + m.macro + " has a bound specgen cannot read as code"});
                                } else {
                                    para.push_back(InlineRange{*range, std::move(*first), std::move(*last)});
                                }

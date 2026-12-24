@@ -119,11 +119,12 @@ inline constexpr auto kRangeKindNames =
                                  foundation::is<RangeKind::Open>("open"sv),
                                  foundation::is<RangeKind::Counted>("counted"sv));
 
-inline constexpr auto kRangeMacros = foundation::table<RangeKind>(foundation::is<RangeKind::HalfOpen>("range"sv),
-                                                                  foundation::is<RangeKind::Closed>("crange"sv),
-                                                                  foundation::is<RangeKind::OpenClosed>("brange"sv),
-                                                                  foundation::is<RangeKind::Open>("orange"sv),
-                                                                  foundation::is<RangeKind::Counted>("countedrange"sv));
+inline constexpr auto kRangeMacros =
+    foundation::table<RangeKind>(foundation::is<RangeKind::HalfOpen>("range"sv),
+                                 foundation::is<RangeKind::Closed>("crange"sv),
+                                 foundation::is<RangeKind::OpenClosed>("brange"sv),
+                                 foundation::is<RangeKind::Open>("orange"sv),
+                                 foundation::is<RangeKind::Counted>("countedrange"sv));
 
 inline constexpr auto kRangeFrames =
     foundation::table<RangeKind>(foundation::is<RangeKind::HalfOpen>(RangeFrame{"["sv, ", "sv, ")"sv}),
