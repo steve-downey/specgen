@@ -1002,11 +1002,11 @@ TEST_CASE("org - a grammar term and an adjective definition are the draft's macr
 
 TEST_CASE("org - mathematics is the draft's in LaTeX and MathJax's in HTML") {
     SpecItem item;
-    item.descr.leading = {BodyParagraph{{TextInline{"At most "},
-                                         MathInline{"E(\\tcode{i}) \\le N \\log N"},
-                                         TextInline{" steps, or "},
-                                         MathInline{.tex = "\\bigoh{N}", .bare = true},
-                                         TextInline{"."}}}};
+    item.descr.leading    = {BodyParagraph{{TextInline{"At most "},
+                                            MathInline{"E(\\tcode{i}) \\le N \\log N"},
+                                            TextInline{" steps, or "},
+                                            MathInline{.tex = "\\bigoh{N}", .bare = true},
+                                            TextInline{"."}}}};
     const std::string out = org::render_to_string(item);
     CHECK(out.contains("@@latex:$E(\\tcode{i}) \\le N \\log N$@@@@html:\\(E(\\mathtt{i}) \\le N \\log N\\)@@"));
     CHECK(out.contains("@@latex:\\bigoh{N}@@@@html:\\(\\mathcal{O}(N)\\)@@"));

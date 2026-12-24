@@ -311,15 +311,15 @@ TEST_CASE("docblock_writer - a grammar term, an indexed definition and an adject
 
 TEST_CASE("docblock_writer - mathematics, a variable in it and a dollar sign read back") {
     const ir::CodeInline variable{ir::CodeText{"i", {ir::Span{0, 1, ir::SpanKind::MathVariable, "i"}}}, true};
-    const auto           trip = round_trip(described({element(
-        ir::ElementKind::Complexity,
-        {ir::BodyParagraph{{text("At most "),
-                            ir::MathInline{"N \\log N"},
-                            text(" steps for "),
-                            variable,
-                            text(", or "),
-                            ir::MathInline{.tex = "\\bigoh{N}", .bare = true},
-                            text("; it costs $5.")}}})}));
+    const auto           trip =
+        round_trip(described({element(ir::ElementKind::Complexity,
+                                      {ir::BodyParagraph{{text("At most "),
+                                                          ir::MathInline{"N \\log N"},
+                                                          text(" steps for "),
+                                                          variable,
+                                                          text(", or "),
+                                                          ir::MathInline{.tex = "\\bigoh{N}", .bare = true},
+                                                          text("; it costs $5.")}}})}));
     CHECK(trip.written.text == "\\complexity At most $N \\log N$ steps for $i$, or \\bigoh{N}; it costs \\$5.");
     CHECK(trip.written.findings.empty());
     CHECK(trip.diagnostics.empty());

@@ -344,105 +344,102 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
     // inside the combining function, which is not an improvement.
     for (RawInline& seg : segments->value) {
         std::visit(
-            overloaded{[&](RawText& t) {
-                           if (!t.text.empty())
-                               para.push_back(InlineText{unescape_prose(t.text)});
-                       },
-                       [&](RawCode& c) {
-                           if (c.terminated) {
-                               para.push_back(InlineCode{std::move(c.text)});
-                           } else {
-                               diags.push_back({Severity::Error, line, "unterminated ` code span"});
-                               if (!c.text.empty())
-                                   para.push_back(InlineText{std::move(c.text)});
-                           }
-                       },
-                       [&](RawMath& m) {
-                           if (!m.terminated) {
-                               diags.push_back(
-                                   {Severity::Error, line, "unterminated $ mathematics; a dollar sign is \\$"});
-                               para.push_back(InlineText{"$" + std::move(m.text)});
-                           } else if (auto read = draft_import::parse_mathematics(m.text)) {
-                               para.push_back(InlineMath{std::move(*read)});
-                           } else {
-                               diags.push_back({Severity::Error,
-                                                line,
-                                                "mathematics holds " +
-                                                    ir::unportable_math_macro(m.text).value_or("nothing") +
-                                                    ", which only the draft's LaTeX can set"});
-                           }
-                       },
-                       [&](RawRef& ref) {
-                           if (!ref.terminated) {
-                               diags.push_back({Severity::Error, line, "unterminated \\iref reference"});
-                               if (!ref.stable_name.empty())
-                                   para.push_back(InlineText{"\\iref{" + std::move(ref.stable_name)});
-                           } else if (ref.stable_name.empty()) {
-                               diags.push_back({Severity::Error, line, "\\iref requires a stable name"});
-                           } else {
-                               para.push_back(InlineRef{std::move(ref.stable_name)});
-                           }
-                       },
-                       [&](RawMacro& m) {
-                           if (!m.terminated) {
-                               diags.push_back({Severity::Error, line, "unterminated \\" + m.macro + " macro"});
-                               para.push_back(InlineText{"\\" + m.macro + "{" + std::move(m.body)});
-                           } else if (m.macro == "cv") {
-                               if (!m.body.empty())
-                                   diags.push_back({Severity::Error, line, "\\cv takes no argument"});
-                               para.push_back(InlinePlaceholder{"cv"});
-                           } else if (m.macro == "ntbs" || m.macro == "ntmbs") {
-                               if (!m.body.empty())
-                                   diags.push_back({Severity::Error, line, "\\" + m.macro + " takes no argument"});
-                               para.push_back(InlinePhrase{m.macro == "ntbs" ? ir::Phrase::Ntbs : ir::Phrase::Ntmbs});
-                           } else if (m.body.empty()) {
-                               diags.push_back({Severity::Error, line, "\\" + m.macro + " requires an argument"});
-                           } else if (m.macro == "bigoh") {
-                               if (const auto macro = ir::unportable_math_macro(m.body))
-                                   diags.push_back({Severity::Error,
-                                                    line,
-                                                    "\\bigoh holds " + *macro +
-                                                        ", which only the draft's LaTeX can set"});
-                               else
-                                   para.push_back(InlineMath{
-                                       ir::MathInline{.tex = "\\bigoh{" + std::move(m.body) + "}", .bare = true}});
-                           } else if (const auto range = ir::range_from_macro(m.macro)) {
-                               auto first = draft_import::parse_code_argument(m.body);
-                               auto last  = m.second ? draft_import::parse_code_argument(*m.second) : std::nullopt;
-                               if (!m.second) {
-                                   diags.push_back({Severity::Error, line, "\\" + m.macro + " takes two arguments"});
-                               } else if (!first || !last) {
-                                   diags.push_back({Severity::Error,
-                                                    line,
-                                                    "\\" + m.macro + " has a bound specgen cannot read as code"});
-                               } else {
-                                   para.push_back(InlineRange{*range, std::move(*first), std::move(*last)});
-                               }
-                           } else if (m.macro == "keyword") {
-                               para.push_back(InlineKeyword{std::move(m.body)});
-                           } else if (m.macro == "placeholder") {
-                               para.push_back(InlinePlaceholder{std::move(m.body)});
-                           } else if (m.macro == "cvqual") {
-                               para.push_back(InlinePlaceholder{std::move(m.body), true});
-                           } else if (m.macro == "oldconcept") {
-                               para.push_back(InlineOldConcept{std::move(m.body)});
-                           } else if (m.macro == "libconcept" || m.macro == "exposconcept") {
-                               para.push_back(InlineConcept{std::move(m.body), m.macro == "exposconcept"});
-                           } else if (m.macro == "ref") {
-                               para.push_back(InlineRef{std::move(m.body), true});
-                           } else if (const auto role = ir::term_from_macro(m.macro)) {
-                               if (takes_two_arguments(m.macro) && !m.second)
-                                   diags.push_back({Severity::Error, line, "\\" + m.macro + " takes two arguments"});
-                               else if (m.macro == "defnadj" && m.body.contains('`'))
-                                   diags.push_back({Severity::Error, line, "\\defnadj's adjective is plain words"});
-                               else
-                                   para.push_back(InlineTerm{std::move(m.body), *role, m.second.value_or({})});
-                           } else if (m.macro == "impldef") {
-                               para.push_back(InlinePhrase{ir::Phrase::ImplementationDefined, std::move(m.body)});
-                           } else {
-                               para.push_back(InlineTableRef{std::move(m.body)});
-                           }
-                       }},
+            overloaded{
+                [&](RawText& t) {
+                    if (!t.text.empty())
+                        para.push_back(InlineText{unescape_prose(t.text)});
+                },
+                [&](RawCode& c) {
+                    if (c.terminated) {
+                        para.push_back(InlineCode{std::move(c.text)});
+                    } else {
+                        diags.push_back({Severity::Error, line, "unterminated ` code span"});
+                        if (!c.text.empty())
+                            para.push_back(InlineText{std::move(c.text)});
+                    }
+                },
+                [&](RawMath& m) {
+                    if (!m.terminated) {
+                        diags.push_back({Severity::Error, line, "unterminated $ mathematics; a dollar sign is \\$"});
+                        para.push_back(InlineText{"$" + std::move(m.text)});
+                    } else if (auto read = draft_import::parse_mathematics(m.text)) {
+                        para.push_back(InlineMath{std::move(*read)});
+                    } else {
+                        diags.push_back({Severity::Error,
+                                         line,
+                                         "mathematics holds " + ir::unportable_math_macro(m.text).value_or("nothing") +
+                                             ", which only the draft's LaTeX can set"});
+                    }
+                },
+                [&](RawRef& ref) {
+                    if (!ref.terminated) {
+                        diags.push_back({Severity::Error, line, "unterminated \\iref reference"});
+                        if (!ref.stable_name.empty())
+                            para.push_back(InlineText{"\\iref{" + std::move(ref.stable_name)});
+                    } else if (ref.stable_name.empty()) {
+                        diags.push_back({Severity::Error, line, "\\iref requires a stable name"});
+                    } else {
+                        para.push_back(InlineRef{std::move(ref.stable_name)});
+                    }
+                },
+                [&](RawMacro& m) {
+                    if (!m.terminated) {
+                        diags.push_back({Severity::Error, line, "unterminated \\" + m.macro + " macro"});
+                        para.push_back(InlineText{"\\" + m.macro + "{" + std::move(m.body)});
+                    } else if (m.macro == "cv") {
+                        if (!m.body.empty())
+                            diags.push_back({Severity::Error, line, "\\cv takes no argument"});
+                        para.push_back(InlinePlaceholder{"cv"});
+                    } else if (m.macro == "ntbs" || m.macro == "ntmbs") {
+                        if (!m.body.empty())
+                            diags.push_back({Severity::Error, line, "\\" + m.macro + " takes no argument"});
+                        para.push_back(InlinePhrase{m.macro == "ntbs" ? ir::Phrase::Ntbs : ir::Phrase::Ntmbs});
+                    } else if (m.body.empty()) {
+                        diags.push_back({Severity::Error, line, "\\" + m.macro + " requires an argument"});
+                    } else if (m.macro == "bigoh") {
+                        if (const auto macro = ir::unportable_math_macro(m.body))
+                            diags.push_back({Severity::Error,
+                                             line,
+                                             "\\bigoh holds " + *macro + ", which only the draft's LaTeX can set"});
+                        else
+                            para.push_back(
+                                InlineMath{ir::MathInline{.tex = "\\bigoh{" + std::move(m.body) + "}", .bare = true}});
+                    } else if (const auto range = ir::range_from_macro(m.macro)) {
+                        auto first = draft_import::parse_code_argument(m.body);
+                        auto last  = m.second ? draft_import::parse_code_argument(*m.second) : std::nullopt;
+                        if (!m.second) {
+                            diags.push_back({Severity::Error, line, "\\" + m.macro + " takes two arguments"});
+                        } else if (!first || !last) {
+                            diags.push_back(
+                                {Severity::Error, line, "\\" + m.macro + " has a bound specgen cannot read as code"});
+                        } else {
+                            para.push_back(InlineRange{*range, std::move(*first), std::move(*last)});
+                        }
+                    } else if (m.macro == "keyword") {
+                        para.push_back(InlineKeyword{std::move(m.body)});
+                    } else if (m.macro == "placeholder") {
+                        para.push_back(InlinePlaceholder{std::move(m.body)});
+                    } else if (m.macro == "cvqual") {
+                        para.push_back(InlinePlaceholder{std::move(m.body), true});
+                    } else if (m.macro == "oldconcept") {
+                        para.push_back(InlineOldConcept{std::move(m.body)});
+                    } else if (m.macro == "libconcept" || m.macro == "exposconcept") {
+                        para.push_back(InlineConcept{std::move(m.body), m.macro == "exposconcept"});
+                    } else if (m.macro == "ref") {
+                        para.push_back(InlineRef{std::move(m.body), true});
+                    } else if (const auto role = ir::term_from_macro(m.macro)) {
+                        if (takes_two_arguments(m.macro) && !m.second)
+                            diags.push_back({Severity::Error, line, "\\" + m.macro + " takes two arguments"});
+                        else if (m.macro == "defnadj" && m.body.contains('`'))
+                            diags.push_back({Severity::Error, line, "\\defnadj's adjective is plain words"});
+                        else
+                            para.push_back(InlineTerm{std::move(m.body), *role, m.second.value_or({})});
+                    } else if (m.macro == "impldef") {
+                        para.push_back(InlinePhrase{ir::Phrase::ImplementationDefined, std::move(m.body)});
+                    } else {
+                        para.push_back(InlineTableRef{std::move(m.body)});
+                    }
+                }},
             seg);
     }
     return para;

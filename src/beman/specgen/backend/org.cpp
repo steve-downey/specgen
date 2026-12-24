@@ -398,8 +398,7 @@ struct PieceRenderer {
     // Mathematics: as the draft wrote it in the LaTeX export, and MathJax's,
     // the draft's own macros rewritten, in the HTML one.
     std::string operator()(const ir::MathInline& v) const {
-        return "@@latex:" + backend::draft_math(v) + "@@@@html:\\(" + html_escape(ir::portable_math(v.tex)) +
-               "\\)@@";
+        return "@@latex:" + backend::draft_math(v) + "@@@@html:\\(" + html_escape(ir::portable_math(v.tex)) + "\\)@@";
     }
 
     // A range: the draft's macro in the LaTeX export, and the code it prints

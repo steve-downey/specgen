@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <beman/specgen/foundation/enumeration.hpp>
+#include <beman/specgen/parse/parser.hpp>
 
 #include <algorithm>
 #include <concepts>
@@ -261,19 +262,17 @@ namespace {
 // The control words of mathematics that LaTeX, pandoc and MathJax all set.
 // Sorted, for the binary search.
 constexpr std::string_view kStandardMath[]{
-    "Delta",   "Gamma",    "Lambda",  "Omega",        "Phi",        "Pi",         "Psi",     "Sigma",
-    "Theta",   "Upsilon",  "Xi",      "alpha",        "approx",     "backslash",  "beta",    "bigl",
-    "bigr",    "bmod",     "bot",     "cap",          "cdot",       "cdots",      "chi",     "cup",
-    "delta",   "dotsb",    "dotsc",   "ell",          "epsilon",    "equiv",      "eta",     "exp",
-    "frac",    "gamma",    "ge",      "geq",          "in",         "infty",      "iota",    "kappa",
-    "lambda",  "land",     "lceil",   "ldots",        "le",         "left",       "leq",     "lfloor",
-    "ln",      "lnot",     "log",     "lor",          "mathcal",    "mathit",     "mathrm",  "mathsf",
-    "mathtt",  "max",      "min",     "mod",          "mu",         "ne",         "neq",     "notin",
-    "nu",      "omega",    "operatorname", "phi",     "pi",         "pm",         "prod",    "psi",
-    "qquad",   "quad",     "rceil",   "rfloor",       "rho",        "right",      "rightarrow", "sigma",
-    "sqrt",    "subset",   "subseteq", "sum",         "tau",        "text",       "textit",  "textrm",
-    "texttt",  "theta",    "times",   "to",           "top",        "upsilon",    "varepsilon", "varphi",
-    "xi",      "zeta"};
+    "Delta",   "Gamma",    "Lambda", "Omega",        "Phi",        "Pi",     "Psi",        "Sigma",   "Theta",
+    "Upsilon", "Xi",       "alpha",  "approx",       "backslash",  "beta",   "bigl",       "bigr",    "bmod",
+    "bot",     "cap",      "cdot",   "cdots",        "chi",        "cup",    "delta",      "dotsb",   "dotsc",
+    "ell",     "epsilon",  "equiv",  "eta",          "exp",        "frac",   "gamma",      "ge",      "geq",
+    "in",      "infty",    "iota",   "kappa",        "lambda",     "land",   "lceil",      "ldots",   "le",
+    "left",    "leq",      "lfloor", "ln",           "lnot",       "log",    "lor",        "mathcal", "mathit",
+    "mathrm",  "mathsf",   "mathtt", "max",          "min",        "mod",    "mu",         "ne",      "neq",
+    "notin",   "nu",       "omega",  "operatorname", "phi",        "pi",     "pm",         "prod",    "psi",
+    "qquad",   "quad",     "rceil",  "rfloor",       "rho",        "right",  "rightarrow", "sigma",   "sqrt",
+    "subset",  "subseteq", "sum",    "tau",          "text",       "textit", "textrm",     "texttt",  "theta",
+    "times",   "to",       "top",    "upsilon",      "varepsilon", "varphi", "xi",         "zeta"};
 static_assert(std::ranges::is_sorted(kStandardMath));
 
 // The draft's own macros a formula may hold, and what each is outside the
@@ -303,61 +302,45 @@ std::string_view math_word_at(std::string_view tex, std::size_t at) {
     return rest.substr(0, static_cast<std::size_t>(std::ranges::find_if_not(rest, is_math_letter) - rest.begin()));
 }
 
-// Where the group that opens at `open`, a brace, closes: its closing brace,
-// or the end of `tex` for one that never does.
-std::size_t math_group_end(std::string_view tex, std::size_t open) {
-    int depth = 0;
-    // substrate generic algorithm: cursor scan: brace-balanced scan that
-    // steps over an escaped brace.
-    for (std::size_t i = open; i < tex.size(); ++i) {
-        if (tex[i] == '\\')
-            ++i;
-        else if (tex[i] == '{')
-            ++depth;
-        else if (tex[i] == '}' && --depth == 0)
-            return i;
-    }
-    return tex.size();
-}
-
 } // namespace
 
 std::optional<std::string> unportable_math_macro(std::string_view tex) {
-    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
-    for (std::size_t i = tex.find('\\'); i < tex.size(); i = tex.find('\\', i)) {
-        const std::string_view word = math_word_at(tex, i);
-        if (!word.empty() && !std::ranges::binary_search(kStandardMath, word) && math_rewrite_of(word) == nullptr)
-            return '\\' + std::string(word);
-        i += std::max<std::size_t>(word.size(), 1) + 1;
-    }
-    return std::nullopt;
+    // What follows each backslash opens with its control word; a control
+    // symbol has none.
+    auto       words = tex | std::views::split('\\') | std::views::drop(1) | std::views::transform([](auto&& chunk) {
+                     const std::string_view rest(chunk.begin(), chunk.end());
+                     return rest.substr(
+                         0, static_cast<std::size_t>(std::ranges::find_if_not(rest, is_math_letter) - rest.begin()));
+                       });
+    const auto found = std::ranges::find_if(words, [](std::string_view word) {
+        return !word.empty() && !std::ranges::binary_search(kStandardMath, word) && math_rewrite_of(word) == nullptr;
+    });
+    if (found == words.end())
+        return std::nullopt;
+    return '\\' + std::string(*found);
 }
 
 std::string portable_math(std::string_view tex) {
-    std::string out;
-    std::size_t i = 0;
-    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
-    while (i < tex.size()) {
-        const std::size_t slash = tex.find('\\', i);
-        out += tex.substr(i, slash - i);
-        if (slash == std::string_view::npos)
-            break;
-        const std::string_view word    = math_word_at(tex, slash);
-        const std::size_t      after   = slash + 1 + std::max<std::size_t>(word.size(), 1);
-        const MathRewrite*     rewrite = math_rewrite_of(word);
-        if (rewrite == nullptr || after >= tex.size() || tex[after] != '{') {
-            out += tex.substr(slash, std::min(after, tex.size()) - slash);
-            i = after;
-            continue;
-        }
-        // The argument is mathematics in its turn: `\bigoh{\tcode{N}}`.
-        const std::size_t close = math_group_end(tex, after);
-        out += rewrite->opening;
-        out += portable_math(tex.substr(after + 1, close - after - 1));
-        out += rewrite->closing;
-        i = close + 1;
-    }
-    return out;
+    // The first of the draft's macros with its argument, if any.
+    const auto offsets = std::views::iota(std::size_t{0}, tex.size());
+    const auto at      = std::ranges::find_if(offsets, [&](std::size_t i) {
+        if (tex[i] != '\\')
+            return false;
+        const std::string_view word = math_word_at(tex, i);
+        return math_rewrite_of(word) != nullptr && tex.substr(i + 1 + word.size()).starts_with('{');
+    });
+    if (at == offsets.end())
+        return std::string(tex);
+    const std::string_view word     = math_word_at(tex, *at);
+    const MathRewrite&     rewrite  = *math_rewrite_of(word);
+    const std::string_view from     = tex.substr(*at + 1 + word.size());
+    const auto             argument = parse::braced()(parse::cursor{from});
+    if (!argument)
+        return std::string(tex);
+    // The argument is mathematics in its turn, `\bigoh{\tcode{N}}`, as is
+    // what follows it.
+    return std::string(tex.substr(0, *at)) + std::string(rewrite.opening) + portable_math(argument->value) +
+           std::string(rewrite.closing) + portable_math(argument->rest.remaining());
 }
 
 CodeText range_code(const RangeInline& range) {
