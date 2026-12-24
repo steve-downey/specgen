@@ -894,3 +894,23 @@ TEST_CASE("ir_json - a range round-trips, its kind by name and its bounds as cod
     REQUIRE(back.has_value());
     CHECK(*back == doc);
 }
+
+TEST_CASE("ir_json - a definition's index entry and an adjective definition round-trip") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{
+        {TermInline{.content = {TextInline{"contained value"}},
+                    .role = TermRole::Definition,
+                    .index = "contained value!\\idxcode{optional}",
+                    .adjective = 0},
+         adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}}),
+         TermInline{{TextInline{"type-id"}}, TermRole::Grammar}}}};
+    Document doc;
+    doc.nodes.push_back(item);
+    const std::string json = emit_json(doc);
+    CHECK(json.contains("\"role\":\"adjective-definition\""));
+    CHECK(json.contains("\"adjective\":10"));
+    CHECK(json.contains("\"role\":\"grammar\""));
+    const auto back = parse_document(json);
+    REQUIRE(back.has_value());
+    CHECK(*back == doc);
+}

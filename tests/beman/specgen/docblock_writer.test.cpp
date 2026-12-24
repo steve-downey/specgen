@@ -288,6 +288,27 @@ TEST_CASE("docblock_writer - a range is its macro, and reads back with its bound
           range);
 }
 
+TEST_CASE("docblock_writer - a grammar term, an indexed definition and an adjective definition read back") {
+    const ir::TermInline indexed{.content   = {ir::TextInline{"contained value"}},
+                                 .role      = ir::TermRole::Definition,
+                                 .index     = "contained value!x",
+                                 .adjective = 0};
+    const auto           trip = round_trip(described({element(
+        ir::ElementKind::Remarks,
+        {ir::BodyParagraph{{text("A "),
+                            ir::TermInline{{ir::TextInline{"type-id"}}, ir::TermRole::Grammar},
+                            text(", the "),
+                            indexed,
+                            text(" and a "),
+                            ir::adjective_definition(ir::TextInline{"contiguous"}, {ir::TextInline{"container"}}),
+                            text(".")}}})}));
+    CHECK(trip.written.text == "\\remarks A \\grammarterm{type-id}, the \\defnx{contained value}{contained value!x} "
+                               "and a\n\\defnadj{contiguous}{container}.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}
+
 TEST_CASE("docblock_writer - a keyword named as one is its prose macro") {
     ir::CodeInline keyword{ir::CodeText{"explicit", {ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}}}};
     const auto     trip = round_trip(

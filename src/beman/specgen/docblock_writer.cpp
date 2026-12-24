@@ -37,11 +37,6 @@ constexpr std::size_t kWidth = 96;
 // `\codeblock` under one, are read as its by being indented past it.
 constexpr std::size_t kStep = 2;
 
-inline constexpr auto kTermMacros =
-    foundation::table<ir::TermRole>(foundation::is<ir::TermRole::Term>("term"sv),
-                                    foundation::is<ir::TermRole::Definition>("defn"sv),
-                                    foundation::is<ir::TermRole::ElementName>("Fundescx"sv));
-
 inline constexpr auto kPhraseMacros =
     foundation::table<ir::Phrase>(foundation::is<ir::Phrase::ImplementationDefined>("impldef"sv),
                                   foundation::is<ir::Phrase::Ntbs>("ntbs"sv),
@@ -130,12 +125,8 @@ struct InlineWriter {
         return v.latex;
     }
     std::string operator()(const ir::TermInline& v) const {
-        return std::format("\\{}{{{}}}",
-                           kTermMacros[v.role],
-                           v.content | std::views::transform([this](const ir::TermPiece& piece) {
-                               return std::visit(*this, piece);
-                           }) | std::views::join |
-                               std::ranges::to<std::string>());
+        return backend::draft_term_with(
+            v, [this](const ir::TermPiece& piece) { return std::visit(*this, piece); });
     }
     std::string operator()(const ir::PhraseInline& v) const {
         return std::format("\\{}{{{}}}", kPhraseMacros[v.phrase], v.index);

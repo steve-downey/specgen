@@ -61,7 +61,10 @@ struct InlineTableRef {
 struct InlineTerm {
     std::string  body; // the words, backticks marking code in them
     ir::TermRole role = ir::TermRole::Term;
-}; // \term{x}, \defn{x}, \Fundescx{X} (issue #355)
+    // The second argument of the two macros that take one: the index entry of
+    // \defnx{words}{index}, and the noun of \defnadj{adjective}{noun}.
+    std::string second = {};
+}; // \term{x}, \defn{x}, \Fundescx{X} (issue #355); \grammarterm{x}, \fmtgrammarterm{x}, \defnx, \defnadj
 struct InlinePhrase {
     ir::Phrase  phrase = ir::Phrase::ImplementationDefined;
     std::string index  = {};

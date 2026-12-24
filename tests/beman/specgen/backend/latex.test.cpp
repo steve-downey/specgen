@@ -999,3 +999,23 @@ TEST_CASE("latex - a range is the draft's macro for its kind, around its bounds"
                        TextInline{"."}}}};
     CHECK(latex::render_to_string(item).contains("In \\range{result - $N$}{a \\& b} and \\countedrange{p}{n}.\n"));
 }
+
+TEST_CASE("latex - a grammar term, an indexed definition and an adjective definition are the draft's macros") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{
+        {TextInline{"A "},
+         TermInline{{TextInline{"type-id"}}, TermRole::Grammar},
+         TextInline{", a "},
+         TermInline{{TextInline{"width"}}, TermRole::FormatGrammar},
+         TextInline{", the "},
+         TermInline{.content = {TextInline{"contained value"}},
+                    .role = TermRole::Definition,
+                    .index = "contained value!\\idxcode{optional}",
+                    .adjective = 0},
+         TextInline{" and a "},
+         adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}}),
+         TextInline{"."}}}};
+    CHECK(latex::render_to_string(item).contains(
+        "A \\grammarterm{type-id}, a \\fmtgrammarterm{width}, the \\defnx{contained value}{contained "
+        "value!\\idxcode{optional}} and a \\defnadj{contiguous}{container}.\n"));
+}

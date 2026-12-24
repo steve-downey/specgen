@@ -100,7 +100,18 @@ inline constexpr auto kLayoutHintNames =
 inline constexpr auto kTermRoleNames =
     foundation::table<TermRole>(foundation::is<TermRole::Term>("term"sv),
                                 foundation::is<TermRole::Definition>("definition"sv),
-                                foundation::is<TermRole::ElementName>("element-name"sv));
+                                foundation::is<TermRole::ElementName>("element-name"sv),
+                                foundation::is<TermRole::Grammar>("grammar"sv),
+                                foundation::is<TermRole::FormatGrammar>("format-grammar"sv),
+                                foundation::is<TermRole::AdjectiveDefinition>("adjective-definition"sv));
+
+inline constexpr auto kTermMacros =
+    foundation::table<TermRole>(foundation::is<TermRole::Term>("term"sv),
+                                foundation::is<TermRole::Definition>("defn"sv),
+                                foundation::is<TermRole::ElementName>("Fundescx"sv),
+                                foundation::is<TermRole::Grammar>("grammarterm"sv),
+                                foundation::is<TermRole::FormatGrammar>("fmtgrammarterm"sv),
+                                foundation::is<TermRole::AdjectiveDefinition>("defnadj"sv));
 
 inline constexpr auto kPhraseNames =
     foundation::table<Phrase>(foundation::is<Phrase::ImplementationDefined>("implementation-defined"sv),
@@ -178,6 +189,37 @@ std::optional<LayoutHintKind> layout_hint_from_name(std::string_view s) {
 
 std::string_view        term_role_name(TermRole r) { return kTermRoleNames[r]; }
 std::optional<TermRole> term_role_from_name(std::string_view s) { return enumerator_named(kTermRoleNames, s); }
+std::string_view        term_macro(TermRole r) { return kTermMacros[r]; }
+std::optional<TermRole> term_from_macro(std::string_view s) {
+    return s == "defnx" ? std::optional{TermRole::Definition} : enumerator_named(kTermMacros, s);
+}
+
+TermInline adjective_definition(TextInline adjective, std::vector<TermPiece> noun) {
+    TermInline term{.content = {}, .role = TermRole::AdjectiveDefinition, .index = {}, .adjective = adjective.text.size()};
+    adjective.text += ' ';
+    // A noun that opens with text continues the adjective's piece.
+    auto rest = std::ranges::subrange(noun);
+    if (!noun.empty() && std::holds_alternative<TextInline>(noun.front())) {
+        append_text(adjective, std::get<TextInline>(noun.front()));
+        rest.advance(1);
+    }
+    term.content.emplace_back(std::move(adjective));
+    term.content.append_range(rest);
+    return term;
+}
+
+std::optional<AdjectiveParts> adjective_parts(const TermInline& term) {
+    if (term.role != TermRole::AdjectiveDefinition || term.content.empty() || term.adjective == 0)
+        return std::nullopt;
+    const auto* first = std::get_if<TextInline>(&term.content.front());
+    if (first == nullptr || term.adjective >= first->text.size() || first->text[term.adjective] != ' ')
+        return std::nullopt;
+    AdjectiveParts parts{text_piece(*first, 0, term.adjective), {}};
+    if (term.adjective + 1 < first->text.size())
+        parts.noun.emplace_back(text_piece(*first, term.adjective + 1, first->text.size()));
+    parts.noun.append_range(term.content | std::views::drop(1));
+    return parts;
+}
 
 std::string_view      phrase_name(Phrase p) { return kPhraseNames[p]; }
 std::optional<Phrase> phrase_from_name(std::string_view s) { return enumerator_named(kPhraseNames, s); }
@@ -546,7 +588,10 @@ struct TypesettingRemover {
     }
     PlainInline operator()(TableRef v) const { return v; }
     PlainInline operator()(RawInline v) const { return v; }
+    // An index entry is not wording, and nor is where an adjective ends.
     PlainInline operator()(TermInline v) const {
+        v.index.clear();
+        v.adjective = 0;
         std::ranges::for_each(v.content, [](TermPiece& piece) {
             if (auto* text = std::get_if<TextInline>(&piece))
                 text->hints.clear();

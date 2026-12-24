@@ -629,7 +629,10 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   the LaTeX backend writes back as the macro), and the range macros
   `\range{a}{b}`, `\crange`, `\brange`, `\orange` and `\countedrange{p}{n}`
   (an `ir::RangeInline`, whose two bounds are read as the draft reads a
-  `\tcode`'s argument, so `$N$` in one is a mathematics span). They are the ones the draft importer reads, into the same
+  `\tcode`'s argument, so `$N$` in one is a mathematics span). The term
+  macros are `\term{x}`, `\defn{x}`, `\Fundescx{X}`, `\grammarterm{x}`,
+  `\fmtgrammarterm{x}`, `\defnx{words}{index}` and `\defnadj{adjective}{noun}`,
+  each a role of `ir::TermInline`. They are the ones the draft importer reads, into the same
   kinds, so authored and inherited text of one sentence are one IR. A macro not
   in that list stays text.
 - `\lib2dtab2[stable.name]{caption}` starts a two-dimensional table on the
