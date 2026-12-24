@@ -140,6 +140,7 @@ std::string_view strip_line_decoration(std::string_view line, bool block) {
 // -------------------------------------------------------------------------
 
 bool not_backtick(char c) { return c != '`'; }
+bool not_dollar(char c) { return c != '$'; }
 
 // A run of plain text up to the next backtick or end of input. `some`
 // requires at least one character, matching the original scan's refusal to
@@ -163,6 +164,13 @@ struct RawRef {
     bool        terminated;
 };
 
+// Mathematics, the text between two dollar signs. A dollar sign that is text
+// is written `\$`.
+struct RawMath {
+    std::string text;
+    bool        terminated;
+};
+
 // One of the draft's prose macros with a braced argument (`macro_prefixes`).
 // `macro` is the command name without the backslash; `body` is the argument.
 struct RawMacro {
@@ -173,7 +181,7 @@ struct RawMacro {
     std::optional<std::string> second = std::nullopt;
 };
 
-using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro>;
+using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro, RawMath>;
 
 // The draft's prose macros the IR has an inline kind for, less `\iref`, which
 // has a parser of its own. They are the ones the draft importer reads, so a
@@ -183,15 +191,16 @@ constexpr std::string_view macro_prefixes[]{
     "\\placeholder{", "\\cv{",           "\\cvqual{",      "\\oldconcept{",     "\\libconcept{", "\\exposconcept{",
     "\\ref{",         "\\tref{",         "\\term{",        "\\defn{",           "\\Fundescx{",   "\\impldef{",
     "\\ntbs{",        "\\ntmbs{",        "\\keyword{",     "\\range{",          "\\crange{",     "\\brange{",
-    "\\orange{",      "\\countedrange{", "\\grammarterm{", "\\fmtgrammarterm{", "\\defnx{",      "\\defnadj{"};
+    "\\orange{",      "\\countedrange{", "\\grammarterm{", "\\fmtgrammarterm{", "\\defnx{",      "\\defnadj{",
+    "\\bigoh{"};
 
 // The macros that take a second argument, directly after the first.
 bool takes_two_arguments(std::string_view macro) {
     return ir::range_from_macro(macro).has_value() || macro == "defnx" || macro == "defnadj";
 }
 
-// Prose text as a docblock writes it, with `\&`, `\%` and `\#` read as the
-// characters they stand for. A bare one is the character already, and the
+// Prose text as a docblock writes it, with `\&`, `\%`, `\#` and `\$` read as
+// the characters they stand for. A bare one is the character already, and the
 // LaTeX backend escapes each again, so either spelling is right in all three
 // backends (issue #352).
 std::string unescape_prose(std::string_view text) {
@@ -200,7 +209,8 @@ std::string unescape_prose(std::string_view text) {
     // substrate generic algorithm: cursor scan that drops the backslash of
     // three control symbols.
     for (std::size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == '\\' && i + 1 < text.size() && (text[i + 1] == '&' || text[i + 1] == '%' || text[i + 1] == '#'))
+        if (text[i] == '\\' && i + 1 < text.size() &&
+            (text[i + 1] == '&' || text[i + 1] == '%' || text[i + 1] == '#' || text[i + 1] == '$'))
             ++i;
         out += text[i];
     }
@@ -217,9 +227,13 @@ auto text_run() {
         const parse::cursor start = cur;
         // substrate generic algorithm: cursor scan to the earliest of two
         // variable-length delimiters; the cursor has no bulk-advance operation.
-        while (!cur.empty() && cur.peek() != '`' && !cur.remaining().starts_with("\\iref{") &&
-               macro_prefix_at(cur.remaining()).empty())
+        while (!cur.empty() && cur.peek() != '`' && cur.peek() != '$' && !cur.remaining().starts_with("\\iref{") &&
+               macro_prefix_at(cur.remaining()).empty()) {
+            // `\$` is a dollar sign, and opens no mathematics.
+            if (cur.remaining().starts_with("\\$"))
+                cur = cur.bump();
             cur = cur.bump();
+        }
         if (cur.position().offset == start.position().offset)
             return std::unexpected(parse::parse_error{cur.position(), "text character"});
         const std::size_t count = cur.position().offset - start.position().offset;
@@ -300,13 +314,22 @@ auto macro_run() {
     }};
 }
 
-// The branches have disjoint starts: a backtick, the full `\iref{`
+auto math_run() {
+    return parse::lift2(
+        parse::sequence_right(parse::char_p('$'), parse::many(parse::satisfy(not_dollar, "mathematics"))),
+        parse::opt(parse::char_p('$')),
+        [](std::vector<char> body, std::optional<char> closing) -> RawInline {
+            return RawMath{chars_to_string(std::move(body)), closing.has_value()};
+        });
+}
+
+// The branches have disjoint starts: a backtick, a dollar sign, the full `\iref{`
 // prefix, or text ending immediately before either delimiter. Each fails
 // without consuming when its start does not match, so this ordered choice
 // never hits the commit-on-consumed-input hazard that rules out alternating
 // over shared-prefix spellings (foundation DIVERGENCES
 // OBS-4). Once a branch matches its delimiter it always succeeds.
-auto inline_segment() { return code_run() | ref_run() | macro_run() | text_run(); }
+auto inline_segment() { return code_run() | math_run() | ref_run() | macro_run() | text_run(); }
 
 // Parse backticked code spans in an assembled paragraph string.
 ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagnostic>& diags) {
@@ -334,6 +357,21 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                                    para.push_back(InlineText{std::move(c.text)});
                            }
                        },
+                       [&](RawMath& m) {
+                           if (!m.terminated) {
+                               diags.push_back(
+                                   {Severity::Error, line, "unterminated $ mathematics; a dollar sign is \\$"});
+                               para.push_back(InlineText{"$" + std::move(m.text)});
+                           } else if (auto read = draft_import::parse_mathematics(m.text)) {
+                               para.push_back(InlineMath{std::move(*read)});
+                           } else {
+                               diags.push_back({Severity::Error,
+                                                line,
+                                                "mathematics holds " +
+                                                    ir::unportable_math_macro(m.text).value_or("nothing") +
+                                                    ", which only the draft's LaTeX can set"});
+                           }
+                       },
                        [&](RawRef& ref) {
                            if (!ref.terminated) {
                                diags.push_back({Severity::Error, line, "unterminated \\iref reference"});
@@ -359,6 +397,15 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                                para.push_back(InlinePhrase{m.macro == "ntbs" ? ir::Phrase::Ntbs : ir::Phrase::Ntmbs});
                            } else if (m.body.empty()) {
                                diags.push_back({Severity::Error, line, "\\" + m.macro + " requires an argument"});
+                           } else if (m.macro == "bigoh") {
+                               if (const auto macro = ir::unportable_math_macro(m.body))
+                                   diags.push_back({Severity::Error,
+                                                    line,
+                                                    "\\bigoh holds " + *macro +
+                                                        ", which only the draft's LaTeX can set"});
+                               else
+                                   para.push_back(InlineMath{
+                                       ir::MathInline{.tex = "\\bigoh{" + std::move(m.body) + "}", .bare = true}});
                            } else if (const auto range = ir::range_from_macro(m.macro)) {
                                auto first = draft_import::parse_code_argument(m.body);
                                auto last  = m.second ? draft_import::parse_code_argument(*m.second) : std::nullopt;

@@ -309,3 +309,12 @@ TEST_CASE("lower - an indexed definition and an adjective definition are terms, 
     CHECK(std::get<ir::TermInline>(text[3]) ==
           ir::adjective_definition(ir::TextInline{"contiguous"}, {ir::TextInline{"container"}}));
 }
+
+TEST_CASE("lower - mathematics is what the draft importer reads of the same text") {
+    auto out = lower_text("//! \\complexity At most $N \\log N$ steps for $i$.\n");
+    REQUIRE(out.descr.elements.size() == 1);
+    const auto& text = std::get<ir::BodyParagraph>(out.descr.elements[0].body.at(0)).text;
+    REQUIRE(text.size() == 5);
+    CHECK(std::get<ir::MathInline>(text[1]) == ir::MathInline{"N \\log N"});
+    CHECK(std::get<ir::CodeInline>(text[3]).mathematics);
+}

@@ -256,6 +256,110 @@ void append_code(CodeText& code, const CodeText& more) {
 
 } // namespace
 
+namespace {
+
+// The control words of mathematics that LaTeX, pandoc and MathJax all set.
+// Sorted, for the binary search.
+constexpr std::string_view kStandardMath[]{
+    "Delta",   "Gamma",    "Lambda",  "Omega",        "Phi",        "Pi",         "Psi",     "Sigma",
+    "Theta",   "Upsilon",  "Xi",      "alpha",        "approx",     "backslash",  "beta",    "bigl",
+    "bigr",    "bmod",     "bot",     "cap",          "cdot",       "cdots",      "chi",     "cup",
+    "delta",   "dotsb",    "dotsc",   "ell",          "epsilon",    "equiv",      "eta",     "exp",
+    "frac",    "gamma",    "ge",      "geq",          "in",         "infty",      "iota",    "kappa",
+    "lambda",  "land",     "lceil",   "ldots",        "le",         "left",       "leq",     "lfloor",
+    "ln",      "lnot",     "log",     "lor",          "mathcal",    "mathit",     "mathrm",  "mathsf",
+    "mathtt",  "max",      "min",     "mod",          "mu",         "ne",         "neq",     "notin",
+    "nu",      "omega",    "operatorname", "phi",     "pi",         "pm",         "prod",    "psi",
+    "qquad",   "quad",     "rceil",   "rfloor",       "rho",        "right",      "rightarrow", "sigma",
+    "sqrt",    "subset",   "subseteq", "sum",         "tau",        "text",       "textit",  "textrm",
+    "texttt",  "theta",    "times",   "to",           "top",        "upsilon",    "varepsilon", "varphi",
+    "xi",      "zeta"};
+static_assert(std::ranges::is_sorted(kStandardMath));
+
+// The draft's own macros a formula may hold, and what each is outside the
+// draft's LaTeX: the opening of a group the macro's argument fills, and what
+// follows the group.
+struct MathRewrite {
+    std::string_view macro;
+    std::string_view opening;
+    std::string_view closing;
+};
+constexpr MathRewrite kMathRewrites[]{{"tcode", "\\mathtt{", "}"},
+                                      {"exposid", "\\mathit{", "}"},
+                                      {"placeholder", "\\mathit{", "}"},
+                                      {"bigoh", "\\mathcal{O}(", ")"}};
+
+const MathRewrite* math_rewrite_of(std::string_view word) {
+    const auto it = std::ranges::find(kMathRewrites, word, &MathRewrite::macro);
+    return it == std::end(kMathRewrites) ? nullptr : &*it;
+}
+
+bool is_math_letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+// The control word at `at`, a backslash: its letters, or nothing for a
+// control symbol (`\,`, `\{`), which every reader of mathematics sets.
+std::string_view math_word_at(std::string_view tex, std::size_t at) {
+    const std::string_view rest = tex.substr(at + 1);
+    return rest.substr(0, static_cast<std::size_t>(std::ranges::find_if_not(rest, is_math_letter) - rest.begin()));
+}
+
+// Where the group that opens at `open`, a brace, closes: its closing brace,
+// or the end of `tex` for one that never does.
+std::size_t math_group_end(std::string_view tex, std::size_t open) {
+    int depth = 0;
+    // substrate generic algorithm: cursor scan: brace-balanced scan that
+    // steps over an escaped brace.
+    for (std::size_t i = open; i < tex.size(); ++i) {
+        if (tex[i] == '\\')
+            ++i;
+        else if (tex[i] == '{')
+            ++depth;
+        else if (tex[i] == '}' && --depth == 0)
+            return i;
+    }
+    return tex.size();
+}
+
+} // namespace
+
+std::optional<std::string> unportable_math_macro(std::string_view tex) {
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
+    for (std::size_t i = tex.find('\\'); i < tex.size(); i = tex.find('\\', i)) {
+        const std::string_view word = math_word_at(tex, i);
+        if (!word.empty() && !std::ranges::binary_search(kStandardMath, word) && math_rewrite_of(word) == nullptr)
+            return '\\' + std::string(word);
+        i += std::max<std::size_t>(word.size(), 1) + 1;
+    }
+    return std::nullopt;
+}
+
+std::string portable_math(std::string_view tex) {
+    std::string out;
+    std::size_t i = 0;
+    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
+    while (i < tex.size()) {
+        const std::size_t slash = tex.find('\\', i);
+        out += tex.substr(i, slash - i);
+        if (slash == std::string_view::npos)
+            break;
+        const std::string_view word    = math_word_at(tex, slash);
+        const std::size_t      after   = slash + 1 + std::max<std::size_t>(word.size(), 1);
+        const MathRewrite*     rewrite = math_rewrite_of(word);
+        if (rewrite == nullptr || after >= tex.size() || tex[after] != '{') {
+            out += tex.substr(slash, std::min(after, tex.size()) - slash);
+            i = after;
+            continue;
+        }
+        // The argument is mathematics in its turn: `\bigoh{\tcode{N}}`.
+        const std::size_t close = math_group_end(tex, after);
+        out += rewrite->opening;
+        out += portable_math(tex.substr(after + 1, close - after - 1));
+        out += rewrite->closing;
+        i = close + 1;
+    }
+    return out;
+}
+
 CodeText range_code(const RangeInline& range) {
     const RangeFrame frame = range_frame(range.kind);
     CodeText         code{std::string(frame.opening), {}};
@@ -607,6 +711,10 @@ struct TypesettingRemover {
         v.bare = false;
         return v;
     }
+    PlainInline operator()(MathInline v) const {
+        v.bare = false;
+        return v;
+    }
     PlainInline operator()(RangeInline v) const {
         v.first = without_typesetting(std::move(v.first));
         v.last  = without_typesetting(std::move(v.last));
@@ -644,6 +752,7 @@ struct Leaves {
     Result operator()(const TableRef& v) const { return {v}; }
     Result operator()(const RawInline& v) const { return {v}; }
     Result operator()(const PhraseInline& v) const { return {v}; }
+    Result operator()(const MathInline& v) const { return {v}; }
     // A range is the code it prints as.
     Result operator()(const RangeInline& v) const { return {CodeInline{range_code(v)}}; }
     // A term's words and code.
@@ -678,6 +787,7 @@ struct LeafText {
     std::string operator()(const TableRef& v) const { return v.stable_name; }
     std::string operator()(const RawInline& v) const { return v.latex; }
     std::string operator()(const PhraseInline& v) const { return std::string(phrase_words(v.phrase)); }
+    std::string operator()(const MathInline& v) const { return v.tex; }
 };
 
 std::string leaves_text(const std::vector<LeafInline>& leaves) {

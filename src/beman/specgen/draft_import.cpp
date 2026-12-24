@@ -803,11 +803,15 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             const std::size_t close = text.find('$', i + 1);
             const std::size_t end   = close == std::string_view::npos ? text.size() : close + 1;
             // Mathematics that reads as code and its subscripts is a code
-            // inline that says so (issue #339); anything else is raw LaTeX.
-            if (auto math = close == std::string_view::npos ? std::nullopt
-                                                            : code_mathematics(text.substr(i + 1, close - i - 1))) {
+            // inline that says so (issue #339); any other that every backend
+            // can set is mathematics; and the rest is raw LaTeX.
+            const std::string_view inner =
+                close == std::string_view::npos ? std::string_view{} : text.substr(i + 1, close - i - 1);
+            if (auto math = close == std::string_view::npos ? std::nullopt : parse_mathematics(inner)) {
                 flush();
-                out.push_back(ir::CodeInline{std::move(*math), true});
+                out.push_back(std::move(*math));
+            } else if (const auto macro = ir::unportable_math_macro(inner)) {
+                raw(text.substr(i, end - i), "mathematics holding " + *macro + " is kept as raw LaTeX");
             } else {
                 raw(text.substr(i, end - i), "mathematics is kept as raw LaTeX");
             }
@@ -992,6 +996,15 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
                                              .index     = name == "defnx" ? second->inner : std::string{},
                                              .adjective = 0});
             i = next;
+        } else if (name == "bigoh" && arg) {
+            // The draft's order-of macro sets its own mathematics.
+            if (const auto macro = ir::unportable_math_macro(arg->inner)) {
+                raw(text.substr(i, arg->next - i), "\\bigoh holding " + *macro + " is kept as raw LaTeX");
+            } else {
+                flush();
+                out.push_back(ir::MathInline{.tex = std::string(text.substr(i, arg->next - i)), .bare = true});
+            }
+            i = arg->next;
         } else if (name == "impldef" && arg) {
             flush();
             out.push_back(ir::PhraseInline{ir::Phrase::ImplementationDefined, arg->inner});
@@ -1982,6 +1995,14 @@ Result Importer::run(std::string_view tex, const Options& options) {
 Result import_sections(std::string_view tex, const Options& options) { return Importer{}.run(tex, options); }
 
 ir::CodeText parse_listing(std::string_view raw) { return Importer{}.parse_code(raw, true); }
+
+std::optional<ir::Inline> parse_mathematics(std::string_view inner) {
+    if (auto code = code_mathematics(inner))
+        return ir::CodeInline{std::move(*code), true};
+    if (inner.empty() || ir::unportable_math_macro(inner))
+        return std::nullopt;
+    return ir::MathInline{.tex = std::string(inner), .bare = false};
+}
 
 std::optional<ir::CodeText> parse_code_argument(std::string_view raw) {
     Importer     importer{};

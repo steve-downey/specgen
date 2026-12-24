@@ -295,6 +295,9 @@ struct PieceRenderer {
     }
     std::string operator()(const ir::PhraseInline& v) const { return std::string(ir::phrase_words(v.phrase)); }
 
+    // Mathematics is pandoc's, the draft's own macros rewritten.
+    std::string operator()(const ir::MathInline& v) const { return '$' + ir::portable_math(v.tex) + '$'; }
+
     // A range is the code it prints as: `[first, last)`. The framework has no
     // macro for one.
     std::string operator()(const ir::RangeInline& v) const { return (*this)(ir::CodeInline{ir::range_code(v)}); }

@@ -64,6 +64,13 @@ ir::CodeText parse_listing(std::string_view raw);
 // for. Nothing when it holds a macro the span vocabulary lacks.
 std::optional<ir::CodeText> parse_code_argument(std::string_view raw);
 
+// Mathematics in running text, the LaTeX between two dollar signs: code and
+// its subscripts where it reads as that (`$i$`, `$\tcode{T}_i$`), which is a
+// code inline that says `mathematics`; any other that every backend can set,
+// which is an `ir::MathInline`; and nothing for the rest, which the importer
+// keeps as raw LaTeX.
+std::optional<ir::Inline> parse_mathematics(std::string_view inner);
+
 // A listing the author typed, read by parse_listing the way the draft's own
 // are, so the two compare token for token: one that has no spans yet and
 // something parse_listing reads, an `@...@` escape or a `\` macro such as a

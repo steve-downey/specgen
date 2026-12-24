@@ -491,6 +491,10 @@ inline std::string draft_term(const ir::TermInline& v) {
     });
 }
 
+// Mathematics in prose as the draft writes it: between dollar signs, or bare
+// for a macro that sets its own.
+inline std::string draft_math(const ir::MathInline& v) { return v.bare ? v.tex : '$' + v.tex + '$'; }
+
 // A range in prose as the draft writes it: its macro, around the two bounds
 // as a \tcode's argument is written. Shared with the org backend for the
 // reason the code inline is.

@@ -474,6 +474,27 @@ A \grammarterm{type-id}, a \fmtgrammarterm{width}, the \defnx{contained value}{c
                             "value}{contained value!\\idxcode{optional}} and a \\defnadj{contiguous}{container}."));
 }
 
+TEST_CASE("draft_import - mathematics every backend can set is mathematics, and the rest stays raw") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+At most $N \log N$ steps for $i$, or \bigoh{\tcode{last - first}}; not $\state{x}{i}$.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    REQUIRE(r.diagnostics.size() == 1);
+    CHECK(has_diag(r, Severity::Warning, "mathematics holding \\state is kept as raw LaTeX"));
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    REQUIRE(para.size() == 9);
+    CHECK(std::get<ir::MathInline>(para.at(1)) == ir::MathInline{"N \\log N"});
+    CHECK(std::get<ir::CodeInline>(para.at(3)).mathematics);
+    CHECK(std::get<ir::MathInline>(para.at(5)) ==
+          ir::MathInline{.tex = "\\bigoh{\\tcode{last - first}}", .bare = true});
+    CHECK(std::get<ir::RawInline>(para.at(7)).latex == "$\\state{x}{i}$");
+
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains(
+        "At most $N \\log N$ steps for $i$, or \\bigoh{\\tcode{last - first}}; not $\\state{x}{i}$."));
+}
+
 TEST_CASE("draft_import - a term and a fixed phrase are inline kinds, and come back as written") {
     // Issue #355, from [expected.bad] and [expected.object.general].
     constexpr std::string_view tex = R"(\rSec3[x]{X}

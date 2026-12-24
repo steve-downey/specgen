@@ -1019,6 +1019,8 @@ backticks too, and each backend writes them in its own form:
 | `\keyword{k}` | a keyword of the language, named as one: code, and `\keyword{k}` again in draft LaTeX |
 | `\range{a}{b}` | the range [a, b); `\crange` is [a, b], `\brange` (a, b], `\orange` (a, b) |
 | `\countedrange{p}{n}` | the range p + [0, n) |
+| `$...$` | mathematics, as LaTeX; a dollar sign that is text is `\$` |
+| `\bigoh{x}` | the order of `x`, with the draft's script O |
 | `\term{x}`, `\defn{x}`, `\Fundescx{X}` | a term, italic; backticks inside mark code |
 | `\grammarterm{x}`, `\fmtgrammarterm{x}` | a nonterminal of the grammar, or of a format string's |
 | `\defnx{words}{index}` | a term defined here and indexed under `index` |
@@ -1874,6 +1876,8 @@ prose:
 | `\Fundescx{X}` | an element named in running text | `*X*` | italic |
 | `\impldef{index}` | "implementation-defined", indexed | the words | the words |
 | `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
+| `$N \log N$` | mathematics | pandoc mathematics, `$N \log N$` | `\(N \log N\)` for MathJax; as written in its LaTeX export |
+| `\bigoh{x}` | the order of `x` | `$\mathcal{O}(x)$` | `\(\mathcal{O}(x)\)`; the macro in its LaTeX export |
 | `\grammarterm{x}`, `\fmtgrammarterm{x}` | a nonterminal | `*x*` | italic |
 | `\defnx{words}{index}`, `\defnadj{adjective}{noun}` | a term defined here | `*words*`, `*adjective noun*` | italic |
 | `\range{a}{b}` and `\crange`, `\brange`, `\orange` | a range, by its kind | `` `[a, b)` `` | code; the macro in its LaTeX export |
