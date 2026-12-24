@@ -413,14 +413,14 @@ namespace std {
 TEST_CASE("draft_import - what the IR has no kind for is kept as raw LaTeX and reported") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum
-A \textbf{thing} costs $O(n)$.
+A \textbf{thing} costs $\cedef n$.
 \begin{tokens}
 foo
 \end{tokens}
 )";
     const auto                 r   = import_sections(tex, Options{{"x"}});
     CHECK(has_diag(r, Severity::Warning, "\\textbf has no IR kind"));
-    CHECK(has_diag(r, Severity::Warning, "mathematics"));
+    CHECK(has_diag(r, Severity::Warning, "mathematics holding \\cedef is kept as raw LaTeX"));
     CHECK(has_diag(r, Severity::Warning, "tokens environment"));
     for (const auto& d : r.diagnostics)
         CHECK(d.section == "x");
