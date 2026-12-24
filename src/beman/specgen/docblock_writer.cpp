@@ -90,8 +90,12 @@ std::string write_code(Sink& sink, const ir::CodeInline& code) {
         return std::format("\\keyword{{{}}}", code.code.text);
     // Code and its subscripts in mathematics, as the draft writes them, which
     // is how a docblock's `$...$` reads them.
+    if (code.mathematics && !code.code.spans.empty())
+        return backend::draft_code_inline(code);
+    // Mathematics with no span to say what in it is mathematics is a shape
+    // the importer does not make, and a docblock has no way to write.
     if (code.mathematics)
-        return backend::draft_code_inline(ir::CodeInline{ir::without_typesetting(code.code), true});
+        sink.finding("mathematics", code.code.text);
     if (code.code.text.contains('`'))
         sink.finding("backtick in inline code", code.code.text);
     // substrate generic algorithm: effect walk: one finding per span the markup cannot carry.

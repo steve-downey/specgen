@@ -1128,14 +1128,14 @@ TEST_CASE("draft_import - a placeholder with a subscript, and code as the subscr
 
 TEST_CASE("draft_import - mathematics in running text that reads as code is a code inline marked as mathematics") {
     // Issue #339: `$\tcode{T}_i$`, a lone variable, a variable and its
-    // subscript, and an ordinal, in running text. Anything else stays raw.
+    // subscript, and an ordinal, in running text. Anything else is
+    // mathematics, where every backend can set it.
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum
 For $\tcode{T}_i$ and each $i$, $r_K$, the $i^\text{th}$ and $\tcode{I}^\text{nd}$ ones in $[0, N)$.
 )";
     const auto                 r   = import_sections(tex, Options{{"x"}});
-    REQUIRE(r.diagnostics.size() == 1);
-    CHECK(r.diagnostics.front().message == "mathematics is kept as raw LaTeX");
+    CHECK(r.diagnostics.empty());
     const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
     const auto  math = [&](std::size_t at) {
         const auto& inline_ = std::get<ir::CodeInline>(para.at(at));
@@ -1150,7 +1150,7 @@ For $\tcode{T}_i$ and each $i$, $r_K$, the $i^\text{th}$ and $\tcode{I}^\text{nd
     CHECK(math(7).spans ==
           std::vector<ir::Span>{{0, 1, ir::SpanKind::MathVariable, "i"}, {1, 3, ir::SpanKind::Ordinal, "th"}});
     CHECK(math(9).text == "Ind");
-    CHECK(std::holds_alternative<ir::RawInline>(para.at(11)));
+    CHECK(std::get<ir::MathInline>(para.at(11)) == ir::MathInline{"[0, N)"});
     const std::string rendered = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
     CHECK(rendered.contains(R"(For $\tcode{T}_i$ and each $i$, $r_K$, the $i^\text{th}$ and $\tcode{I}^\text{nd}$ )"
                             R"(ones in $[0, N)$.)"));

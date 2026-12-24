@@ -370,12 +370,13 @@ TEST_CASE("docblock_writer - what a docblock cannot say is a finding, and is not
         CHECK(constructs(trip.written) == std::vector<std::string>{"span in inline code"});
         CHECK_FALSE(trip.same_given_names);
     }
-    SECTION("mathematics") {
+    SECTION("mathematics that no span marks") {
         const auto trip = round_trip(described({element(
             ir::ElementKind::Complexity,
             {ir::BodyParagraph{{ir::CodeInline{.code = {"N", {}}, .mathematics = true}, text(" steps.")}}})}));
-        // The wording diff reads mathematics and code of one spelling as the
-        // same words, so the finding is all that says the typesetting is lost.
+        // Mathematics with no span is not a shape the importer makes. The
+        // wording diff reads mathematics and code of one spelling as the same
+        // words, so the finding is all that says the typesetting is lost.
         CHECK(constructs(trip.written) == std::vector<std::string>{"mathematics"});
     }
     SECTION("a note in a list item") {
