@@ -271,7 +271,7 @@ header_from_macro(std::string_view macro, std::string_view name, const std::stri
     return std::nullopt;
 }
 
-CodeText header_code(const HeaderInline& v) { return CodeText{.text = '<' + v.name + '>'}; }
+CodeText header_code(const HeaderInline& v) { return CodeText{'<' + v.name + '>', {}}; }
 
 std::string header_macro_text(const HeaderInline& v) {
     if (v.role != HeaderRole::Named || v.ref.empty())
