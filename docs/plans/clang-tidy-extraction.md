@@ -3,7 +3,7 @@
 
 # Plan: the house clang-tidy checks as a project of their own
 
-**Status.** IN PROGRESS. Stages [1](#stage-1--stand-up), [2](#stage-2--package) and [3](#stage-3--specgen-consumes) are done (2026-12-13): [steve-downey/algorithms-check](https://github.com/steve-downey/algorithms-check) builds and tests the checks and is a package, and specgen runs its gates from it. The questions at the end are decided, except which further rules become checks beyond the three chosen in [more-rules](#more-rules).
+**Status.** IN PROGRESS. Stages [1](#stage-1--stand-up), [2](#stage-2--package), [3](#stage-3--specgen-consumes) and [5](#stage-5--second-consumer) are done: [steve-downey/algorithms-check](https://github.com/steve-downey/algorithms-check) builds and tests the checks, is a package, and gates its own sources, and specgen runs its gates from it. [Stage 4](#stage-4--new-checks) has its first new check. The questions at the end are decided, except which further rules become checks beyond the three chosen in [more-rules](#more-rules).
 
 ## Goal
 
@@ -124,12 +124,12 @@ Its gate names, ctest names and findings must come out the same: the check is th
 `docs/CODING_RULES.md`, `docs/building.md` and `AGENTS.md` follow.
 This ships nothing new. `vendor/algorithms-check` joins the paths `tools/release/check-version.sh` exempts ([version-exemption](#version-exemption)); the edit to the top-level `CMakeLists.txt` is not exempt, so the stage still takes a patch bump.
 
-**Status.** DONE (2026-12-13), pending merge.
+**Status.** DONE (2026-12-16), merged as specgen #563.
 specgen takes algorithms-check as a squashed subtree at `vendor/algorithms-check` and deletes its own copy in `tools/tidy/` and `tests/tidy/`; `tools/tidy/` keeps only the marker baseline.
 The gates cover the same 150 TUs with the same three checks, and every ctest case keeps its name except `style.tidy-plugin-loads`, now `style.plugin-loads`.
 A planted raw loop and raw switch gave the same messages as before; `.clang-tidy` sets the switch check's remedy to `foundation::table` or `foundation::match`.
 The baseline lost one `cursor scan` marker, the one in the deleted plugin source.
-The plugin's own sources are no longer under specgen's gates, and algorithms-check does not yet gate itself.
+The plugin's own sources left specgen's gates with it; algorithms-check now gates them itself ([self-gating](#self-gating)).
 
 ### Stage 4 — new-checks
 
@@ -143,12 +143,23 @@ The checks the loop-expression review ruled for, written in the new project with
 These replace specgen's [loop-expression-review](loop-expression-review.md) stage 4 for the three index and `for_each` checks, which are written here and not in specgen ([order](#order)); the marker-kind check and its baseline landed in specgen first and move in stage 3.
 Three more come from [more-rules](#more-rules): output discipline, visitation, and the stop-on-first-error loop.
 Which other rules in `docs/CODING_RULES.md` deserve a check is [more-rules](#more-rules).
+The stage opens with [self-gating](#self-gating), and the first new check is the link walk ([check-order](#check-order)).
+
+**Status.** IN PROGRESS.
+On 2026-12-18 algorithms-check began gating its own sources (algorithms-check #5), and its census report stopped describing specgen: it now opens with a line naming its target, or with a project's `CENSUS_PREAMBLE` (#6).
+`algorithms-no-raw-link-walk` landed the same day (#7).
+It reports a loop that tests a pointer against null and assigns it a node reached from itself, marked or not, unless the marker's kind is `implements`.
+Over specgen's 150 style TUs it finds nothing: the one chain loop is the body of `foundation::linked`, marked `implements linked`, and the check reports it once that marker is removed.
+specgen turns it on when it next pulls the subtree.
 
 ### Stage 5 — second-consumer
 
 Turn the package on in one other project, to find what specgen's layout hid.
 The obvious candidates are the repositories derived from `steve-downey/example`, which share a layout, or `transpose`, which shares the doctrine's origins.
 A doctrine that one project follows is a style; this stage is what makes it portable.
+
+**Status.** DONE (2026-12-18), with algorithms-check itself as the second project ([second-consumer](#second-consumer)).
+Its own sources are in the `src/smd/` layout, not specgen's `include/beman/`, and its gates are the package's own function, called the way a project calls it.
 
 ## Questions
 
@@ -225,4 +236,28 @@ A doctrine that one project follows is a style; this stage is what makes it port
 **Status.** DECIDED.
 **Decision.** The marker-kind check and its baseline landed in specgen first (#560) and move with the rest in [stage 3](#stage-3--specgen-consumes). The three remaining loop checks, a capturing `void` `for_each`, an `iota` used only as a subscript, and a neighbour subscript, are written once, in the new project.
 **Why.** Nothing is written twice, and specgen's stage 5 rewrites can go ahead meanwhile, so each check meets a tree already at zero findings.
+**Decided by.** The user.
+
+### self-gating
+
+**Question.** What comes first in [stage 4](#stage-4--new-checks): the new checks, or algorithms-check holding its own sources to the checks it ships?
+**Status.** DECIDED.
+**Decision.** Self-gating first. When algorithms-check is the top-level project it calls its own style gates over the plugin's sources, with every check it ships and `misc-include-cleaner`; a project that takes the package leaves those sources out of its own scope.
+**Why.** Since [stage 3](#stage-3--specgen-consumes) nothing checked the plugin's sources, and every new check would otherwise land in a tree its own rules had never read.
+**Decided by.** The user.
+
+### check-order
+
+**Question.** Which of the [stage 4](#stage-4--new-checks) checks is written first?
+**Status.** DECIDED.
+**Decision.** The walk along a `next` link, `algorithms-no-raw-link-walk`.
+**Why.** specgen's exemplars had already rewritten its chain walks to `foundation::linked`, so the check could meet a tree at zero findings and be turned on at once; the index and `for_each` checks wait on rewrites.
+**Decided by.** The user.
+
+### second-consumer
+
+**Question.** Which project is the second to take the package in [stage 5](#stage-5--second-consumer)?
+**Status.** DECIDED.
+**Decision.** algorithms-check itself, through [self-gating](#self-gating).
+**Why.** It is the cheapest, and its layout differs from specgen's. It is also the weakest test, being the package's own repository, so a further project can still follow.
 **Decided by.** The user.
