@@ -11,7 +11,6 @@
 #include <beman/specgen/foundation/fold_left_short.hpp>
 
 #include <algorithm>
-#include <cstdio>
 #include <expected>
 #include <format>
 #include <optional>

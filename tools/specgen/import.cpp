@@ -8,14 +8,13 @@
 
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/draft_import.hpp>
-#include <beman/specgen/ir.hpp>
 #include <beman/specgen/ir_json.hpp>
 
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <ios>
 #include <print>
-#include <ranges>
 #include <string>
 #include <utility>
 #include <vector>

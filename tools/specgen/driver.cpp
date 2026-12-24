@@ -5,10 +5,18 @@
 
 #include "driver.hpp"
 
+#include <cstdio>
+#include <expected>
+#include <format>
 #include <fstream>
+#include <ios>
 #include <iostream>
+#include <optional>
 #include <print>
 #include <sstream>
+#include <string>
+#include <string_view>
+#include <utility>
 
 namespace beman::specgen::driver {
 

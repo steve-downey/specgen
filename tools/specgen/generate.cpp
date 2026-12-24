@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <ios>
 #include <optional>
 #include <print>
 #include <ranges>

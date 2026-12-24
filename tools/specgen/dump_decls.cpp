@@ -8,14 +8,12 @@
 
 #include <beman/specgen/frontend/build_failure.hpp>
 #include <beman/specgen/frontend/compile_args.hpp>
-#include <beman/specgen/frontend/build_document.hpp>
 #include <beman/specgen/frontend/interleave.hpp>
 
 #include <algorithm>
 #include <cstdio>
 #include <expected>
 #include <print>
-#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
