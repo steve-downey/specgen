@@ -1969,7 +1969,8 @@ The build assembles the tool from these components, each following the shared CM
   split_inline's walks.
 - **Driver** — `tools/specgen/`. `main.cpp` is the table of commands, and each
   command is a file beside it (`generate.cpp`, `render.cpp`, `import.cpp`,
-  `dump_decls.cpp`); `wording.cpp` is the pipeline `generate` and `render`
+  `dump_decls.cpp`, and `header.cpp`, a group with a table of its own: the
+  commands that rewrite a header, of which `split` is the first); `wording.cpp` is the pipeline `generate` and `render`
   share, and `driver.cpp` the usage text. The §2 CLI: `generate` (`--emit-ir` or the
   single-pass render), `render` (`--from-ir`), the wording options both share
   (`--backend`, `--validate`, `--split`/`--root`, `--paper`, `--depfile`/`--dep-target`,
@@ -1980,9 +1981,11 @@ The build assembles the tool from these components, each following the shared CM
   empty document when the revision lacks it, noted on stderr), is diffed after validation and
   before rendering, implies `--paper` and replaces its mechanism, and with `--emit-ir` makes
   the emitted IR the marked document. A run takes one kind of baseline.
-- **split_inline** — `include/beman/specgen/split_inline/{edits,rewrite}.hpp`,
-  `src/beman/specgen/split_inline/{edits,rewrite}.cpp` (its own library, on the front end),
-  `tools/split_inline/main.cpp`, cases under `tests/split_inline/`
+- **split_inline** — `include/beman/specgen/split_inline/{command,edits,rewrite}.hpp`,
+  `src/beman/specgen/split_inline/{command,edits,rewrite}.cpp` (its own library, on the front end),
+  reached as `specgen header split` (`tools/specgen/header.cpp`) and, for one more release, as
+  `tools/split_inline/main.cpp`: one `run_command`, two names; cases under `tests/split_inline/`,
+  each run against both
   ([plans/split-inline.md](plans/split-inline.md)). `rewrite` is the planner, which reads the
   AST and answers with a list of byte-range edits; `edits` is that list and its application,
   which reach no Clang. Each has its component tests under

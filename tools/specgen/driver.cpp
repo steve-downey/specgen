@@ -33,6 +33,8 @@ commands:
   generate    render a C++ header to wording fragments
   import      read subclauses of the working draft's LaTeX into IR JSON
   dump-decls  print a header's decl/comment interleave (debug)
+  header      rewrite a header; `header split --help` describes the one
+              command of the group
 
 import options:
   <file.tex>                the draft source file holding the subclauses
@@ -239,6 +241,12 @@ render options:
   --dep-target <name>       name this target in the dependency fragment
                              instead of the files actually written; repeats
                              (--depfile only)
+
+header commands:
+  split <header> [options]  move the in-class member function definitions of
+                             <header> out of line; the only commands that
+                             write a header are in this group, and none of
+                             them reads markup into wording
 
 general:
   -h, --help                show this message

@@ -56,6 +56,7 @@ constexpr Command kCommands[]{
     {"generate", driver::generate_command},
     {"import", driver::import_command},
     {"dump-decls", driver::dump_decls_command},
+    {"header", driver::header_command},
 };
 
 } // namespace
