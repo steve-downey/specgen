@@ -897,13 +897,12 @@ TEST_CASE("ir_json - a range round-trips, its kind by name and its bounds as cod
 
 TEST_CASE("ir_json - a definition's index entry and an adjective definition round-trip") {
     SpecItem item;
-    item.descr.leading = {BodyParagraph{
-        {TermInline{.content = {TextInline{"contained value"}},
-                    .role = TermRole::Definition,
-                    .index = "contained value!\\idxcode{optional}",
-                    .adjective = 0},
-         adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}}),
-         TermInline{{TextInline{"type-id"}}, TermRole::Grammar}}}};
+    item.descr.leading = {BodyParagraph{{TermInline{.content   = {TextInline{"contained value"}},
+                                                    .role      = TermRole::Definition,
+                                                    .index     = "contained value!\\idxcode{optional}",
+                                                    .adjective = 0},
+                                         adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}}),
+                                         TermInline{{TextInline{"type-id"}}, TermRole::Grammar}}}};
     Document doc;
     doc.nodes.push_back(item);
     const std::string json = emit_json(doc);

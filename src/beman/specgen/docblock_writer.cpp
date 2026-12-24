@@ -125,8 +125,7 @@ struct InlineWriter {
         return v.latex;
     }
     std::string operator()(const ir::TermInline& v) const {
-        return backend::draft_term_with(
-            v, [this](const ir::TermPiece& piece) { return std::visit(*this, piece); });
+        return backend::draft_term_with(v, [this](const ir::TermPiece& piece) { return std::visit(*this, piece); });
     }
     std::string operator()(const ir::PhraseInline& v) const {
         return std::format("\\{}{{{}}}", kPhraseMacros[v.phrase], v.index);

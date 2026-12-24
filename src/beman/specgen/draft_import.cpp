@@ -977,7 +977,8 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             auto              words  = pieces(arg->inner);
             auto              noun   = name == "defnadj" && second ? pieces(second->inner) : std::nullopt;
             // An adjective is plain words: one piece of text.
-            const bool adjective = words && words->size() == 1 && std::holds_alternative<ir::TextInline>(words->front());
+            const bool adjective =
+                words && words->size() == 1 && std::holds_alternative<ir::TextInline>(words->front());
             if (two && !second)
                 raw(text.substr(i, next - i), "\\" + name + " lacks its second argument, and is kept as raw LaTeX");
             else if (!words || (name == "defnadj" && (!noun || !adjective)))

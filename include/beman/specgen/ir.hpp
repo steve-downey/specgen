@@ -497,8 +497,8 @@ struct AdjectiveParts {
     std::vector<TermPiece> noun;
 };
 std::optional<AdjectiveParts> adjective_parts(const TermInline&);
-std::string_view        phrase_name(Phrase); // "implementation-defined", "ntbs", "ntmbs"
-std::optional<Phrase>   phrase_from_name(std::string_view);
+std::string_view              phrase_name(Phrase); // "implementation-defined", "ntbs", "ntmbs"
+std::optional<Phrase>         phrase_from_name(std::string_view);
 // The words a phrase prints, for a backend that does not write the draft's
 // macro: "implementation-defined", "NTBS", "NTMBS".
 std::string_view phrase_words(Phrase);

@@ -195,7 +195,8 @@ std::optional<TermRole> term_from_macro(std::string_view s) {
 }
 
 TermInline adjective_definition(TextInline adjective, std::vector<TermPiece> noun) {
-    TermInline term{.content = {}, .role = TermRole::AdjectiveDefinition, .index = {}, .adjective = adjective.text.size()};
+    TermInline term{
+        .content = {}, .role = TermRole::AdjectiveDefinition, .index = {}, .adjective = adjective.text.size()};
     adjective.text += ' ';
     // A noun that opens with text continues the adjective's piece.
     auto rest = std::ranges::subrange(noun);
