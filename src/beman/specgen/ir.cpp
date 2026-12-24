@@ -271,6 +271,8 @@ header_from_macro(std::string_view macro, std::string_view name, const std::stri
     return std::nullopt;
 }
 
+CodeText header_code(const HeaderInline& v) { return CodeText{.text = '<' + v.name + '>'}; }
+
 std::string header_macro_text(const HeaderInline& v) {
     if (v.role != HeaderRole::Named || v.ref.empty())
         return "\\" + std::string(kHeaderMacros[v.role]) + '{' + v.name + '}';
@@ -792,7 +794,7 @@ struct Leaves {
     Result operator()(const MathInline& v) const { return {v}; }
     // A header is the code it prints as, and the reference after it.
     Result operator()(const HeaderInline& v) const {
-        Result leaves{CodeInline{CodeText{'<' + v.name + '>'}}};
+        Result leaves{CodeInline{header_code(v)}};
         if (!v.ref.empty())
             leaves.push_back(RefInline{v.ref});
         return leaves;

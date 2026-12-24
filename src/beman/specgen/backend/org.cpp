@@ -398,7 +398,7 @@ struct PieceRenderer {
     // A header is its name in the code font, and the reference the draft
     // prints after it for the forms that link to the header's synopsis.
     std::string operator()(const ir::HeaderInline& v) const {
-        const std::string code = (*this)(ir::CodeInline{ir::CodeText{'<' + v.name + '>'}});
+        const std::string code = (*this)(ir::CodeInline{ir::header_code(v)});
         return v.ref.empty() ? code : code + ' ' + (*this)(ir::RefInline{v.ref});
     }
 
