@@ -15,6 +15,7 @@ if(BEMAN_SPECGEN_USE_MODULES)
                     diagnostic.hpp
                     diff.hpp
                     docblock.hpp
+                    docblock_writer.hpp
                     document_build.hpp
                     foundation/after_last.hpp
                     foundation/enumeration.hpp
@@ -49,6 +50,7 @@ else()
                     diagnostic.hpp
                     diff.hpp
                     docblock.hpp
+                    docblock_writer.hpp
                     document_build.hpp
                     foundation/after_last.hpp
                     foundation/enumeration.hpp

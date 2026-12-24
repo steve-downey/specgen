@@ -1,0 +1,370 @@
+// tests/beman/specgen/docblock_writer.test.cpp                     -*-C++-*-
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+#include <beman/specgen/docblock_writer.hpp>
+#include <beman/specgen/docblock_writer.hpp> // Re-inclusion verification
+
+#include <beman/specgen/draft_import.hpp>
+#include <beman/specgen/foundation/overloaded.hpp>
+#include <beman/specgen/ir.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <fstream>
+#include <iterator>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using namespace beman::specgen;
+using docblock_writer::Finding;
+using docblock_writer::round_trip;
+using docblock_writer::write_description;
+
+namespace {
+
+ir::Inline text(std::string_view words) { return ir::TextInline{std::string(words)}; }
+ir::Inline code(std::string_view tokens) { return ir::CodeInline{ir::CodeText{std::string(tokens), {}}}; }
+
+ir::DescriptionElement element(ir::ElementKind kind, ir::DescriptionBody body) {
+    return ir::DescriptionElement{.kind = kind, .body = std::move(body)};
+}
+
+ir::ItemDescr described(std::vector<ir::DescriptionElement> elements, ir::DescriptionBody leading = {}) {
+    return ir::ItemDescr{.elements = std::move(elements), .leading = std::move(leading)};
+}
+
+std::vector<std::string> constructs(const docblock_writer::Written& written) {
+    std::vector<std::string> out;
+    std::ranges::transform(written.findings, std::back_inserter(out), &Finding::construct);
+    return out;
+}
+
+std::string slice(std::string_view name) {
+    std::ifstream in(std::string(BEMAN_SPECGEN_CORPUS_DIR) + "/standard-slices/" + std::string(name),
+                     std::ios::binary);
+    REQUIRE(in);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+void collect(const std::vector<ir::Node>& nodes, std::vector<ir::ItemDescr>& out) {
+    for (const ir::Node& node : nodes)
+        std::visit(foundation::overloaded{[&](const ir::Section& s) { collect(s.children, out); },
+                                          [&](const ir::SpecItem& item) { out.push_back(item.descr); },
+                                          [](const ir::Synopsis&) {},
+                                          [](const ir::FreeParagraph&) {}},
+                   node);
+}
+
+std::vector<ir::ItemDescr> descriptions_of(std::string_view file, std::string_view section) {
+    const auto imported = draft_import::import_sections(slice(file), {.sections = {std::string(section)}});
+    std::vector<ir::ItemDescr> out;
+    collect(imported.document.nodes, out);
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("docblock_writer - an element is its tag and its prose") {
+    const auto written = write_description(described(
+        {element(ir::ElementKind::Ensures, {ir::BodyParagraph{{code("*this"), text(" does not contain a value.")}}}),
+         element(ir::ElementKind::Returns, {ir::BodyParagraph{{code("*this"), text(".")}}})}));
+    CHECK(written.text == "\\ensures `*this` does not contain a value.\n"
+                          "\\returns `*this`.");
+    CHECK(written.findings.empty());
+}
+
+TEST_CASE("docblock_writer - a description that says nothing is no markup") {
+    CHECK(write_description({}).text.empty());
+    CHECK(docblock_writer::decorate({}).empty());
+    CHECK(round_trip({}).same);
+}
+
+TEST_CASE("docblock_writer - decorate writes the lines of a header") {
+    CHECK(docblock_writer::decorate("\\effects A.\n\nB.", "    ") == "    //! \\effects A.\n"
+                                                                     "    //!\n"
+                                                                     "    //! B.\n");
+}
+
+TEST_CASE("docblock_writer - leading paragraphs come before the first tag") {
+    const auto descr = described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{text("Does it.")}}})},
+                                 {ir::BodyParagraph{{text("Let "), code("x"), text(" be a value.")}}});
+    const auto trip  = round_trip(descr);
+    CHECK(trip.written.text == "Let `x` be a value.\n"
+                               "\\effects Does it.");
+    CHECK(trip.same);
+}
+
+TEST_CASE("docblock_writer - the prose macros the grammar reads are written as it reads them") {
+    const ir::Paragraph prose{
+        text("See "),
+        ir::RefInline{.stable_name = "optional.ctor"},
+        text(" and "),
+        ir::RefInline{.stable_name = "res.on.arguments", .bare = true},
+        text(", "),
+        ir::TableRef{"tab:x"},
+        text(", "),
+        ir::ConceptRef{.name = "copyable"},
+        text(", "),
+        ir::ConceptRef{.name = "boolean-testable", .exposition = true},
+        text(", "),
+        ir::OldConceptRef{"Cpp17Destructible"},
+        text(", "),
+        ir::PlaceholderInline{.text = "cv"},
+        text(" "),
+        ir::PlaceholderInline{.text = "T"},
+        text(", "),
+        ir::PlaceholderInline{.text = "cv1", .cv_qualifier = true},
+        text(", an "),
+        ir::PhraseInline{ir::Phrase::Ntbs},
+        text(", "),
+        ir::PhraseInline{ir::Phrase::ImplementationDefined, "type of x"},
+        text(", and a "),
+        ir::TermInline{{ir::TextInline{"target object of "}, ir::CodeInline{{"f", {}}}}, ir::TermRole::Definition},
+        text(".")};
+    const auto trip = round_trip(described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{prose}})}));
+    // Whatever lines it is broken over: the reader joins them with a space.
+    std::string one_line = trip.written.text;
+    std::ranges::replace(one_line, '\n', ' ');
+    CHECK(one_line == "\\remarks See \\iref{optional.ctor} and \\ref{res.on.arguments}, \\tref{tab:x}, "
+                      "\\libconcept{copyable}, \\exposconcept{boolean-testable}, \\oldconcept{Cpp17Destructible}, "
+                      "\\cv{} \\placeholder{T}, \\cvqual{cv1}, an \\ntbs{}, \\impldef{type of x}, and a "
+                      "\\defn{target object of `f`}.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}
+
+TEST_CASE("docblock_writer - a long paragraph is broken where the reader joins it") {
+    std::string words;
+    for (int i = 0; i < 60; ++i)
+        words += "word ";
+    words += "end.";
+    const auto trip = round_trip(described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{text(words)}}})}));
+    CHECK(std::ranges::count(trip.written.text, '\n') >= 2);
+    CHECK(std::ranges::all_of(trip.written.text | std::views::split('\n'),
+                              [](auto&& line) { return std::ranges::distance(line) <= 96; }));
+    CHECK(trip.same);
+}
+
+TEST_CASE("docblock_writer - blank lines say where a numbered paragraph begins") {
+    // Two paragraphs; a list that continues the second; prose that goes on with
+    // that paragraph after the list; a third numbered paragraph; a code block
+    // that opens a fourth.
+    const auto descr =
+        described({element(ir::ElementKind::Effects,
+                           {ir::BodyParagraph{{text("First.")}},
+                            ir::BodyParagraph{{text("Second:")}},
+                            ir::Itemize{.items = {ir::ListItem{{text("one, and")}}, ir::ListItem{{text("two.")}}}},
+                            ir::BodyParagraph{.text = {text("Then more.")}, .continuation = true},
+                            ir::BodyParagraph{{text("Third.")}},
+                            ir::AuthoredCode{.code = {"int x = 0;", {}}, .opens_paragraph = true},
+                            ir::BodyParagraph{.text = {text("And on.")}, .continuation = true}})});
+    const auto trip = round_trip(descr);
+    CHECK(trip.written.text == "\\effects First.\n"
+                               "\n"
+                               "Second:\n"
+                               "\\item one, and\n"
+                               "\\item two.\n"
+                               "\n"
+                               "Then more.\n"
+                               "\n"
+                               "Third.\n"
+                               "\n"
+                               "\n"
+                               "\\codeblock\n"
+                               "int x = 0;\n"
+                               "\\endcodeblock\n"
+                               "And on.");
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    // Not only as the diff reads it: the blocks and their flags come back.
+    REQUIRE(trip.read.elements.size() == 1);
+    CHECK(trip.read.elements.front().body == descr.elements.front().body);
+}
+
+TEST_CASE("docblock_writer - a list in an item and code under an item are indented past it") {
+    ir::ListItem outer{{text("If so, equivalent to:")}, {ir::AuthoredCode{{"a();\n\nb();", {}}}}};
+    ir::ListItem holder{
+        {text("Otherwise:")},
+        {ir::Itemize{.items = {ir::ListItem{{text("inner one;")}}, ir::ListItem{{text("inner two.")}}}}}};
+    const auto descr =
+        described({element(ir::ElementKind::Effects, {ir::Itemize{.items = {outer, holder, {text("Last.")}}}})});
+    const auto trip = round_trip(descr);
+    CHECK(trip.written.text == "\\effects\n"
+                               "\\item If so, equivalent to:\n"
+                               "  \\codeblock\n"
+                               "  a();\n"
+                               "\n"
+                               "  b();\n"
+                               "  \\endcodeblock\n"
+                               "\\item Otherwise:\n"
+                               "  \\item inner one;\n"
+                               "  \\item inner two.\n"
+                               "\\item Last.");
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    REQUIRE(trip.read.elements.size() == 1);
+    CHECK(trip.read.elements.front().body == descr.elements.front().body);
+}
+
+TEST_CASE("docblock_writer - Equivalent to is its sentence and a code block") {
+    ir::CodeText body{"return val;", {ir::Span{7, 10, ir::SpanKind::ExposId, "val"}}};
+    const auto   trip = round_trip(described({element(ir::ElementKind::Effects, {ir::EquivalentTo{body}})}));
+    CHECK(trip.written.text == "\\effects Equivalent to:\n"
+                               "\\codeblock\n"
+                               "return @\\exposid{val}@;\n"
+                               "\\endcodeblock");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.same);
+}
+
+TEST_CASE("docblock_writer - notes, examples and tables") {
+    ir::Table2D table{.stable_name = "tab:x",
+                      .caption     = {text("Meanings")},
+                      .column1     = {text("True")},
+                      .column2     = {text("False")},
+                      .rows        = {ir::Table2DRow{{code("a")}, {text("yes")}, {text("no")}}}};
+    ir::Table1D flat{.stable_name = "tab:y",
+                     .caption     = {text("Constants")},
+                     .column1     = {text("Constant")},
+                     .column2     = {text("Meaning")},
+                     .rows        = {ir::Table1DRow{{code("none")}, {text("Nothing.")}}}};
+    const auto  descr =
+        described({element(ir::ElementKind::Remarks,
+                           {ir::BodyParagraph{{text("As follows.")}},
+                            ir::Note{.body = {ir::BodyParagraph{{text("A note.")}},
+                                              ir::Itemize{.items = {ir::ListItem{{text("with an item.")}}}}}},
+                            table,
+                            flat,
+                            ir::Example{.body = {ir::AuthoredCode{{"f();", {}}}}, .opens_paragraph = true}})});
+    const auto trip = round_trip(descr);
+    CHECK(trip.written.text == "\\remarks As follows.\n"
+                               "\\note A note.\n"
+                               "\\item with an item.\n"
+                               "\\endnote\n"
+                               "\\lib2dtab2[tab:x]{Meanings}\n"
+                               "\\column True\n"
+                               "\\column False\n"
+                               "\\row `a`\n"
+                               "\\cell yes\n"
+                               "\\cell no\n"
+                               "\\endlib2dtab2\n"
+                               "\\libtab2[tab:y]{Constants}\n"
+                               "\\column Constant\n"
+                               "\\column Meaning\n"
+                               "\\row `none`\n"
+                               "\\cell Nothing.\n"
+                               "\\endlibtab2\n"
+                               "\n"
+                               "\n"
+                               "\\example\n"
+                               "\\codeblock\n"
+                               "f();\n"
+                               "\\endcodeblock\n"
+                               "\\endexample");
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    REQUIRE(trip.read.elements.size() == 1);
+    CHECK(trip.read.elements.front().body == descr.elements.front().body);
+}
+
+TEST_CASE("docblock_writer - an exposition-only name in a code inline is the front end's to mark") {
+    ir::CodeInline named{ir::CodeText{"val.reset()", {ir::Span{0, 3, ir::SpanKind::ExposId, "val"}}}};
+    const auto     trip = round_trip(described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{named}}})}));
+    CHECK(trip.written.text == "\\effects `val.reset()`");
+    CHECK(trip.written.findings == std::vector{Finding{"exposition-only name in inline code", "val"}});
+    CHECK_FALSE(trip.same);
+    CHECK(trip.same_given_names);
+}
+
+TEST_CASE("docblock_writer - what a docblock cannot say is a finding, and is not the same wording") {
+    SECTION("raw LaTeX") {
+        const auto trip = round_trip(described(
+            {element(ir::ElementKind::Returns, {ir::BodyParagraph{{ir::RawInline{"\\range{first}{last}"}}}})}));
+        CHECK(constructs(trip.written) == std::vector<std::string>{"raw LaTeX"});
+        CHECK_FALSE(trip.same_given_names);
+    }
+    SECTION("a footnote") {
+        const auto trip = round_trip(described({element(
+            ir::ElementKind::Remarks,
+            {ir::BodyParagraph{{text("Text"), ir::FootnoteInline{{ir::TextInline{"Aside."}}}, text(".")}}})}));
+        CHECK(constructs(trip.written) == std::vector<std::string>{"footnote"});
+        CHECK_FALSE(trip.same_given_names);
+    }
+    SECTION("a span other than an exposition-only name in a code inline") {
+        ir::CodeInline spanned{ir::CodeText{"T", {ir::Span{0, 1, ir::SpanKind::Placeholder, "T"}}}};
+        const auto     trip =
+            round_trip(described({element(ir::ElementKind::Returns, {ir::BodyParagraph{{spanned, text(".")}}})}));
+        CHECK(constructs(trip.written) == std::vector<std::string>{"span in inline code"});
+        CHECK_FALSE(trip.same_given_names);
+    }
+    SECTION("mathematics") {
+        const auto trip = round_trip(described({element(
+            ir::ElementKind::Complexity,
+            {ir::BodyParagraph{{ir::CodeInline{.code = {"N", {}}, .mathematics = true}, text(" steps.")}}})}));
+        // The wording diff reads mathematics and code of one spelling as the
+        // same words, so the finding is all that says the typesetting is lost.
+        CHECK(constructs(trip.written) == std::vector<std::string>{"mathematics"});
+    }
+    SECTION("a note in a list item") {
+        ir::ListItem item{{text("An item.")}, {ir::Note{.body = {ir::BodyParagraph{{text("Aside.")}}}}}};
+        const auto   trip = round_trip(described({element(ir::ElementKind::Effects, {ir::Itemize{.items = {item}}})}));
+        CHECK(trip.written.findings == std::vector{Finding{"list item holds a block", "note"}});
+        CHECK_FALSE(trip.same_given_names);
+    }
+    SECTION("a paragraph that continues a paragraph") {
+        const auto written = write_description(described({element(
+            ir::ElementKind::Effects,
+            {ir::BodyParagraph{{text("One.")}}, ir::BodyParagraph{.text = {text("Two.")}, .continuation = true}})}));
+        CHECK(constructs(written) == std::vector<std::string>{"paragraph continues a paragraph"});
+    }
+    SECTION("a backtick in prose") {
+        const auto trip = round_trip(
+            described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{{text("The ``as if'' rule.")}}})}));
+        CHECK(constructs(trip.written) == std::vector<std::string>{"backtick in prose"});
+        CHECK_FALSE(trip.same_given_names);
+    }
+}
+
+TEST_CASE("docblock_writer - the draft slices read back as the wording the draft has, or say why not") {
+    struct Slice {
+        std::string_view file;
+        std::string_view section;
+        std::size_t      same; // of its descriptions, how many read back the same
+        std::size_t      all;
+    };
+    // The slices that fall short hold what the census counts (docs/plans/spectidy-specread.md):
+    // mathematics and its variables in [bit.cast], a placeholder inside a code
+    // inline in [func.wrap.ref], and raw LaTeX the importer has no kind for,
+    // `\keyword` and `\range`, in [optional.ctor] and [vector.data].
+    for (const Slice& slice : {Slice{"bit.cast.slice", "bit.cast", 0, 1},
+                               Slice{"expected.object.assign.slice", "expected.object.assign", 7, 7},
+                               Slice{"expected.object.swap.slice", "expected.object.swap", 1, 2},
+                               Slice{"func.wrap.move.slice", "func.wrap.move", 17, 17},
+                               Slice{"func.wrap.ref.slice", "func.wrap.ref", 6, 14},
+                               Slice{"optional.assign.slice", "optional.assign", 8, 8},
+                               Slice{"optional.ctor.slice", "optional.ctor", 6, 9},
+                               Slice{"vector.data.slice", "vector.data", 0, 1}}) {
+        const auto  descriptions = descriptions_of(slice.file, slice.section);
+        std::size_t same         = 0;
+        for (const ir::ItemDescr& descr : descriptions) {
+            const auto trip = round_trip(descr);
+            INFO(slice.file << "\n" << trip.written.text);
+            same += trip.same_given_names ? 1 : 0;
+            // Nothing is lost without a finding: a description that does not
+            // read back holds something the writer named.
+            CHECK((trip.same_given_names || std::ranges::any_of(trip.written.findings, [](const Finding& finding) {
+                       return finding.construct != "exposition-only name in inline code";
+                   })));
+        }
+        INFO(slice.file);
+        CHECK(same == slice.same);
+        CHECK(descriptions.size() == slice.all);
+    }
+}

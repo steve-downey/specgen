@@ -22,6 +22,7 @@ export {
 #include <beman/specgen/diff.hpp>
 #include <beman/specgen/diff/sequence.hpp>
 #include <beman/specgen/docblock.hpp>
+#include <beman/specgen/docblock_writer.hpp>
 #include <beman/specgen/document_build.hpp>
 #include <beman/specgen/foundation/fold_left_short.hpp>
 #include <beman/specgen/foundation/identifier.hpp>

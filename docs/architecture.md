@@ -1806,6 +1806,14 @@ The build assembles the tool from these components, each following the shared CM
 - **Wording diff** — `include/beman/specgen/diff.hpp`, `src/beman/specgen/diff.cpp`, Tier A.
   §7's `diff::compare`: the prose and code tokenizers, the structural matcher over nodes,
   elements and blocks, the three `Context` levels, and `has_marks`.
+- **Docblock writer** — `include/beman/specgen/docblock_writer.hpp`,
+  `src/beman/specgen/docblock_writer.cpp`, Tier A. The inverse of the docblock grammar (§4): a description as
+  the `//!` markup that reads back as it, for the header commands that put the draft's wording above a
+  declaration (docs/plans/spectidy-specread.md). Its law is `round_trip`: what the grammar and the lowering make
+  of the markup is the wording that was written, as the wording diff compares wording. What a docblock cannot
+  say, the writer names in a finding and never drops silently; an exposition-only name in a code inline is the
+  front end's to mark (§4.1) and is compared as such. `tools/docblock_census/` counts the law over the draft's
+  library clauses; the plan records the count.
 - **Draft import** — `include/beman/specgen/draft_import.hpp`,
   `src/beman/specgen/draft_import.cpp`, Tier A. `specgen import`
   ([plans/draft-import.md](plans/draft-import.md)): the working draft's LaTeX read into the IR,

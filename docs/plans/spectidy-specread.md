@@ -138,6 +138,75 @@ That number says how much of the rest is a month and how much a week, and which 
 (issue #449 asks whether the reader and the importer should share one block grammar; this is the measurement
 that answers it).
 
+#### The census
+
+Measured on 2026-12-23 with `docblock_census` (`tools/docblock_census/`, built with the tools and not
+installed) over the seventeen library clause files of the draft, `support.tex` to `exec.tex`, at
+cplusplus/draft commit 65890fab. The importer reads 6,989 descriptions out of them. Each was written with
+`docblock_writer::write_description`, read back with the docblock grammar and the lowering, and compared with
+what was imported by the wording diff: a description survives when `diff::compare` marks nothing.
+
+| | descriptions | share |
+| --- | ---: | ---: |
+| read back as the same wording | 4,880 | 69.8% |
+| of those, with no exposition-only name left to the front end | 3,759 | 53.8% |
+| imported with no raw LaTeX | 5,305 | |
+| of those, read back as the same wording | 4,880 | 92.0% |
+
+The first row counts an exposition-only name in a code inline as the front end's: a docblock writes
+`val.reset()` and the front end marks `val` from the class the docblock is in (design §4.1), so the mark is not
+the markup's to carry. 1,510 descriptions have one, and `conform` has to see that the class declares it.
+
+No description failed without the writer naming a reason, so the count below is the whole of the difference.
+A description is in every row it has a construct of.
+
+| what the writer found | descriptions | commonest forms (occurrences) |
+| --- | ---: | --- |
+| raw LaTeX the importer has no kind for | 1,684 | `\range` 614, a table or other environment 277, `\keyword` 239, `\grammarterm` 234, `\bigoh` 138, `\fmtgrammarterm` 116, `\libheader` and its kin 231, `\defnadj` and `\defnx` 145, `\crange` 67, `\Cpp` 65 |
+| a span in a code inline, other than an exposition-only name | 780 | a mathematics variable 2,216, a placeholder 520, a subscript 431, a concept 238, an ordinal 123 |
+| mathematics | 477 | `$N$`, `$i$` and the like; always with a span above |
+| a paragraph that continues a paragraph | 197 | prose after prose with no paragraph number between |
+| a backslash in prose | 143 | the `\\` of a table row the importer kept |
+| a list item that holds a block other than code or a list | 128 | a paragraph 118, a note 68, an example 8 |
+| a footnote | 93 | |
+| a backtick in prose | 59 | the draft's ` ``quoted'' ` words |
+| a list item with no text | 5 | |
+
+What closing each would recover, taking them in this order, each row adding to the ones above it:
+
+| gap closed | descriptions recovered | surviving | share |
+| --- | ---: | ---: | ---: |
+| (none) | | 4,880 | 69.8% |
+| raw LaTeX | 810 | 5,690 | 81.4% |
+| spans and mathematics in a code inline | 638 | 6,328 | 90.5% |
+| a block in a list item | 112 | 6,440 | 92.1% |
+| a footnote | 75 | 6,515 | 93.2% |
+| a paragraph that continues a paragraph | 123 | 6,638 | 95.0% |
+| a backtick in prose | 44 | 6,682 | 95.6% |
+
+What the numbers say about the rest of this plan:
+
+- **The importer's gaps are larger than the grammar's.** A quarter of the descriptions hold LaTeX the importer
+  keeps raw, and a dozen macros are most of it. Each needs an inline kind, a docblock spelling and three
+  backends, which is draft-import work (docs/plans/draft-import.md) and benefits `--baseline-draft` as much as
+  this plan. `\range`, `\crange` and `\countedrange` alone are 697 occurrences.
+- **One addition to the grammar covers the second row.** A `\codeblock` already reads the draft's `@...@`
+  escapes as spans (issue #406). A code inline that reads them too would carry a placeholder, a concept name
+  and the mathematics variables, and would also let a docblock write an exposition-only name outright where
+  the class does not declare it.
+- **The structural gaps are small and separate**: 112, 75, 123 and 44 descriptions. They are the ones issue
+  #449 asks about, and none is urgent.
+- **`conform` does not wait for any of this.** It writes `\asdraft` (ruling `transcribe-or-inherit`), which
+  needs no writer. It is `expand` that the writer serves, and 70% of descriptions, 92% where the importer reads
+  the whole description, is enough to ship it with a finding for the rest.
+
+The clauses differ: `ranges.tex` 626 of 740 (85%) and `time.tex` 491 of 543 (90%), against `meta.tex` 85 of
+266 (32%), `algorithms.tex` 105 of 236 and `numerics.tex` 275 of 621 (both 44%), where the mathematics is.
+
+Two things the census does not measure. It compares as the wording diff does, which reads mathematics and code
+of one spelling as the same words, so a lost `$N$` shows as a finding and not as a difference. And it reads
+item descriptions only: a class's own description and a subclause's free paragraphs are not in the count.
+
 ### 2. `specgen header split`
 
 `split_inline`, unchanged, under its new name.
@@ -243,7 +312,8 @@ Each is a PR that ends green. A command's first ship is a minor version.
 
 1. The docblock writer as a component, its round-trip property test over `tests/corpus/standard-slices/`, and
    the census over the library clauses recorded in this plan.
-2. The grammar gaps the census ranks first.
+2. The gaps the census ranks first (*The census*, in part 1): the importer's raw macros, then the draft's
+   escapes in a code inline. The structural ones follow when something needs them.
 3. `tools/specgen/main.cpp` takes a second level of command (issue #450). `specgen header split` is
    `split_inline`'s planner under it; the `split_inline` executable stays for one release.
 4. `header tidy`: the definition-region pass, the group table, the `--validate` Note, cases beside
