@@ -140,6 +140,12 @@ struct InlineWriter {
     std::string operator()(const ir::PhraseInline& v) const {
         return std::format("\\{}{{{}}}", kPhraseMacros[v.phrase], v.index);
     }
+    // The bounds as the draft writes a \tcode's argument, which is how a
+    // docblock's range macro reads them.
+    std::string operator()(const ir::RangeInline& v) const {
+        const ir::RangeInline plain = std::get<ir::RangeInline>(ir::without_typesetting(ir::PlainInline{v}));
+        return backend::draft_range(plain);
+    }
     std::string operator()(const ir::FootnoteInline& v) const {
         sink.finding("footnote");
         return v.content |

@@ -112,6 +112,27 @@ inline constexpr auto kPhraseWords =
                               foundation::is<Phrase::Ntbs>("NTBS"sv),
                               foundation::is<Phrase::Ntmbs>("NTMBS"sv));
 
+inline constexpr auto kRangeKindNames =
+    foundation::table<RangeKind>(foundation::is<RangeKind::HalfOpen>("half-open"sv),
+                                 foundation::is<RangeKind::Closed>("closed"sv),
+                                 foundation::is<RangeKind::OpenClosed>("open-closed"sv),
+                                 foundation::is<RangeKind::Open>("open"sv),
+                                 foundation::is<RangeKind::Counted>("counted"sv));
+
+inline constexpr auto kRangeMacros =
+    foundation::table<RangeKind>(foundation::is<RangeKind::HalfOpen>("range"sv),
+                                 foundation::is<RangeKind::Closed>("crange"sv),
+                                 foundation::is<RangeKind::OpenClosed>("brange"sv),
+                                 foundation::is<RangeKind::Open>("orange"sv),
+                                 foundation::is<RangeKind::Counted>("countedrange"sv));
+
+inline constexpr auto kRangeFrames =
+    foundation::table<RangeKind>(foundation::is<RangeKind::HalfOpen>(RangeFrame{"["sv, ", "sv, ")"sv}),
+                                 foundation::is<RangeKind::Closed>(RangeFrame{"["sv, ", "sv, "]"sv}),
+                                 foundation::is<RangeKind::OpenClosed>(RangeFrame{"("sv, ", "sv, "]"sv}),
+                                 foundation::is<RangeKind::Open>(RangeFrame{"("sv, ", "sv, ")"sv}),
+                                 foundation::is<RangeKind::Counted>(RangeFrame{""sv, " + [0, "sv, ")"sv}));
+
 inline constexpr auto kChangeNames = foundation::table<Change>(foundation::is<Change::Same>("same"sv),
                                                                foundation::is<Change::Added>("added"sv),
                                                                foundation::is<Change::Removed>("removed"sv),
@@ -161,6 +182,46 @@ std::optional<TermRole> term_role_from_name(std::string_view s) { return enumera
 std::string_view      phrase_name(Phrase p) { return kPhraseNames[p]; }
 std::optional<Phrase> phrase_from_name(std::string_view s) { return enumerator_named(kPhraseNames, s); }
 std::string_view      phrase_words(Phrase p) { return kPhraseWords[p]; }
+
+std::string_view         range_kind_name(RangeKind k) { return kRangeKindNames[k]; }
+std::optional<RangeKind> range_kind_from_name(std::string_view s) { return enumerator_named(kRangeKindNames, s); }
+std::string_view         range_macro(RangeKind k) { return kRangeMacros[k]; }
+std::optional<RangeKind> range_from_macro(std::string_view s) { return enumerator_named(kRangeMacros, s); }
+RangeFrame               range_frame(RangeKind k) { return kRangeFrames[k]; }
+
+namespace {
+
+// `more` joined onto the end of `code`, its spans, marks and hints moved along.
+void append_code(CodeText& code, const CodeText& more) {
+    const std::size_t shift = code.text.size();
+    code.spans.append_range(more.spans | std::views::transform([&](Span span) {
+                                span.begin += shift;
+                                span.end += shift;
+                                return span;
+                            }));
+    code.changes.append_range(more.changes | std::views::transform([&](ChangeRun run) {
+                                  run.begin += shift;
+                                  run.end += shift;
+                                  return run;
+                              }));
+    code.hints.append_range(more.hints | std::views::transform([&](LayoutHint hint) {
+                                hint.at += shift;
+                                return hint;
+                            }));
+    code.text += more.text;
+}
+
+} // namespace
+
+CodeText range_code(const RangeInline& range) {
+    const RangeFrame frame = range_frame(range.kind);
+    CodeText         code{std::string(frame.opening), {}};
+    append_code(code, range.first);
+    code.text += frame.separator;
+    append_code(code, range.last);
+    code.text += frame.closing;
+    return code;
+}
 
 std::string_view      change_name(Change c) { return kChangeNames[c]; }
 std::optional<Change> change_from_name(std::string_view s) { return enumerator_named(kChangeNames, s); }
@@ -500,6 +561,11 @@ struct TypesettingRemover {
         v.bare = false;
         return v;
     }
+    PlainInline operator()(RangeInline v) const {
+        v.first = without_typesetting(std::move(v.first));
+        v.last  = without_typesetting(std::move(v.last));
+        return v;
+    }
     PlainInline operator()(FootnoteInline v) const {
         std::ranges::for_each(v.content, [this](FootnotePiece& piece) {
             std::visit([this](auto& p) { p = std::get<std::decay_t<decltype(p)>>((*this)(p)); }, piece);
@@ -532,6 +598,8 @@ struct Leaves {
     Result operator()(const TableRef& v) const { return {v}; }
     Result operator()(const RawInline& v) const { return {v}; }
     Result operator()(const PhraseInline& v) const { return {v}; }
+    // A range is the code it prints as.
+    Result operator()(const RangeInline& v) const { return {CodeInline{range_code(v)}}; }
     // A term's words and code.
     Result operator()(const TermInline& v) const {
         return v.content | std::views::transform([](const TermPiece& piece) {

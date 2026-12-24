@@ -395,6 +395,13 @@ struct PieceRenderer {
         return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + std::string(ir::phrase_words(v.phrase)) + "@@";
     }
 
+    // A range: the draft's macro in the LaTeX export, and the code it prints
+    // as in the HTML one.
+    std::string operator()(const ir::RangeInline& v) const {
+        return "@@latex:" + backend::draft_range(v) +
+               "@@@@html:" + html_code_inline(ir::CodeInline{ir::range_code(v)}) + "@@";
+    }
+
     // A footnote (issue #401): org's inline footnote, `[fn::...]`, where the
     // draft's environment stood.
     std::string operator()(const ir::FootnoteInline& v) const {
@@ -431,6 +438,7 @@ struct RunPieceRenderer {
     std::string operator()(const ir::RawInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::TermInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::PhraseInline& v) const { return PieceRenderer{}(v); }
+    std::string operator()(const ir::RangeInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::FootnoteInline& v) const { return PieceRenderer{}(v); }
 };
 

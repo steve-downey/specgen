@@ -429,6 +429,30 @@ foo
     CHECK(std::get<ir::RawInline>(para[1]).latex == "\\textbf{thing}");
 }
 
+TEST_CASE("draft_import - a range macro is a range, and one with a bound it cannot read stays raw") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+In \range{result - $N$}{result}, \crange{a}{b}, \brange{a}{b}, \orange{a}{b} and \countedrange{p}{n}; not \range{\frac{1}{2}}{b}.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    REQUIRE(para.size() == 13);
+    const auto& half = std::get<ir::RangeInline>(para.at(1));
+    CHECK(half.kind == ir::RangeKind::HalfOpen);
+    CHECK(half.first.text == "result - N");
+    CHECK(half.first.spans == std::vector{ir::Span{9, 10, ir::SpanKind::MathVariable, "N"}});
+    CHECK(half.last.text == "result");
+    CHECK(std::get<ir::RangeInline>(para.at(3)).kind == ir::RangeKind::Closed);
+    CHECK(std::get<ir::RangeInline>(para.at(5)).kind == ir::RangeKind::OpenClosed);
+    CHECK(std::get<ir::RangeInline>(para.at(7)).kind == ir::RangeKind::Open);
+    CHECK(std::get<ir::RangeInline>(para.at(9)).kind == ir::RangeKind::Counted);
+    CHECK(std::get<ir::RawInline>(para.at(11)).latex == "\\range{\\frac{1}{2}}{b}");
+
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains("In \\range{result - $N$}{result}, \\crange{a}{b}, \\brange{a}{b}, \\orange{a}{b} and "
+                            "\\countedrange{p}{n}; not \\range{\\frac{1}{2}}{b}."));
+}
+
 TEST_CASE("draft_import - a term and a fixed phrase are inline kinds, and come back as written") {
     // Issue #355, from [expected.bad] and [expected.object.general].
     constexpr std::string_view tex = R"(\rSec3[x]{X}

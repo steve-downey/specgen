@@ -169,6 +169,8 @@ struct RawMacro {
     std::string macro;
     std::string body;
     bool        terminated;
+    // A range macro's second argument, where one follows the first.
+    std::optional<std::string> second = std::nullopt;
 };
 
 using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro>;
@@ -177,21 +179,10 @@ using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro>;
 // has a parser of its own. They are the ones the draft importer reads, so a
 // sentence typed in a docblock and the same sentence inherited from the draft
 // are the same IR (issue #316). A macro that is not here stays text.
-constexpr std::string_view macro_prefixes[]{"\\placeholder{",
-                                            "\\cv{",
-                                            "\\cvqual{",
-                                            "\\oldconcept{",
-                                            "\\libconcept{",
-                                            "\\exposconcept{",
-                                            "\\ref{",
-                                            "\\tref{",
-                                            "\\term{",
-                                            "\\defn{",
-                                            "\\Fundescx{",
-                                            "\\impldef{",
-                                            "\\ntbs{",
-                                            "\\ntmbs{",
-                                            "\\keyword{"};
+constexpr std::string_view macro_prefixes[]{
+    "\\placeholder{", "\\cv{",    "\\cvqual{", "\\oldconcept{", "\\libconcept{", "\\exposconcept{", "\\ref{",
+    "\\tref{",        "\\term{",  "\\defn{",   "\\Fundescx{",   "\\impldef{",    "\\ntbs{",         "\\ntmbs{",
+    "\\keyword{",     "\\range{", "\\crange{", "\\brange{",     "\\orange{",     "\\countedrange{"};
 
 // Prose text as a docblock writes it, with `\&`, `\%` and `\#` read as the
 // characters they stand for. A bare one is the character already, and the
@@ -271,23 +262,36 @@ auto macro_run() {
         // preserving the cursor's source-position accounting.
         for ([[maybe_unused]] char c : prefix)
             cur = cur.bump();
+        // One argument, from after its opening brace through its closing one;
+        // nothing when the text ends first, and `body` is then what there was.
         std::string body;
-        int         depth = 1;
-        // substrate generic algorithm: cursor scan: brace-balanced scan that advances the
-        // cursor and collects the argument together.
-        while (!cur.empty()) {
-            if (cur.peek() == '{')
-                ++depth;
-            else if (cur.peek() == '}' && --depth == 0)
-                break;
-            body.push_back(cur.peek());
+        const auto  argument = [&]() -> bool {
+            body.clear();
+            int depth = 1;
+            // substrate generic algorithm: cursor scan: brace-balanced scan that advances the
+            // cursor and collects the argument together.
+            while (!cur.empty()) {
+                if (cur.peek() == '{')
+                    ++depth;
+                else if (cur.peek() == '}' && --depth == 0)
+                    break;
+                body.push_back(cur.peek());
+                cur = cur.bump();
+            }
+            if (cur.empty())
+                return false;
             cur = cur.bump();
+            return true;
+        };
+        RawMacro macro{std::string(prefix.substr(1, prefix.size() - 2)), {}, argument()};
+        macro.body = body;
+        // A range macro takes a second argument, directly after the first.
+        if (macro.terminated && ir::range_from_macro(macro.macro) && !cur.empty() && cur.peek() == '{') {
+            cur              = cur.bump();
+            macro.terminated = argument();
+            macro.second     = body;
         }
-        const bool terminated = !cur.empty();
-        if (terminated)
-            cur = cur.bump();
-        return parse::parse_state<RawInline>{
-            RawMacro{std::string(prefix.substr(1, prefix.size() - 2)), std::move(body), terminated}, cur};
+        return parse::parse_state<RawInline>{std::move(macro), cur};
     }};
 }
 
@@ -350,6 +354,18 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                                para.push_back(InlinePhrase{m.macro == "ntbs" ? ir::Phrase::Ntbs : ir::Phrase::Ntmbs});
                            } else if (m.body.empty()) {
                                diags.push_back({Severity::Error, line, "\\" + m.macro + " requires an argument"});
+                           } else if (const auto range = ir::range_from_macro(m.macro)) {
+                               auto first = draft_import::parse_code_argument(m.body);
+                               auto last  = m.second ? draft_import::parse_code_argument(*m.second) : std::nullopt;
+                               if (!m.second) {
+                                   diags.push_back({Severity::Error, line, "\\" + m.macro + " takes two arguments"});
+                               } else if (!first || !last) {
+                                   diags.push_back({Severity::Error,
+                                                    line,
+                                                    "\\" + m.macro + " has a bound specgen cannot read as code"});
+                               } else {
+                                   para.push_back(InlineRange{*range, std::move(*first), std::move(*last)});
+                               }
                            } else if (m.macro == "keyword") {
                                para.push_back(InlineKeyword{std::move(m.body)});
                            } else if (m.macro == "placeholder") {

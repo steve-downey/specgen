@@ -274,6 +274,20 @@ TEST_CASE("docblock_writer - notes, examples and tables") {
     CHECK(trip.read.elements.front().body == descr.elements.front().body);
 }
 
+TEST_CASE("docblock_writer - a range is its macro, and reads back with its bounds' mathematics") {
+    const ir::RangeInline range{ir::RangeKind::HalfOpen,
+                                ir::CodeText{"result - N", {ir::Span{9, 10, ir::SpanKind::MathVariable, "N"}}},
+                                ir::CodeText{"result", {}}};
+    const auto            trip =
+        round_trip(described({element(ir::ElementKind::Expects, {ir::BodyParagraph{{range, text(" is valid.")}}})}));
+    CHECK(trip.written.text == "\\expects \\range{result - $N$}{result} is valid.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    CHECK(std::get<ir::RangeInline>(std::get<ir::BodyParagraph>(trip.read.elements.at(0).body.at(0)).text.at(0)) ==
+          range);
+}
+
 TEST_CASE("docblock_writer - a keyword named as one is its prose macro") {
     ir::CodeInline keyword{ir::CodeText{"explicit", {ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}}}};
     const auto     trip = round_trip(
@@ -351,8 +365,7 @@ TEST_CASE("docblock_writer - the draft slices read back as the wording the draft
     };
     // The slices that fall short hold what the census counts (docs/plans/spectidy-specread.md):
     // mathematics and its variables in [bit.cast], a placeholder inside a code
-    // inline in [func.wrap.ref], and raw LaTeX the importer has no kind for,
-    // `\range`, in [vector.data].
+    // inline in [func.wrap.ref].
     for (const Slice& slice : {Slice{"bit.cast.slice", "bit.cast", 0, 1},
                                Slice{"expected.object.assign.slice", "expected.object.assign", 7, 7},
                                Slice{"expected.object.swap.slice", "expected.object.swap", 1, 2},
@@ -360,7 +373,7 @@ TEST_CASE("docblock_writer - the draft slices read back as the wording the draft
                                Slice{"func.wrap.ref.slice", "func.wrap.ref", 6, 14},
                                Slice{"optional.assign.slice", "optional.assign", 8, 8},
                                Slice{"optional.ctor.slice", "optional.ctor", 9, 9},
-                               Slice{"vector.data.slice", "vector.data", 0, 1}}) {
+                               Slice{"vector.data.slice", "vector.data", 1, 1}}) {
         const auto  descriptions = descriptions_of(slice.file, slice.section);
         std::size_t same         = 0;
         for (const ir::ItemDescr& descr : descriptions) {

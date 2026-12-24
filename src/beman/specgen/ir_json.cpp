@@ -83,6 +83,7 @@ using beman::specgen::ir::OldConceptRef;
 using beman::specgen::ir::PhraseInline;
 using beman::specgen::ir::PlaceholderInline;
 using beman::specgen::ir::PlainInline;
+using beman::specgen::ir::RangeInline;
 using beman::specgen::ir::RawInline;
 using beman::specgen::ir::RefInline;
 using beman::specgen::ir::Section;
@@ -482,6 +483,15 @@ struct json_descriptor<PhraseInline> {
     };
 };
 
+template <>
+struct json_descriptor<RangeInline> {
+    static constexpr auto members = std::tuple{
+        enum_field("kind", &RangeInline::kind, ir::range_kind_name, ir::range_kind_from_name, "range kind"),
+        field("first", &RangeInline::first),
+        field("last", &RangeInline::last),
+    };
+};
+
 // A footnote's pieces, tagged as the same inlines are in a paragraph.
 template <>
 struct json_descriptor<FootnotePiece> {
@@ -494,7 +504,8 @@ struct json_descriptor<FootnotePiece> {
                                               alt<PlaceholderInline>("placeholder"),
                                               alt<OldConceptRef>("oldconcept"),
                                               alt<TermInline>("term"),
-                                              alt<PhraseInline>("phrase"));
+                                              alt<PhraseInline>("phrase"),
+                                              alt<RangeInline>("range"));
 };
 
 template <>
@@ -518,6 +529,7 @@ struct json_descriptor<PlainInline> {
                                               alt<RawInline>("raw"),
                                               alt<TermInline>("term"),
                                               alt<PhraseInline>("phrase"),
+                                              alt<RangeInline>("range"),
                                               alt<FootnoteInline>("footnote"));
 };
 
@@ -543,6 +555,7 @@ struct json_descriptor<Inline> {
                                               alt<RawInline>("raw"),
                                               alt<TermInline>("term"),
                                               alt<PhraseInline>("phrase"),
+                                              alt<RangeInline>("range"),
                                               alt<FootnoteInline>("footnote"),
                                               alt<ChangedInline>("changed"));
 };

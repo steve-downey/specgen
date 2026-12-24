@@ -954,6 +954,37 @@ specgen_add_golden(
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_optional_ctor/expected.json"
 )
 
+# A range in prose: [vector.data] says "\range{data()}{data() + size()} is a
+# valid range". It is a range inline, which the LaTeX backend writes back as
+# the macro and the others as the code it prints as, and the import reports
+# nothing about it.
+specgen_add_golden(
+    draft_vector_data
+    MODE import
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/vector.data.slice"
+    SECTION vector.data
+)
+specgen_add_golden(
+    draft_vector_data_findings
+    MODE import-diagnose
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/vector.data.slice"
+    SECTION vector.data
+)
+specgen_add_golden(
+    draft_vector_data_wording
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_vector_data/expected.json"
+)
+specgen_add_golden(
+    draft_vector_data_wording
+    BACKEND mpark
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_vector_data/expected.json"
+)
+specgen_add_golden(
+    draft_vector_data_wording
+    BACKEND org
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_vector_data/expected.json"
+)
+
 # A list item holding a code block (issue #367): [expected.object.assign]
 # writes three `\item`s whose text ends "equivalent to:" and a codeblock. The
 # item is its paragraph and the code block after it, in every backend.
@@ -3626,15 +3657,17 @@ set_tests_properties(
 )
 
 # A warning from reading the draft fails the run under --warnings-as-errors too
-# (issue #372): the importer keeps [vector.data]'s `\range` and `\keyword` as raw
-# LaTeX and says so, whether the draft is read for `\asdraft`
+# (issue #372): the importer keeps a macro it has no kind for as raw LaTeX and
+# says so, whether the draft is read for `\asdraft`
 # (--inherit-draft) or as the baseline (--baseline-draft). The wording is still
 # written, as for a header's own finding. Without the flag the run passes.
+# The text read is [vector.data] with two macros the draft does not have, so
+# the warnings stay whatever the importer learns to read.
 set(_vector_data_header
     "${PROJECT_SOURCE_DIR}/tests/corpus/diff/vector_data_asdraft.hpp"
 )
 set(_vector_data_slice
-    "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/vector.data.slice"
+    "${PROJECT_SOURCE_DIR}/tests/corpus/diff/vector_data_raw.slice"
 )
 configure_file(
     "${_vector_data_slice}"

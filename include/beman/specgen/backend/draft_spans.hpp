@@ -355,25 +355,9 @@ inline std::string draft_old_concept(const ir::OldConceptRef& v) {
 // `@@latex:...@@` export snippet, because org's own `~code~` markup is
 // verbatim and cannot carry a span.
 //
-// A code inline that is *entirely* one span renders as the bare macro: the
-// draft's \exposid/\seebelow already set the code font, so wrapping them in
-// \tcode would double up. Partial spans still need the wrapper
-// (`x.\exposid{val}`).
-inline std::string draft_code_inline(const ir::CodeInline& v) {
-    // A placeholder is the exception: `\placeholder` sets italic, not the code
-    // font, and the draft writes `\tcode{\placeholder{x}}` for it. `\cvqual`
-    // is the same italic, `\opt` sets its argument in whatever font
-    // surrounds it, and mathematics is mathematics, so those keep the wrapper
-    // as well.
-    const auto sets_code_font = [](ir::SpanKind kind) {
-        return kind != ir::SpanKind::Placeholder && kind != ir::SpanKind::CvQualifier &&
-               kind != ir::SpanKind::Optional && kind != ir::SpanKind::MathVariable &&
-               kind != ir::SpanKind::Subscript && kind != ir::SpanKind::Ellipsis &&
-               kind != ir::SpanKind::CodeSubscript && kind != ir::SpanKind::Math && kind != ir::SpanKind::Ordinal;
-    };
-    const bool whole_span = v.code.spans.size() == 1 && v.code.spans.front().begin == 0 &&
-                            v.code.spans.front().end == v.code.text.size() &&
-                            sets_code_font(v.code.spans.front().kind);
+// Code as the draft writes it where the code font is already set: the
+// argument of a \tcode, and each bound of a \range.
+inline std::string draft_code_argument(const ir::CodeText& code) {
     // A subscript and what it is on are one run of mathematics, as the draft
     // writes them: `$r_K$` for a variable and its subscript, where a span each
     // would give `$r$$_K$`, and `$\tcode{T}_i$` where a `MathOpen` hint says
@@ -390,11 +374,11 @@ inline std::string draft_code_inline(const ir::CodeInline& v) {
         return kind == ir::SpanKind::Subscript || kind == ir::SpanKind::CodeSubscript || kind == ir::SpanKind::Ordinal;
     };
     const auto subscript_begins_at = [&](std::size_t at) {
-        return std::ranges::any_of(v.code.spans,
+        return std::ranges::any_of(code.spans,
                                    [&](const ir::Span& span) { return span.begin == at && is_suffix(span.kind); });
     };
     const auto math_opens_at = [&](std::size_t at) {
-        return std::ranges::any_of(v.code.hints, [&](const ir::LayoutHint& hint) {
+        return std::ranges::any_of(code.hints, [&](const ir::LayoutHint& hint) {
             return hint.at == at && hint.kind == ir::LayoutHintKind::MathOpen;
         });
     };
@@ -411,13 +395,13 @@ inline std::string draft_code_inline(const ir::CodeInline& v) {
             open = Open::Nothing;
         } else if ((span.kind == ir::SpanKind::MathVariable || span.kind == ir::SpanKind::Placeholder) &&
                    subscript_begins_at(span.end)) {
-            const bool code = span.kind == ir::SpanKind::Placeholder && math_opens_at(span.begin);
+            const bool in_code = span.kind == ir::SpanKind::Placeholder && math_opens_at(span.begin);
             if (span.kind == ir::SpanKind::Placeholder)
-                macro = (code ? "$\\tcode{" : "$") + macro + '$';
+                macro = (in_code ? "$\\tcode{" : "$") + macro + '$';
             macro.pop_back(); // the subscript that follows closes it
-            open = code ? Open::Code : Open::Variable;
-            if (code)
-                grouped = std::ranges::any_of(v.code.hints, [&](const ir::LayoutHint& hint) {
+            open = in_code ? Open::Code : Open::Variable;
+            if (in_code)
+                grouped = std::ranges::any_of(code.hints, [&](const ir::LayoutHint& hint) {
                     return hint.at == span.begin && hint.kind == ir::LayoutHintKind::MathOpen && hint.braced;
                 });
             return macro;
@@ -445,13 +429,35 @@ inline std::string draft_code_inline(const ir::CodeInline& v) {
     // inline), so the run hooks are the plain ones. The walk is taken for a
     // whole-span inline too: it is what writes a line-break hint inside the
     // span's name, and around one span it yields the bare macro.
-    const std::string code = render_code_spans(
-        v.code,
+    return render_code_spans(
+        code,
         write_span,
         write_span,
         [](ir::Change, std::string_view text) { return std::string(text); },
         draft_escape_code_text,
         write_hint);
+}
+
+// A code inline that is *entirely* one span renders as the bare macro: the
+// draft's \exposid/\seebelow already set the code font, so wrapping them in
+// \tcode would double up. Partial spans still need the wrapper
+// (`x.\exposid{val}`).
+inline std::string draft_code_inline(const ir::CodeInline& v) {
+    // A placeholder is the exception: `\placeholder` sets italic, not the code
+    // font, and the draft writes `\tcode{\placeholder{x}}` for it. `\cvqual`
+    // is the same italic, `\opt` sets its argument in whatever font
+    // surrounds it, and mathematics is mathematics, so those keep the wrapper
+    // as well.
+    const auto sets_code_font = [](ir::SpanKind kind) {
+        return kind != ir::SpanKind::Placeholder && kind != ir::SpanKind::CvQualifier &&
+               kind != ir::SpanKind::Optional && kind != ir::SpanKind::MathVariable &&
+               kind != ir::SpanKind::Subscript && kind != ir::SpanKind::Ellipsis &&
+               kind != ir::SpanKind::CodeSubscript && kind != ir::SpanKind::Math && kind != ir::SpanKind::Ordinal;
+    };
+    const bool        whole_span = v.code.spans.size() == 1 && v.code.spans.front().begin == 0 &&
+                                   v.code.spans.front().end == v.code.text.size() &&
+                                   sets_code_font(v.code.spans.front().kind);
+    const std::string code       = draft_code_argument(v.code);
     return whole_span || v.mathematics ? code : "\\tcode{" + code + '}';
 }
 
@@ -472,6 +478,14 @@ inline std::string draft_term(const ir::TermInline& v) {
             out += draft_code_inline(std::get<ir::CodeInline>(piece));
     });
     return out + '}';
+}
+
+// A range in prose as the draft writes it: its macro, around the two bounds
+// as a \tcode's argument is written. Shared with the org backend for the
+// reason the code inline is.
+inline std::string draft_range(const ir::RangeInline& v) {
+    return std::format(
+        "\\{}{{{}}}{{{}}}", ir::range_macro(v.kind), draft_code_argument(v.first), draft_code_argument(v.last));
 }
 
 // A fixed phrase in prose as the draft writes it (issue #355). `\ntbs` takes

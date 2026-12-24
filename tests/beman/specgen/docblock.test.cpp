@@ -493,6 +493,30 @@ TEST_CASE("docblock - the draft's prose macros the importer reads are inline kin
     CHECK(paragraph(other.block.elements.front()).size() == 1);
 }
 
+TEST_CASE("docblock - a range macro takes two bounds, read as the draft reads a \\tcode's argument") {
+    auto r = parse_docblock("//! \\expects \\range{first}{first + $N$} is valid, as is \\crange{a\\{0\\}}{b}.\n");
+    CHECK(r.ok());
+    const ProseParagraph& para = paragraph(r.block.elements.front());
+    REQUIRE(para.size() == 4);
+    const auto& half = std::get<InlineRange>(para.at(0));
+    CHECK(half.kind == beman::specgen::ir::RangeKind::HalfOpen);
+    CHECK(half.first.text == "first");
+    CHECK(half.last.text == "first + N");
+    REQUIRE(half.last.spans.size() == 1);
+    CHECK(half.last.spans.front().kind == beman::specgen::ir::SpanKind::MathVariable);
+    const auto& closed = std::get<InlineRange>(para.at(2));
+    CHECK(closed.kind == beman::specgen::ir::RangeKind::Closed);
+    CHECK(closed.first.text == "a{0}");
+
+    const auto one = parse_docblock("//! \\remarks In \\range{first} only.\n");
+    REQUIRE(one.diags.size() == 1);
+    CHECK(one.diags.front().message == "\\range takes two arguments");
+
+    const auto unread = parse_docblock("//! \\remarks In \\range{\\frac{1}{2}}{b}.\n");
+    REQUIRE(unread.diags.size() == 1);
+    CHECK(unread.diags.front().message == "\\range has a bound specgen cannot read as code");
+}
+
 TEST_CASE("docblock - a term and a fixed phrase are inline kinds, as the importer reads them") {
     // Issue #355.
     auto r = parse_docblock("//! \\remarks A \\term{valid `T`}, \\defn{d}, the \\Fundescx{Effects}, an "

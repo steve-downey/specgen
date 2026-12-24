@@ -980,3 +980,12 @@ TEST_CASE("org - a math span, an ordinal, an expression subscript, and mathemati
     CHECK(out.contains("the @@latex:$i^\\text{th}$@@@@html:<var>i</var><sup>th</sup>@@ of "
                        "@@latex:$\\tcode{T}_i$@@@@html:<code>T</code><sub><var>i</var></sub>@@."));
 }
+
+TEST_CASE("org - a range is the draft's macro in LaTeX and the code it prints as in HTML") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"In "},
+                                         RangeInline{RangeKind::Closed, CodeText{"first", {}}, CodeText{"last", {}}},
+                                         TextInline{"."}}}};
+    CHECK(org::render_to_string(item).contains(
+        "In @@latex:\\crange{first}{last}@@@@html:<code>[first, last]</code>@@."));
+}

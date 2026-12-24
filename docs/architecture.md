@@ -625,8 +625,11 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
 - The draft's other prose macros with an inline kind are read outside backticks
   as well: `\ref{x}` (the bare reference), `\tref{t}`, `\libconcept{c}`,
   `\exposconcept{c}`, `\placeholder{p}`, `\cv{}`, `\cvqual{p}`,
-  `\oldconcept{X}` and `\keyword{k}` (code that is one `Keyword` span, which
-  the LaTeX backend writes back as the macro). They are the ones the draft importer reads, into the same
+  `\oldconcept{X}`, `\keyword{k}` (code that is one `Keyword` span, which
+  the LaTeX backend writes back as the macro), and the range macros
+  `\range{a}{b}`, `\crange`, `\brange`, `\orange` and `\countedrange{p}{n}`
+  (an `ir::RangeInline`, whose two bounds are read as the draft reads a
+  `\tcode`'s argument, so `$N$` in one is a mathematics span). They are the ones the draft importer reads, into the same
   kinds, so authored and inherited text of one sentence are one IR. A macro not
   in that list stays text.
 - `\lib2dtab2[stable.name]{caption}` starts a two-dimensional table on the

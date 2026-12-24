@@ -209,6 +209,7 @@ Since the census, by what was closed:
 | --- | ---: | ---: | ---: |
 | (the census) | 4,880 | 69.8% | 1,684 |
 | `\keyword`, a `Keyword` span kind | 4,969 | 71.1% | 1,580 |
+| the range macros, a `RangeInline` | 5,125 | 73.3% | 1,343 |
 
 Two things the census does not measure. It compares as the wording diff does, which reads mathematics and code
 of one spelling as the same words, so a lost `$N$` shows as a finding and not as a difference. And it reads

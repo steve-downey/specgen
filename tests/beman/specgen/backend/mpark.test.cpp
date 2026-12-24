@@ -1177,3 +1177,13 @@ TEST_CASE("mpark - code in running text and multi-byte characters do not ask for
     CHECK_FALSE(mpark::render_to_string(synopsis_of(line)).contains("=latex"));
     CHECK(mpark::render_to_string(synopsis_of(line + "\xC3\xA9")).contains("=latex"));
 }
+
+TEST_CASE("mpark - a range is the code it prints as") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"In "},
+                                         RangeInline{RangeKind::HalfOpen, CodeText{"first", {}}, CodeText{"last", {}}},
+                                         TextInline{" and "},
+                                         RangeInline{RangeKind::Counted, CodeText{"p", {}}, CodeText{"n", {}}},
+                                         TextInline{"."}}}};
+    CHECK(mpark::render_to_string(item).contains("In `[first, last)` and `p + [0, n)`."));
+}

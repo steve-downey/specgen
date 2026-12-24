@@ -354,3 +354,28 @@ TEST_CASE("ir - body_paragraphs leaves a note inside a list item out when told t
     CHECK(texts(body_paragraphs(body)) == std::vector<std::string>{"item", "after", "noted"});
     CHECK(texts(body_paragraphs(body, false)) == std::vector<std::string>{"item", "after"});
 }
+
+TEST_CASE("ir - a range is the code it prints as, its bounds' spans moved along") {
+    const RangeInline range{RangeKind::HalfOpen,
+                            CodeText{"result - N", {Span{9, 10, SpanKind::MathVariable, "N"}}},
+                            CodeText{"result", {}}};
+    const CodeText    code = range_code(range);
+    CHECK(code.text == "[result - N, result)");
+    CHECK(code.spans == std::vector{Span{10, 11, SpanKind::MathVariable, "N"}});
+
+    const auto printed = [](RangeKind kind) {
+        return range_code(RangeInline{kind, CodeText{"a", {}}, CodeText{"b", {}}}).text;
+    };
+    CHECK(printed(RangeKind::Closed) == "[a, b]");
+    CHECK(printed(RangeKind::OpenClosed) == "(a, b]");
+    CHECK(printed(RangeKind::Open) == "(a, b)");
+    CHECK(printed(RangeKind::Counted) == "a + [0, b)");
+
+    // Its leaf is that code, so a reader of a paragraph's code and words sees it.
+    const auto leaves = leaf_inlines(Inline{range});
+    REQUIRE(leaves.size() == 1);
+    CHECK(std::get<CodeInline>(leaves.front()).code == code);
+    CHECK(range_from_macro("crange") == RangeKind::Closed);
+    CHECK(range_macro(RangeKind::Counted) == "countedrange");
+    CHECK_FALSE(range_from_macro("tcode").has_value());
+}

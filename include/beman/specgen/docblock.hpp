@@ -69,6 +69,11 @@ struct InlinePhrase {
 struct InlineKeyword {
     std::string name;
 }; // \keyword{x}: a keyword of the language, named as one
+struct InlineRange {
+    ir::RangeKind kind = ir::RangeKind::HalfOpen;
+    ir::CodeText  first;
+    ir::CodeText  last;
+}; // \range{a}{b} and its kin: the bounds are read as the draft reads a \tcode's argument
 using ProseInline    = std::variant<InlineText,
                                     InlineCode,
                                     InlineRef,
@@ -78,7 +83,8 @@ using ProseInline    = std::variant<InlineText,
                                     InlineTableRef,
                                     InlineTerm,
                                     InlinePhrase,
-                                    InlineKeyword>;
+                                    InlineKeyword,
+                                    InlineRange>;
 using ProseParagraph = std::vector<ProseInline>;
 
 struct Table2DRow {

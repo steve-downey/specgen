@@ -295,6 +295,10 @@ struct PieceRenderer {
     }
     std::string operator()(const ir::PhraseInline& v) const { return std::string(ir::phrase_words(v.phrase)); }
 
+    // A range is the code it prints as: `[first, last)`. The framework has no
+    // macro for one.
+    std::string operator()(const ir::RangeInline& v) const { return (*this)(ir::CodeInline{ir::range_code(v)}); }
+
     // A footnote (issue #401): pandoc's inline note, `^[...]`, where the
     // draft's environment stood.
     std::string operator()(const ir::FootnoteInline& v) const {
