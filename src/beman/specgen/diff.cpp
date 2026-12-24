@@ -311,8 +311,13 @@ ir::Paragraph diff_paragraph(const ir::Paragraph& a, const ir::Paragraph& b, con
 
 // A whole paragraph marked, as one run holding everything it says.
 ir::Paragraph marked_paragraph(const ir::Paragraph& paragraph, ir::Change change) {
-    std::vector<ir::PlainInline> run;
-    std::ranges::for_each(prose_tokens(paragraph), [&](const ProseToken& t) { append_plain(run, t); });
+    const std::vector<ir::PlainInline> run =
+        std::ranges::fold_left(prose_tokens(paragraph),
+                               std::vector<ir::PlainInline>{},
+                               [](std::vector<ir::PlainInline> so_far, const ProseToken& t) {
+                                   append_plain(so_far, t);
+                                   return so_far;
+                               });
     if (run.empty())
         return {};
     return settle_whitespace({ir::ChangedInline{change, std::move(run)}});
@@ -557,11 +562,10 @@ void append_merged_group(BuiltCode&                      out,
                          const std::vector<Line>&        lb,
                          const std::vector<std::size_t>& inserted,
                          const Options&                  options) {
-    std::vector<CodeToken> ta;
-    std::ranges::for_each(deleted, [&](std::size_t d) {
-        std::ranges::copy_if(
-            code_tokens(la[d]), std::back_inserter(ta), [](const CodeToken& t) { return !rstripped(t.text).empty(); });
-    });
+    const std::vector<CodeToken> ta =
+        deleted | std::views::transform([&](std::size_t d) { return code_tokens(la[d]); }) | std::views::join |
+        std::views::filter([](const CodeToken& t) { return !rstripped(t.text).empty(); }) |
+        std::ranges::to<std::vector>();
     std::vector<CodeToken>   tb_all;
     std::vector<std::size_t> real; // where in tb_all each token that is not layout is
     std::vector<CodeToken>   tb;
@@ -625,13 +629,9 @@ ir::CodeText diff_code(const ir::CodeText& a, const ir::CodeText& b, const Optio
         // tokens when it reads as nearly the same, so a line break is not a change.
         if (!deleted.empty() && !inserted.empty() && deleted.size() != inserted.size()) {
             const auto keys = [&](const std::vector<Line>& lines, const std::vector<std::size_t>& which) {
-                std::vector<std::string> out;
-                std::ranges::for_each(which, [&](std::size_t n) {
-                    std::ranges::copy_if(code_keys(code_tokens(lines[n])),
-                                         std::back_inserter(out),
-                                         [](const std::string& k) { return !k.empty(); });
-                });
-                return out;
+                return which | std::views::transform([&](std::size_t n) { return code_keys(code_tokens(lines[n])); }) |
+                       std::views::join | std::views::filter([](const std::string& k) { return !k.empty(); }) |
+                       std::ranges::to<std::vector>();
             };
             if (similarity(keys(la, deleted), keys(lb, inserted)) >= std::max(options.pairing_threshold, 0.8)) {
                 line_break();
@@ -659,6 +659,7 @@ ir::CodeText diff_code(const ir::CodeText& a, const ir::CodeText& b, const Optio
             if (has_i)
                 added_tail.push_back(inserted[k]);
         }
+        // substrate generic algorithm: effect walk: writes each added line to the code being built.
         std::ranges::for_each(added_tail, [&](std::size_t j) {
             line_break();
             out.append_line(lb[j], ir::Change::Added);
@@ -686,6 +687,7 @@ ir::CodeText diff_code(const ir::CodeText& a, const ir::CodeText& b, const Optio
 ir::CodeText marked_code(const ir::CodeText& code, ir::Change change) {
     BuiltCode out;
     bool      first = true;
+    // substrate generic algorithm: effect walk: writes each line to the code being built, a newline between.
     std::ranges::for_each(lines_of(code), [&](const Line& line) {
         if (!first)
             out.newline();

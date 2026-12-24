@@ -283,6 +283,7 @@ int main(int argc, char** argv) {
     const split_inline::Applied applied = split_inline::apply_edits_tracked(*source, plan.edits);
     const std::string           result =
         args.no_format ? applied.text : split_inline::format_inserted(args.header, applied.text, applied.inserted);
+    // substrate generic algorithm: effect walk: reports each refusal.
     std::ranges::for_each(plan.refusals, [&](const split_inline::Refusal& r) {
         std::println(stderr, "split_inline: {}:{}: refused: {}", args.header, r.line, r.reason);
     });

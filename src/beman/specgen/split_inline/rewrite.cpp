@@ -457,6 +457,7 @@ class Planner {
     // (the closing brace of a namespace, the end of the file for the
     // translation unit).
     void visit_scope(const clang::DeclContext* scope, unsigned scope_end) {
+        // substrate generic algorithm: tree walk: visits each declaration of the scope.
         std::ranges::for_each(scope->decls(), [&](const clang::Decl* decl) { visit_decl(decl, scope, scope_end); });
     }
 
@@ -502,8 +503,7 @@ class Planner {
         if (moved.empty())
             return;
         std::ranges::stable_sort(moved, {}, &Moved::order);
-        std::ranges::for_each(
-            moved, [&](const Moved& m) { edits_.insert(edits_.end(), m.in_class.begin(), m.in_class.end()); });
+        edits_.append_range(moved | std::views::transform(&Moved::in_class) | std::views::join);
         moved_ += static_cast<unsigned>(moved.size());
 
         foundation::match(
@@ -540,6 +540,7 @@ class Planner {
             if (std::optional<Moved> m = plan_member(record, decl, fn, class_begin, class_end))
                 out.push_back(std::move(*m));
         };
+        // substrate generic algorithm: effect walk: plans each member of the class.
         std::ranges::for_each(record->decls(), member);
     }
 
@@ -554,6 +555,7 @@ class Planner {
             if (fn != nullptr && !llvm::isa<clang::FriendDecl>(decl) && is_in_class_definition(fn, record))
                 refuse(src_.offset(fn->getLocation()), reason);
         };
+        // substrate generic algorithm: effect walk: refuses each member of the class that cannot move.
         std::ranges::for_each(record->decls(), refuse_member);
     }
 
@@ -628,6 +630,7 @@ class Planner {
         const clang::TemplateParameterList* params = own_tmpl->getTemplateParameters();
         HeadMemberMention                   members;
         InjectedNameUses                    injected(enclosing_records(owner), src_);
+        // substrate generic algorithm: effect walk: collects the uses in each template parameter.
         std::ranges::for_each(*params, [&](const clang::NamedDecl* p) {
             members.TraverseDecl(const_cast<clang::NamedDecl*>(p));
             injected.TraverseDecl(const_cast<clang::NamedDecl*>(p));
@@ -678,7 +681,8 @@ class Planner {
         std::string                        def;
         const std::vector<std::string>     heads    = template_heads(owner);
         const clang::FunctionTemplateDecl* own_tmpl = fn->getDescribedFunctionTemplate();
-        std::ranges::for_each(heads, [&](const std::string& h) { def += h + "\n"; });
+        def.append_range(heads | std::views::transform([](const std::string& h) { return h + "\n"; }) |
+                         std::views::join);
         unsigned prefix_begin = decl_begin;
         if (own_tmpl != nullptr) {
             def += head_without_defaults(own_tmpl->getTemplateParameters(), owner) + "\n";
@@ -712,13 +716,12 @@ class Planner {
 
     // Runs of blanks to one space.
     static std::string collapse_blanks(std::string_view text) {
-        std::string out;
-        const auto  keep = [&](char c) {
+        return std::ranges::fold_left(text, std::string{}, [](std::string out, char c) {
             const bool blank = c == ' ' || c == '\t';
-            return !(blank && !out.empty() && out.back() == ' ');
-        };
-        std::ranges::for_each(text | std::views::filter(keep), [&](char c) { out.push_back(c == '\t' ? ' ' : c); });
-        return out;
+            if (!(blank && !out.empty() && out.back() == ' '))
+                out.push_back(blank ? ' ' : c);
+            return out;
+        });
     }
 
     // [begin, end) of the source with `static`, `virtual`, `explicit` and
@@ -779,20 +782,27 @@ class Planner {
     std::string signature_text(const clang::FunctionDecl* fn, unsigned name_begin, unsigned tail) const {
         std::string sig = src_.text(name_begin, tail);
         // Cuts, back to front so earlier offsets hold.
-        std::vector<Region> cuts;
-        std::ranges::for_each(fn->parameters(), [&](const clang::ParmVarDecl* p) {
-            if (!p->hasDefaultArg() || p->hasInheritedDefaultArg())
-                return;
+        // A parameter's own default argument, from its `=`.
+        const auto default_cut = [&](const clang::ParmVarDecl* p) -> std::optional<Region> {
             const clang::SourceRange r  = p->getDefaultArgRange();
             const unsigned           ab = src_.offset(r.getBegin());
             const unsigned           ae = src_.end_of(r.getEnd());
             const unsigned           eq = src_.trim_back(ab);
             if (eq == 0 || src_.buffer()[eq - 1] != '=')
-                return;
-            cuts.push_back({src_.trim_back(eq - 1), ae});
-        });
-        std::ranges::for_each(virt_specifiers(fn, name_begin, tail), [&](const Region& r) { cuts.push_back(r); });
+                return std::nullopt;
+            return Region{src_.trim_back(eq - 1), ae};
+        };
+        std::vector<Region> cuts =
+            fn->parameters() | std::views::filter([](const clang::ParmVarDecl* p) {
+                return p->hasDefaultArg() && !p->hasInheritedDefaultArg();
+            }) |
+            std::views::transform(default_cut) |
+            std::views::filter([](const std::optional<Region>& cut) { return cut.has_value(); }) |
+            std::views::transform([](const std::optional<Region>& cut) { return *cut; }) |
+            std::ranges::to<std::vector>();
+        cuts.append_range(virt_specifiers(fn, name_begin, tail));
         std::ranges::sort(cuts, std::ranges::greater{}, &Region::begin);
+        // substrate generic algorithm: effect walk: erases each cut, back to front so earlier offsets hold.
         std::ranges::for_each(cuts, [&](const Region& c) { sig.erase(c.begin - name_begin, c.end - c.begin); });
         return trim(sig);
     }
@@ -800,15 +810,12 @@ class Planner {
     // `override` and `final` after the parameter clause, each with the blank
     // before it.
     std::vector<Region> virt_specifiers(const clang::FunctionDecl* fn, unsigned name_begin, unsigned tail) const {
-        std::vector<Region> out;
         if (const auto* method = llvm::dyn_cast<clang::CXXMethodDecl>(fn); method == nullptr || !method->isVirtual())
-            return out;
-        const auto toks = src_.tokens_in(name_begin, tail);
-        std::ranges::for_each(toks, [&](const Tok& t) {
-            if (t.spelling == "override" || t.spelling == "final")
-                out.push_back({src_.trim_back(t.begin), t.end});
-        });
-        return out;
+            return {};
+        return src_.tokens_in(name_begin, tail) |
+               std::views::filter([](const Tok& t) { return t.spelling == "override" || t.spelling == "final"; }) |
+               std::views::transform([&](const Tok& t) { return Region{src_.trim_back(t.begin), t.end}; }) |
+               std::ranges::to<std::vector>();
     }
 
     bool needs_trailing_return(const clang::CXXRecordDecl* owner, const clang::FunctionDecl* fn) const {
@@ -846,6 +853,7 @@ class Planner {
         std::vector<InjectedNameUses::Use> injected;
         if (owner != nullptr) {
             InjectedNameUses visitor(enclosing_records(owner), src_);
+            // substrate generic algorithm: effect walk: collects the injected-name uses in each template parameter.
             std::ranges::for_each(
                 *params, [&](const clang::NamedDecl* p) { visitor.TraverseDecl(const_cast<clang::NamedDecl*>(p)); });
             if (const clang::Expr* rc = params->getRequiresClause())
@@ -860,6 +868,8 @@ class Planner {
                 injected | std::views::filter([&](const auto& u) { return u.begin >= b && u.end <= e; }) |
                 std::ranges::to<std::vector>();
             std::ranges::sort(inside, {}, &InjectedNameUses::Use::begin);
+            // substrate generic algorithm: cursor scan: copies the source between injected-name uses, respelling each;
+            // the cursor is where the copy stopped.
             std::ranges::for_each(inside, [&](const InjectedNameUses::Use& u) {
                 if (u.begin < cursor)
                     return;
@@ -1003,7 +1013,7 @@ class Planner {
 
     void place_after_class(unsigned class_end, const std::vector<Moved>& moved) {
         Insertion& point = insertion(class_end, PointKind::AfterClass);
-        std::ranges::for_each(moved, [&](const Moved& m) { point.blocks.push_back(m.block); });
+        point.blocks.append_range(moved | std::views::transform(&Moved::block));
     }
 
     void place_by_section(unsigned                  class_end,
@@ -1041,6 +1051,7 @@ class Planner {
             const unsigned at = later == siblings.end() ? section->end : later->begin;
             insertion(at, PointKind::AtLineStart).blocks.push_back(m.block);
         };
+        // substrate generic algorithm: effect walk: places each moved definition.
         std::ranges::for_each(moved, place_one);
     }
 
@@ -1065,10 +1076,10 @@ class Planner {
                 .blocks.push_back(m.block);
             return true;
         }
-        std::vector<Sibling> siblings;
-        std::ranges::for_each(blocks, [&](const clang::NamespaceDecl* block) {
-            std::ranges::copy(siblings_in(*section, block), std::back_inserter(siblings));
-        });
+        std::vector<Sibling> siblings =
+            blocks |
+            std::views::transform([&](const clang::NamespaceDecl* block) { return siblings_in(*section, block); }) |
+            std::views::join | std::ranges::to<std::vector>();
         std::ranges::sort(siblings, {}, &Sibling::begin);
         const auto later_sibling =
             std::ranges::find_if(siblings, [&](const Sibling& s) { return s.declared_at > m.order; });
@@ -1092,9 +1103,11 @@ class Planner {
                  linkage != nullptr && linkage->hasBraces())
             end = src_.offset(linkage->getRBraceLoc());
         const auto around = [&](const Region& r) { return r.begin < scope_end && r.end > scope_end; };
-        std::ranges::for_each(regions_ | std::views::filter(around),
-                              [&](const Region& r) { end = std::min(end, src_.line_start(r.end - 1)); });
-        return end;
+        return std::ranges::fold_left(
+            regions_ | std::views::filter(around) |
+                std::views::transform([&](const Region& r) { return src_.line_start(r.end - 1); }),
+            end,
+            [](unsigned a, unsigned b) { return std::min(a, b); });
     }
 
     // The blocks of namespace `ns` that open inside `section`, in file order.
@@ -1140,12 +1153,14 @@ class Planner {
                 sections, [&](const Section& t) { return t.header > s.header && t.depth <= s.depth; });
             s.end = src_.line_start(next == sections.end() ? scope_end : next->header);
         };
+        // substrate generic algorithm: effect walk: closes each section at the next one.
         std::ranges::for_each(sections, close);
         return sections;
     }
 
     static int common_depth(const std::vector<Section>& sections) {
         std::map<int, int> counts;
+        // substrate generic algorithm: scatter: counts the sections at each depth.
         std::ranges::for_each(sections, [&](const Section& s) { ++counts[s.depth]; });
         return std::ranges::max_element(counts, {}, &std::pair<const int, int>::second)->first;
     }
@@ -1171,6 +1186,7 @@ class Planner {
                 text_begin = src_.line_start(src_.offset(rc->getBeginLoc()));
             siblings.push_back({text_begin, src_.offset(canonical->getLocation())});
         };
+        // substrate generic algorithm: effect walk: records each out-of-line definition in the scope.
         std::ranges::for_each(scope->decls(), one);
         std::ranges::sort(siblings, {}, &Sibling::begin);
         return siblings;
@@ -1206,8 +1222,7 @@ class Planner {
                         point.blocks | std::views::transform(piece) | std::views::join |
                             std::ranges::to<std::string>()};
         };
-        std::ranges::for_each(insertions_ | std::views::transform(render),
-                              [&](Edit e) { edits_.push_back(std::move(e)); });
+        edits_.append_range(insertions_ | std::views::transform(render));
         std::ranges::stable_sort(edits_, {}, &Edit::begin);
         std::ranges::sort(refusals_, {}, &Refusal::line);
         return Rewrite{std::move(edits_), std::move(refusals_), moved_};

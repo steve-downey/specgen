@@ -36,7 +36,9 @@ void append_grouped_itemdecl(ir::ItemDecl& primary, ir::ItemDecl&& follower) {
         if (std::ranges::find_if(indexes, same_entry) == indexes.end())
             indexes.push_back(std::move(entry));
     };
+    // substrate generic algorithm: effect walk: appends each entry the merged index does not hold yet.
     std::ranges::for_each(primary.index, append_distinct);
+    // substrate generic algorithm: effect walk: appends each entry the merged index does not hold yet.
     std::ranges::for_each(follower.index, append_distinct);
     primary.index = std::move(indexes);
 }
