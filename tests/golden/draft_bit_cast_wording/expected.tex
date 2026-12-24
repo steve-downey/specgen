@@ -1,0 +1,31 @@
+\rSec3[bit.cast]{Function template \tcode{bit_cast}}
+
+\indexlibraryglobal{bit_cast}%
+\begin{itemdecl}
+template<class To, class From>
+  constexpr To bit_cast(const From& from) noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\constraints
+\begin{itemize}
+\item \tcode{sizeof(To) == sizeof(From)} is \tcode{true};
+\item \tcode{is_trivially_copyable_v<To>} is \tcode{true}; and
+\item \tcode{is_trivially_copyable_v<From>} is \tcode{true}.
+\end{itemize}
+
+\pnum
+\constantwhen
+Neither \tcode{To} nor \tcode{From} has constexpr-unknown representation\iref{expr.const.core}.
+
+\pnum
+\returns
+An object of type \tcode{To}. Implicitly creates objects nested within the result\iref{intro.object}. Each bit of the value representation of the result is equal to the corresponding bit in the object representation of \tcode{from}. Padding bits of the result are unspecified. Every trivially copyable object among the result and each object created within it acquires the value representation produced; if any such object does not receive a value, the behavior is undefined. A bit in the value representation of the result is indeterminate if it does not correspond to a bit in the value representation of \tcode{from} or corresponds to a bit for which the smallest enclosing object is not within its lifetime or has an indeterminate value\iref{basic.indet}. A bit in the value representation of the result is erroneous if it corresponds to a bit for which the smallest enclosing object has an erroneous value. For each bit $b$ in the value representation of the result that is indeterminate or erroneous, let $u$ be the smallest object containing that bit enclosing $b$:
+\begin{itemize}
+\item If $u$ is of unsigned ordinary character type or \tcode{std::byte} type, $u$ has an indeterminate value if any of the bits in its value representation are indeterminate, or otherwise has an erroneous value.
+\item Otherwise, if $b$ is indeterminate, the behavior is undefined.
+\item Otherwise, the behavior is erroneous, and the result is as specified above.
+\end{itemize}
+The result does not otherwise contain any indeterminate or erroneous values.
+\end{itemdescr}

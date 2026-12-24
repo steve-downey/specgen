@@ -1,0 +1,33 @@
+** Function template ~bit_cast~ [bit.cast]
+:PROPERTIES:
+:CUSTOM_ID: bit.cast
+:UNNUMBERED: t
+:WG21_WORDING: t
+:END:
+
+#+begin_itemdecl
+template<class To, class From>
+  constexpr To bit_cast(const From& from) noexcept;
+#+end_itemdecl
+
+#+begin_pnum
+/Constraints/:
+
+- ~sizeof(To) == sizeof(From)~ is ~true~;
+- ~is_trivially_copyable_v<To>~ is ~true~; and
+- ~is_trivially_copyable_v<From>~ is ~true~.
+#+end_pnum
+
+#+begin_pnum
+/Constant When/: Neither ~To~ nor ~From~ has constexpr-unknown representation ([[https://eel.is/c++draft/expr.const.core][@@html:[expr.const.core]@@@@latex:{[}expr.const.core{]}@@]]).
+#+end_pnum
+
+#+begin_pnum
+/Returns/: An object of type ~To~. Implicitly creates objects nested within the result ([[https://eel.is/c++draft/intro.object][@@html:[intro.object]@@@@latex:{[}intro.object{]}@@]]). Each bit of the value representation of the result is equal to the corresponding bit in the object representation of ~from~. Padding bits of the result are unspecified. Every trivially copyable object among the result and each object created within it acquires the value representation produced; if any such object does not receive a value, the behavior is undefined. A bit in the value representation of the result is indeterminate if it does not correspond to a bit in the value representation of ~from~ or corresponds to a bit for which the smallest enclosing object is not within its lifetime or has an indeterminate value ([[https://eel.is/c++draft/basic.indet][@@html:[basic.indet]@@@@latex:{[}basic.indet{]}@@]]). A bit in the value representation of the result is erroneous if it corresponds to a bit for which the smallest enclosing object has an erroneous value. For each bit @@latex:$b$@@@@html:<var>b</var>@@ in the value representation of the result that is indeterminate or erroneous, let @@latex:$u$@@@@html:<var>u</var>@@ be the smallest object containing that bit enclosing @@latex:$b$@@@@html:<var>b</var>@@:
+
+- If @@latex:$u$@@@@html:<var>u</var>@@ is of unsigned ordinary character type or ~std::byte~ type, @@latex:$u$@@@@html:<var>u</var>@@ has an indeterminate value if any of the bits in its value representation are indeterminate, or otherwise has an erroneous value.
+- Otherwise, if @@latex:$b$@@@@html:<var>b</var>@@ is indeterminate, the behavior is undefined.
+- Otherwise, the behavior is erroneous, and the result is as specified above.
+
+The result does not otherwise contain any indeterminate or erroneous values.
+#+end_pnum

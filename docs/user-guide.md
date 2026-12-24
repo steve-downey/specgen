@@ -977,12 +977,12 @@ A specgen docblock contains only the elements that apply. The complete element
 vocabulary, in canonical output order, is:
 
 ```text
-\constraints  \mandates  \expects  \hardexpects  \effects  \sync
-\ensures      \result    \returns  \throws       \complexity
-\remarks      \errors    \recommended
+\constraints  \mandates  \constantwhen  \expects  \hardexpects
+\effects      \sync      \ensures       \result   \returns
+\throws       \complexity  \remarks     \errors   \recommended
 ```
 
-The display labels include *Preconditions* for `\expects`, *Hardened
+The display labels include *Constant When* for `\constantwhen`, *Preconditions* for `\expects`, *Hardened
 preconditions* for `\hardexpects`, *Postconditions* for `\ensures`, and *Error
 conditions* for `\errors`, and *Recommended practice* for `\recommended`.
 Authored order does not determine output order: an

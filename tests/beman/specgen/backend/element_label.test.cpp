@@ -15,6 +15,7 @@ namespace backend = beman::specgen::backend;
 // spellings: several differ, and those are the ones a hand-written table gets
 // wrong.
 TEST_CASE("element_label - element_label spells the labels that differ from the macro name") {
+    CHECK(backend::element_label(ElementKind::ConstantWhen) == "Constant When");
     CHECK(backend::element_label(ElementKind::Expects) == "Preconditions");
     CHECK(backend::element_label(ElementKind::HardExpects) == "Hardened preconditions");
     CHECK(backend::element_label(ElementKind::Ensures) == "Postconditions");

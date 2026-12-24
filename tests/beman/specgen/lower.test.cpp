@@ -87,6 +87,17 @@ TEST_CASE("lower - emplace shape: several elements, canonical order enforced") {
           "Destroys the contained value if there is one.");
 }
 
+TEST_CASE("lower - Constant When sits between Mandates and Preconditions") {
+    auto out = lower_text("//! \\expects `p` is not null.\n"
+                          "//! \\constantwhen `T` has no constexpr-unknown representation.\n"
+                          "//! \\mandates `T` is complete.\n");
+
+    REQUIRE(out.descr.elements.size() == 3);
+    CHECK(out.descr.elements[0].kind == ir::ElementKind::Mandates);
+    CHECK(out.descr.elements[1].kind == ir::ElementKind::ConstantWhen);
+    CHECK(out.descr.elements[2].kind == ir::ElementKind::Expects);
+}
+
 TEST_CASE("lower - hardened preconditions remain distinct and precede effects") {
     auto out = lower_text("//! \\effects Performs the operation.\n"
                           "//! \\hardexpects `*this` contains a value.\n");

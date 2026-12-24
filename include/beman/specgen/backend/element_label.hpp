@@ -28,9 +28,10 @@ namespace beman::specgen::backend {
 // is deliberately not in the LaTeX backend either: that backend never needs a
 // label, because the macro carries it, while every backend that is *not*
 // writing draft LaTeX -- mpark, org -- needs this exact table.
-constexpr std::array<std::pair<ir::ElementKind, std::string_view>, 14> kElementLabels{{
+constexpr std::array<std::pair<ir::ElementKind, std::string_view>, 15> kElementLabels{{
     {ir::ElementKind::Constraints, "Constraints"},
     {ir::ElementKind::Mandates, "Mandates"},
+    {ir::ElementKind::ConstantWhen, "Constant When"},
     {ir::ElementKind::Expects, "Preconditions"},
     {ir::ElementKind::HardExpects, "Hardened preconditions"},
     {ir::ElementKind::Effects, "Effects"},
