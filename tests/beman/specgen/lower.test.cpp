@@ -291,7 +291,7 @@ TEST_CASE("lower - \\keyword is code that is one keyword span, as the draft impo
 }
 
 TEST_CASE("lower - a range macro is a range, as the draft importer reads it") {
-    auto out = lower_text("//! \\preconditions \\range{first}{last} is a valid range.\n");
+    auto out = lower_text("//! \\expects \\range{first}{last} is a valid range.\n");
     REQUIRE(out.descr.elements.size() == 1);
     const auto& text = std::get<ir::BodyParagraph>(out.descr.elements[0].body.at(0)).text;
     REQUIRE(text.size() == 2);

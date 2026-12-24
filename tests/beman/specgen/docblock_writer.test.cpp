@@ -279,8 +279,8 @@ TEST_CASE("docblock_writer - a range is its macro, and reads back with its bound
                                 ir::CodeText{"result - N", {ir::Span{9, 10, ir::SpanKind::MathVariable, "N"}}},
                                 ir::CodeText{"result", {}}};
     const auto            trip = round_trip(described(
-        {element(ir::ElementKind::Preconditions, {ir::BodyParagraph{{range, text(" is valid.")}}})}));
-    CHECK(trip.written.text == "\\preconditions \\range{result - $N$}{result} is valid.");
+        {element(ir::ElementKind::Expects, {ir::BodyParagraph{{range, text(" is valid.")}}})}));
+    CHECK(trip.written.text == "\\expects \\range{result - $N$}{result} is valid.");
     CHECK(trip.written.findings.empty());
     CHECK(trip.diagnostics.empty());
     CHECK(trip.same);
