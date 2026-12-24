@@ -1,0 +1,353 @@
+<!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+<!-- markdownlint-disable MD013 -->
+
+# Plan: `specgen header`, a header into synopsis form and the draft into a header
+
+**Status:** ACCEPTED in outline, 2026-12-23. Nothing here is implemented. The questions at the end were put to
+the project owner that day and each records its ruling. The work began as two tools provisionally named
+`spectidy` and `specread`; they are now the commands of one group, `specgen header`, and the file keeps its
+name. The first section pushes back on the request as it was made, and is kept as the reasoning.
+
+The request, as made:
+
+- **spectidy** tidies a header into Standard synopsis form: reorders declarations and moves definitions out of
+  line where possible.
+- **specread** takes a standard synopsis and its itemdecls and marks up a header from them, inserting anything
+  missing, so that the header reproduces the draft's subclause as closely as possible and is the basis for a
+  diff of the wording. It bootstraps writing wording.
+
+## Where the request and the tree disagree
+
+Most of what the two tools need is already here, and three of the ideas in the request point somewhere the tree
+has already been.
+
+**The reading is done.** `specgen import` reads a subclause of the draft into `ir::Document`
+([draft-import](draft-import.md), steps 1 to 3), and `--baseline-draft`, `--inherit-draft`, `\asdraft`,
+`\asdraft-synopsis` and `--apply-to-draft` already make the draft the basis of a diff without a line of it being
+retyped. Run on `tests/corpus/standard-slices/optional.assign.slice` with 0.69.3, the import gives items with
+their signatures, index entries, entity names, and typed description bodies, the table included. `specread` is
+therefore not a reader. What is missing is the two things an author still does by hand before `\asdraft` can be
+written at all, and one thing `\asdraft` cannot do:
+
+1. the scaffold: the `// \ref{...}` groups in the class body, the `// \rSec` sections in the definition region,
+   and a marker on each declaration the draft describes;
+2. finding what the header lacks and the draft has, and the reverse;
+3. turning an inherited description into text in the header, so that the paragraph a paper changes can be
+   edited where it stands. `\asdraft` replaces whole elements; a paper that rewords half an *Effects* retypes
+   the other half.
+
+**"Standard synopsis form" is a stereotype, written down twice, and the two disagree.** The first draft of
+this plan said the order was editorial and had no reference; the draft says otherwise (see *Background*).
+[structure.specifications]/2 gives an order for the descriptions of member functions, the wiki's style
+guidelines list the good subclause headings, and the class synopses follow one order 96% of the time. So a
+header can be put in that order with no draft to copy, and can be checked against it. Two limits remain. The
+stereotype orders *groups*, not the members inside one, so within a group the author's order stands unless a
+draft synopsis says otherwise. And the one pair the stereotype does not settle is the commonest, modifiers and
+observers. The line between the tools is still better drawn by *input* than by action: `spectidy` takes a
+header and nothing else and changes no meaning; `specread` takes a header and a draft and makes the one conform
+to the other.
+
+**The IR should not learn to generate C++.** The IR is a wording ontology: code is text and a span table, and
+design §2's rule is that the AST is never printed and all code text is the author's tokens. A declaration the
+draft writes is already C++ text when its span table is empty or holds only exposition names, and that is the
+case that matters for inserting a missing declaration. One that holds `see below`, *unspecified*, a placeholder
+or an `\opt` is not C++ and no lowering makes it so; it goes into the header as a `\verbatim-itemdecl` and a
+finding. Going further, from *Constraints* prose to a `requires`-clause, is what `smdstl` does with a table of
+regular expressions over standardese, and the drift validator (design §9, check 4) already checks the
+conformance in the direction that can be checked.
+
+**The combinators are already here.** `parse/{cursor,parser}.hpp` is `compile-time-scheme`'s parser made a
+runtime one (decision parser-combinators), and the importer is built on it. There is nothing further to take.
+
+**`smdstl` overlaps in its input, not its purpose.** It reads the draft with `pylatexenc` and emits a
+compilable stub library, 10,900 lines of emitter for 66 headers. `specread` shares only the LaTeX reading, which
+specgen has in C++ against the IR. Nothing is ported. If the two are to meet, it is by `smdstl` reading
+specgen's IR JSON in place of its own lexer, which is that project's decision.
+
+## Background: how library wording is written and checked
+
+Read at `steve-downey/draft` 65890fab (2026-11-17, level with upstream `main`) and the upstream wiki, so that the
+two tools aim at what the editors check and not at a recollection of it.
+
+**What the Standard says of itself** (`lib-intro.tex`, [description]):
+
+- [structure.specifications]/2 orders the descriptions of a class's member functions: constructors and
+  destructor; copying, moving and assignment; comparison operators; modifiers; observers; operators and other
+  non-member functions.
+- [structure.specifications]/3 defines the elements, in order: *Constraints*, *Mandates*, *Constant When*,
+  *Preconditions*, *Hardened preconditions*, *Effects*, *Synchronization*, *Postconditions*, *Result*, *Returns*,
+  *Throws*, *Complexity*, *Remarks*, *Error conditions*. Paragraph 4 gives *Equivalent to* its meaning.
+  **`\constantwhen` is new and specgen has no kind for it:** `ir::ElementKind` has fourteen kinds and this is
+  not one, and `specgen import` 0.69.3 on [bit.cast] warns "`\constantwhen` has no IR kind and is kept as raw
+  LaTeX". Seven uses in the library clauses. It wants an issue of its own, ahead of anything here.
+- [expos.only.entity], [functions.within.classes] and [objects.within.classes]: exposition-only declarations
+  carry `// exposition only`; special members with the defaulted meaning are not described; private members
+  are shown only for exposition.
+
+**What the editors' guidelines add** (wiki, *Specification Style Guidelines*):
+
+- Subclause headings and labels: Constructors [*.cons], Assignment [*.assign], Operations [*.ops], Member
+  functions [*.members], Observers [*.obs], Modifiers [*.mod], Comparison [*.cmp]; no part of a parent heading
+  repeated; no run of subclauses of one function each.
+- A synopsis shows declarations only, except typedefs, `= default` and `= delete`, delegating constructors,
+  and hidden friends; implicitly generated special members are listed `= default` and not described.
+- *decl-specifier* order: `friend`/`typedef`/storage class/`virtual`, `inline`, `constexpr`, `explicit`, then
+  the type. `// exposition only` and `// freestanding` on the synopsis declaration only, never an itemdecl.
+- A *Let* paragraph goes ahead of the elements, never in *Remarks*. "Equivalent to:" with a colon before a
+  statement or block, "Equivalent to `e`." for a `void` expression. No *Requires*.
+- An itemdecl need not copy the synopsis line's layout; alignment never spans itemdecls.
+
+**What is checked mechanically** (`tools/check-source.sh`, `element-order.awk`, `check-output.sh`):
+
+- element order per `itemdescr` (the awk script knows eleven elements, and not *Constant When*, *Hardened
+  preconditions*, *Result* or *Recommended practice*); an element introducer alone on its line, after a `\pnum`;
+- in library declarations: `template<` with no space, not `explicit constexpr`, not `constexpr static`, no
+  `using ... = typename`, `) const &` spaced, no parameter name in a deleted special member;
+- a class definition under a "Class" heading inside `namespace std`; `\expos` and not the words; code comments
+  at a column that is a multiple of four; labels in `[a-z.0-9]`;
+- structure: no hanging paragraph, no subclause without a sibling, no reference to its own subclause, no
+  "shall", "should" or "may" in a note;
+- after the build: no undefined reference or overfull box, every concept name in code marked up, every header,
+  concept and grammar term defined.
+
+Nothing checks the order of a class synopsis or of its subclauses.
+
+**What the synopses do.** Over the library clauses at that revision, the `// \ref{...}, title` group comments of
+the 115 class synopses that have two or more: among the 22 commonest titles, two titles that occur in one class
+occur in the same order 289 times of 302 (95.7%). The order is constructors, destructor, assignment, swap, then
+capacity, iterators and element access where a container has them, then observers and modifiers. Seven of the
+thirteen exceptions are one pair: modifiers come before observers in 9 classes and after in 7. The Standard's
+own paragraph says modifiers first; the wiki lists observers first.
+
+## Design
+
+One command group in the one executable (ruling `executables`), on a component that is not Clang's and that
+everything else rests on.
+
+### 1. A docblock writer
+
+`ir::ItemDescr` to `//!` text, the inverse of the docblock grammar (design §4), with one law: reading what was
+written gives the IR that was written, compared through `without_typesetting`. It is the piece `conform` and
+`expand` rest on and the one whose cost is not known. The draft-import log already names what a docblock
+cannot say: a list nested in an item, a note that opens a numbered paragraph of its own, a `RawInline`, and the
+tie. Each is either added to the grammar or reported as a finding by the writer; none is dropped.
+
+The first deliverable is a census, not a feature (ruling `first-step`): over the library clauses of one draft
+revision, the number of descriptions that survive import, write, read, and the reasons the others do not.
+That number says how much of the rest is a month and how much a week, and which grammar gaps come first
+(issue #449 asks whether the reader and the importer should share one block grammar; this is the measurement
+that answers it).
+
+### 2. `specgen header split`
+
+`split_inline`, unchanged, under its new name.
+
+### 3. `specgen header tidy`
+
+`split` and two passes more, with `split_inline`'s contract: the output compiles under the header's flags, is a
+fixed point, and `specgen generate` renders the same wording from it. It takes no draft.
+
+- **Split.** As now.
+- **Order the definition region.** Every out-of-line member definition, moved or not, goes under the `\rSec`
+  section its `\ref` group names, in class-body order. Free functions keep their place relative to their
+  section.
+- **Order the groups.** The `\ref` groups of a class body, and the sections that follow them, into the
+  stereotype order of *Background*. A group moves whole; the members inside it keep the author's order.
+  Non-static data members never change order among themselves, since that is initialization order and layout.
+  A group whose title the stereotype does not know stays where it is relative to its neighbours.
+
+The order is one table, read by the rewriter and by a `--validate` Note that names a group out of order
+(ruling `reorder-without-draft`), so that the two cannot disagree and a change of mind is one edit. The same
+refusals as `split_inline` (macros, an `#if` the class is not inside), and one new oracle: the set of
+declarations and each record's layout are the same before and after.
+
+### 4. `specgen header conform`
+
+`specgen header conform <header> --draft <dir> [--section <stable>...] [-- <clang args>]`: pairs the draft's
+items and synopsis lines with the header's declarations as the differ pairs them (entity names, then how alike
+the signatures read; issue #452 asks for that pairing to be exported, and this is the second consumer) and then
+writes, in passes that can each be run alone:
+
+- **Scaffold.** The `\ref` groups, the `\rSec` sections, and `//! \asdraft` on each paired declaration that has
+  no docblock (ruling `transcribe-or-inherit`). A docblock that is already there is never rewritten.
+- **Report.** A draft item with no declaration; a declaration with no draft item, which is the paper's addition
+  or the implementation's own and wants `\omit` or `\expos`.
+- **Insert**, with `--insert`. A missing declaration is written into the class at the draft's position, and
+  its definition after the class under its section, with the body `{ std::unreachable(); }` (ruling
+  `stub-body`): every stub compiles, and none can be taken for an implementation. A declaration whose text is
+  not C++ (`see below`, *unspecified*, a placeholder) is a `\verbatim-itemdecl` and a finding.
+- **Reorder**, with `--reorder`. The class body into the draft synopsis's order, members within a group
+  included, which the stereotype cannot give. The same limit on data members as `tidy`; a member moved across
+  an access specifier takes its access with it; a move that would put a use ahead of its declaration is
+  refused.
+
+Its oracle is the one the request asks for: after `conform`, `generate --baseline-draft` marks only what the
+report named, and `--apply-to-draft` writes no edit.
+
+### 5. `specgen header new`
+
+`specgen header new --draft <dir> --section <stable>... -o <header>`: the skeleton of a header that does not
+exist yet (rulings `skeleton-items`, `skeleton-how`). It writes the class from the draft's synopsis, parses
+that with Clang, and inserts the definitions as `conform --insert` does, so that the template heads and
+qualifiers are Clang's and not a second parser's. There is no Clang-free header backend. What the draft's
+synopsis needs before it parses (the exposition-only names, the declarations it leaves to other headers) is
+this command's own problem and the least known part after the census.
+
+### 6. `specgen header expand`
+
+`specgen header expand <header> --draft <dir> <stable-or-name>...` replaces an `\asdraft` with the description
+it stood for, through part 1, for the items a paper is about to change.
+
+### 7. Later: bodies from the wording
+
+Not at first (project owner, 2026-12-23), but to be designed for: where the Standard says enough, an inserted
+definition can have a body and not `std::unreachable()`. Two elements say enough by themselves. *Effects:
+Equivalent to* is code by definition ([structure.specifications]/4), and a *Returns* that is one expression and
+a full stop is `return E;`. Roughly, with a regular expression over the library clauses at 65890fab and not
+the importer: of 5,527 descriptions, 1,214 have an *Equivalent to* and 1,112 a single-expression *Returns*, and
+about 1,950 give the whole body one way or the other, a third of the library.
+
+This is the inverse of two derivations specgen already has. `\effects-equiv` and `\returns-expr` read a body
+into those elements, so the law is a round trip again: the body written from the draft's element, read back by
+the marker, gives the element. Where that holds, the inserted definition can carry `\effects-equiv` in place of
+`\asdraft` for that element, and the wording is then derived from code that came from the wording, which is the
+state a paper wants to start from. The draft-import plan found the round trip fails on phrasing more often
+than it holds (`std::move` against `move`, one code block against *Effects* then *Returns*), so the marker is
+switched only where the comparison passes, and `\asdraft` stays otherwise; the body is useful either way.
+
+What stops a body being written, each a refusal that leaves the stub:
+
+- a name the code does not have: a *Let* binding (`VT`), a placeholder, *see below*, mathematics;
+- an exposition-only name with no member of the header to stand for it. This makes the mapping from the
+  draft's exposition names to the header's identifiers a question to answer before this part, not after it;
+- a *Returns* in prose, or beside an *Effects* that is prose;
+- per [structure.specifications]/4, a *Returns* beside an *Equivalent to* replaces the code's own `return`,
+  and a *Throws*, *Postconditions* or *Complexity* supersedes the code's; the first is a rewrite of the body,
+  the others leave it alone and stay wording;
+- a body that does not compile. `conform` re-parses what it writes, as `split_inline` does, and a definition
+  whose body adds an error goes back to the stub with a finding that says which.
+
+*Constraints* and *Mandates* are not written as `requires` and `static_assert` here. The drift validator
+already compares them with the code in both directions, and writing them from prose is the heuristic this
+plan declined in its first section. The project owner agreed on 2026-12-23: it is not a mechanical tool's job,
+and a tool would do it well enough to be dangerous.
+
+That is also where this part stops. A body the Standard gives in prose is written by the author, with an agent
+if they like, and the tool's share is to leave that work well set up: the stub compiles, `header expand` puts
+the description above it as text, and `--validate` afterwards compares what was written with the wording. The
+stub's `std::unreachable()` is the list of what is left.
+
+## Steps
+
+Each is a PR that ends green. A command's first ship is a minor version.
+
+1. The docblock writer as a component, its round-trip property test over `tests/corpus/standard-slices/`, and
+   the census over the library clauses recorded in this plan.
+2. The grammar gaps the census ranks first.
+3. `tools/specgen/main.cpp` takes a second level of command (issue #450). `specgen header split` is
+   `split_inline`'s planner under it; the `split_inline` executable stays for one release.
+4. `header tidy`: the definition-region pass, the group table, the `--validate` Note, cases beside
+   `tests/split_inline/`, the layout oracle.
+5. `header conform` scaffold and report; then `--insert`; then `--reorder`. One PR each.
+6. `header expand`; then `header new`.
+7. Bodies from the wording (part 7), after the exposition-name mapping is settled. Not scheduled.
+8. The acid test (docs/acid-test.md) rerun with the commands in place of its hand stages, as the acceptance
+   test. `split_inline` is removed.
+
+Issues [#566](https://github.com/steve-downey/specgen/issues/566) (*Constant When*) and
+[#565](https://github.com/steve-downey/specgen/issues/565) (the editors' checks) are independent of these steps.
+The first should land before step 1's census, which would otherwise count its seven descriptions as failures.
+
+## Questions and rulings
+
+Each was asked with the recommendation shown and decided on 2026-12-23 by the project owner.
+
+### tool-boundary
+
+Whether the line between the commands is by input or by action. **Recommended and decided: by input.** `tidy`
+needs no draft and promises that it changes no meaning; `conform`, `new` and `expand` are told what the
+Standard says.
+
+### executables
+
+How the rewriters are invoked. Raised by the user, 2026-12-23: one process that both reads a header's markup
+and rewrites the header is the wrong mental model, whatever its options; a tool that behaves by the name it
+was run under is worse; perhaps `specgen [options] command [subcommand] [command-options]`.
+
+**Recommendation: one executable, with the rewriters under one command group.**
+
+```text
+specgen generate | render | import | dump-decls      as now: these never write a header
+specgen header split   <header>                      split_inline, unchanged
+specgen header tidy    <header>                      definition region and groups (spectidy's passes)
+specgen header conform <header> --draft <dir>        scaffold, report, --insert, --reorder (specread)
+specgen header expand  <header> --draft <dir> <name> an \asdraft into its text
+specgen header new     --draft <dir> --section <s>   a skeleton header from the draft
+```
+
+What the `split_inline` ruling protected was not the second binary but a property: a run either reads markup
+and writes wording, or rewrites source, and the author can tell which from the command line and from every
+diagnostic. A command group keeps that if three things hold, and they are the contract of the change. Only a
+`header` command writes a header, and no other command ever does. A `header` command builds no IR from
+markup and renders nothing; `conform` and `expand` read the *draft's* IR and the header's declarations. And a
+diagnostic names its command, `specgen header split: file:line: ...`, so there is no question whose reading of
+a comment is meant.
+
+What it buys: one Clang-linked binary in the archive and the wheel where this plan would otherwise make three;
+one compile-argument precedence, one LLVM pin and one version stated once. What it costs: the decision record
+[split-inline-in-place-namespace](../decisions/split-inline-in-place-namespace.md) is superseded in part and
+says so; `split_inline` stays as its own executable for one release and then goes, and is not replaced by a
+link or a shim that looks at its name. The existing commands keep their spelling, so no consumer's makefile
+and no capture under `examples/cli/` moves; there is no `wording` group for symmetry. The global options are
+few (`--version`, `--help`, perhaps a diagnostic format), since `render` and `import` are Clang-free and the
+Clang tail belongs to the commands that parse. `tools/specgen/main.cpp` parses its arguments by hand in 2,400
+lines; a second level of command is the moment to answer issue #450, and that refactoring is a PR of its own
+before the first `header` command lands.
+
+The names `spectidy` and `specread` then name nothing, and go.
+
+**Status:** decided as recommended, with `tidy` for the command first written `order`. `split_inline` stays as
+its own executable for one release.
+
+### transcribe-or-inherit
+
+Whether the scaffold writes `\asdraft` or the full description. **Recommended and decided: `\asdraft`, with
+`expand` for the items being changed.** The draft-import plan's argument holds: a transcription is a second
+copy that has to follow the draft, whoever typed it.
+
+### reorder-without-draft
+
+Whether `tidy` reorders a class body with no draft to copy. Recommended: a validator Note first and the
+rewriter after it had been tried. **Decided: the Note and the rewriter together**, groups only. The first draft
+of this plan recommended against any reordering, and was wrong; the measurement in *Background* says the order
+exists.
+
+### modifiers-observers
+
+Which of modifiers and observers comes first when no draft decides. Recommended: leave the pair alone.
+**Decided: modifiers first, provisionally**, as [structure.specifications]/2 says. The project owner has put
+the question of the ordering to the draft's editors; the answer may change this row of the table, and nothing
+else depends on it.
+
+### mirror-the-checks
+
+Whether specgen's validator should report what `check-source.sh` would, on the wording it generates.
+**Decided: yes**, as [#565](https://github.com/steve-downey/specgen/issues/565). Two of that issue's own
+questions were decided with it: a finding is a **Warning** (recommended: a Note), and the LaTeX backend's layout
+is tested by a pinned copy of the editors' scripts in the tree, run over the LaTeX goldens.
+
+### skeleton-items, skeleton-how
+
+How a skeleton writes a draft item. Recommended: a detached `\verbatim-itemdecl`, from a Clang-free backend.
+**Decided: definitions**, which need the class's template head and qualifier and so need Clang; hence
+`specgen header new`, a Clang command over the draft's synopsis, and no header backend.
+
+### stub-body
+
+What the body of an inserted definition is. Recommended: no definition where a declaration can carry the
+marker. **Decided: `{ std::unreachable(); }`.**
+
+### first-step
+
+Where the work starts. **Recommended and decided: the census** of step 1. It is the only step whose size is
+unknown.
