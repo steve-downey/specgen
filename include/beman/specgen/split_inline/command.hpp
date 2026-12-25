@@ -12,6 +12,9 @@
 #ifndef BEMAN_SPECGEN_SPLIT_INLINE_COMMAND_HPP
 #define BEMAN_SPECGEN_SPLIT_INLINE_COMMAND_HPP
 
+#include <beman/specgen/frontend/compile_args.hpp>
+#include <beman/specgen/frontend/parse_header.hpp>
+
 #include <string>
 #include <string_view>
 #include <vector>
@@ -30,6 +33,15 @@ struct Invocation {
     // synopses keep (group_order.hpp).
     bool order_groups = false;
 };
+
+// `text` parsed in the place of `header`, under the same options: from a
+// temporary file beside it, so that relative includes resolve as they did. No
+// AST when the file could not be written, which is said as `program`. What
+// every command that rewrites a header checks its result with.
+frontend::ParsedHeader parse_rewritten(std::string_view              program,
+                                       const std::string&            header,
+                                       const frontend::ParseOptions& options,
+                                       std::string_view              text);
 
 // The usage text, as `--help` prints it.
 std::string usage_text(const Invocation& invocation);

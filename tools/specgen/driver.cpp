@@ -246,7 +246,9 @@ render options:
 header commands:
   conform <header> --draft <dir> --section <stable-name>...
                             report where the classes of <header> and the
-                             draft's synopses of them differ; writes nothing
+                             draft's synopses of them differ; with -o or
+                             --in-place, write the draft's `\ref` group
+                             headings into the classes
   split <header> [options]  move the in-class member function definitions of
                              <header> out of line
   tidy <header> [options]   `split`, and then the `\ref` groups of each class
@@ -256,7 +258,7 @@ header commands:
                              order of their declarations
 
   Only the commands of this group write a header, and none of them reads
-  markup into wording. `conform` writes none yet.
+  markup into wording.
 
 general:
   -h, --help                show this message

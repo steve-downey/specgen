@@ -2006,6 +2006,8 @@ The build assembles the tool from these components, each following the shared CM
   reached as `specgen header split` (`tools/specgen/header.cpp`) and, for one more release, as
   `tools/split_inline/main.cpp`: one `run_command`, two names; cases under `tests/split_inline/`,
   each run against both. `specgen header tidy` is the same command with a pass more,
+  `group_headings.{hpp,cpp}`: the draft's `\ref` groups written into a class body, for
+  `specgen header conform`, each above the first run of the members the draft has in it;
   `group_order.{hpp,cpp}`: the `\ref` groups of each class body in `synopsis_order`'s order, as
   text over the classes' extents so that it is tested without Clang; and another,
   `definition_order.{hpp,cpp}`: each run of out-of-line member definitions in the order of

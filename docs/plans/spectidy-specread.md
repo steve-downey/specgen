@@ -363,6 +363,11 @@ Each is a PR that ends green. A command's first ship is a minor version.
    elsewhere is reported and left where it is: moving members is `--reorder`. And `//! \asdraft` goes on
    a member's out-of-line definition, under its `\rSec` section; a member with none is reported as
    wanting `header split` or `--insert` first, and nothing is written inside the class.
+
+   Done of the scaffold: the group headings (`split_inline/group_headings`), written with `-o` or
+   `--in-place`. A class's member functions are read from its own text as the synopsis check reads a
+   synopsis, paired with the draft's, and headed by the draft's groups under the first ruling. To come: the
+   `\rSec` sections and `//! \asdraft`.
 6. `header expand`; then `header new`.
 7. Bodies from the wording (part 7), after the exposition-name mapping is settled. Not scheduled.
 8. The acid test (docs/acid-test.md) rerun with the commands in place of its hand stages, as the acceptance

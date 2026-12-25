@@ -5,8 +5,9 @@
 // (docs/plans/spectidy-specread.md, part 4). This is the report: each class
 // the header defines, beside the draft's synopsis of the class of that name,
 // and what only one of them declares. It reads the header's declarations,
-// as the synopsis `generate` extracts has them, and no markup; it writes
-// nothing.
+// as the synopsis `generate` extracts has them, and no markup. And, asked
+// for an output, the first of the scaffold: the draft's `\ref` groups written
+// into the classes (split_inline/group_headings.hpp).
 
 #include "driver.hpp"
 
@@ -17,7 +18,14 @@
 #include <beman/specgen/frontend/build_document.hpp>
 #include <beman/specgen/frontend/build_failure.hpp>
 #include <beman/specgen/frontend/compile_args.hpp>
+#include <beman/specgen/frontend/parse_header.hpp>
 #include <beman/specgen/ir.hpp>
+#include <beman/specgen/split_inline/command.hpp>
+#include <beman/specgen/split_inline/edits.hpp>
+#include <beman/specgen/split_inline/group_headings.hpp>
+#include <beman/specgen/split_inline/group_order.hpp>
+#include <beman/specgen/split_inline/rewrite.hpp>
+#include <beman/specgen/split_inline/shape.hpp>
 #include <beman/specgen/synopsis_check.hpp>
 
 #include <algorithm>
@@ -25,8 +33,12 @@
 #include <cstdio>
 #include <expected>
 #include <format>
+#include <fstream>
+#include <ios>
 #include <iterator>
+#include <optional>
 #include <print>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -44,6 +56,8 @@ struct Arguments {
     std::string              header;
     std::string              draft;
     std::vector<std::string> sections;
+    std::string              output; // empty: the report alone
+    bool                     in_place = false;
     std::string              compile_commands_dir;
     bool                     no_compile_commands = false;
     std::vector<std::string> clang_args;
@@ -68,6 +82,25 @@ constexpr foundation::option<Arguments> kOptions[]{
      "once",
      [](Arguments& a, std::string_view value) -> Set {
          a.sections.emplace_back(value);
+         return {};
+     }},
+    {"-o",
+     "",
+     "<file>",
+     "write <header> with the draft's `\\ref` group\n"
+     "headings in its classes to <file>; `-` is standard\n"
+     "output. Without this or --in-place only the report\n"
+     "is made",
+     [](Arguments& a, std::string_view value) -> Set {
+         a.output = value;
+         return {};
+     }},
+    {"--in-place",
+     "",
+     "",
+     "write the headings into <header> itself",
+     [](Arguments& a, std::string_view) -> Set {
+         a.in_place = true;
          return {};
      }},
     {"--compile-commands",
@@ -97,7 +130,13 @@ std::string usage_text() {
                        "Compare the classes <header> defines with the draft's synopses of the classes\n"
                        "of the same names, in the subclauses given, and report what only one of them\n"
                        "declares and where a declaration both have differs in `constexpr`, `explicit`,\n"
-                       "`noexcept`, `static`, `friend`, `= default` or `= delete`. Nothing is written.\n"
+                       "`noexcept`, `static`, `friend`, `= default` or `= delete`.\n"
+                       "\n"
+                       "With -o or --in-place, also write the header with a `// \\ref{{stable}}, title`\n"
+                       "heading above the first run of each of the draft's groups of members, where the\n"
+                       "class has none for the group yet. A member of a group that stands elsewhere is\n"
+                       "reported and left where it is. Only headings are inserted, and nothing is\n"
+                       "written unless the result parses and declares what the header did.\n"
                        "\n"
                        "options:\n"
                        "{}"
@@ -138,6 +177,10 @@ std::expected<Arguments, int> parse_arguments(const std::vector<std::string>& ar
     if (args.sections.empty())
         return usage_error("at least one --section is required");
     args.header = scanned->positional.front();
+    if (args.in_place && !args.output.empty())
+        return usage_error("--in-place and -o name two destinations; give one");
+    if (args.in_place)
+        args.output = args.header;
     return args;
 }
 
@@ -227,6 +270,53 @@ int conform_command(const std::vector<std::string>& argv) {
         if (!std::ranges::contains(ours, synopsis->name, &ir::Synopsis::name))
             report(synopsis->name, "the draft has a synopsis of this class, and the header does not define it");
     });
+    if (args.output.empty())
+        return found == 0 ? 0 : 1;
+
+    // The scaffold: the draft's group headings, into the header's own text.
+    const std::optional<std::string> source = read_all(args.header);
+    frontend::ParsedHeader           header = frontend::parse_header(args.header, options);
+    if (!source || header.ast == nullptr || header.had_error) {
+        std::println(stderr, "{}: cannot read '{}' to write it, so nothing was written", kProgram, args.header);
+        return 1;
+    }
+    const std::vector<split_inline::DraftSynopsis> drafts =
+        theirs | std::views::transform([](const ir::Synopsis* synopsis) {
+            return split_inline::DraftSynopsis{synopsis->name, synopsis->code};
+        }) |
+        std::ranges::to<std::vector>();
+    const split_inline::Rewrite plan =
+        split_inline::head_groups(*source, split_inline::class_bodies(*header.ast), drafts);
+    std::ranges::for_each(plan.refusals, [&](const split_inline::Refusal& r) {
+        std::println(stderr, "{}: {}:{}: {}", kProgram, args.header, r.line, r.reason);
+    });
+    found += plan.refusals.size();
+    const std::string text = split_inline::apply_edits(*source, plan.edits);
+    if (plan.moved > 0) {
+        // Only comments went in, so the header declares what it did: checked,
+        // as `tidy` checks itself (split_inline/shape.hpp).
+        const frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, args.header, options, text);
+        const auto                   difference =
+            check.ast == nullptr || check.had_error
+                ? std::optional<std::string>("it does not parse")
+                : split_inline::shape_difference(split_inline::shape(*header.ast), split_inline::shape(*check.ast));
+        if (difference) {
+            std::println(stderr,
+                         "{}: the scaffolded '{}' does not declare what the header does ({}), so nothing was "
+                         "written",
+                         kProgram,
+                         args.header,
+                         *difference);
+            return 1;
+        }
+    }
+    if (args.output == "-") {
+        std::print(stdout, "{}", text);
+    } else if (std::ofstream out(args.output, std::ios::binary | std::ios::trunc);
+               !(out.write(text.data(), static_cast<std::streamsize>(text.size())))) {
+        std::println(stderr, "{}: cannot write '{}'", kProgram, args.output);
+        return 1;
+    }
     return found == 0 ? 0 : 1;
 }
 

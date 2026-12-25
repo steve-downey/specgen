@@ -289,6 +289,19 @@ subclauses, and a synopsis with no class in the header, is a line too. The
 header needs no markup for this: the declarations are read as `generate` reads
 them for a synopsis. The exit status is 0 when nothing is reported.
 
+With `-o <file>` or `--in-place` the command also writes the header, with the
+draft's groups in its classes. The draft's synopsis heads its members with
+group comments, `// [func.wrap.ref.ctor], constructors and assignment
+operators`; each member function the class declares has the group of the
+draft's declaration it pairs with, and `// \ref{stable}, title` is written
+above the first run of a group's members, over the comment lines directly
+above the first of them. A member of a group that stands elsewhere, after
+another group has begun, is reported with its line and left where it is. A
+group the class already has a heading for is left alone, so a second run
+writes nothing new. Only these comment lines are inserted, and nothing is
+written unless the result parses and declares what the header did. `header
+tidy` then orders the groups.
+
 ```text
 specgen header conform: function_ref.hpp: function_ref: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not
 specgen header conform: function_ref.hpp: function_ref: `void reset() noexcept`: the header declares this, and the draft does not

@@ -3,8 +3,11 @@
 #
 # Run one `specgen header conform` case: SPECGEN over INPUT against the draft
 # subclauses SECTIONS, read from SLICES, and compare its standard error with
-# EXPECTED and its exit status with EXPECTED_STATUS. The command writes
-# nothing, so its standard output must be empty.
+# EXPECTED and its exit status with EXPECTED_STATUS. With no EXPECTED_HEADER
+# the command writes nothing, so its standard output must be empty. With one,
+# the run passes `-o -` and its standard output is compared with that file,
+# and a second run over that file must write it again unchanged: the scaffold
+# is a fixed point.
 #
 # The draft importer reads the `*.tex` files of a directory, and the corpus
 # keeps its pieces of the draft as `.slice` files (tests/corpus/standard-slices),
@@ -39,15 +42,34 @@ set(section_options "")
 foreach(section IN LISTS SECTIONS)
     list(APPEND section_options --section "${section}")
 endforeach()
+set(output_options "")
+if(DEFINED EXPECTED_HEADER)
+    set(output_options -o -)
+endif()
+
+function(require_same what a b)
+    execute_process(
+        COMMAND ${CMAKE_COMMAND} -E compare_files "${a}" "${b}"
+        RESULT_VARIABLE differ
+    )
+    if(differ)
+        execute_process(
+            COMMAND diff -u "${a}" "${b}"
+            OUTPUT_VARIABLE delta
+            ERROR_VARIABLE delta
+        )
+        message(FATAL_ERROR "${what} differs from ${a}:\n${delta}")
+    endif()
+endfunction()
 
 get_filename_component(input_dir "${INPUT}" DIRECTORY)
 get_filename_component(input_name "${INPUT}" NAME)
 execute_process(
     COMMAND
         "${SPECGEN}" header conform "${input_name}" --draft "${SCRATCH}/draft"
-        ${section_options} --no-compile-commands -- -std=c++2c
+        ${section_options} ${output_options} --no-compile-commands -- -std=c++2c
     WORKING_DIRECTORY "${input_dir}"
-    OUTPUT_VARIABLE out
+    OUTPUT_FILE "${SCRATCH}/actual.hpp"
     ERROR_FILE "${SCRATCH}/actual.stderr"
     RESULT_VARIABLE status
 )
@@ -58,23 +80,36 @@ if(NOT status EQUAL EXPECTED_STATUS)
         "specgen header conform exited ${status}, not ${EXPECTED_STATUS}:\n${err}"
     )
 endif()
-if(NOT out STREQUAL "")
-    message(
-        FATAL_ERROR
-        "specgen header conform wrote to standard output:\n${out}"
+require_same("the report" "${EXPECTED}" "${SCRATCH}/actual.stderr")
+
+if(DEFINED EXPECTED_HEADER)
+    require_same(
+        "the scaffolded header"
+        "${EXPECTED_HEADER}"
+        "${SCRATCH}/actual.hpp"
     )
-endif()
-execute_process(
-    COMMAND
-        ${CMAKE_COMMAND} -E compare_files "${EXPECTED}"
-        "${SCRATCH}/actual.stderr"
-    RESULT_VARIABLE differ
-)
-if(differ)
+    get_filename_component(expected_dir "${EXPECTED_HEADER}" DIRECTORY)
+    get_filename_component(expected_name "${EXPECTED_HEADER}" NAME)
     execute_process(
-        COMMAND diff -u "${EXPECTED}" "${SCRATCH}/actual.stderr"
-        OUTPUT_VARIABLE delta
-        ERROR_VARIABLE delta
+        COMMAND
+            "${SPECGEN}" header conform "${expected_name}" --draft
+            "${SCRATCH}/draft" ${section_options} -o - --no-compile-commands --
+            -std=c++2c
+        WORKING_DIRECTORY "${expected_dir}"
+        OUTPUT_FILE "${SCRATCH}/again.hpp"
+        ERROR_QUIET
     )
-    message(FATAL_ERROR "the report differs from ${EXPECTED}:\n${delta}")
+    require_same(
+        "a second scaffold"
+        "${EXPECTED_HEADER}"
+        "${SCRATCH}/again.hpp"
+    )
+else()
+    file(READ "${SCRATCH}/actual.hpp" out)
+    if(NOT out STREQUAL "")
+        message(
+            FATAL_ERROR
+            "specgen header conform wrote to standard output:\n${out}"
+        )
+    endif()
 endif()
