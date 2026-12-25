@@ -30,6 +30,7 @@ foreach(
     rsec
     section_markers
     lower
+    code_tokens
     conjuncts
     depfile
     diagnostic

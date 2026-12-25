@@ -3,7 +3,7 @@
 
 #include <beman/specgen/diff.hpp>
 
-#include <beman/specgen/foundation/identifier.hpp>
+#include <beman/specgen/code_tokens.hpp>
 #include <beman/specgen/diff/sequence.hpp>
 #include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
@@ -55,7 +55,7 @@ double similarity(const std::vector<std::string>& a, const std::vector<std::stri
 
 // --- prose tokens -------------------------------------------------------------
 
-bool is_space(char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'; }
+using code_tokens::is_space;
 
 // The words of a text, each carrying the whitespace after it, the way `wdiff`
 // and `git diff --word-diff` cut: a leading run of whitespace is a word of
@@ -375,12 +375,10 @@ std::vector<Line> lines_of(const ir::CodeText& code) {
     return out;
 }
 
-using foundation::is_identifier_char;
-
-// One token of a code line: a span, whole, or a lexical token -- an
-// identifier or number, or one punctuation character -- with the whitespace
-// after it. A span inside a token's whitespace never happens: spans cover
-// identifiers.
+// One token of a code line (code_tokens.hpp): a span, whole, or a lexical
+// token -- an identifier or number, or one punctuation character -- with the
+// whitespace after it, which is what an edit script over tokens must carry to
+// put a line back together.
 struct CodeToken {
     std::string             text;
     std::optional<ir::Span> span; // relative to the token, covering [0, text.size()) less trailing space
@@ -388,57 +386,23 @@ struct CodeToken {
 
 // Two tokens are the same token whatever whitespace follows them, as two
 // words are; the kept one takes the current revision's spacing.
-//
-// A name inside an index entry is the same token as the name: the entry's span
-// covers the name and nothing else, so the two tokens have the same text.
 bool same_code_token(const CodeToken& a, const CodeToken& b) {
-    const auto wording = [](const CodeToken& t) { return t.span && ir::is_wording(*t.span) ? t.span : std::nullopt; };
-    const std::optional<ir::Span> sa = wording(a);
-    const std::optional<ir::Span> sb = wording(b);
-    return rstripped(a.text) == rstripped(b.text) && sa.has_value() == sb.has_value() && (!sa || same_span(*sa, *sb));
+    return code_tokens::same(
+        rstripped(a.text), a.span ? &*a.span : nullptr, rstripped(b.text), b.span ? &*b.span : nullptr);
 }
 
-std::vector<CodeToken> code_tokens(const Line& line) {
-    std::vector<CodeToken> out;
-    std::size_t            pos        = 0;
-    auto                   span       = line.spans.begin();
-    const auto             take_space = [&](std::size_t end) {
-        // substrate generic algorithm: cursor scan: the lexer's inner step, over the
-        // whitespace a token carries.
-        while (end < line.text.size() && is_space(line.text[end]))
-            ++end;
-        return end;
-    };
-    // substrate generic algorithm: cursor scan: a position-tracking scan over the line,
-    // the lexer itself.
-    while (pos < line.text.size()) {
-        if (span != line.spans.end() && span->begin == pos) {
-            const std::size_t end      = take_space(span->end);
-            ir::Span          relative = *span;
-            relative.begin             = 0;
-            relative.end               = span->end - pos;
-            out.push_back(CodeToken{line.text.substr(pos, end - pos), relative});
-            ++span;
-            pos = end;
-            continue;
-        }
-        std::size_t end = pos;
-        if (is_space(line.text[pos])) {
-            end = take_space(pos);
-        } else if (is_identifier_char(line.text[pos])) {
-            // substrate generic algorithm: cursor scan: the lexer's inner step, to the end
-            // of an identifier or number, stopping short of a span.
-            while (end < line.text.size() && is_identifier_char(line.text[end]) &&
-                   (span == line.spans.end() || end < span->begin))
-                ++end;
-            end = take_space(end);
-        } else {
-            end = take_space(pos + 1);
-        }
-        out.push_back(CodeToken{line.text.substr(pos, end - pos), std::nullopt});
-        pos = end;
-    }
-    return out;
+std::vector<CodeToken> code_tokens_of(const Line& line) {
+    return code_tokens::tokens(line.text, line.spans) | std::views::transform([&](const code_tokens::Token& t) {
+               CodeToken out{line.text.substr(t.begin, t.next - t.begin), std::nullopt};
+               if (t.span != nullptr) {
+                   ir::Span relative = *t.span;
+                   relative.begin    = 0;
+                   relative.end      = t.end - t.begin;
+                   out.span          = relative;
+               }
+               return out;
+           }) |
+           std::ranges::to<std::vector>();
 }
 
 std::vector<std::string> code_keys(const std::vector<CodeToken>& tokens) {
@@ -549,8 +513,8 @@ void append_script(BuiltCode&                    out,
 
 // Two similar lines, token by token.
 void append_merged_line(BuiltCode& out, const Line& a, const Line& b, const Options& options) {
-    const std::vector<CodeToken> ta = code_tokens(a);
-    const std::vector<CodeToken> tb = code_tokens(b);
+    const std::vector<CodeToken> ta = code_tokens_of(a);
+    const std::vector<CodeToken> tb = code_tokens_of(b);
     append_script(out, ta, tb, join_islands(edit_script(ta, tb, same_code_token), options.island), [](std::size_t) {});
 }
 
@@ -568,8 +532,9 @@ void append_merged_group(BuiltCode&                      out,
                          const Options&                  options) {
     std::vector<CodeToken> ta;
     std::ranges::for_each(deleted, [&](std::size_t d) {
-        std::ranges::copy_if(
-            code_tokens(la[d]), std::back_inserter(ta), [](const CodeToken& t) { return !rstripped(t.text).empty(); });
+        std::ranges::copy_if(code_tokens_of(la[d]), std::back_inserter(ta), [](const CodeToken& t) {
+            return !rstripped(t.text).empty();
+        });
     });
     std::vector<CodeToken>   tb_all;
     std::vector<std::size_t> real; // where in tb_all each token that is not layout is
@@ -578,7 +543,7 @@ void append_merged_group(BuiltCode&                      out,
         const auto& [n, j] = entry;
         if (n > 0)
             tb_all.push_back(CodeToken{"\n", std::nullopt});
-        std::ranges::for_each(code_tokens(lb[j]), [&](const CodeToken& t) {
+        std::ranges::for_each(code_tokens_of(lb[j]), [&](const CodeToken& t) {
             if (!rstripped(t.text).empty()) {
                 real.push_back(tb_all.size());
                 tb.push_back(t);
@@ -636,7 +601,7 @@ ir::CodeText diff_code(const ir::CodeText& a, const ir::CodeText& b, const Optio
             const auto keys = [&](const std::vector<Line>& lines, const std::vector<std::size_t>& which) {
                 std::vector<std::string> out;
                 std::ranges::for_each(which, [&](std::size_t n) {
-                    std::ranges::copy_if(code_keys(code_tokens(lines[n])),
+                    std::ranges::copy_if(code_keys(code_tokens_of(lines[n])),
                                          std::back_inserter(out),
                                          [](const std::string& k) { return !k.empty(); });
                 });
@@ -655,7 +620,7 @@ ir::CodeText diff_code(const ir::CodeText& a, const ir::CodeText& b, const Optio
             const bool has_d = k < deleted.size();
             const bool has_i = k < inserted.size();
             if (has_d && has_i &&
-                similarity(code_keys(code_tokens(la[deleted[k]])), code_keys(code_tokens(lb[inserted[k]]))) >=
+                similarity(code_keys(code_tokens_of(la[deleted[k]])), code_keys(code_tokens_of(lb[inserted[k]]))) >=
                     options.pairing_threshold) {
                 line_break();
                 append_merged_line(out, la[deleted[k]], lb[inserted[k]], options);
@@ -711,8 +676,8 @@ diff_code_list(const std::vector<ir::CodeText>& a, const std::vector<ir::CodeTex
     if (a == b)
         return b;
     const auto similar = [&](const ir::CodeText& x, const ir::CodeText& y) {
-        return x == y || similarity(code_keys(code_tokens(Line{x.text, x.spans})),
-                                    code_keys(code_tokens(Line{y.text, y.spans}))) >= options.pairing_threshold;
+        return x == y || similarity(code_keys(code_tokens_of(Line{x.text, x.spans})),
+                                    code_keys(code_tokens_of(Line{y.text, y.spans}))) >= options.pairing_threshold;
     };
     const std::vector<Edit> script = edit_script(a, b, similar);
     return script | std::views::transform([&](const Edit& e) {
@@ -1214,7 +1179,8 @@ std::vector<ir::Node> apply_context(std::vector<ir::Node> nodes, Context context
 } // namespace
 
 double declaration_similarity(const ir::CodeText& x, const ir::CodeText& y) {
-    return similarity(code_keys(code_tokens(Line{x.text, x.spans})), code_keys(code_tokens(Line{y.text, y.spans})));
+    return similarity(code_keys(code_tokens_of(Line{x.text, x.spans})),
+                      code_keys(code_tokens_of(Line{y.text, y.spans})));
 }
 
 std::string_view context_name(Context c) { return kContextNames[c]; }
