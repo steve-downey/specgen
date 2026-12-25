@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) has its marker-kind check in `style`; the other three checks wait on their rewrites. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
+**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) has its marker-kind check in `style`, and the other three (`iota` read through, neighbour reads, capturing `void` `for_each`) are turned on by the `loop-checks` feature branch, with the rewrites they needed. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
 
 ## Question
 

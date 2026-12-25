@@ -3,7 +3,7 @@
 
 # Plan: the house clang-tidy checks as a project of their own
 
-**Status.** IN PROGRESS. Stages [1](#stage-1--stand-up), [2](#stage-2--package), [3](#stage-3--specgen-consumes) and [5](#stage-5--second-consumer) are done: [steve-downey/algorithms-check](https://github.com/steve-downey/algorithms-check) builds and tests the checks, is a package, and gates its own sources, and specgen runs its gates from it. [Stage 4](#stage-4--new-checks) has its first new check, and a plan for the other six, which land in specgen through the `loop-checks` feature branch. The questions at the end are decided, except two proposals that stage 4 proceeds on: [neighbour-in-marked-loop](#neighbour-in-marked-loop) and [stop-on-first-error-form](#stop-on-first-error-form).
+**Status.** IN PROGRESS. Stages [1](#stage-1--stand-up), [2](#stage-2--package), [3](#stage-3--specgen-consumes) and [5](#stage-5--second-consumer) are done: [steve-downey/algorithms-check](https://github.com/steve-downey/algorithms-check) builds and tests the checks, is a package, and gates its own sources, and specgen runs its gates from it. [Stage 4](#stage-4--new-checks) has all seven new checks in algorithms-check, and specgen turns them on through the `loop-checks` feature branch, which has yet to merge into `main`. The questions at the end are decided, except two proposals that stage 4 proceeds on: [neighbour-in-marked-loop](#neighbour-in-marked-loop) and [stop-on-first-error-form](#stop-on-first-error-form).
 
 ## Goal
 
@@ -183,6 +183,11 @@ Each is based on the one before it, and is retargeted to `loop-checks` as the on
 They are not grouped as a GitHub stack: its asynchronous merge lands a whole stack at once, and a stack based on a branch other than `main` has merged into that branch unnoticed before.
 The feature branch merges into `main` once, with one version bump, when the gates it turns on are all green; that is the only release the stage makes.
 If it lives longer than a week, `main` is merged into it.
+
+2026-12-25: all six are on algorithms-check's `main` (#9 to #14), each gating that project's own sources.
+Over specgen's style TUs the counts came out lower than the candidates above, because the checks report only what the rulings forbid: 0 stream insertions, 1 type dispatch, 0 `iota` used only to read, 2 neighbour reads, and 58 capturing `void` `for_each` calls.
+The first `for_each` count was 0, which was wrong: libstdc++'s `ranges::for_each` has a defaulted projection, and the matcher wanted an exact argument count; #12 and #14 fixed that.
+specgen cleared them in #583 (type dispatch and neighbour reads) and #584 (`for_each`: 16 rewritten, 42 marked), and turns the five new gates on in the pull request after those, with `.clang-tidy` naming `foundation::fold_left_short` and `foundation::overloaded` as the replacements.
 
 ### Stage 5 — second-consumer
 

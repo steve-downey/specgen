@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # Options for the algorithms-check style gates (vendor/algorithms-check):
-# the switch and link-walk checks name specgen's own replacements.
+# where a check suggests a replacement, it names specgen's own.
 CheckOptions:
+  algorithms-no-raw-loops.ShortCircuitSuggestion: 'fold over the sequence with foundation::fold_left_short, which stops at the first error'
+  algorithms-no-type-dispatch.Suggestion: 'build the visitor with foundation::overloaded, one case per alternative, so that a missing alternative is a compile error'
   algorithms-no-raw-link-walk.Suggestion: 'walk foundation::linked(first, next) with a named algorithm'
   algorithms-no-raw-switch.Suggestion: 'use foundation::table or foundation::match so that a missing enumerator is a compile error'
