@@ -27,15 +27,27 @@ struct Settings {
 using Set = std::expected<void, std::string>;
 
 constexpr option<Settings> kTable[]{
-    {"-o", "", "<file>", "write to <file>; `-` (the\ndefault) is standard output", [](Settings& s, std::string_view v) -> Set {
+    {"-o",
+     "",
+     "<file>",
+     "write to <file>; `-` (the\ndefault) is standard output",
+     [](Settings& s, std::string_view v) -> Set {
          s.output = v;
          return {};
      }},
-    {"--fast", "", "", "skip the check", [](Settings& s, std::string_view) -> Set {
+    {"--fast",
+     "",
+     "",
+     "skip the check",
+     [](Settings& s, std::string_view) -> Set {
          s.fast = true;
          return {};
      }},
-    {"--depth", "", "<n>", "how deep", [](Settings& s, std::string_view v) -> Set {
+    {"--depth",
+     "",
+     "<n>",
+     "how deep",
+     [](Settings& s, std::string_view v) -> Set {
          if (v != "1" && v != "2")
              return std::unexpected("--depth wants 1 or 2, not '" + std::string(v) + "'");
          s.depth = v == "1" ? 1 : 2;
@@ -44,9 +56,7 @@ constexpr option<Settings> kTable[]{
     {"-h", "--help", "", "print this text and exit"},
 };
 
-auto scan(const std::vector<std::string>& args) {
-    return parse_options<Settings>(kTable, args, Settings{});
-}
+auto scan(const std::vector<std::string>& args) { return parse_options<Settings>(kTable, args, Settings{}); }
 
 } // namespace
 
@@ -95,10 +105,9 @@ TEST_CASE("option_table - a row with no setter stops the scan for the caller, by
 }
 
 TEST_CASE("option_table - the usage rows, with a help text's later lines set in") {
-    CHECK(option_rows<Settings>(kTable) ==
-          "  -o <file>                 write to <file>; `-` (the\n"
-          "                             default) is standard output\n"
-          "  --fast                    skip the check\n"
-          "  --depth <n>               how deep\n"
-          "  -h, --help                print this text and exit\n");
+    CHECK(option_rows<Settings>(kTable) == "  -o <file>                 write to <file>; `-` (the\n"
+                                           "                             default) is standard output\n"
+                                           "  --fast                    skip the check\n"
+                                           "  --depth <n>               how deep\n"
+                                           "  -h, --help                print this text and exit\n");
 }

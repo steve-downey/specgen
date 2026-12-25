@@ -29,11 +29,11 @@ struct option {
     /// error is the message, without the program's name.
     using setter = std::expected<void, std::string> (*)(T&, std::string_view);
 
-    std::string_view spelling;        ///< `-o`, `--in-place`
-    std::string_view alias;           ///< a second spelling, `--help` for `-h`; usually none
-    std::string_view value;           ///< `<file>`; empty for a flag
-    std::string_view help;            ///< the usage text, one line or several
-    setter           set = nullptr;   ///< null: the scan stops, and the caller handles it (`--help`)
+    std::string_view spelling;      ///< `-o`, `--in-place`
+    std::string_view alias;         ///< a second spelling, `--help` for `-h`; usually none
+    std::string_view value;         ///< `<file>`; empty for a flag
+    std::string_view help;          ///< the usage text, one line or several
+    setter           set = nullptr; ///< null: the scan stops, and the caller handles it (`--help`)
 };
 
 /// Why a scan of the arguments stopped before their end.
@@ -72,8 +72,8 @@ struct scan {
 template <class T>
 std::expected<parsed_options<T>, option_stop>
 parse_options(std::span<const option<T>> table, std::span<const std::string> args, T initial) {
-    using state = option_table_detail::scan<T>;
-    using step  = std::expected<state, option_stop>;
+    using state    = option_table_detail::scan<T>;
+    using step     = std::expected<state, option_stop>;
     const auto set = [](state s, const option<T>& row, std::string_view value) -> step {
         if (auto done = row.set(s.parsed.options, value); !done)
             return std::unexpected(option_stop{{}, std::move(done).error(), false});
