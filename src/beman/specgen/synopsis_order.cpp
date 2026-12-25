@@ -101,17 +101,25 @@ std::optional<std::size_t> group_rank(std::string_view title) {
 }
 
 std::optional<Group> group_heading(std::string_view line) {
-    constexpr std::string_view opener = "// \\ref{";
-    const std::string_view     text   = trimmed(line);
-    if (!text.starts_with(opener))
+    // The reference as a header writes it, and as the IR's code text holds it
+    // once the front end has read it (a Ref span over `[stable]`).
+    struct Form {
+        std::string_view opener;
+        char             close;
+    };
+    constexpr auto         forms = std::to_array<Form>({{"// \\ref{", '}'}, {"// [", ']'}});
+    const std::string_view text  = trimmed(line);
+    const auto form = std::ranges::find_if(forms, [&](const Form& f) { return text.starts_with(f.opener); });
+    if (form == forms.end())
         return std::nullopt;
-    const std::size_t close = text.find('}', opener.size());
+    const std::size_t close = text.find(form->close, form->opener.size());
     if (close == std::string_view::npos)
         return std::nullopt;
     const std::string_view rest = trimmed(text.substr(close + 1));
     if (!rest.starts_with(','))
         return std::nullopt;
-    return Group{std::string(text.substr(opener.size(), close - opener.size())), std::string(trimmed(rest.substr(1)))};
+    return Group{std::string(text.substr(form->opener.size(), close - form->opener.size())),
+                 std::string(trimmed(rest.substr(1)))};
 }
 
 std::vector<Misplaced> misplaced_groups(std::string_view synopsis) {

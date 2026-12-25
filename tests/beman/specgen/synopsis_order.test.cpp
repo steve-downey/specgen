@@ -28,6 +28,9 @@ TEST_CASE("synopsis_order - a group's heading is a \\ref comment with a title") 
     CHECK(order::group_heading("    // \\ref{optional.ctor}, constructors") ==
           order::Group{"optional.ctor", "constructors"});
     CHECK(order::group_heading("// \\ref{a.b},  swap  ") == order::Group{"a.b", "swap"});
+    CHECK(order::group_heading("    // [optional.ctor], constructors") ==
+          order::Group{"optional.ctor", "constructors"});
+    CHECK(order::group_heading("    // [optional.ctor]") == std::nullopt);
     CHECK(order::group_heading("    // \\ref{optional.ctor}") == std::nullopt);
     CHECK(order::group_heading("    // constructors") == std::nullopt);
     CHECK(order::group_heading("    void f(); // \\ref{x}, swap") == std::nullopt);

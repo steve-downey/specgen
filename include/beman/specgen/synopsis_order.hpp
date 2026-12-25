@@ -27,7 +27,8 @@ namespace beman::specgen::synopsis_order {
 // without regard to case or the space around it.
 std::optional<std::size_t> group_rank(std::string_view title);
 
-// A `// \ref{stable}, title` comment line: a group's heading.
+// A group's heading: the comment line `// \ref{stable}, title` of a header,
+// which the IR's synopsis text holds as `// [stable], title`.
 struct Group {
     std::string stable;
     std::string title;
