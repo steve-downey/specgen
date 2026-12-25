@@ -19,6 +19,7 @@
 #ifndef BEMAN_SPECGEN_SPLIT_INLINE_DEFINITION_ORDER_HPP
 #define BEMAN_SPECGEN_SPLIT_INLINE_DEFINITION_ORDER_HPP
 
+#include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 
 #include <clang/Frontend/ASTUnit.h>
@@ -38,6 +39,11 @@ struct MemberDefinition {
 // The out-of-line member function definitions of the main file of `ast`, in
 // the order they are written.
 std::vector<MemberDefinition> member_definitions(clang::ASTUnit& ast);
+
+// The text `definition` moves as: from the first of the comment lines
+// directly above it (a section header is not one) to the end of its last
+// line.
+Span definition_block(std::string_view source, const MemberDefinition& definition);
 
 // The edits that put each run of `definitions` in `source` into the order of
 // their declarations, and in `moved` how many definitions change place.

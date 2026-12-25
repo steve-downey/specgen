@@ -47,14 +47,6 @@ inline int buffer::size() const { return count_; }
 //! \effects Returns a reference to the last element.
 int& buffer::back() { return count_; }
 
-// \rSec3[buffer.mod]{Modifiers}
-
-//! \effects Resets the buffer.
-void buffer::reset() { count_ = 0; }
-
-//! \effects Sets the size to zero.
-inline void buffer::clear() { count_ = 0; }
-
 // \rSec3[buffer.swap]{Swap}
 
 //! \effects Exchanges the sizes.
@@ -63,6 +55,14 @@ inline void buffer::swap(buffer& other) noexcept {
     count_       = other.count_;
     other.count_ = t;
 }
+
+// \rSec3[buffer.mod]{Modifiers}
+
+//! \effects Resets the buffer.
+void buffer::reset() { count_ = 0; }
+
+//! \effects Sets the size to zero.
+inline void buffer::clear() { count_ = 0; }
 
 } // namespace demo
 

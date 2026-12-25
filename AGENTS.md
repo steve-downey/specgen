@@ -55,7 +55,8 @@ Gotchas that bite:
   from the case directory, never by hand. `specgen header tidy` is `split`
   and then the class's `\ref` groups in the Standard's order
   (`synopsis_order`'s table, which the validator's group-order Note reads
-  too) and the out-of-line definitions in declaration order; its cases are the `tidy_*` directories, `ctest -R header_tidy`.
+  too), its `\rSec` sections in the groups' order, and the out-of-line
+  definitions in declaration order; its cases are the `tidy_*` directories, `ctest -R header_tidy`.
 - The "No raw loops" doctrine (docs/CODING_RULES.md) is gated by
   `style.no-raw-loops`: the `algorithms-no-raw-loops` clang-tidy plugin check
   (from the `vendor/algorithms-check` subtree),

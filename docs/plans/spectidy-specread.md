@@ -337,9 +337,16 @@ Each is a PR that ends green. A command's first ship is a minor version.
    (`split_inline/group_order`). A group runs to the next heading, so what follows the last group of a run
    (a nested class, the data members) travels with it. And the definition region
    (`split_inline/definition_order`): each run of out-of-line member definitions in the order of their
-   declarations, a section header or anything else ending a run. Still to come: a definition moved to the
-   section its `\ref` group names when it sits under another, the sections themselves in the table's order,
-   and the layout oracle beyond the refusal that already keeps data members in order.
+   declarations, a section header or anything else ending a run. And the sections
+   (`split_inline/section_order`): a definition under another section than the one its `\ref` group names
+   goes to its own, where the class has one, and the sections go into the order of the class's groups, a
+   section no group names travelling with the one above it. Still to come: writing a section that a group
+   names and the header lacks, and the layout oracle beyond the refusal that already keeps data members in
+   order.
+
+   The Note's wording and the three group behaviours (a group runs to the next heading, a group of an
+   unknown title travels with the one above it, no group crosses an access specifier) were signed off on
+   2026-12-25.
 5. `header conform` scaffold and report; then `--insert`; then `--reorder`. One PR each.
 6. `header expand`; then `header new`.
 7. Bodies from the wording (part 7), after the exposition-name mapping is settled. Not scheduled.

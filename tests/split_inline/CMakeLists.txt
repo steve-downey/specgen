@@ -224,3 +224,7 @@ header_tidy_add_case(
     MOVE_COMMENTS
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/cases/sections/input.hpp"
 )
+
+# Definitions under other sections than their groups name, one before any
+# section, a section no group names, and sections out of the class's order.
+header_tidy_add_case(tidy_placement)
