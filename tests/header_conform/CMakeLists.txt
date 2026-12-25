@@ -67,3 +67,12 @@ header_conform_add_case(
     SECTIONS func.wrap.ref
     SLICES "${slices}/func.wrap.ref.slice"
 )
+# Members defined after the class: `\asdraft` on the definition the draft
+# describes and no docblock is on; a docblock is left, and a member defined in
+# the class is reported.
+header_conform_add_case(
+    function_ref_marks
+    SCAFFOLD
+    SECTIONS func.wrap.ref
+    SLICES "${slices}/func.wrap.ref.slice"
+)

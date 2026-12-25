@@ -24,18 +24,39 @@
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
+#include <beman/specgen/synopsis_check.hpp>
 
+#include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace beman::specgen::split_inline {
 
-// The draft's synopsis of the class of this name.
+// The draft's synopsis of the class of this name, and the declarations of
+// the draft's items that describe its members.
 struct DraftSynopsis {
-    std::string  name;
-    ir::CodeText code;
+    std::string               name;
+    ir::CodeText              code;
+    std::vector<ir::CodeText> items = {};
 };
+
+// A member function's declaration as it stands in `source`: from `begin` up
+// to its body, its member initializers' first brace or its semicolon,
+// whichever is first outside parentheses.
+std::string_view member_declaration(std::string_view source, unsigned begin, unsigned end);
+
+// The member functions of a class beside the draft's synopsis of it: the
+// declarations of both as the synopsis check reads them, and for each of
+// `ClassBody::functions`, in that order, which of the draft's it is and the
+// declaration on one line, as a report names it.
+struct DraftMembers {
+    synopsis_check::MemberPairs             paired;
+    std::vector<std::optional<std::size_t>> draft_of;
+    std::vector<std::string>                shown;
+};
+DraftMembers draft_members(std::string_view source, const ClassBody& body, const DraftSynopsis& draft);
 
 // The edits that write the headings into `classes` in `source`, one report
 // (`Rewrite::refusals`) for each member that is not with its group, and in

@@ -59,7 +59,8 @@ Gotchas that bite:
   definitions in declaration order; its cases are the `tidy_*` directories, `ctest -R header_tidy`.
 - `specgen header conform <header> --draft <dir> --section <stable>` reports where a
   header's classes and the draft's synopses of them differ and, with `-o` or
-  `--in-place`, writes the draft's `\ref` group headings into the classes
+  `--in-place`, writes the draft's `\ref` group headings into the classes and
+  `//! \asdraft` on the out-of-line definitions the draft describes
   (plan `docs/plans/spectidy-specread.md`, part 4). Its cases are
   `tests/header_conform/cases/`, `ctest -R header_conform`; the report is the
   command's standard error and a `SCAFFOLD` case's `expected.hpp` its standard

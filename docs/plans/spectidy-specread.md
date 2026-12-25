@@ -366,8 +366,12 @@ Each is a PR that ends green. A command's first ship is a minor version.
 
    Done of the scaffold: the group headings (`split_inline/group_headings`), written with `-o` or
    `--in-place`. A class's member functions are read from its own text as the synopsis check reads a
-   synopsis, paired with the draft's, and headed by the draft's groups under the first ruling. To come: the
-   `\rSec` sections and `//! \asdraft`.
+   synopsis, paired with the draft's, and headed by the draft's groups under the first ruling. And
+   `//! \asdraft` (`split_inline/draft_marks`) under the second: a member is described when the draft's
+   declaration it pairs with pairs in turn with an item of the subclauses the synopsis's groups name. The
+   `\rSec` sections are not written by `conform`: `header tidy` places a definition under the section of its
+   group once the headings are there, and writes the section when the class has others. A class with no
+   section at all gets none from either command yet.
 6. `header expand`; then `header new`.
 7. Bodies from the wording (part 7), after the exposition-name mapping is settled. Not scheduled.
 8. The acid test (docs/acid-test.md) rerun with the commands in place of its hand stages, as the acceptance

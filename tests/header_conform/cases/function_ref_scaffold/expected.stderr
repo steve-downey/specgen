@@ -8,3 +8,7 @@ specgen header conform: input.hpp: function_ref: `template<auto c, class F0> fun
 specgen header conform: input.hpp: function_ref: `template<auto c, class F, class T> function_ref(constant_wrapper<c, F>, T&&) -> function_ref<SEEBELOW>`: the draft declares this, and the header does not
 specgen header conform: input.hpp: function_ref: `void reset() noexcept`: the header declares this, and the draft does not
 specgen header conform: input.hpp: function_ref_tag: the header defines this class, and the draft's subclauses have no synopsis of it
+specgen header conform: input.hpp:15: `template <class F> function_ref(F*) noexcept` is described in the draft, and has no definition in the header to write `\asdraft` on
+specgen header conform: input.hpp:17: `template <class F> function_ref(F&&) noexcept` is described in the draft, and has no definition in the header to write `\asdraft` on
+specgen header conform: input.hpp:22: `template <class T> function_ref& operator=(T) = delete` is described in the draft, and is defaulted or deleted in the class, so it has no definition to write `\asdraft` on
+specgen header conform: input.hpp:25: `R operator()(ArgTypes...) const` is described in the draft, and has no definition in the header to write `\asdraft` on

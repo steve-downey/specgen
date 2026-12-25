@@ -21,11 +21,14 @@
 #include <beman/specgen/frontend/parse_header.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/split_inline/command.hpp>
+#include <beman/specgen/split_inline/definition_order.hpp>
+#include <beman/specgen/split_inline/draft_marks.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/group_headings.hpp>
 #include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 #include <beman/specgen/split_inline/shape.hpp>
+#include <beman/specgen/synopsis_order.hpp>
 #include <beman/specgen/synopsis_check.hpp>
 
 #include <algorithm>
@@ -88,7 +91,7 @@ constexpr foundation::option<Arguments> kOptions[]{
      "",
      "<file>",
      "write <header> with the draft's `\\ref` group\n"
-     "headings in its classes to <file>; `-` is standard\n"
+     "headings and `\\asdraft` markers to <file>; `-` is standard\n"
      "output. Without this or --in-place only the report\n"
      "is made",
      [](Arguments& a, std::string_view value) -> Set {
@@ -134,9 +137,12 @@ std::string usage_text() {
                        "\n"
                        "With -o or --in-place, also write the header with a `// \\ref{{stable}}, title`\n"
                        "heading above the first run of each of the draft's groups of members, where the\n"
-                       "class has none for the group yet. A member of a group that stands elsewhere is\n"
-                       "reported and left where it is. Only headings are inserted, and nothing is\n"
-                       "written unless the result parses and declares what the header did.\n"
+                       "class has none for the group yet, and `//! \\asdraft` above the definition\n"
+                       "outside the class of each member the draft describes, where it has no docblock.\n"
+                       "A member of a group that stands elsewhere, and a described member with no such\n"
+                       "definition, are reported and left as they are. Only these comment lines are\n"
+                       "inserted, and nothing is written unless the result parses and declares what\n"
+                       "the header did.\n"
                        "\n"
                        "options:\n"
                        "{}"
@@ -206,6 +212,61 @@ std::vector<const ir::Synopsis*> synopses_of(const ir::Document& document) {
     return out;
 }
 
+// The declarations of every item in the nodes.
+void collect_items(const std::vector<ir::Node>& nodes, std::vector<ir::CodeText>& out) {
+    std::ranges::for_each(nodes, [&](const ir::Node& node) {
+        std::visit(
+            foundation::overloaded{
+                [&](const ir::Section& section) { collect_items(section.children, out); },
+                [&](const ir::SpecItem& item) { std::ranges::copy(item.decl.signatures, std::back_inserter(out)); },
+                [](const ir::Synopsis&) {},
+                [](const ir::FreeParagraph&) {},
+            },
+            node);
+    });
+}
+
+// The declarations of the items of the subclause of this stable name.
+void collect_items_of(const std::vector<ir::Node>& nodes, std::string_view stable, std::vector<ir::CodeText>& out) {
+    std::ranges::for_each(nodes, [&](const ir::Node& node) {
+        const auto* section = std::get_if<ir::Section>(&node);
+        if (section == nullptr)
+            return;
+        if (section->stable_name == stable)
+            collect_items(section->children, out);
+        else
+            collect_items_of(section->children, stable, out);
+    });
+}
+
+// The draft's class synopses in `nodes`, each with the items that describe
+// its members: those of the subclauses its group headings name, or, for a
+// synopsis with no groups, those of the subclause it is in.
+void collect_drafts(const std::vector<ir::Node>&              nodes,
+                    const ir::Document&                       document,
+                    std::vector<split_inline::DraftSynopsis>& out) {
+    std::ranges::for_each(nodes, [&](const ir::Node& node) {
+        if (const auto* section = std::get_if<ir::Section>(&node)) {
+            collect_drafts(section->children, document, out);
+            return;
+        }
+        const auto* synopsis = std::get_if<ir::Synopsis>(&node);
+        if (synopsis == nullptr || synopsis->name.empty())
+            return;
+        split_inline::DraftSynopsis draft{synopsis->name, synopsis->code};
+        bool                        grouped = false;
+        std::ranges::for_each(synopsis->code.text | std::views::split('\n'), [&](auto&& part) {
+            if (const auto group = synopsis_order::group_heading(std::string_view(part.begin(), part.end()))) {
+                grouped = true;
+                collect_items_of(document.nodes, group->stable, draft.items);
+            }
+        });
+        if (!grouped)
+            collect_items(nodes, draft.items);
+        out.push_back(std::move(draft));
+    });
+}
+
 // What the synopsis check says, in the words of this command: its synopsis
 // is the draft's, and its code and its declaration are the header's.
 std::string in_these_words(std::string message) {
@@ -273,26 +334,34 @@ int conform_command(const std::vector<std::string>& argv) {
     if (args.output.empty())
         return found == 0 ? 0 : 1;
 
-    // The scaffold: the draft's group headings, into the header's own text.
+    // The scaffold: the draft's group headings and `\asdraft` markers, into
+    // the header's own text.
     const std::optional<std::string> source = read_all(args.header);
     frontend::ParsedHeader           header = frontend::parse_header(args.header, options);
     if (!source || header.ast == nullptr || header.had_error) {
         std::println(stderr, "{}: cannot read '{}' to write it, so nothing was written", kProgram, args.header);
         return 1;
     }
-    const std::vector<split_inline::DraftSynopsis> drafts =
-        theirs | std::views::transform([](const ir::Synopsis* synopsis) {
-            return split_inline::DraftSynopsis{synopsis->name, synopsis->code};
-        }) |
-        std::ranges::to<std::vector>();
-    const split_inline::Rewrite plan =
-        split_inline::head_groups(*source, split_inline::class_bodies(*header.ast), drafts);
-    std::ranges::for_each(plan.refusals, [&](const split_inline::Refusal& r) {
+    std::vector<split_inline::DraftSynopsis> drafts;
+    collect_drafts(draft.document.nodes, draft.document, drafts);
+    const std::vector<split_inline::ClassBody> classes = split_inline::class_bodies(*header.ast);
+    // Two passes over the one text, which insert in different places: the
+    // headings in the classes, the markers at the definitions after them.
+    const split_inline::Rewrite headings = split_inline::head_groups(*source, classes, drafts);
+    const split_inline::Rewrite marks =
+        split_inline::mark_as_draft(*source, classes, split_inline::member_definitions(*header.ast), drafts);
+    std::vector<split_inline::Edit>    edits    = headings.edits;
+    std::vector<split_inline::Refusal> refusals = headings.refusals;
+    std::ranges::copy(marks.edits, std::back_inserter(edits));
+    std::ranges::copy(marks.refusals, std::back_inserter(refusals));
+    std::ranges::sort(edits, {}, &split_inline::Edit::begin);
+    std::ranges::stable_sort(refusals, {}, &split_inline::Refusal::line);
+    std::ranges::for_each(refusals, [&](const split_inline::Refusal& r) {
         std::println(stderr, "{}: {}:{}: {}", kProgram, args.header, r.line, r.reason);
     });
-    found += plan.refusals.size();
-    const std::string text = split_inline::apply_edits(*source, plan.edits);
-    if (plan.moved > 0) {
+    found += refusals.size();
+    const std::string text = split_inline::apply_edits(*source, edits);
+    if (headings.moved + marks.moved > 0) {
         // Only comments went in, so the header declares what it did: checked,
         // as `tidy` checks itself (split_inline/shape.hpp).
         const frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, args.header, options, text);

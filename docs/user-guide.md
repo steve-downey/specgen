@@ -298,9 +298,19 @@ above the first run of a group's members, over the comment lines directly
 above the first of them. A member of a group that stands elsewhere, after
 another group has begun, is reported with its line and left where it is. A
 group the class already has a heading for is left alone, so a second run
-writes nothing new. Only these comment lines are inserted, and nothing is
-written unless the result parses and declares what the header did. `header
-tidy` then orders the groups.
+writes nothing new.
+
+It writes `//! \asdraft` as well, directly above the definition outside the
+class of each member the draft has an item for, so that `generate
+--inherit-draft` gives the member the draft's description. A definition that
+has a docblock already is left as it is. A described member with no definition
+outside the class is reported with its line and why: it is defined in the
+class (`header split` moves it out), it is defaulted or deleted there, or the
+header does not define it. Nothing is written inside a class but the headings.
+
+Only these comment lines are inserted, and nothing is written unless the
+result parses and declares what the header did. `header tidy` then orders the
+groups, and puts each definition under the `\rSec` section of its group.
 
 ```text
 specgen header conform: function_ref.hpp: function_ref: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not
