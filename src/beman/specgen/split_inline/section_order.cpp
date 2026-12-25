@@ -10,6 +10,8 @@
 #include <beman/specgen/synopsis_order.hpp>
 
 #include <algorithm>
+#include <cctype>
+#include <charconv>
 #include <cstddef>
 #include <format>
 #include <iterator>
@@ -51,8 +53,13 @@ auto line_starts(std::string_view source, unsigned begin, unsigned end) {
            std::views::filter([=](unsigned at) { return at == begin || source[at - 1] == '\n'; });
 }
 
-// The stable name of a `// \rSec<n>[stable]{...}` line.
-std::optional<std::string> section_stable(std::string_view line) {
+// A `// \rSec<n>[stable]{...}` line: its depth and its stable name.
+struct Header {
+    int         depth = 0;
+    std::string stable;
+};
+
+std::optional<Header> section_header(std::string_view line) {
     constexpr std::string_view prefix = "// \\rSec";
     if (!line.starts_with(prefix))
         return std::nullopt;
@@ -61,7 +68,9 @@ std::optional<std::string> section_stable(std::string_view line) {
     const std::size_t      close = rest.find(']');
     if (open == 0 || open == std::string_view::npos || rest[open] != '[' || close == std::string_view::npos)
         return std::nullopt;
-    return std::string(rest.substr(open + 1, close - open - 1));
+    int depth = 0;
+    std::from_chars(rest.data(), rest.data() + open, depth);
+    return Header{depth, std::string(rest.substr(open + 1, close - open - 1))};
 }
 
 bool access_specifier(std::string_view line) {
@@ -103,11 +112,13 @@ struct Section {
     unsigned    begin = 0; // of the header's line
     unsigned    end   = 0;
     std::string stable;
+    int         depth = 0;
 };
 
 // What follows one class: its groups, its definitions, and its sections.
 struct Region {
     std::vector<std::string> groups; // the stable names, in class-body order
+    std::vector<std::string> titles; // and each one's title, as a section's
     std::vector<Block>       blocks; // the class's own definitions after it
     std::vector<Section>     sections;
     std::string              problem; // why the sections cannot be touched
@@ -136,8 +147,13 @@ Region region_of(std::string_view                     source,
 
     std::ranges::for_each(line_starts(source, next_line_start(source, body.begin), body.end), [&](unsigned at) {
         const auto heading = synopsis_order::group_heading(line_at(source, at));
-        if (heading && !std::ranges::contains(region.groups, heading->stable))
-            region.groups.push_back(heading->stable);
+        if (!heading || std::ranges::contains(region.groups, heading->stable))
+            return;
+        region.groups.push_back(heading->stable);
+        region.titles.push_back(heading->title);
+        if (!region.titles.back().empty())
+            region.titles.back().front() =
+                static_cast<char>(std::toupper(static_cast<unsigned char>(region.titles.back().front())));
     });
 
     std::ranges::for_each(definitions, [&](const MemberDefinition& d) {
@@ -155,8 +171,8 @@ Region region_of(std::string_view                     source,
     // last one a group names.
     std::vector<Section> headers;
     std::ranges::for_each(line_starts(source, after, limit), [&](unsigned at) {
-        if (auto stable = section_stable(line_at(source, at)))
-            headers.push_back({at, limit, std::move(*stable)});
+        if (auto header = section_header(line_at(source, at)))
+            headers.push_back({at, limit, std::move(header->stable), header->depth});
     });
     const auto known = [&](const Section& s) { return region.rank(s.stable).has_value(); };
     const auto first = std::ranges::find_if(headers, known);
@@ -230,12 +246,22 @@ Rewrite place_definitions(std::string_view                     source,
             std::size_t                to = 0;
         };
         std::vector<Move> moves;
+        // The groups with a definition and no section: each gets one, after
+        // the last, numbered on from the sections there are.
+        std::vector<std::string> fresh;
+        const auto               fresh_section = [&](const std::string& stable) {
+            if (!std::ranges::contains(fresh, stable))
+                fresh.push_back(stable);
+            return region.sections.size() + static_cast<std::size_t>(std::ranges::find(fresh, stable) - fresh.begin());
+        };
         std::ranges::for_each(region.blocks, [&](const Block& b) {
             const auto group = group_of(source, body, b.declared);
-            const auto to    = group ? region.section_named(*group) : std::nullopt;
             const auto from  = region.section_holding(b.begin);
-            if (to && from != to && (from || b.end <= region.sections.front().begin))
-                moves.push_back({b, from, *to});
+            if (!group || (!from && b.end > region.sections.front().begin))
+                return;
+            const auto named = region.section_named(*group);
+            if (!named || from != named)
+                moves.push_back({b, from, named ? *named : fresh_section(*group)});
         });
         if (moves.empty())
             return;
@@ -251,7 +277,21 @@ Rewrite place_definitions(std::string_view                     source,
         const unsigned         begin   = region.sections.front().begin;
         const unsigned         end     = region.sections.back().end;
         const std::string_view whole   = source.substr(begin, end - begin);
+        const int              depth   = region.sections.front().depth;
         const auto             text_of = [&](std::size_t index) {
+            std::vector<Move> arriving;
+            std::ranges::copy_if(moves, std::back_inserter(arriving), [&](const Move& m) { return m.to == index; });
+            std::ranges::sort(arriving, {}, [](const Move& m) { return m.block.declared; });
+            const auto with_arrivals = [&](std::string_view text) {
+                return std::ranges::fold_left(arriving, joined({}, text), [&](std::string out, const Move& m) {
+                    return joined(std::move(out), source.substr(m.block.begin, m.block.end - m.block.begin));
+                });
+            };
+            if (index >= region.sections.size()) {
+                const std::string& stable = fresh[index - region.sections.size()];
+                return with_arrivals(
+                    std::format("// \\rSec{}[{}]{{{}}}", depth, stable, region.titles[*region.rank(stable)]));
+            }
             const Section&    s    = region.sections[index];
             std::string       text = std::string(source.substr(s.begin, s.end - s.begin));
             std::vector<Move> leaving;
@@ -259,15 +299,10 @@ Rewrite place_definitions(std::string_view                     source,
             std::ranges::sort(leaving, std::ranges::greater(), [](const Move& m) { return m.block.begin; });
             std::ranges::for_each(
                 leaving, [&](const Move& m) { text.erase(m.block.begin - s.begin, m.block.past - m.block.begin); });
-            std::vector<Move> arriving;
-            std::ranges::copy_if(moves, std::back_inserter(arriving), [&](const Move& m) { return m.to == index; });
-            std::ranges::sort(arriving, {}, [](const Move& m) { return m.block.declared; });
-            return std::ranges::fold_left(arriving, joined({}, text), [&](std::string out, const Move& m) {
-                return joined(std::move(out), source.substr(m.block.begin, m.block.end - m.block.begin));
-            });
+            return with_arrivals(text);
         };
         std::string text =
-            std::ranges::fold_left(std::views::iota(std::size_t{0}, region.sections.size()),
+            std::ranges::fold_left(std::views::iota(std::size_t{0}, region.sections.size() + fresh.size()),
                                    std::string(),
                                    [&](std::string out, std::size_t i) { return joined(std::move(out), text_of(i)); });
         plan.edits.push_back({begin, end, std::move(text) + std::string(whole.substr(rtrim(whole).size()))});

@@ -226,7 +226,8 @@ comment lines directly above it; a `\rSec` section header, or anything else
 between two definitions, ends a run, so a definition stays in its section.
 Before that, where `\rSec` sections follow the class, a definition that sits
 under another section than the one its `\ref` group names moves to the end of
-its own, and the sections are put into the order of the class's groups; a
+its own (written after the last, at the first one's depth, when the class has
+sections but none for that group), and the sections are put into the order of the class's groups; a
 section no group names travels with the one above it. Before it writes
 anything, `tidy` checks that the result declares what the header did: the same
 classes with the same bases and the same data members in the same order, and
