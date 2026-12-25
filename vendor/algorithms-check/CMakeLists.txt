@@ -229,6 +229,11 @@ if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
             no-raw-loops=algorithms-no-raw-loops
             no-raw-switch=algorithms-no-raw-switch
             no-raw-link-walk=algorithms-no-raw-link-walk
+            no-stream-formatting=algorithms-no-stream-formatting
+            no-type-dispatch=algorithms-no-type-dispatch
+            no-index-only-iota=algorithms-no-index-only-iota
+            no-neighbour-read=algorithms-no-neighbour-read
+            no-raw-for-each=algorithms-no-raw-for-each
             include-cleaner=misc-include-cleaner
         TESTS
     )
