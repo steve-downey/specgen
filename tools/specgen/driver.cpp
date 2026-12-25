@@ -33,8 +33,8 @@ commands:
   generate    render a C++ header to wording fragments
   import      read subclauses of the working draft's LaTeX into IR JSON
   dump-decls  print a header's decl/comment interleave (debug)
-  header      rewrite a header; `header split --help` describes the one
-              command of the group
+  header      rewrite a header; `header split --help` and `header tidy --help`
+              describe the commands of the group
 
 import options:
   <file.tex>                the draft source file holding the subclauses
@@ -244,9 +244,12 @@ render options:
 
 header commands:
   split <header> [options]  move the in-class member function definitions of
-                             <header> out of line; the only commands that
-                             write a header are in this group, and none of
-                             them reads markup into wording
+                             <header> out of line
+  tidy <header> [options]   `split`, and then the `\ref` groups of each class
+                             body in the order the Standard's synopses keep
+
+  Only the commands of this group write a header, and none of them reads
+  markup into wording.
 
 general:
   -h, --help                show this message

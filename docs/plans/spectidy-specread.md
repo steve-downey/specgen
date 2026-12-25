@@ -333,6 +333,10 @@ Each is a PR that ends green. A command's first ship is a minor version.
    later `header` commands declare theirs the same way, and `generate`'s chain is left to #450.
 4. `header tidy`: the definition-region pass, the group table, the `--validate` Note, cases beside
    `tests/split_inline/`, the layout oracle.
+   Done so far: the table and the Note (`synopsis_order`), and `tidy` ordering the groups of a class body
+   (`split_inline/group_order`). A group runs to the next heading, so what follows the last group of a run
+   (a nested class, the data members) travels with it. Still to come: the definition region in class-body
+   order, and the layout oracle beyond the refusal that already keeps data members in order.
 5. `header conform` scaffold and report; then `--insert`; then `--reorder`. One PR each.
 6. `header expand`; then `header new`.
 7. Bodies from the wording (part 7), after the exposition-name mapping is settled. Not scheduled.

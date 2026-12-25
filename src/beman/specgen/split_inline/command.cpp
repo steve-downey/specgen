@@ -7,6 +7,7 @@
 #include <beman/specgen/frontend/compile_args.hpp>
 #include <beman/specgen/frontend/parse_header.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
+#include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 
 #include <llvm/ADT/SmallString.h>
@@ -171,27 +172,36 @@ frontend::ParseOptions parse_options(const Invocation& invocation, const Argumen
         .extra_args = resolved.args, .compile_commands_dir = {}, .probe_compile_commands = false};
 }
 
-// Whether the converted text parses without errors under the same options,
-// checked from a temporary file beside the header so relative includes
-// resolve as they did.
-bool reparses_clean(const Invocation&             invocation,
-                    const Arguments&              args,
-                    const frontend::ParseOptions& options,
-                    std::string_view              text) {
+// `text` parsed under the same options, from a temporary file beside the
+// header so that relative includes resolve as they did. No AST when the file
+// could not be written.
+frontend::ParsedHeader parse_text(const Invocation&             invocation,
+                                  const Arguments&              args,
+                                  const frontend::ParseOptions& options,
+                                  std::string_view              text) {
     llvm::SmallString<256> model(llvm::sys::path::parent_path(args.header));
     llvm::sys::path::append(model, ".split_inline-%%%%%%.hpp");
     llvm::SmallString<256> temp;
     int                    fd = -1;
     if (llvm::sys::fs::createUniqueFile(model, fd, temp)) {
         std::println(stderr, "{}: could not create a temporary file beside '{}'", invocation.program, args.header);
-        return false;
+        return {};
     }
     {
         llvm::raw_fd_ostream out(fd, /*shouldClose=*/true);
         out << text;
     }
-    const frontend::ParsedHeader check = frontend::parse_header(std::string_view(temp), options);
+    frontend::ParsedHeader parsed = frontend::parse_header(std::string_view(temp), options);
     llvm::sys::fs::remove(temp);
+    return parsed;
+}
+
+// Whether the converted text parses without errors.
+bool reparses_clean(const Invocation&             invocation,
+                    const Arguments&              args,
+                    const frontend::ParseOptions& options,
+                    std::string_view              text) {
+    const frontend::ParsedHeader check = parse_text(invocation, args, options, text);
     return check.ast != nullptr && !check.had_error;
 }
 
@@ -247,6 +257,20 @@ std::expected<Arguments, int> parse_arguments(const Invocation& invocation, cons
 
 } // namespace
 
+namespace {
+
+// What `tidy` does beyond `split`, for its usage text.
+constexpr std::string_view kGroupsUsage =
+    "Then put the `\\ref` groups of each class body into the order the Standard's\n"
+    "class synopses keep: constructors, destructor, assignment, swap, iterators,\n"
+    "capacity, element access, modifiers, observers, comparisons. A group moves\n"
+    "whole, between the same two access specifiers; one whose title is none of\n"
+    "those travels with the group above it. A class whose non-static data members\n"
+    "would change order is refused and left as written.\n"
+    "\n";
+
+} // namespace
+
 std::string usage_text(const Invocation& invocation) {
     // The rows are passed to std::format as an argument, never as part of the
     // format string (decision format-print-output).
@@ -256,6 +280,7 @@ std::string usage_text(const Invocation& invocation) {
                        "of line, after the class and inside the namespace block that encloses it.\n"
                        "Hidden friends, defaulted and deleted members stay in the class.\n"
                        "\n"
+                       "{}"
                        "options:\n"
                        "{}"
                        "\n"
@@ -264,6 +289,7 @@ std::string usage_text(const Invocation& invocation) {
                        "in-class definition moved, 1 when any was refused or the header did not parse,\n"
                        "2 for a usage error.\n",
                        invocation.program,
+                       invocation.order_groups ? kGroupsUsage : std::string_view(),
                        foundation::option_rows<Arguments>(kOptions));
 }
 
@@ -301,19 +327,42 @@ int run_command(const Invocation& invocation, const std::vector<std::string>& ar
         std::println(stderr, "{}: {}:{}: refused: {}", invocation.program, args.header, r.line, r.reason);
     });
 
-    if (!args.unchecked && plan.moved > 0 && !reparses_clean(invocation, args, options, result)) {
+    const auto not_clean = [&] {
         std::println(stderr,
                      "{}: the converted '{}' does not parse cleanly, so nothing was written; "
                      "--unchecked writes it anyway for inspection",
                      invocation.program,
                      args.header);
         return 1;
+    };
+    if (!invocation.order_groups) {
+        if (!args.unchecked && plan.moved > 0 && !reparses_clean(invocation, args, options, result))
+            return not_clean();
+        if (!write_all(args.output, result)) {
+            std::println(stderr, "{}: cannot write '{}'", invocation.program, args.output);
+            return 1;
+        }
+        return plan.refusals.empty() ? 0 : 1;
     }
-    if (!write_all(args.output, result)) {
+
+    // The second pass reads the first's result, so that is parsed again: the
+    // check `split` makes of it, and the AST the groups are found in.
+    const frontend::ParsedHeader split =
+        plan.moved > 0 ? parse_text(invocation, args, options, result) : std::move(parsed_header);
+    if (split.ast == nullptr || split.had_error)
+        return not_clean();
+    const Rewrite     order   = order_groups(result, class_bodies(*split.ast));
+    const std::string ordered = apply_edits(result, order.edits);
+    std::ranges::for_each(order.refusals, [&](const Refusal& r) {
+        std::println(stderr, "{}: {}:{}: refused: {}", invocation.program, args.header, r.line, r.reason);
+    });
+    if (!args.unchecked && order.moved > 0 && !reparses_clean(invocation, args, options, ordered))
+        return not_clean();
+    if (!write_all(args.output, ordered)) {
         std::println(stderr, "{}: cannot write '{}'", invocation.program, args.output);
         return 1;
     }
-    return plan.refusals.empty() ? 0 : 1;
+    return plan.refusals.empty() && order.refusals.empty() ? 0 : 1;
 }
 
 } // namespace beman::specgen::split_inline

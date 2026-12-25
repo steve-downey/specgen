@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
             kVersion,
             kGitCommit));
     const std::string version = std::format("split_inline {} (git {})", kVersion, kGitCommit);
-    return beman::specgen::split_inline::run_command({.program = "split_inline", .version = version},
-                                                     std::vector<std::string>(argv + 1, argv + argc));
+    return beman::specgen::split_inline::run_command(
+        {.program = "split_inline", .version = version, .order_groups = false},
+        std::vector<std::string>(argv + 1, argv + argc));
 }

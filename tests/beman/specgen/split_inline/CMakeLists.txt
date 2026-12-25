@@ -6,7 +6,7 @@
 # which parses each case's snippet and reads the plan it gets. Whole
 # conversions are the cases under tests/split_inline, which run the
 # executable.
-foreach(component edits rewrite)
+foreach(component edits group_order rewrite)
     add_executable(beman.specgen.tests.split_inline.${component})
     target_sources(
         beman.specgen.tests.split_inline.${component}
