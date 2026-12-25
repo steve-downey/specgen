@@ -43,6 +43,28 @@ struct Finding {
 std::vector<Finding>
 compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::vector<ir::CodeText>& bases = {});
 
+// One member function declaration of a synopsis: its name as the check reads
+// it (`pair`, `~pair`, `operator=`), the declaration on one line as a finding
+// names it, and where its statement starts in the synopsis's text.
+struct Member {
+    std::string name;
+    std::string shown;
+    std::size_t begin = 0;
+
+    friend bool operator==(const Member&, const Member&) = default;
+};
+
+// The member function declarations of two synopses, and which of the first is
+// which of the second: by name, and among declarations of one name the pairs
+// that read most alike first, as `compare` pairs them. The pairs are indices
+// into the two lists, in the first one's order.
+struct MemberPairs {
+    std::vector<Member>                              synopsis;
+    std::vector<Member>                              declared;
+    std::vector<std::pair<std::size_t, std::size_t>> pairs;
+};
+MemberPairs pair_members(const ir::CodeText& synopsis, const ir::CodeText& declared);
+
 struct Patched {
     ir::CodeText         code;
     std::vector<Finding> unpatched; // what remains, which `compare` of the result reports too

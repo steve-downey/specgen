@@ -40,6 +40,7 @@ struct ClassBody {
     unsigned               begin = 0; // just past the opening brace
     unsigned               end   = 0; // the closing brace
     std::vector<unsigned>  fields;    // its own non-static data members, in order
+    std::vector<unsigned>  functions; // where each member function it declares, friends included, begins
     std::vector<ClassBody> nested;    // the classes defined directly in it, in order
 };
 

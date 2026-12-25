@@ -1,0 +1,48 @@
+// include/beman/specgen/split_inline/group_headings.hpp  -*-C++-*-
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+// `specgen header conform` -- the pass that writes the draft's `\ref` groups
+// into a class body (docs/plans/spectidy-specread.md, part 4, the scaffold).
+//
+// The draft's synopsis of a class heads its members with group comments,
+// `// [optional.ctor], constructors`. Each member function the class declares
+// is paired with the draft's declaration of it, as the synopsis check pairs
+// them, and so has the draft's group; the heading `// \ref{stable}, title` is
+// written above the first run of a group's members, over the comment lines
+// directly above the first of them. A member of a group that stands elsewhere,
+// after another group has begun, is reported and left where it is: moving
+// members is `--reorder`. A group the class already has a heading for is left
+// alone, and so is every line that is there: the pass only inserts.
+//
+// The pass is text over a description of where the classes are, so that it
+// can be tested without Clang; group_order's class_bodies is the half that
+// reaches it.
+
+#ifndef BEMAN_SPECGEN_SPLIT_INLINE_GROUP_HEADINGS_HPP
+#define BEMAN_SPECGEN_SPLIT_INLINE_GROUP_HEADINGS_HPP
+
+#include <beman/specgen/ir.hpp>
+#include <beman/specgen/split_inline/group_order.hpp>
+#include <beman/specgen/split_inline/rewrite.hpp>
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace beman::specgen::split_inline {
+
+// The draft's synopsis of the class of this name.
+struct DraftSynopsis {
+    std::string  name;
+    ir::CodeText code;
+};
+
+// The edits that write the headings into `classes` in `source`, one report
+// (`Rewrite::refusals`) for each member that is not with its group, and in
+// `moved` how many headings are written.
+Rewrite
+head_groups(std::string_view source, const std::vector<ClassBody>& classes, const std::vector<DraftSynopsis>& drafts);
+
+} // namespace beman::specgen::split_inline
+
+#endif // BEMAN_SPECGEN_SPLIT_INLINE_GROUP_HEADINGS_HPP

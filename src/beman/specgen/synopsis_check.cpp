@@ -534,6 +534,17 @@ compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::v
     return out;
 }
 
+MemberPairs pair_members(const ir::CodeText& synopsis, const ir::CodeText& declared) {
+    const std::vector<Decl> s       = declarations(synopsis);
+    const std::vector<Decl> d       = declarations(declared);
+    const auto              members = [](const std::vector<Decl>& decls) {
+        return decls |
+               std::views::transform([](const Decl& decl) { return Member{decl.name, decl.shown, decl.begin}; }) |
+               std::ranges::to<std::vector>();
+    };
+    return MemberPairs{members(s), members(d), pair_up(s, d).pairs};
+}
+
 Elsewhere declared_elsewhere(std::span<const std::vector<ir::Node>* const> enclosing) {
     const auto signatures = [](const std::vector<ir::Node>* nodes) {
         std::vector<ir::CodeText> out;
