@@ -54,17 +54,25 @@ using Set = std::expected<void, std::string>;
 // (foundation/option_table.hpp). The last three rows are the caller's: `--`
 // is cut off before the scan, and the other two stop it.
 constexpr foundation::option<Arguments> kOptions[]{
-    {"-o", "", "<file>", "write the converted header to <file>; `-` (the\ndefault) is standard output",
+    {"-o",
+     "",
+     "<file>",
+     "write the converted header to <file>; `-` (the\ndefault) is standard output",
      [](Arguments& a, std::string_view value) -> Set {
-         a.output       = value;
+         a.output = value;
          return {};
      }},
-    {"--in-place", "", "", "write the converted header over <header>",
+    {"--in-place",
+     "",
+     "",
+     "write the converted header over <header>",
      [](Arguments& a, std::string_view) -> Set {
          a.in_place = true;
          return {};
      }},
-    {"--move-comments", "", "",
+    {"--move-comments",
+     "",
+     "",
      "carry the `//!` docblock above a moved definition\n"
      "along with it, and place the definition under the\n"
      "`\\rSec` section its `\\ref` group names, writing\n"
@@ -74,7 +82,9 @@ constexpr foundation::option<Arguments> kOptions[]{
          a.options.comments = Comments::Move;
          return {};
      }},
-    {"--section-depth", "", "<n>",
+    {"--section-depth",
+     "",
+     "<n>",
      "the `\\rSec` depth of a header the tool writes when\n"
      "no sibling section is there to copy it from\n"
      "(default 3)",
@@ -85,7 +95,9 @@ constexpr foundation::option<Arguments> kOptions[]{
                  std::format("--section-depth wants a small non-negative integer, not '{}'", value));
          return {};
      }},
-    {"--no-format", "", "",
+    {"--no-format",
+     "",
+     "",
      "leave what the tool writes as copied bytes; by\n"
      "default the inserted definitions take the\n"
      "`.clang-format` found above <header>",
@@ -93,17 +105,25 @@ constexpr foundation::option<Arguments> kOptions[]{
          a.no_format = true;
          return {};
      }},
-    {"--unchecked", "", "", "write the result even if it no longer parses",
+    {"--unchecked",
+     "",
+     "",
+     "write the result even if it no longer parses",
      [](Arguments& a, std::string_view) -> Set {
          a.unchecked = true;
          return {};
      }},
-    {"--compile-commands", "", "<dir>", "read compile flags for <header> from <dir>'s\ncompile_commands.json",
+    {"--compile-commands",
+     "",
+     "<dir>",
+     "read compile flags for <header> from <dir>'s\ncompile_commands.json",
      [](Arguments& a, std::string_view value) -> Set {
          a.compile_commands_dir = value;
          return {};
      }},
-    {"--no-compile-commands", "", "",
+    {"--no-compile-commands",
+     "",
+     "",
      "suppress the search for a compile_commands.json\n"
      "above <header>, which is otherwise done by default",
      [](Arguments& a, std::string_view) -> Set {
@@ -230,22 +250,21 @@ std::expected<Arguments, int> parse_arguments(const Invocation& invocation, cons
 std::string usage_text(const Invocation& invocation) {
     // The rows are passed to std::format as an argument, never as part of the
     // format string (decision format-print-output).
-    return std::format(
-        "usage: {} <header> [options] [-- <clang args>...]\n"
-        "\n"
-        "Move the in-class member function definitions of every class in <header> out\n"
-        "of line, after the class and inside the namespace block that encloses it.\n"
-        "Hidden friends, defaulted and deleted members stay in the class.\n"
-        "\n"
-        "options:\n"
-        "{}"
-        "\n"
-        "A member the tool will not move is reported on standard error and left in the\n"
-        "class; the rest of the header is still converted. Exit status is 0 when every\n"
-        "in-class definition moved, 1 when any was refused or the header did not parse,\n"
-        "2 for a usage error.\n",
-        invocation.program,
-        foundation::option_rows<Arguments>(kOptions));
+    return std::format("usage: {} <header> [options] [-- <clang args>...]\n"
+                       "\n"
+                       "Move the in-class member function definitions of every class in <header> out\n"
+                       "of line, after the class and inside the namespace block that encloses it.\n"
+                       "Hidden friends, defaulted and deleted members stay in the class.\n"
+                       "\n"
+                       "options:\n"
+                       "{}"
+                       "\n"
+                       "A member the tool will not move is reported on standard error and left in the\n"
+                       "class; the rest of the header is still converted. Exit status is 0 when every\n"
+                       "in-class definition moved, 1 when any was refused or the header did not parse,\n"
+                       "2 for a usage error.\n",
+                       invocation.program,
+                       foundation::option_rows<Arguments>(kOptions));
 }
 
 int run_command(const Invocation& invocation, const std::vector<std::string>& argv) {
