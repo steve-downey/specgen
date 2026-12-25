@@ -10,7 +10,7 @@
 #include <clang/AST/RecursiveASTVisitor.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Frontend/ASTUnit.h>
-#include <llvm/ADT/STLExtras.h>
+#include <llvm/ADT/STLForwardCompat.h>
 #include <llvm/Support/raw_ostream.h>
 
 #include <algorithm>
