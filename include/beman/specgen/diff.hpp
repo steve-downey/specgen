@@ -19,6 +19,7 @@
 
 #include <beman/specgen/foundation/enumeration.hpp>
 #include <beman/specgen/ir.hpp>
+#include <beman/specgen/pairing.hpp>
 
 namespace beman::specgen::diff {
 
@@ -58,7 +59,7 @@ struct Options {
     // edited when at least this share of their words (Jaccard over the token
     // sets) is common; below it they are a removal and an addition. The
     // plan's first cut, signed off on the corpus pair's goldens.
-    double pairing_threshold = 0.5;
+    double pairing_threshold = pairing::kReadingThreshold;
     // A run of at most this many unchanged words or tokens wedged between two
     // changes joins them (diff::join_islands), so a replaced phrase reads as
     // one replacement.

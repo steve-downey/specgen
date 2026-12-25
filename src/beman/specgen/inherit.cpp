@@ -8,6 +8,7 @@
 #include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/foundation/overloaded.hpp>
 #include <beman/specgen/ir.hpp>
+#include <beman/specgen/pairing.hpp>
 #include <beman/specgen/synopsis_check.hpp>
 
 #include <algorithm>
@@ -32,15 +33,6 @@ std::string first_signature(const ir::SpecItem& item) {
                                         : item.decl.signatures.front().text;
 }
 
-std::vector<std::string> sorted_entities(const ir::SpecItem& item) {
-    // Distinct: an `\also` group names its entity once per signature, and the
-    // draft's index names it once.
-    std::vector<std::string> names = item.decl.entities;
-    std::ranges::sort(names);
-    names.erase(std::ranges::unique(names).begin(), names.end());
-    return names;
-}
-
 // How alike two items' declarations read: the best match over their signatures,
 // so an overload set pairs with the one that reads most like it.
 // A signature typed in a header keeps its escapes as written; the draft's,
@@ -52,14 +44,7 @@ double declared_alike(const ir::SpecItem& a, const ir::SpecItem& b) {
     // section's detached prose -- pairs with one, in order.
     if (a.decl.signatures.empty() || b.decl.signatures.empty())
         return a.decl.signatures.empty() && b.decl.signatures.empty() ? 1.0 : 0.0;
-    const auto scores = std::views::cartesian_product(a.decl.signatures, b.decl.signatures) |
-                        std::views::transform([](const auto& pair) {
-                            const auto& [x, y] = pair;
-                            return x == y ? 1.0
-                                          : diff::declaration_similarity(draft_import::read_typed_listing(x),
-                                                                         draft_import::read_typed_listing(y));
-                        });
-    return std::ranges::fold_left(scores, 0.0, [](double best, double score) { return std::max(best, score); });
+    return pairing::signatures_alike(a, b);
 }
 
 const ir::Section* find_section(const std::vector<ir::Node>& nodes, const std::string& stable_name) {
@@ -70,35 +55,10 @@ const ir::Section* find_section(const std::vector<ir::Node>& nodes, const std::s
     return found == nodes.end() ? nullptr : std::get_if<ir::Section>(&*found);
 }
 
-// How alike two declarations must read to pair when one side gives no names
-// to pair by: the differ's own measure and threshold for a pair.
-constexpr double kReadingThreshold = 0.5;
-
-// The unclaimed baseline item among the eligible ones whose signature reads
-// most like `item`'s, the first of equals, reading at least `minimum` alike.
-template <class Eligible>
-std::optional<std::size_t> best_reading(const ir::SpecItem&          item,
-                                        const std::vector<ir::Node>& baseline,
-                                        const std::vector<bool>&     claimed,
-                                        double                       minimum,
-                                        Eligible                     eligible) {
-    const auto scored = std::views::iota(std::size_t{0}, baseline.size()) | std::views::filter([&](std::size_t i) {
-                            const auto* candidate = std::get_if<ir::SpecItem>(&baseline[i]);
-                            return candidate != nullptr && !claimed[i] && eligible(*candidate);
-                        }) |
-                        std::views::transform([&](std::size_t i) {
-                            return std::pair{i, declared_alike(item, std::get<ir::SpecItem>(baseline[i]))};
-                        }) |
-                        std::views::filter([&](const auto& entry) { return entry.second >= minimum; }) |
-                        std::ranges::to<std::vector>();
-    const auto best =
-        std::ranges::max_element(scored, std::ranges::less{}, [](const auto& entry) { return entry.second; });
-    return best == scored.end() || best->second <= 0.0 ? std::nullopt : std::optional(best->first);
-}
-
-// The baseline item `item` takes its description from: among the unclaimed
-// items declaring the same names, the one whose signature reads most like its
-// own. Nothing reading alike at all is no pair.
+// The baseline item each item of `current` that is `wanted` takes its
+// description from, or none: among the unclaimed items declaring the same
+// names, the one whose signature reads most like its own. Nothing reading
+// alike at all is no pair.
 //
 // Failing that, the pair is made by how the declarations read, as the differ
 // makes it, when one side gives no names to pair by. An item typed as a
@@ -106,23 +66,56 @@ std::optional<std::size_t> best_reading(const ir::SpecItem&          item,
 // index says nothing of an exposition-only member, so its item for
 // `is-callable-from` has no names where the header's has `is_callable_from`
 // (issue #328).
-const ir::SpecItem*
-pair_item(const ir::SpecItem& item, const std::vector<ir::Node>& baseline, std::vector<bool>& claimed) {
-    const std::vector<std::string> names    = sorted_entities(item);
-    const bool                     declares = !item.decl.signatures.empty();
-    std::optional<std::size_t>     best;
-    if (!names.empty() || !declares)
-        best = best_reading(item, baseline, claimed, 0.0, [&](const ir::SpecItem& candidate) {
-            return sorted_entities(candidate) == names;
-        });
-    if (!best && declares)
-        best = best_reading(item, baseline, claimed, kReadingThreshold, [&](const ir::SpecItem& candidate) {
-            return !candidate.decl.signatures.empty() && (names.empty() || candidate.decl.entities.empty());
-        });
-    if (!best)
-        return nullptr;
-    claimed[*best] = true;
-    return std::get_if<ir::SpecItem>(&baseline[*best]);
+//
+// The claims are the differ's (pairing.hpp): every pair by name before any by
+// reading, and best first, so that the marks and the description an overload
+// inherits are of one pair (issue #452). Each item paired is claimed.
+template <class Wanted>
+std::vector<const ir::SpecItem*> pair_items(const std::vector<ir::Node>& current,
+                                            const std::vector<ir::Node>& baseline,
+                                            std::vector<bool>&           claimed,
+                                            Wanted                       wanted) {
+    pairing::Claims claims(current.size(), baseline.size());
+    std::ranges::for_each(std::views::iota(std::size_t{0}, baseline.size()), [&](std::size_t j) {
+        if (claimed[j])
+            claims.withdraw_b(j);
+    });
+    const auto item_of = [&](std::size_t i) {
+        const auto* item = std::get_if<ir::SpecItem>(&current[i]);
+        return item != nullptr && wanted(i, *item) ? item : nullptr;
+    };
+    const auto score = [&](std::size_t i, std::size_t j) {
+        return declared_alike(std::get<ir::SpecItem>(current[i]), std::get<ir::SpecItem>(baseline[j]));
+    };
+    claims.best_first(
+        [&](std::size_t i, std::size_t j) {
+            const auto* item      = item_of(i);
+            const auto* candidate = std::get_if<ir::SpecItem>(&baseline[j]);
+            if (item == nullptr || candidate == nullptr)
+                return false;
+            const std::vector<std::string> names = pairing::entity_names(*item);
+            return (!names.empty() || item->decl.signatures.empty()) && pairing::entity_names(*candidate) == names;
+        },
+        score,
+        0.0,
+        /*above=*/true);
+    claims.best_first(
+        [&](std::size_t i, std::size_t j) {
+            const auto* item      = item_of(i);
+            const auto* candidate = std::get_if<ir::SpecItem>(&baseline[j]);
+            return item != nullptr && candidate != nullptr && !item->decl.signatures.empty() &&
+                   !candidate->decl.signatures.empty() &&
+                   (item->decl.entities.empty() || candidate->decl.entities.empty());
+        },
+        score,
+        pairing::kReadingThreshold);
+    return claims.of_a() | std::views::transform([&](const std::optional<std::size_t>& j) -> const ir::SpecItem* {
+               if (!j)
+                   return nullptr;
+               claimed[*j] = true;
+               return std::get_if<ir::SpecItem>(&baseline[*j]);
+           }) |
+           std::ranges::to<std::vector>();
 }
 
 // Which of its macro's two forms each span of `code` is written in, taken from
@@ -210,7 +203,7 @@ std::optional<ir::SpecItem> describe_by_declaration(const ir::Synopsis&         
     };
     const auto indices = std::views::iota(std::size_t{0}, baseline.size());
     const auto best    = std::ranges::max_element(indices, std::ranges::less{}, score);
-    if (best == indices.end() || score(*best) < kReadingThreshold)
+    if (best == indices.end() || score(*best) < pairing::kReadingThreshold)
         return std::nullopt;
     claimed[*best] = true;
     if (const auto* item = std::get_if<ir::SpecItem>(&baseline[*best]);
@@ -326,6 +319,12 @@ void resolve_nodes(std::vector<ir::Node>&                     current,
             return (item != nullptr && item->as_draft) || (synopsis != nullptr && synopsis->as_draft);
         }) |
         std::ranges::to<std::vector>();
+    // The items that ask pair before the walk, all of them together, so that
+    // which overload takes which baseline item does not depend on their order.
+    const std::vector<const ir::SpecItem*> paired =
+        pair_items(current, baseline, claimed, [&](std::size_t i, const ir::SpecItem& item) {
+            return asked[i] && !item.describes_synopsis;
+        });
     // The synopsis just before the node being resolved, which a description
     // beside it pairs by (`ir::SpecItem::describes_synopsis`).
     const ir::Synopsis* beside = nullptr;
@@ -363,7 +362,7 @@ void resolve_nodes(std::vector<ir::Node>&                     current,
                         item.describes_synopsis = false;
                         return;
                     }
-                    const ir::SpecItem* from = pair_item(item, baseline, claimed);
+                    const ir::SpecItem* from = paired[static_cast<std::size_t>(&node - current.data())];
                     if (from == nullptr) {
                         out.push_back({Severity::Error,
                                        first_signature(item),
@@ -398,12 +397,13 @@ void resolve_nodes(std::vector<ir::Node>&                     current,
     // What is left of the baseline's items pairs with the items that inherit
     // nothing, for the typesetting of their declarations alone. After the walk
     // above, so that no `\asdraft` item loses its pair to one of these.
-    std::ranges::for_each(std::views::zip(current, asked), [&](auto&& entry) {
-        auto* item = std::get_if<ir::SpecItem>(&std::get<0>(entry));
-        if (item == nullptr || std::get<1>(entry) || item->decl.signatures.empty())
-            return;
-        if (const ir::SpecItem* from = pair_item(*item, baseline, claimed))
-            take_declaration_form(*item, *from);
+    const std::vector<const ir::SpecItem*> rest =
+        pair_items(current, baseline, claimed, [&](std::size_t i, const ir::SpecItem& item) {
+            return !asked[i] && !item.decl.signatures.empty();
+        });
+    std::ranges::for_each(std::views::zip(current, rest), [&](auto&& entry) {
+        if (const ir::SpecItem* from = std::get<1>(entry))
+            take_declaration_form(std::get<ir::SpecItem>(std::get<0>(entry)), *from);
     });
     // And an extracted synopsis with the baseline's synopsis of its class, for
     // the forms of its exposition-only names (issue #341): the n-th span naming

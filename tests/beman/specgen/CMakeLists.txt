@@ -36,6 +36,7 @@ foreach(
     diff
     draft_import
     inherit
+    pairing
     document_build
     fragments
     span_sentinels
