@@ -67,13 +67,26 @@ std::size_t indent_of(std::string_view line) {
     return static_cast<std::size_t>(std::ranges::distance(line.begin(), std::ranges::find_if_not(line, is_space)));
 }
 
-// The scan of one synopsis: the latest-ranked group seen in the class body
-// being read, and at what indent its headings are.
-struct Scan {
-    std::vector<Misplaced>                      found;
-    std::optional<std::pair<std::size_t, Group>> latest; // rank, group
-    std::size_t                                  indent = 0;
+// The latest-ranked group seen so far in one class body, whose headings
+// are at `indent`.
+struct Body {
+    std::size_t indent = 0;
+    std::size_t rank   = 0;
+    Group       group;
 };
+
+// The scan of one synopsis: the class bodies being read, innermost last.
+struct Scan {
+    std::vector<Misplaced> found;
+    std::vector<Body>      open;
+};
+
+// `open` without the bodies a line at `indent` has left: those whose
+// headings are set more deeply than `limit`.
+std::vector<Body> still_open(std::vector<Body> open, std::size_t limit) {
+    open.erase(std::ranges::find_if(open, [&](const Body& b) { return b.indent > limit; }), open.end());
+    return open;
+}
 
 } // namespace
 
@@ -108,23 +121,23 @@ std::vector<Misplaced> misplaced_groups(std::string_view synopsis) {
                                       const std::string_view line(chars);
                                       if (trimmed(line).empty())
                                           return scan;
-                                      const std::size_t indent = indent_of(line);
-                                      if (scan.latest && indent < scan.indent)
-                                          scan.latest.reset(); // the class body has closed
-                                      const std::optional<Group> group = group_heading(line);
+                                      const std::size_t          indent = indent_of(line);
+                                      const std::optional<Group> group  = group_heading(line);
+                                      // A line closes the bodies set more deeply than it is.
+                                      scan.open = still_open(std::move(scan.open), indent);
                                       if (!group)
                                           return scan;
                                       const std::optional<std::size_t> rank = group_rank(group->title);
                                       if (!rank)
                                           return scan;
-                                      if (scan.latest && indent != scan.indent)
-                                          scan.latest.reset(); // a nested class's groups are its own
-                                      if (scan.latest && *rank < scan.latest->first) {
-                                          scan.found.push_back({*group, scan.latest->second});
+                                      if (scan.open.empty() || scan.open.back().indent != indent) {
+                                          scan.open.push_back({indent, *rank, *group});
                                           return scan;
                                       }
-                                      scan.latest = std::pair(*rank, *group);
-                                      scan.indent = indent;
+                                      if (*rank < scan.open.back().rank)
+                                          scan.found.push_back({*group, scan.open.back().group});
+                                      else
+                                          scan.open.back() = {indent, *rank, *group};
                                       return scan;
                                   })
         .found;
