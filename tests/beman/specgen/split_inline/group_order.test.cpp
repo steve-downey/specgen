@@ -76,7 +76,7 @@ TEST_CASE("order_groups - groups into the table's order, an unknown title with t
 }
 
 TEST_CASE("order_groups - a fixed point, and a class in order has no edits") {
-    const std::string once = ordered(kOptional, whole(kOptional));
+    const std::string           once  = ordered(kOptional, whole(kOptional));
     const split_inline::Rewrite again = split_inline::order_groups(once, {whole(once)});
     CHECK(again.edits.empty());
     CHECK(again.moved == 0);
@@ -118,16 +118,16 @@ TEST_CASE("order_groups - groups above the first of a known title stay where the
 }
 
 TEST_CASE("order_groups - a class whose data members would change order is refused") {
-    constexpr std::string_view source = R"(struct c {
+    constexpr std::string_view  source = R"(struct c {
     // \ref{c.obs}, observers
     int a;
     // \ref{c.ctor}, constructors
     int b;
 };
 )";
-    const auto a = static_cast<unsigned>(source.find("int a"));
-    const auto b = static_cast<unsigned>(source.find("int b"));
-    const split_inline::Rewrite plan = split_inline::order_groups(source, {whole(source, {a, b})});
+    const auto                  a      = static_cast<unsigned>(source.find("int a"));
+    const auto                  b      = static_cast<unsigned>(source.find("int b"));
+    const split_inline::Rewrite plan   = split_inline::order_groups(source, {whole(source, {a, b})});
     CHECK(plan.edits.empty());
     REQUIRE(plan.refusals.size() == 1);
     CHECK(plan.refusals.front().line == 1);
@@ -137,7 +137,7 @@ TEST_CASE("order_groups - a class whose data members would change order is refus
 }
 
 TEST_CASE("order_groups - a directive among the groups refuses the class") {
-    constexpr std::string_view source = R"(struct c {
+    constexpr std::string_view  source = R"(struct c {
     // \ref{c.obs}, observers
 #if X
     int get() const;
@@ -146,7 +146,7 @@ TEST_CASE("order_groups - a directive among the groups refuses the class") {
     c();
 };
 )";
-    const split_inline::Rewrite plan = split_inline::order_groups(source, {whole(source)});
+    const split_inline::Rewrite plan   = split_inline::order_groups(source, {whole(source)});
     CHECK(plan.edits.empty());
     REQUIRE(plan.refusals.size() == 1);
     CHECK(plan.refusals.front().reason ==
@@ -166,8 +166,8 @@ TEST_CASE("order_groups - a nested class is ordered on its own, inside a group t
     c();
 };
 )";
-    split_inline::ClassBody outer = whole(source);
-    split_inline::ClassBody inner;
+    split_inline::ClassBody    outer  = whole(source);
+    split_inline::ClassBody    inner;
     inner.name  = "inner";
     inner.begin = static_cast<unsigned>(source.find("inner {") + 7);
     inner.end   = static_cast<unsigned>(source.find("    };"));

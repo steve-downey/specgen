@@ -15,7 +15,7 @@ class box {
     using value_type = T;
 
     // \ref{box.observe}, observers
-    bool has_value() const noexcept { return engaged_; }
+    bool     has_value() const noexcept { return engaged_; }
     const T& value() const { return value_; }
 
     // \ref{box.monadic}, monadic operations
