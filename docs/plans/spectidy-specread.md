@@ -414,6 +414,39 @@ Which of modifiers and observers comes first when no draft decides. Recommended:
 the question of the ordering to the draft's editors; the answer may change this row of the table, and nothing
 else depends on it.
 
+### group-table
+
+What `tidy`'s one table holds (asked 2026-12-24, with a trial of a first cut against the draft's own 114
+class synopses that have two or more `\ref` groups). **Decided:** ten ranks, in this order, each matched by a
+short list of the titles the draft uses for it.
+
+| rank | titles |
+| --- | --- |
+| 1 | constructors, constructor, construct/copy/destroy, construct/copy, constructors and destructor, constructor and destructor, constructor/destructor, construction and destruction, constructors with allocators |
+| 2 | destructor |
+| 3 | assignment, assignment and swap |
+| 4 | swap |
+| 5 | iterators, iterator support |
+| 6 | capacity |
+| 7 | element access, data access |
+| 8 | modifiers |
+| 9 | observers, observer |
+| 10 | comparisons, comparison, equality operators, relational operators |
+
+- **Comparisons last**, as the synopses have them (`expected`, `indirect`, `stacktrace_entry`), and not after
+  assignment as [structure.specifications]/2 says. Recommended and decided.
+- **Swap after assignment**, as `optional` and `expected`, and not after the modifiers as `variant`,
+  `indirect`, `polymorphic` and `basic_regex`. Recommended and decided.
+- **Modifiers before observers stays**, with the consequence shown: the synopses of `optional`, `expected`,
+  `unique_ptr` and four more are then out of order by this table, and a header that follows them is noted and
+  rewritten. Still provisional on the editors' answer (ruling `modifiers-observers`).
+- **Known titles only.** A group whose title is in no row (`members`, `member functions`, `monadic
+  operations`, `invocation`: about half of the draft's groups) keeps its place relative to its neighbours.
+  Recommended and decided.
+
+Against the draft's synopses the table as decided reorders 14 of 114 classes; five of those are the
+modifiers and observers pair alone.
+
 ### mirror-the-checks
 
 Whether specgen's validator should report what `check-source.sh` would, on the wording it generates.
