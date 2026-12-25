@@ -3,7 +3,6 @@
 
 #include <beman/specgen/split_inline/definition_order.hpp>
 
-#include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 
 #include <clang/AST/ASTContext.h>
@@ -22,7 +21,6 @@
 #include <ranges>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -135,7 +133,7 @@ class Definitions {
             if (fn == nullptr || !llvm::isa<clang::CXXMethodDecl>(fn) || !fn->isOutOfLine() ||
                 !fn->isThisDeclarationADefinition())
                 return;
-            const clang::FunctionDecl* first = fn->getFirstDecl();
+            const clang::FunctionDecl*  first = fn->getFirstDecl();
             const clang::SourceLocation begin = fn->getOuterLocStart();
             const clang::SourceLocation end   = decl->getEndLoc();
             // A definition a macro wrote, or one with no declaration in this
@@ -143,7 +141,8 @@ class Definitions {
             if (first == fn || begin.isMacroID() || end.isMacroID() || first->getLocation().isMacroID() ||
                 sm_.getFileID(first->getLocation()) != sm_.getMainFileID())
                 return;
-            const unsigned own = tmpl != nullptr ? std::min(offset(tmpl->getBeginLoc()), offset(begin)) : offset(begin);
+            const unsigned own =
+                tmpl != nullptr ? std::min(offset(tmpl->getBeginLoc()), offset(begin)) : offset(begin);
             out.push_back({own, offset(end) + 1, offset(first->getLocation())});
         });
     }
