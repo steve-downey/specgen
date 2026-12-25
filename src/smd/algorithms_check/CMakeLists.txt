@@ -14,9 +14,14 @@ target_sources(
         census.cpp
         marker.cpp
         module.cpp
+        no_index_only_iota.cpp
+        no_neighbour_read.cpp
+        no_raw_for_each.cpp
         no_raw_link_walk.cpp
         no_raw_loops.cpp
         no_raw_switch.cpp
+        no_stream_formatting.cpp
+        no_type_dispatch.cpp
     PRIVATE
         FILE_SET algorithms_check_headers
             TYPE HEADERS
@@ -24,9 +29,14 @@ target_sources(
             FILES
                 census.hpp
                 marker.hpp
+                no_index_only_iota.hpp
+                no_neighbour_read.hpp
+                no_raw_for_each.hpp
                 no_raw_link_walk.hpp
                 no_raw_loops.hpp
                 no_raw_switch.hpp
+                no_stream_formatting.hpp
+                no_type_dispatch.hpp
 )
 
 target_compile_features(algorithms_check PRIVATE cxx_std_23)

@@ -22,6 +22,7 @@ for (std::size_t begin = line_begin; begin > 0;) { // substrate generic algorith
 ```
 
 The marker's reason opens with the kind of loop it is: `implements <name>` (the loop is the body of a named algorithm), `scatter`, `effect walk`, `tree walk`, `cursor scan` or `awaiting rewrite`.
+An unmarked loop that returns an error value (by default a `std::unexpected`) from its own function, and not from a lambda inside it, stops at its first error, and its finding gives the advice for that case: a fold that stops at the first error.
 A loop in a template is reported once, where it is written, and a loop a macro produces is reported at the macro's use.
 
 **`algorithms-no-raw-switch`.**
@@ -40,6 +41,63 @@ The loop's condition tests a pointer against null, alone or under `&&`, and the 
 The chain is a range of its nodes, written once as a primitive whose own loop is marked `implements <name>`, and each walk asks its question with a named algorithm over that range.
 Stepping by arithmetic or through another standard-library call is a cursor, and is left to `algorithms-no-raw-loops`.
 
+**`algorithms-no-stream-formatting`.**
+A stream moves bytes that are already built, and formatting a value is `std::format`'s job.
+So an insertion into a `std::basic_ostream` is a finding unless its operand is text (a string, a string view, a character, an array of or pointer to characters) or a stream buffer, the way a file is copied whole, or the line carries the marker `// stream formatting: <reason>`:
+
+```cpp
+out << document;       // fine: the text is built
+out << "count: " << n; // a finding: the stream formats n
+```
+
+Numbers, a type's own `operator<<` and manipulators such as `std::endl` are all formatting.
+In a template body, an operand whose type depends on a template parameter may yet be text, and is not reported.
+**`algorithms-no-type-dispatch`.**
+A visitor that is one generic lambda, with an `if constexpr` chain over the type it was handed, falls through silently on an alternative it does not name; an overload set, one case per alternative, makes the missing case a compile error.
+So in a generic lambda passed to `std::visit` or `std::variant::visit`, written in the call or held in a variable the call names, an `if constexpr` whose condition refers to the lambda's own parameter or template parameter is a finding unless it carries the marker `// type dispatch: <reason>`:
+
+```cpp
+std::visit([](const auto& x) {
+    if constexpr (std::is_same_v<std::remove_cvref_t<decltype(x)>, circle>) // a finding
+        return area(x);
+    ...
+}, shape);
+```
+
+A chain is reported once, at its first `if`.
+An `if constexpr` on an enclosing template's parameter is not dispatch over the alternatives, and is not reported.
+**`algorithms-no-index-only-iota`.**
+A range of indices whose every index is used only to read an element, and is then dropped, is the range of those elements in disguise:
+
+```cpp
+std::views::iota(0uz, xs.size()) | std::views::transform([&](std::size_t i) { return f(xs[i]); }) // a finding
+xs | std::views::transform(f)                                                                     // the same
+```
+
+So `std::views::iota` piped into or handed to `std::views::transform`, or handed to `std::ranges::for_each`, is a finding when the lambda's one integer parameter is used only as a plain subscript that is read, unless the line carries the marker `// substrate generic algorithm: <kind> <reason>`.
+An index that is kept (a filter or a search over indices yields indices), written through, offset by a constant, or used in any other way is the result or a position in its own right, and is not reported.
+**`algorithms-no-neighbour-read`.**
+An index from `std::views::iota` that reaches the element beside its own is a window over the range spelled by hand:
+
+```cpp
+std::views::iota(0uz, xs.size() - 1) | std::views::filter([&](std::size_t i) { return xs[i + 1] < xs[i]; }) // a finding
+```
+
+So in a lambda fed from an iota (handed to a call that is also handed a range headed by one, or piped onto such a range), a subscript that is read at an integer parameter plus or minus a literal is a finding unless its line carries the marker `// substrate generic algorithm: <kind> <reason>`.
+`std::views::adjacent`, `pairwise`, `slide` and `chunk_by` walk the elements with their neighbours.
+A write through such a subscript is a scatter and is not reported; nor is a neighbour read indexed by a loop's own variable, which the loop's marker covers, or by anything not from an iota.
+**`algorithms-no-raw-for-each`.**
+A `for_each` whose lambda returns nothing and captures by reference does its work by writing through the capture: a loop with the loop's name taken off.
+So `std::ranges::for_each` or `std::for_each` handed such a lambda, written in the call or held in a variable the call names, is a finding unless it carries the loop marker, and the marker's reason opens with its kind, as a loop's does:
+
+```cpp
+std::ranges::for_each(xs, [&](int x) { total += x; }); // a finding: a fold
+```
+
+Capturing `this` counts as capturing by reference.
+A lambda that returns a value, or captures only by copy, is not reported.
+The options are read the same way as `algorithms-no-raw-loops` reads its own, so a project sets them once for both.
+
 **`algorithms-census`.**
 Not a gate: a report of every loop with its marker's reason, every `std::views::iota`, every `for_each` and the variables its lambda writes, and every subscript at a constant offset from an index.
 `tools/census-report.py` turns what it prints into a table.
@@ -51,11 +109,23 @@ Not a gate: a report of every loop with its marker's reason, every `std::views::
 | `algorithms-no-raw-loops` | `Marker` | `substrate generic algorithm` |
 | | `Kinds` | `implements;scatter;effect walk;tree walk;cursor scan;awaiting rewrite`; empty means a marker needs no kind |
 | | `ImplementsKind` | `implements`, the kind that must name what the loop implements |
+| | `ErrorTypes` | `::std::unexpected`; the `;`-separated class templates whose values are errors |
+| | `ShortCircuitSuggestion` | `fold over the sequence with a fold that stops at the first error` |
 | `algorithms-no-raw-switch` | `Marker` | `enumeration eliminator` |
 | | `Suggestion` | `use an exhaustive table or match over the enumerators so that a missing enumerator is a compile error` |
 | `algorithms-no-raw-link-walk` | `Marker` | `substrate generic algorithm` |
 | | `ImplementsKind` | `implements`, the kind that exempts the primitive's own loop |
 | | `Suggestion` | `make the chain a range of its nodes, written once, and ask the question with a named algorithm over that range` |
+| `algorithms-no-stream-formatting` | `Marker` | `stream formatting` |
+| | `Suggestion` | `build the text with std::format and write it whole, or print it with std::print` |
+| `algorithms-no-type-dispatch` | `Marker` | `type dispatch` |
+| | `Suggestion` | `write the visitor as an overload set, one case per alternative, so that a missing alternative is a compile error` |
+| | `VisitFunctions` | `::std::visit`; the `;`-separated functions that visit (`std::variant::visit` is always included) |
+| `algorithms-no-index-only-iota` | `Marker` | `substrate generic algorithm` |
+| | `Suggestion` | `transform or walk the elements themselves, zipping the ranges if there are several, and drop the index` |
+| `algorithms-no-neighbour-read` | `Marker` | `substrate generic algorithm` |
+| | `Suggestion` | `walk the elements with their neighbours (adjacent, pairwise, slide or chunk_by) and drop the index` |
+| `algorithms-no-raw-for-each` | `Marker`, `Kinds`, `ImplementsKind` | as for `algorithms-no-raw-loops` |
 | `algorithms-census` | `Marker` | `substrate generic algorithm` |
 
 A project sets them in its `.clang-tidy`:
@@ -136,7 +206,7 @@ Two cache variables change how it is taken:
 
 Each probe under `tests/probes/` is a freestanding source with the findings it must produce beside it, compared byte for byte; a probe with a `.config` runs under the options that file sets.
 `algorithms-check.loads` proves the plugin loads and registers.
-`style.no-raw-loops`, `style.no-raw-switch`, `style.no-raw-link-walk` and `style.include-cleaner` hold the plugin's own sources to the checks, through the same gates a project calls; a project that takes the package leaves those sources out of its own scope.
+`style.no-raw-loops`, `style.no-raw-switch`, `style.no-raw-link-walk`, `style.no-stream-formatting`, `style.no-type-dispatch`, `style.no-index-only-iota`, `style.no-neighbour-read`, `style.no-raw-for-each` and `style.include-cleaner` hold the plugin's own sources to the checks, through the same gates a project calls; a project that takes the package leaves those sources out of its own scope.
 `algorithms-check.fixture` takes `tests/fixture/` the way a project would: the gates must pass on it clean, and fail on exactly the findings planted in `dirty.cpp` when it is configured with `FIXTURE_DIRTY`.
 
 ## Status
