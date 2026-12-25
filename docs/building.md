@@ -140,8 +140,10 @@ markdownlint, and the rest).
 
 The "No raw loops" and "No raw switch over an enumeration" doctrines
 (`docs/CODING_RULES.md`) are enforced separately, by the clang-tidy plugin
-checks `algorithms-no-raw-loops`, `algorithms-no-raw-switch` and
-`algorithms-no-raw-link-walk` (from the
+checks `algorithms-no-raw-loops`, `algorithms-no-raw-switch`,
+`algorithms-no-raw-link-walk`, `algorithms-no-raw-for-each`,
+`algorithms-no-index-only-iota`, `algorithms-no-neighbour-read`,
+`algorithms-no-type-dispatch` and `algorithms-no-stream-formatting` (from the
 `vendor/algorithms-check` subtree), and the rule against relying on a
 transitive include by `misc-include-cleaner`. They are **build edges**
 (`algorithms_check_style_gates`, called last in the top-level
@@ -156,7 +158,9 @@ inside a ctest case, one process per CPU per gate, and three gates under a
 parallel ctest took a 20-core machine down.
 
 The ctest cases `style.no-raw-loops`, `style.no-raw-switch`,
-`style.no-raw-link-walk` and `style.include-cleaner` build their check's target with `--parallel 1`: a no-op
+`style.no-raw-link-walk`, `style.no-raw-for-each`, `style.no-index-only-iota`,
+`style.no-neighbour-read`, `style.no-type-dispatch`,
+`style.no-stream-formatting` and `style.include-cleaner` build their check's target with `--parallel 1`: a no-op
 when the build already ran the edges, a serial rerun of the failing ones
 otherwise, so a finding is reported beside every other test result. They share
 a resource lock, because two builds in one build tree at once are not safe.

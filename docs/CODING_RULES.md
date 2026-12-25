@@ -48,6 +48,10 @@ documents win on rationale, this one wins on "is this diff acceptable."
   format string is a literal; text that merely *is* a string literal, like the
   driver's usage block, is passed as an argument to `"{}"` instead, so a brace
   someone adds to it later is a character and not a parse error.
+  The gate is `style.no-stream-formatting` (the
+  `algorithms-no-stream-formatting` check): it reports a `<<` of anything but
+  text or characters, and a stream that genuinely must format carries the
+  marker `// stream formatting: <reason>`.
 - Formatter and lint configuration (`.clang-format`, `.markdownlint.yaml`,
   `pre-commit`) is a binding contract.
 
@@ -81,7 +85,11 @@ The decision record is [visitation-rules](decisions/visitation-rules.md).
   `include/beman/specgen/foundation/overloaded.hpp`) is the visitor builder
   for every `std::visit` over an IR variant. Its `consteval` catch-all turns
   a forgotten alternative into a compile error naming the case, never a
-  silent fall-through or default.
+  silent fall-through or default. The gate is `style.no-type-dispatch` (the
+  `algorithms-no-type-dispatch` check): it reports a visitor that sorts the
+  alternatives with an `if constexpr` chain on their type. One whose last
+  branch genuinely takes every other alternative carries the marker
+  `// type dispatch: <reason>` above the `if constexpr`.
 - `std::visit` may dispatch **one node's own alternatives** inside an
   algebra. It must not drive recursion — recursion belongs to `fold_with`
   ([node-base-functor](decisions/node-base-functor.md),
@@ -203,7 +211,10 @@ Before writing one, name which algorithm it actually is:
   needs one. In particular:
   - An index whose only use is a subscript is the sequence itself. Two
     sequences walked together are `views::zip`; an index that is wanted
-    beside the element is `views::enumerate`.
+    beside the element is `views::enumerate`. The gate is
+    `style.no-index-only-iota` (the `algorithms-no-index-only-iota`
+    check): it reports an `iota` fed to a `transform` or `for_each` whose
+    callable only reads through the index.
   - An index that counts prefixes names its prefix by the element that ends
     it: `take_while`, or `foundation::after_last` for the last place a
     predicate holds.
@@ -211,7 +222,10 @@ Before writing one, name which algorithm it actually is:
     `chunk_by` for runs of alike elements, `adjacent`/`pairwise`/`slide` for
     a fixed window. `zip(xs, xs | drop(1))` loses the last element, so it
     fits only a pass that has nothing to do there. A neighbour read that
-    reads worse in those terms is a marked loop with its reason.
+    reads worse in those terms is a marked loop with its reason. The gate
+    is `style.no-neighbour-read` (the `algorithms-no-neighbour-read`
+    check): it reports `xs[i ± k]` inside a callable fed from `iota`; a
+    read inside a marked loop is the loop's, and its marker covers it.
 - **A walk from a node to its parent, or along any `next` link, is
   `foundation::linked(first, next)`**, a range of the nodes, and the
   question asked of the chain is an algorithm over that range. The gate is
@@ -226,7 +240,9 @@ Before writing one, name which algorithm it actually is:
   instead of removing it, and the gate would then be satisfied by a costume.
   **So a `ranges::for_each` whose callable captures by reference and returns
   `void` is held to this rule as a loop:** it is a fold, a transform, or a
-  marked effect walk. Keep the loop and mark it. Filtering such a walk is
+  marked effect walk. Keep the loop and mark it. The gate is
+  `style.no-raw-for-each` (the `algorithms-no-raw-for-each` check), and it
+  takes the same marker as a loop. Filtering such a walk is
   still an improvement and is encouraged — `views::filter(pred)` states up
   front what an `if` at the top of the body buries — so the marked form is
   usually `for (x : range | views::filter(pred))`.
@@ -260,10 +276,11 @@ Before writing one, name which algorithm it actually is:
   that file in the same pull request: building the
   `style.marker-baseline.update` target rewrites it.
 
-The index and `for_each` rules are newer than the code: a check for each
-joins `style` once its findings are at zero
-([loop-expression-review](plans/loop-expression-review.md)), and until then
-they decide new code and review. The marker's kind is checked now.
+Every rule in this list is checked: the index, neighbour and `for_each`
+checks joined `style` once their findings in this tree were at zero
+([loop-expression-review](plans/loop-expression-review.md)). A loop that
+stops at the first error is told to use `foundation::fold_left_short`, the
+suggestion `.clang-tidy` sets for `algorithms-no-raw-loops`.
 
 **`algorithms-no-raw-loops`** is the check this doctrine runs as: a clang-tidy
 plugin (`vendor/algorithms-check/`, a subtree of
