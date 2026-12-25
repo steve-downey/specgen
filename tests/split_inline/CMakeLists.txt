@@ -215,3 +215,12 @@ header_tidy_add_case(tidy_groups)
 # A class whose groups cannot be ordered without reordering its data members,
 # and one with a directive among them: both refused and left as written.
 header_tidy_add_case(tidy_refusals REFUSALS)
+
+# With `--move-comments`, over the converter's own `sections` case: the
+# definitions go under their sections as `split` puts them, and the class's
+# groups and each section's definitions are then put in order.
+header_tidy_add_case(
+    tidy_sections
+    MOVE_COMMENTS
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/cases/sections/input.hpp"
+)

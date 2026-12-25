@@ -335,8 +335,11 @@ Each is a PR that ends green. A command's first ship is a minor version.
    `tests/split_inline/`, the layout oracle.
    Done so far: the table and the Note (`synopsis_order`), and `tidy` ordering the groups of a class body
    (`split_inline/group_order`). A group runs to the next heading, so what follows the last group of a run
-   (a nested class, the data members) travels with it. Still to come: the definition region in class-body
-   order, and the layout oracle beyond the refusal that already keeps data members in order.
+   (a nested class, the data members) travels with it. And the definition region
+   (`split_inline/definition_order`): each run of out-of-line member definitions in the order of their
+   declarations, a section header or anything else ending a run. Still to come: a definition moved to the
+   section its `\ref` group names when it sits under another, the sections themselves in the table's order,
+   and the layout oracle beyond the refusal that already keeps data members in order.
 5. `header conform` scaffold and report; then `--insert`; then `--reorder`. One PR each.
 6. `header expand`; then `header new`.
 7. Bodies from the wording (part 7), after the exposition-name mapping is settled. Not scheduled.

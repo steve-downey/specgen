@@ -35,7 +35,7 @@ class box {
     void reset() noexcept;
 
     // \ref{box.observe}, observers
-    bool has_value() const noexcept;
+    bool     has_value() const noexcept;
     const T& value() const;
 
     // \ref{box.monadic}, monadic operations
@@ -54,6 +54,14 @@ class box {
 };
 
 template <class T>
+box<T>::box(const T& v) : value_(v), engaged_(true) {}
+
+template <class T>
+void box<T>::reset() noexcept {
+    engaged_ = false;
+}
+
+template <class T>
 bool box<T>::has_value() const noexcept {
     return engaged_;
 }
@@ -67,14 +75,6 @@ template <class T>
 template <class F>
 auto box<T>::transform(F&& f) const {
     return f(value_);
-}
-
-template <class T>
-box<T>::box(const T& v) : value_(v), engaged_(true) {}
-
-template <class T>
-void box<T>::reset() noexcept {
-    engaged_ = false;
 }
 
 // A class whose groups are already in order is not touched.

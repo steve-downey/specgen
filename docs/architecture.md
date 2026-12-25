@@ -1994,7 +1994,9 @@ The build assembles the tool from these components, each following the shared CM
   `tools/split_inline/main.cpp`: one `run_command`, two names; cases under `tests/split_inline/`,
   each run against both. `specgen header tidy` is the same command with a pass more,
   `group_order.{hpp,cpp}`: the `\ref` groups of each class body in `synopsis_order`'s order, as
-  text over the classes' extents so that it is tested without Clang
+  text over the classes' extents so that it is tested without Clang; and another,
+  `definition_order.{hpp,cpp}`: each run of out-of-line member definitions in the order of
+  their declarations, on the same footing
   ([plans/split-inline.md](plans/split-inline.md)). `rewrite` is the planner, which reads the
   AST and answers with a list of byte-range edits; `edits` is that list and its application,
   which reach no Clang. Each has its component tests under

@@ -74,11 +74,10 @@ struct Unit {
 // The text of [begin, end) with the edits that lie inside it applied.
 std::string edited(std::string_view source, unsigned begin, unsigned end, const std::vector<Edit>& edits) {
     std::vector<Edit> inside;
-    std::ranges::copy(edits | std::views::filter([&](const Edit& e) { return e.begin >= begin && e.end <= end; }) |
-                          std::views::transform([&](const Edit& e) {
-                              return Edit{e.begin - begin, e.end - begin, e.text};
-                          }),
-                      std::back_inserter(inside));
+    std::ranges::copy(
+        edits | std::views::filter([&](const Edit& e) { return e.begin >= begin && e.end <= end; }) |
+            std::views::transform([&](const Edit& e) { return Edit{e.begin - begin, e.end - begin, e.text}; }),
+        std::back_inserter(inside));
     return apply_edits(source.substr(begin, end - begin), inside);
 }
 
@@ -94,9 +93,8 @@ class Orderer {
     // The edits for `body` and the classes nested in it.
     std::vector<Edit> order(const ClassBody& body) {
         std::vector<Edit> nested;
-        std::ranges::for_each(body.nested, [&](const ClassBody& inner) {
-            std::ranges::copy(order(inner), std::back_inserter(nested));
-        });
+        std::ranges::for_each(
+            body.nested, [&](const ClassBody& inner) { std::ranges::copy(order(inner), std::back_inserter(nested)); });
         const std::size_t first_line = source_.find('\n', body.begin);
         if (first_line == std::string_view::npos || first_line + 1 >= body.end)
             return nested;
@@ -160,18 +158,16 @@ class Orderer {
                                   bool&                        refused) {
         // The headings of the run, in order.
         std::vector<Chunk> chunks;
-        std::ranges::for_each(starts | std::views::filter([&](unsigned at) {
-                                  return at >= run_begin && at < run_end && own_line(at);
-                              }),
-                              [&](unsigned at) {
-                                  const std::optional<synopsis_order::Group> group =
-                                      synopsis_order::group_heading(line_at(at));
-                                  if (!group)
-                                      return;
-                                  if (!chunks.empty())
-                                      chunks.back().end = at;
-                                  chunks.push_back({at, run_end, synopsis_order::group_rank(group->title)});
-                              });
+        std::ranges::for_each(
+            starts | std::views::filter([&](unsigned at) { return at >= run_begin && at < run_end && own_line(at); }),
+            [&](unsigned at) {
+                const std::optional<synopsis_order::Group> group = synopsis_order::group_heading(line_at(at));
+                if (!group)
+                    return;
+                if (!chunks.empty())
+                    chunks.back().end = at;
+                chunks.push_back({at, run_end, synopsis_order::group_rank(group->title)});
+            });
         // A unit opens at each group of a known title.
         std::vector<Unit> units;
         std::ranges::for_each(chunks, [&](const Chunk& chunk) {
@@ -191,9 +187,8 @@ class Orderer {
             return std::ranges::any_of(body.fields,
                                        [&](unsigned field) { return field >= unit.begin && field < unit.end; });
         };
-        if (!std::ranges::equal(units | std::views::filter(holds_data),
-                                sorted | std::views::filter(holds_data),
-                                same_place)) {
+        if (!std::ranges::equal(
+                units | std::views::filter(holds_data), sorted | std::views::filter(holds_data), same_place)) {
             refuse(body,
                    "ordering its groups would change the order of its non-static data members, which is their "
                    "initialization order and the class's layout");
@@ -213,9 +208,9 @@ class Orderer {
             std::views::filter([&](const auto& pair) { return !same_place(std::get<0>(pair), std::get<1>(pair)); })));
         // Each unit without the blank lines that ended it, one blank line
         // between two, and after the last whatever ended the run.
-        const std::string_view run     = source_.substr(area_begin, run_end - area_begin);
-        const std::string_view tail    = run.substr(run.find_last_not_of(kBlank) + 1);
-        const std::string      ordered = std::ranges::fold_left(sorted, std::string(), [&](std::string out, const Unit& u) {
+        const std::string_view run  = source_.substr(area_begin, run_end - area_begin);
+        const std::string_view tail = run.substr(run.find_last_not_of(kBlank) + 1);
+        const std::string ordered = std::ranges::fold_left(sorted, std::string(), [&](std::string out, const Unit& u) {
             return std::move(out) + (out.empty() ? "" : "\n\n") +
                    without_trailing_blank(edited(source_, u.begin, u.end, nested));
         });
@@ -269,8 +264,8 @@ class Bodies {
         body.line  = sm_.getLineNumber(sm_.getMainFileID(), offset(record->getLocation()));
         body.begin = offset(record->getBraceRange().getBegin()) + 1;
         body.end   = offset(record->getBraceRange().getEnd());
-        std::ranges::copy(record->fields() |
-                              std::views::transform([&](const clang::FieldDecl* f) { return offset(f->getBeginLoc()); }),
+        std::ranges::copy(record->fields() | std::views::transform(
+                                                 [&](const clang::FieldDecl* f) { return offset(f->getBeginLoc()); }),
                           std::back_inserter(body.fields));
         body.nested = in(record);
         return body;
@@ -288,9 +283,8 @@ std::vector<ClassBody> class_bodies(clang::ASTUnit& ast) {
 Rewrite order_groups(std::string_view source, const std::vector<ClassBody>& classes) {
     Orderer           orderer(source);
     std::vector<Edit> edits;
-    std::ranges::for_each(classes, [&](const ClassBody& body) {
-        std::ranges::copy(orderer.order(body), std::back_inserter(edits));
-    });
+    std::ranges::for_each(
+        classes, [&](const ClassBody& body) { std::ranges::copy(orderer.order(body), std::back_inserter(edits)); });
     std::ranges::sort(edits, {}, &Edit::begin);
     const unsigned moved = orderer.moved();
     return Rewrite{std::move(edits), std::move(orderer).refusals(), moved};

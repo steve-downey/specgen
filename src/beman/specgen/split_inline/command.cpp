@@ -6,6 +6,7 @@
 #include <beman/specgen/foundation/option_table.hpp>
 #include <beman/specgen/frontend/compile_args.hpp>
 #include <beman/specgen/frontend/parse_header.hpp>
+#include <beman/specgen/split_inline/definition_order.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
@@ -267,6 +268,11 @@ constexpr std::string_view kGroupsUsage =
     "whole, between the same two access specifiers; one whose title is none of\n"
     "those travels with the group above it. A class whose non-static data members\n"
     "would change order is refused and left as written.\n"
+    "\n"
+    "Then put each run of out-of-line member definitions into the order of their\n"
+    "declarations in the class body, each with the comment lines directly above\n"
+    "it. A `\\rSec` section header, or anything else between two definitions, ends\n"
+    "a run, so a definition stays in its section.\n"
     "\n";
 
 } // namespace
@@ -347,7 +353,7 @@ int run_command(const Invocation& invocation, const std::vector<std::string>& ar
 
     // The second pass reads the first's result, so that is parsed again: the
     // check `split` makes of it, and the AST the groups are found in.
-    const frontend::ParsedHeader split =
+    frontend::ParsedHeader split =
         plan.moved > 0 ? parse_text(invocation, args, options, result) : std::move(parsed_header);
     if (split.ast == nullptr || split.had_error)
         return not_clean();
@@ -356,9 +362,17 @@ int run_command(const Invocation& invocation, const std::vector<std::string>& ar
     std::ranges::for_each(order.refusals, [&](const Refusal& r) {
         std::println(stderr, "{}: {}:{}: refused: {}", invocation.program, args.header, r.line, r.reason);
     });
-    if (!args.unchecked && order.moved > 0 && !reparses_clean(invocation, args, options, ordered))
+    // And the third pass reads the second's: the definitions follow the
+    // class body as it now is.
+    const frontend::ParsedHeader grouped =
+        order.moved > 0 ? parse_text(invocation, args, options, ordered) : std::move(split);
+    if (grouped.ast == nullptr || grouped.had_error)
         return not_clean();
-    if (!write_all(args.output, ordered)) {
+    const Rewrite     defined = order_definitions(ordered, member_definitions(*grouped.ast));
+    const std::string tidied  = apply_edits(ordered, defined.edits);
+    if (!args.unchecked && defined.moved > 0 && !reparses_clean(invocation, args, options, tidied))
+        return not_clean();
+    if (!write_all(args.output, tidied)) {
         std::println(stderr, "{}: cannot write '{}'", invocation.program, args.output);
         return 1;
     }

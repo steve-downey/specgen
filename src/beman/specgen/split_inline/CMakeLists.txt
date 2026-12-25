@@ -12,7 +12,12 @@ add_library(beman::specgen.split_inline ALIAS beman.specgen.split_inline)
 
 target_sources(
     beman.specgen.split_inline
-    PRIVATE command.cpp edits.cpp group_order.cpp rewrite.cpp
+    PRIVATE
+        command.cpp
+        definition_order.cpp
+        edits.cpp
+        group_order.cpp
+        rewrite.cpp
 )
 target_sources(
     beman.specgen.split_inline
@@ -21,6 +26,7 @@ target_sources(
             BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
             FILES
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/command.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/definition_order.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/edits.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/group_order.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/rewrite.hpp"
