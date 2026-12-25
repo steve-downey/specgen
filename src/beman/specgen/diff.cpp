@@ -15,7 +15,6 @@
 #include <concepts>
 #include <cstddef>
 #include <format>
-#include <functional>
 #include <iterator>
 #include <optional>
 #include <ranges>

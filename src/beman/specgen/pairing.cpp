@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <ranges>
 #include <string>
-#include <tuple>
 #include <vector>
 
 namespace beman::specgen::pairing {
