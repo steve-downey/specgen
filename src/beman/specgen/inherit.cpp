@@ -156,6 +156,7 @@ void take_form(ir::CodeText& code, const ir::CodeText& from) {
 void take_declaration_form(ir::SpecItem& item, const ir::SpecItem& from) {
     if (from.decl.signatures.empty())
         return;
+    // substrate generic algorithm: effect walk: takes each signature's form from the nearest one in the baseline.
     std::ranges::for_each(item.decl.signatures, [&](ir::CodeText& code) {
         const auto alike = [&](const ir::CodeText& other) {
             return code == other ? 1.0
@@ -176,15 +177,14 @@ ir::CodeText declarations_of(const ir::CodeText& code) {
     if (open == std::string::npos || close == std::string::npos || close <= open + 2)
         return code;
     const std::size_t begin = open + 2;
-    ir::CodeText      out{code.text.substr(begin, close - begin), {}};
-    std::ranges::for_each(code.spans, [&](ir::Span span) {
-        if (span.begin < begin || span.end > close)
-            return;
-        span.begin -= begin;
-        span.end -= begin;
-        out.spans.push_back(std::move(span));
-    });
-    return out;
+    return ir::CodeText{code.text.substr(begin, close - begin),
+                        code.spans | std::views::filter([&](const ir::Span& span) {
+                            return span.begin >= begin && span.end <= close;
+                        }) | std::views::transform([&](ir::Span span) {
+                            span.begin -= begin;
+                            span.end -= begin;
+                            return span;
+                        }) | std::ranges::to<std::vector>()};
 }
 
 // What the description beside `synopsis` inherits (issue #332): the

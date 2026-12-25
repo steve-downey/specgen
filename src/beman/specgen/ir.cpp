@@ -499,6 +499,7 @@ struct TypesettingRemover {
         return v;
     }
     PlainInline operator()(FootnoteInline v) const {
+        // substrate generic algorithm: effect walk: maps each footnote piece in place.
         std::ranges::for_each(v.content, [this](FootnotePiece& piece) {
             std::visit([this](auto& p) { p = std::get<std::decay_t<decltype(p)>>((*this)(p)); }, piece);
         });

@@ -169,6 +169,7 @@ std::string restore_expos_comments(const std::string& text, const std::vector<st
     // The lines whose comment went after the `;`, which consecutive ones
     // align, as clang-format aligns trailing comments.
     std::vector<std::size_t> trailing;
+    // substrate generic algorithm: effect walk: places each comment on its line, or collects the line for alignment.
     std::ranges::for_each(
         after | std::views::filter([&](std::size_t k) { return k > 0 && k <= semis.size(); }), [&](std::size_t k) {
             const std::size_t index   = line_of(semis[k - 1]);
