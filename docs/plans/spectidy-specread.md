@@ -350,6 +350,13 @@ Each is a PR that ends green. A command's first ship is a minor version.
    unknown title travels with the one above it, no group crosses an access specifier) were signed off on
    2026-12-25.
 5. `header conform` scaffold and report; then `--insert`; then `--reorder`. One PR each.
+   Done so far: the report, on its own and ahead of the scaffold (`tools/specgen/conform.cpp`). The front
+   end already extracts a class's synopsis from its declarations, with no markup, and `synopsis_check`
+   already compares a synopsis with one: the report is those two with the draft's synopsis of the class of
+   the same name between them. It pairs members only; a draft item with no declaration that is not a class
+   member (a free function, a deduction guide outside the synopsis's block) is not reported yet. Its
+   wording is a first cut, not signed off. Issue #452 is settled ahead of it: one pairing component, one
+   code tokenizer, one claimer.
 6. `header expand`; then `header new`.
 7. Bodies from the wording (part 7), after the exposition-name mapping is settled. Not scheduled.
 8. The acid test (docs/acid-test.md) rerun with the commands in place of its hand stages, as the acceptance

@@ -21,6 +21,7 @@
 #include <beman/specgen/synopsis_check.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <expected>
 #include <format>
@@ -162,14 +163,18 @@ std::vector<const ir::Synopsis*> synopses_of(const ir::Document& document) {
     return out;
 }
 
-// What the synopsis check says of a declaration only one side has, in the
-// words of this command: its synopsis is the draft's, and its code the header.
-std::string in_these_words(const synopsis_check::Finding& finding) {
-    if (finding.message == "the synopsis declares this, and the code does not")
-        return "the draft declares this, and the header does not";
-    if (finding.message == "the code declares this, and the synopsis does not")
-        return "the header declares this, and the draft does not";
-    return finding.message;
+// What the synopsis check says, in the words of this command: its synopsis
+// is the draft's, and its code and its declaration are the header's.
+std::string in_these_words(std::string message) {
+    static constexpr std::pair<std::string_view, std::string_view> kWords[]{
+        {"the synopsis", "the draft"},
+        {"the declaration", "the header"},
+        {"the code", "the header"},
+    };
+    return std::ranges::fold_left(kWords, std::move(message), [](std::string text, const auto& word) {
+        const std::size_t at = text.find(word.first);
+        return at == std::string::npos ? std::move(text) : text.replace(at, word.first.size(), word.second);
+    });
 }
 
 } // namespace
@@ -215,7 +220,7 @@ int conform_command(const std::vector<std::string>& argv) {
         }
         std::ranges::for_each(
             synopsis_check::compare((*same)->code, synopsis->code), [&](const synopsis_check::Finding& finding) {
-                report(synopsis->name, std::format("`{}`: {}", finding.declaration, in_these_words(finding)));
+                report(synopsis->name, std::format("`{}`: {}", finding.declaration, in_these_words(finding.message)));
             });
     });
     std::ranges::for_each(theirs, [&](const ir::Synopsis* synopsis) {

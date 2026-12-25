@@ -3,7 +3,8 @@
 //
 // `specgen header`: the commands that rewrite a header
 // (docs/plans/spectidy-specread.md). Only a command in this group writes a
-// header, none of them builds IR from markup or renders anything, and each
+// header, none of them reads markup into wording or renders anything (`conform`
+// reads the synopsis the front end extracts from the declarations), and each
 // names itself in its diagnostics, `specgen header split: ...`, so there is
 // no question whose reading of a comment is meant.
 
