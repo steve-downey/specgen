@@ -15,6 +15,7 @@
 #include <beman/specgen/pairing.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <expected>
 #include <format>
