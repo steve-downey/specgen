@@ -13,6 +13,7 @@ foreach(
     edits
     group_headings
     group_order
+    insert_members
     rewrite
     section_order
     shape

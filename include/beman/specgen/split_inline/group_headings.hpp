@@ -25,6 +25,7 @@
 #include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 #include <beman/specgen/synopsis_check.hpp>
+#include <beman/specgen/synopsis_order.hpp>
 
 #include <cstddef>
 #include <optional>
@@ -46,6 +47,16 @@ struct DraftSynopsis {
 // to its body, its member initializers' first brace or its semicolon,
 // whichever is first outside parentheses.
 std::string_view member_declaration(std::string_view source, unsigned begin, unsigned end);
+
+// Where the member that begins at `at` starts as a block: the start of the
+// comment lines directly above its line, never above `floor`, and never over
+// a group's heading.
+unsigned member_block_begin(std::string_view source, unsigned at, unsigned floor);
+
+// The group the draft's synopsis has the declaration at `at` in: the last
+// heading above it, unless an access specifier or the end of a class comes
+// between, after which members are in no group.
+std::optional<synopsis_order::Group> draft_group_at(std::string_view synopsis, std::size_t at);
 
 // The member functions of a class beside the draft's synopsis of it: the
 // declarations of both as the synopsis check reads them, and for each of

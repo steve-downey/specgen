@@ -538,8 +538,9 @@ MemberPairs pair_members(const ir::CodeText& synopsis, const ir::CodeText& decla
     const std::vector<Decl> s       = declarations(synopsis);
     const std::vector<Decl> d       = declarations(declared);
     const auto              members = [](const std::vector<Decl>& decls) {
-        return decls |
-               std::views::transform([](const Decl& decl) { return Member{decl.name, decl.shown, decl.begin}; }) |
+        return decls | std::views::transform([](const Decl& decl) {
+                   return Member{decl.name, decl.shown, decl.begin, decl.end};
+               }) |
                std::ranges::to<std::vector>();
     };
     return MemberPairs{members(s), members(d), pair_up(s, d).pairs};
