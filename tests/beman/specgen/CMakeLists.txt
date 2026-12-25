@@ -41,6 +41,7 @@ foreach(
     span_sentinels
     synopsis_check
     synopsis_edits
+    synopsis_order
 )
     add_executable(beman.specgen.tests.${component})
     target_sources(

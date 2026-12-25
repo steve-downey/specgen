@@ -36,6 +36,7 @@ if(BEMAN_SPECGEN_USE_MODULES)
                     section_markers.hpp
                     span_sentinels.hpp
                     synopsis_edits.hpp
+                    synopsis_order.hpp
                     "${PROJECT_BINARY_DIR}/include/beman/specgen/config_generated.hpp"
     )
 else()
@@ -72,6 +73,7 @@ else()
                     section_markers.hpp
                     span_sentinels.hpp
                     synopsis_edits.hpp
+                    synopsis_order.hpp
                     "${PROJECT_BINARY_DIR}/include/beman/specgen/config_generated.hpp"
     )
 endif()

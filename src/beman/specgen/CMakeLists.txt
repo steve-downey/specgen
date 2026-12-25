@@ -26,6 +26,7 @@ target_sources(
         span_sentinels.cpp
         synopsis_check.cpp
         synopsis_edits.cpp
+        synopsis_order.cpp
 )
 
 add_subdirectory(backend)
