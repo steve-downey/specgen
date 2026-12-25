@@ -35,7 +35,7 @@ class box {
     void reset() noexcept;
 
     // \ref{box.observe}, observers
-    bool has_value() const noexcept;
+    bool     has_value() const noexcept;
     const T& value() const;
 
     // \ref{box.monadic}, monadic operations
