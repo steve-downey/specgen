@@ -11,6 +11,7 @@
 #include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 #include <beman/specgen/split_inline/section_order.hpp>
+#include <beman/specgen/split_inline/shape.hpp>
 
 #include <clang/Frontend/ASTUnit.h>
 
@@ -282,6 +283,9 @@ constexpr std::string_view kGroupsUsage =
     "another section than the one its `\\ref` group names moves to the end of its\n"
     "own, and the sections go into the order of the class's groups. A section no\n"
     "group names travels with the one above it.\n"
+    "\n"
+    "Nothing is written unless the result declares what the header did: the same\n"
+    "classes with their data members in the same order, the same functions.\n"
     "\n";
 
 } // namespace
@@ -374,10 +378,11 @@ int run_command(const Invocation& invocation, const std::vector<std::string>& ar
         },
         [](std::string_view text, clang::ASTUnit& ast) { return order_definitions(text, member_definitions(ast)); },
     };
-    std::string            text    = result;
-    frontend::ParsedHeader current = std::move(parsed_header);
-    bool                   stale   = plan.moved > 0;
-    bool                   refused = !plan.refusals.empty();
+    const std::vector<std::string> original = shape(*parsed_header.ast);
+    std::string                    text     = result;
+    frontend::ParsedHeader         current  = std::move(parsed_header);
+    bool                           stale    = plan.moved > 0;
+    bool                           refused  = !plan.refusals.empty();
     // all_of for its short circuit: a pass that cannot be given a clean
     // parse ends the run.
     const bool clean = std::ranges::all_of(passes, [&](Pass pass) {
@@ -396,8 +401,23 @@ int run_command(const Invocation& invocation, const std::vector<std::string>& ar
         return true;
     });
     // `--unchecked` writes what there is, for inspection.
-    if (!args.unchecked && (!clean || (stale && !reparses_clean(invocation, args, options, text))))
-        return not_clean();
+    if (!args.unchecked) {
+        if (clean && stale)
+            current = parse_text(invocation, args, options, text);
+        if (!clean || current.ast == nullptr || current.had_error)
+            return not_clean();
+        // The oracle: a rewrite that only moves text declares what the
+        // header declared, each class's data members in the order they had.
+        if (const auto difference = shape_difference(original, shape(*current.ast))) {
+            std::println(stderr,
+                         "{}: the tidied '{}' does not declare what the header does ({}), so nothing was "
+                         "written; --unchecked writes it anyway for inspection",
+                         invocation.program,
+                         args.header,
+                         *difference);
+            return 1;
+        }
+    }
     if (!write_all(args.output, text)) {
         std::println(stderr, "{}: cannot write '{}'", invocation.program, args.output);
         return 1;

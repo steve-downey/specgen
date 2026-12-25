@@ -19,6 +19,7 @@ target_sources(
         group_order.cpp
         rewrite.cpp
         section_order.cpp
+        shape.cpp
 )
 target_sources(
     beman.specgen.split_inline
@@ -32,6 +33,7 @@ target_sources(
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/group_order.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/rewrite.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/section_order.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/shape.hpp"
 )
 target_link_libraries(
     beman.specgen.split_inline
