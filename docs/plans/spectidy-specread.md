@@ -372,6 +372,11 @@ Each is a PR that ends green. A command's first ship is a minor version.
    `\rSec` sections are not written by `conform`: `header tidy` places a definition under the section of its
    group once the headings are there, and writes the section when the class has others. A class with no
    section at all gets none from either command yet.
+
+   Done of `--insert`: the declarations (`split_inline/insert_members`), the draft's public member functions
+   a class lacks, at the draft's place and formatted as `split` formats what it writes. To come: the stub
+   definitions after the class (ruling `stub-body`), and `\verbatim-itemdecl` for a declaration that is not
+   C++, which is only reported for now.
 6. `header expand`; then `header new`.
 7. Bodies from the wording (part 7), after the exposition-name mapping is settled. Not scheduled.
 8. The acid test (docs/acid-test.md) rerun with the commands in place of its hand stages, as the acceptance

@@ -26,12 +26,14 @@
 #include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/group_headings.hpp>
 #include <beman/specgen/split_inline/group_order.hpp>
+#include <beman/specgen/split_inline/insert_members.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 #include <beman/specgen/split_inline/shape.hpp>
 #include <beman/specgen/synopsis_order.hpp>
 #include <beman/specgen/synopsis_check.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdio>
 #include <expected>
@@ -61,6 +63,7 @@ struct Arguments {
     std::vector<std::string> sections;
     std::string              output; // empty: the report alone
     bool                     in_place = false;
+    bool                     insert   = false;
     std::string              compile_commands_dir;
     bool                     no_compile_commands = false;
     std::vector<std::string> clang_args;
@@ -106,6 +109,16 @@ constexpr foundation::option<Arguments> kOptions[]{
          a.in_place = true;
          return {};
      }},
+    {"--insert",
+     "",
+     "",
+     "with -o or --in-place, also write into each class\n"
+     "the public member functions the draft declares and\n"
+     "it does not",
+     [](Arguments& a, std::string_view) -> Set {
+         a.insert = true;
+         return {};
+     }},
     {"--compile-commands",
      "",
      "<dir>",
@@ -143,6 +156,13 @@ std::string usage_text() {
                        "definition, are reported and left as they are. Only these comment lines are\n"
                        "inserted, and nothing is written unless the result parses and declares what\n"
                        "the header did.\n"
+                       "\n"
+                       "With --insert, the public member functions the draft declares and a class does\n"
+                       "not are written into the class as the draft declares them, each after the\n"
+                       "member before it in the draft or above the first of its group. One the draft\n"
+                       "does not write in C++ (`see below`, a placeholder), or that the class has\n"
+                       "nothing to place by, is reported and not written. Declarations only: no\n"
+                       "definition is written yet.\n"
                        "\n"
                        "options:\n"
                        "{}"
@@ -187,6 +207,8 @@ std::expected<Arguments, int> parse_arguments(const std::vector<std::string>& ar
         return usage_error("--in-place and -o name two destinations; give one");
     if (args.in_place)
         args.output = args.header;
+    if (args.insert && args.output.empty())
+        return usage_error("--insert writes the header; give -o <file> or --in-place");
     return args;
 }
 
@@ -350,25 +372,49 @@ int conform_command(const std::vector<std::string>& argv) {
     const split_inline::Rewrite headings = split_inline::head_groups(*source, classes, drafts);
     const split_inline::Rewrite marks =
         split_inline::mark_as_draft(*source, classes, split_inline::member_definitions(*header.ast), drafts);
-    std::vector<split_inline::Edit>    edits    = headings.edits;
-    std::vector<split_inline::Refusal> refusals = headings.refusals;
-    std::ranges::copy(marks.edits, std::back_inserter(edits));
-    std::ranges::copy(marks.refusals, std::back_inserter(refusals));
-    std::ranges::sort(edits, {}, &split_inline::Edit::begin);
+    const split_inline::Rewrite inserts =
+        args.insert ? split_inline::insert_members(*source, classes, drafts) : split_inline::Rewrite{};
+    // In this order: where a heading and a declaration go in at one place,
+    // the heading is above.
+    std::vector<split_inline::Edit>    all;
+    std::vector<split_inline::Refusal> refusals;
+    std::ranges::for_each(std::array{&headings, &inserts, &marks}, [&](const split_inline::Rewrite* pass) {
+        std::ranges::copy(pass->edits, std::back_inserter(all));
+        std::ranges::copy(pass->refusals, std::back_inserter(refusals));
+    });
+    std::ranges::stable_sort(all, {}, &split_inline::Edit::begin);
+    std::vector<split_inline::Edit> edits;
+    std::ranges::for_each(all, [&](split_inline::Edit& edit) {
+        if (!edits.empty() && edits.back().begin == edit.begin)
+            edits.back().text += edit.text;
+        else
+            edits.push_back(std::move(edit));
+    });
     std::ranges::stable_sort(refusals, {}, &split_inline::Refusal::line);
     std::ranges::for_each(refusals, [&](const split_inline::Refusal& r) {
         std::println(stderr, "{}: {}:{}: {}", kProgram, args.header, r.line, r.reason);
     });
     found += refusals.size();
-    const std::string text = split_inline::apply_edits(*source, edits);
-    if (headings.moved + marks.moved > 0) {
+    // What `--insert` wrote takes the header's own style, as `split` has it.
+    const split_inline::Applied applied = split_inline::apply_edits_tracked(*source, edits);
+    const std::string           text =
+        inserts.moved > 0 ? split_inline::format_inserted(args.header, applied.text, applied.inserted) : applied.text;
+    if (headings.moved + marks.moved + inserts.moved > 0) {
         // Only comments went in, so the header declares what it did: checked,
         // as `tidy` checks itself (split_inline/shape.hpp).
         const frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, args.header, options, text);
-        const auto                   difference =
-            check.ast == nullptr || check.had_error
-                ? std::optional<std::string>("it does not parse")
-                : split_inline::shape_difference(split_inline::shape(*header.ast), split_inline::shape(*check.ast));
+        // With `--insert` it declares more, and must still declare all of it.
+        const auto declares = [&]() -> std::optional<std::string> {
+            const std::vector<std::string> before = split_inline::shape(*header.ast);
+            const std::vector<std::string> after  = split_inline::shape(*check.ast);
+            if (inserts.moved == 0)
+                return split_inline::shape_difference(before, after);
+            const auto lost = std::ranges::find_if(
+                before, [&](const std::string& line) { return !std::ranges::binary_search(after, line); });
+            return lost == before.end() ? std::nullopt : std::optional<std::string>(std::format("lost `{}`", *lost));
+        };
+        const auto difference =
+            check.ast == nullptr || check.had_error ? std::optional<std::string>("it does not parse") : declares();
         if (difference) {
             std::println(stderr,
                          "{}: the scaffolded '{}' does not declare what the header does ({}), so nothing was "

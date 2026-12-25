@@ -7,7 +7,7 @@
 # the command writes nothing, so its standard output must be empty. With one,
 # the run passes `-o -` and its standard output is compared with that file,
 # and a second run over that file must write it again unchanged: the scaffold
-# is a fixed point.
+# is a fixed point. EXTRA_OPTIONS are more options for such a run, `--insert`.
 #
 # The draft importer reads the `*.tex` files of a directory, and the corpus
 # keeps its pieces of the draft as `.slice` files (tests/corpus/standard-slices),
@@ -44,7 +44,7 @@ foreach(section IN LISTS SECTIONS)
 endforeach()
 set(output_options "")
 if(DEFINED EXPECTED_HEADER)
-    set(output_options -o -)
+    set(output_options -o - ${EXTRA_OPTIONS})
 endif()
 
 function(require_same what a b)
@@ -93,8 +93,8 @@ if(DEFINED EXPECTED_HEADER)
     execute_process(
         COMMAND
             "${SPECGEN}" header conform "${expected_name}" --draft
-            "${SCRATCH}/draft" ${section_options} -o - --no-compile-commands --
-            -std=c++2c
+            "${SCRATCH}/draft" ${section_options} ${output_options}
+            --no-compile-commands -- -std=c++2c
         WORKING_DIRECTORY "${expected_dir}"
         OUTPUT_FILE "${SCRATCH}/again.hpp"
         ERROR_QUIET
