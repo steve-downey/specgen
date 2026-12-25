@@ -275,3 +275,22 @@ TEST_CASE("synopsis_check - a finding names the declaration as written, escapes 
     REQUIRE(findings.size() == 1);
     CHECK(findings.front().declaration == "R call(Args...) @\\cv{}@ noexcept(@\\placeholder{noex}@)");
 }
+
+TEST_CASE("synopsis_check - a conditional explicit is a specifier, and the name is after it") {
+    // The parenthesis of `explicit(...)` is not the parameter list's: the
+    // constructor is `pair`, and pairs with the class's `pair`.
+    const CodeText                    draft = code("struct pair {\n"
+                                                   "  constexpr explicit(see-below) pair();\n"
+                                                   "  constexpr explicit(see-below) pair(const T1& x, const T2& y);\n"
+                                                   "  void swap(pair& p);\n"
+                                                   "};");
+    const CodeText                    declared = code("struct pair {\n"
+                                                      "  constexpr explicit pair();\n"
+                                                      "  constexpr pair(const T1& x, const T2& y);\n"
+                                                      "  void swap(pair& p);\n"
+                                                      "};");
+    const std::vector<check::Finding> findings = check::compare(draft, declared);
+    REQUIRE(findings.size() == 1);
+    CHECK(findings[0].declaration == "constexpr explicit(see-below) pair(const T1& x, const T2& y)");
+    CHECK(findings[0].message == "the synopsis has `explicit` and the declaration does not");
+}
