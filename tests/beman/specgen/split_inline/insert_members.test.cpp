@@ -129,5 +129,5 @@ TEST_CASE("insert_members - what is not C++ in the draft, or has nothing to be p
     REQUIRE(plan.refusals.size() == 2);
     CHECK(plan.refusals[0].reason ==
           "c: `c()` has no member of its group in the class to be placed by, so it is not inserted");
-    CHECK(plan.refusals[1].reason == "c: `c(see below)` is not written in C++ in the draft, so it is not inserted");
+    CHECK(plan.refusals[1].reason == "c: `c(see below)` holds `see below` in the draft, so it is not inserted");
 }

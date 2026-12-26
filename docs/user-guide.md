@@ -303,10 +303,17 @@ writes nothing new.
 It writes `//! \asdraft` as well, directly above the definition outside the
 class of each member the draft has an item for, so that `generate
 --inherit-draft` gives the member the draft's description. A definition that
-has a docblock already is left as it is. A described member with no definition
-outside the class is reported with its line and why: it is defined in the
-class (`header split` moves it out), it is defaulted or deleted there, or the
-header does not define it. Nothing is written inside a class but the headings.
+has a docblock already is left as it is. A member that is defaulted or deleted
+in the class can have no such definition, and takes the marker on its
+declaration there. Any other described member with no definition outside the
+class is reported with its line and why: it is defined in the class (`header
+split` moves it out), or the header does not define it. Nothing else is
+written inside a class but the headings.
+
+`generate --inherit-draft` pairs an `\asdraft` item with the draft's inside
+the `\rSec` section of the same stable name, so the markers take effect once
+the definitions stand under the draft's sections, nested as the draft nests
+them.
 
 Only these comment lines are inserted, and nothing is written unless the
 result parses and declares what the header did. `header tidy` then orders the
@@ -319,9 +326,10 @@ goes where the draft has it: after the class's member for the draft's nearest
 one before it; or, when that one is in another group, above the first member
 the class has of its own group; or, when the class has no member of its group,
 after the nearest one before it under a heading of its own. Two kinds are
-reported and not written: a declaration the draft does not write in C++ (it
-holds `see below`, a placeholder such as *cv* or `noex`, or an exposition-only
-name), and one the class has nothing to place by. The result must parse and
+reported and not written: a declaration the draft does not write in C++, with
+what it holds (`see below`, a placeholder such as *cv* or `noex`, or an
+exposition-only name), and one the class has nothing to place by. A defaulted
+or deleted member the draft describes is written with its `//! \asdraft`. The result must parse and
 declare everything the header did. Only declarations are written; definitions
 are not yet.
 

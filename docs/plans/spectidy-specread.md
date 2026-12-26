@@ -373,6 +373,19 @@ Each is a PR that ends green. A command's first ship is a minor version.
    group once the headings are there, and writes the section when the class has others. A class with no
    section at all gets none from either command yet.
 
+   Rulings of 2026-12-26. Anything reported makes the exit status 1, though the header is written. A
+   heading the class has is the author's, and its members are taken to be under it. The three-way rule for
+   where `--insert` writes is right as built. A member defaulted or deleted in the class takes `//! \asdraft`
+   on its declaration there, the one exception to writing nothing in a class, and is not reported. The
+   report of a declaration that is not C++ names what it holds. The report wording is signed off with those
+   two changes. And a class with no section is to get its sections from `tidy`; see the finding below.
+
+   A finding against that last ruling: `generate --inherit-draft` pairs an `\asdraft` item inside the
+   baseline's section of the same stable name, found from the document's top down, so a marker works only
+   under `\rSec` headers nested as the draft's are, the enclosing subclause included
+   (`\rSec3[func.wrap.ref]` over `\rSec4[func.wrap.ref.ctor]`). `tidy` has no draft to take the nesting
+   from. Open again.
+
    Done of `--insert`: the declarations (`split_inline/insert_members`), the draft's public member functions
    a class lacks, at the draft's place and formatted as `split` formats what it writes. To come: the stub
    definitions after the class (ruling `stub-body`), and `\verbatim-itemdecl` for a declaration that is not

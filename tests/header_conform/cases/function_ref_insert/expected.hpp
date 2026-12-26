@@ -29,6 +29,7 @@ class function_ref<R(ArgTypes...)> {
     constexpr function_ref& operator=(const function_ref&) noexcept = default;
 
     // Not assignable from anything else.
+    //! \asdraft
     template <class T>
     function_ref& operator=(T) = delete;
 
