@@ -220,7 +220,10 @@ specifiers. A group whose title is none of those travels with the group above
 it. A class is refused, and left as written, when ordering its groups would
 change the order of its non-static data members or a preprocessor directive
 stands among them. `--validate` notes the same order (the group-order Note),
-from the same table.
+from the same table. Last, each run of out-of-line member definitions is put
+into the order of the declarations in the class body, each definition with the
+comment lines directly above it; a `\rSec` section header, or anything else
+between two definitions, ends a run, so a definition stays in its section.
 
 `header` is the group of commands that rewrite a header; no other command
 writes one, and none in the group reads markup into wording. The command was

@@ -246,7 +246,9 @@ header commands:
   split <header> [options]  move the in-class member function definitions of
                              <header> out of line
   tidy <header> [options]   `split`, and then the `\ref` groups of each class
-                             body in the order the Standard's synopses keep
+                             body in the order the Standard's synopses keep,
+                             and the out-of-line definitions in the order of
+                             their declarations
 
   Only the commands of this group write a header, and none of them reads
   markup into wording.
