@@ -382,6 +382,11 @@ member in C++ is the author's: the class and the definition under that item's
 place. One whose group has no section in the header is reported, with the
 section's name, and not written.
 
+Where the draft describes several declarations as one item and one of them is
+not C++, the whole item is detached: all its declarations are in the one
+`\verbatim-itemdecl`, and those that are C++ are declared in the class with
+neither a stub nor a marker, since the item after the class describes them.
+
 `--reorder`, with `-o` or `--in-place`, puts the member functions of each class
 into the order of the draft's synopsis, members within a group included, which
 `header tidy`'s table of groups cannot give. It orders the members between two

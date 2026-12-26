@@ -320,3 +320,24 @@ TEST_CASE("insert_members - the declarations of one item of the draft's that are
                             "//! const_iterator begin() const;\n");
     CHECK(items[1].block == "//! \\asdraft\n//! \\verbatim-itemdecl\n//! iterator end();\n");
 }
+
+TEST_CASE("insert_members - an item with a declaration that is not C++ is detached whole") {
+    // One item of the draft's describes both; `cv` is in the second alone.
+    std::string       text = "class c {\npublic:\n  // [c.ctor], constructors\n  c();\n  c(int);\n  c(cv int*);\n};";
+    const std::size_t at   = text.find("cv");
+    split_inline::DraftSynopsis draft{"c", {text, {{at, at + 2, ir::SpanKind::Placeholder, {}}}}, {}};
+    draft.items                                       = {{"c(int n);", {}}, {"c(cv int* p);", {}}};
+    draft.item_of                                     = {0, 0};
+    constexpr std::string_view                 source = "class c {\n  public:\n    c();\n};\n";
+    const std::vector<split_inline::ClassBody> classes{whole(source, {"c();"})};
+
+    // The one that is C++ is declared in the class, with no stub and no
+    // marker: the detached item describes it.
+    const split_inline::Rewrite plan = split_inline::insert_members(source, classes, {draft}, /*stubs=*/true);
+    CHECK(plan.refusals.empty());
+    CHECK(inserted(source, plan) == "class c {\n  public:\n    c();\n    c(int);\n};\n");
+    const std::vector<split_inline::Detached> items = split_inline::verbatim_items(source, classes, {draft});
+    REQUIRE(items.size() == 1);
+    CHECK(items[0].block == "//! \\asdraft\n//! \\verbatim-itemdecl\n//! c(int n);\n//! c(cv int* p);\n");
+    CHECK(items[0].shown == "c: `c(cv int*)` holds the placeholder `cv` in the draft");
+}

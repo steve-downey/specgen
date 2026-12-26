@@ -8,6 +8,7 @@
 #include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/group_headings.hpp>
 #include <beman/specgen/split_inline/group_order.hpp>
+#include <beman/specgen/split_inline/insert_members.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 #include <beman/specgen/synopsis_check.hpp>
 
@@ -71,6 +72,8 @@ class Marker {
 
         const std::vector<std::size_t> described = described_members(*draft);
         const DraftMembers             members   = draft_members(source_, body, *draft);
+        const std::vector<std::size_t> detached  = detached_members(*draft, members);
+        const bool has_detached                  = source_.find("//! \\verbatim-itemdecl") != std::string_view::npos;
 
         std::ranges::for_each(std::views::iota(std::size_t{0}, body.functions.size()), [&](std::size_t function) {
             const std::optional<std::size_t>& of = members.draft_of[function];
@@ -79,6 +82,10 @@ class Marker {
             const unsigned at         = body.functions[function];
             const auto     definition = std::ranges::find_if(
                 definitions_, [&](const MemberDefinition& d) { return member_of(body, d) == function; });
+            // A declaration of an item that a detached item of the header's
+            // describes has no marker of its own, and needs no definition.
+            if (definition == definitions_.end() && has_detached && std::ranges::contains(detached, *of))
+                return;
             if (definition == definitions_.end() &&
                 is_defaulted_or_deleted(member_declaration(source_, at, body.end))) {
                 // It can have no definition outside the class: the marker
