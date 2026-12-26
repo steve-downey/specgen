@@ -57,7 +57,7 @@ get_filename_component(input_name "${INPUT}" NAME)
 execute_process(
     COMMAND
         "${SPECGEN}" header expand "${input_name}" --draft "${SCRATCH}/draft"
-        ${what} -o - --no-compile-commands -- -std=c++2c
+        ${what} -o - --no-compile-commands -- -std=c++2c ${STDLIB_ARG}
     WORKING_DIRECTORY "${input_dir}"
     OUTPUT_FILE "${SCRATCH}/actual.hpp"
     ERROR_FILE "${SCRATCH}/actual.stderr"
