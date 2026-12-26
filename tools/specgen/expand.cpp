@@ -15,7 +15,6 @@
 #include <beman/specgen/docblock_writer.hpp>
 #include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/foundation/option_table.hpp>
-#include <beman/specgen/foundation/overloaded.hpp>
 #include <beman/specgen/frontend/build_document.hpp>
 #include <beman/specgen/frontend/build_failure.hpp>
 #include <beman/specgen/frontend/compile_args.hpp>
