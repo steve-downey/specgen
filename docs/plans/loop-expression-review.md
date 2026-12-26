@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) has its marker-kind check in `style`, and the other three (`iota` read through, neighbour reads, capturing `void` `for_each`) are turned on by the `loop-checks` feature branch, with the rewrites they needed. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
+**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) is done: all four checks are in `style` (0.69.5). [Stage 5](#stage-5--rewrites) lands on the `loop-rewrites` feature branch ([stage-5-landing](#stage-5-landing)). The questions at the end are ruled on; [prior-art-for-positions](#prior-art-for-positions) is to be answered with notes in this plan.
 
 ## Question
 
@@ -298,7 +298,9 @@ The sixth kind, `awaiting rewrite`, is the [marker-gate](#marker-gate) log entry
 Outside this review; listed so its size is known.
 One pull request per shape, smallest first: position-as-element, prefix-walk, neighbour-read, effect-walk, then pairing-claims (with #452) and text-cursor (with #449), which are design work and not cleanups.
 Each changes `src/` and so bumps the version; none should move a golden, and one that does has found a bug.
-These depend on each other little, so they can go straight to `main` singly; pairing-claims and text-cursor are large enough to want a feature branch each.
+They land on one feature branch, `loop-rewrites`, as stacked pull requests merged as their CI passes, and reach `main` once ([stage-5-landing](#stage-5-landing)).
+The `cursor scan` markers are not part of it: they wait on the grammar work in #449 ([cursor-scans-in-stage-5](#cursor-scans-in-stage-5)).
+The first pull request on the branch adds the tests #585 asks for, four conditions the stage 4 rewrites kept but nothing tested.
 
 **Log.**
 2026-12-24: the user ruled that these rewrites land with the stage 4 checks on one feature branch, `loop-checks`, and reach `main` once, so that PyPI gets one release and not one per rewrite ([stage-4-landing](clang-tidy-extraction.md#stage-4-landing)).
@@ -358,6 +360,7 @@ All decided by the user on 2026-12-06, in an interview against this plan's recom
 
 **Question.** How do other traditions express a neighbour read and an indexed write, and is any of it better than what the exemplars use?
 **Status.** OPEN. Nothing waits on it.
+**Form.** Notes in this section: what each tradition does for neighbours, scans and positions, and which of it suggests a substrate primitive. Ruled by the user, 2026-12-26.
 **Leads.** Unread as yet, so places to look and not findings:
 
 - `zip(xs, xs | drop(1))`, the user's first reading of a neighbour read. It has problems of its own: the last element has no partner and drops out, and all three sites in `diff.cpp` have to write that element too.
@@ -367,6 +370,22 @@ All decided by the user on 2026-12-06, in an interview against this plan's recom
 
 **Log.**
 2026-12-08: asked for by the user, when ruling on [random-access-clause](#random-access-clause).
+
+### stage-5-landing
+
+**Question.** Do the stage 5 rewrites go to `main` one shape at a time, or through a feature branch?
+**Status.** DECIDED.
+**Decision.** Through one feature branch, `loop-rewrites`, as stage 4 went through `loop-checks`; its pull requests merge as their CI passes, and the branch reaches `main` once, with one version bump.
+**Why.** Every push to `main` is a PyPI release, and a release per shape publishes versions that differ only inside.
+**Decided by.** The user, 2026-12-26.
+
+### cursor-scans-in-stage-5
+
+**Question.** Does stage 5 rewrite any of the 201 `cursor scan` markers, where a scanner is a plain search in disguise?
+**Status.** DECIDED.
+**Decision.** No. They are left to the grammar work in #449; the marker baseline already holds their number, and it can only fall.
+**Why.** Rewriting a hand scanner as a parser is design work, not cleanup, and done one at a time it would be done twice.
+**Decided by.** The user, 2026-12-26.
 
 ### text-cursor-scope
 
