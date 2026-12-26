@@ -337,9 +337,10 @@ goes where the draft has it: after the class's member for the draft's nearest
 one before it; or, when that one is in another group, above the first member
 the class has of its own group; or, when the class has no member of its group,
 after the nearest one before it under a heading of its own. Two kinds are
-reported and not written: a declaration the draft does not write in C++, with
-what it holds (`see below`, a placeholder such as *cv* or `noex`, or an
-exposition-only name), and one the class has nothing to place by. A defaulted
+reported and not written: a declaration the draft does not write in C++ and
+does not describe, with what it holds (`see below`, a placeholder such as *cv*
+or `noex`, or an exposition-only name), and one the class has nothing to place
+by. A defaulted
 or deleted member the draft describes is written with its `//! \asdraft`. The result must parse and
 declare everything the header did.
 
@@ -349,6 +350,21 @@ and the body `{ std::unreachable(); }`, so that `generate --inherit-draft` has
 the draft's description of it and the header says plainly that nothing is
 implemented. `#include <utility>` is added where the header lacks it. A member
 the draft declares and does not describe is written as a declaration only.
+
+A member the draft describes and does not write in C++ cannot be declared in
+the class. It is written after the class instead, at the end of the section of
+its group, as a detached item with the declaration as the draft's item has it:
+
+```cpp
+//! \asdraft
+//! \verbatim-itemdecl
+//! R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);
+```
+
+`generate --inherit-draft` gives it the draft's description. Declaring the
+member in C++ is the author's: the class and the definition under that item's
+place. One whose group has no section in the header is reported and not
+written.
 
 ```text
 specgen header conform: function_ref.hpp: function_ref: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not

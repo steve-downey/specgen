@@ -64,7 +64,16 @@ constexpr function_ref<R(ArgTypes...)>::function_ref(constant_wrapper<c, F>, U&&
     std::unreachable();
 }
 
+//! \asdraft
+//! \verbatim-itemdecl
+//! template<auto c, class F, class T>
+//!   constexpr function_ref(constant_wrapper<c, F> f, @\cv{}@ T* obj) noexcept;
+
 // \rSec4[func.wrap.ref.inv]{Invocation}
+
+//! \asdraft
+//! \verbatim-itemdecl
+//! R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);
 
 // \rSec4[func.wrap.ref.deduct]{Deduction guides}
 

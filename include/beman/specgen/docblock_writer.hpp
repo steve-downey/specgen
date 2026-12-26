@@ -45,6 +45,10 @@ struct Written {
 // element under its tag, in the order the description has them.
 Written write_description(const ir::ItemDescr&);
 
+// A listing as its author would type it in a docblock: each span in the
+// draft's own `@...@` escape, which is how the reader takes it back.
+std::string write_listing(const ir::CodeText&);
+
 // Markup as the `//!` lines of a header: each line after `//! `, a blank one
 // as `//!` alone, every line after `indent` and ended by a newline.
 std::string decorate(std::string_view markup, std::string_view indent = {});

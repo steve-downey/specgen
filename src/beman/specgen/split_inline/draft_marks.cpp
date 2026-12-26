@@ -125,15 +125,26 @@ class Marker {
 
 } // namespace
 
-std::vector<std::size_t> described_members(const DraftSynopsis& draft) {
-    const std::string items =
-        std::ranges::fold_left(draft.items, std::string(), [](std::string listing, const ir::CodeText& item) {
-            listing += item.text;
-            listing += trimmed(item.text).ends_with(';') ? "\n" : ";\n";
-            return listing;
-        });
-    return synopsis_check::pair_members(draft.code, {items, {}}).pairs | std::views::keys |
+std::vector<std::pair<std::size_t, std::size_t>> describing_items(const DraftSynopsis& draft) {
+    // The items' declarations as one listing, and where each one's ends.
+    std::string              items;
+    std::vector<std::size_t> ends;
+    std::ranges::for_each(draft.items, [&](const ir::CodeText& item) {
+        items += item.text;
+        items += trimmed(item.text).ends_with(';') ? "\n" : ";\n";
+        ends.push_back(items.size());
+    });
+    const synopsis_check::MemberPairs paired = synopsis_check::pair_members(draft.code, {items, {}});
+    return paired.pairs | std::views::transform([&](const std::pair<std::size_t, std::size_t>& pair) {
+               const std::size_t item = static_cast<std::size_t>(
+                   std::ranges::upper_bound(ends, paired.declared[pair.second].begin) - ends.begin());
+               return std::pair(pair.first, item);
+           }) |
            std::ranges::to<std::vector>();
+}
+
+std::vector<std::size_t> described_members(const DraftSynopsis& draft) {
+    return describing_items(draft) | std::views::keys | std::ranges::to<std::vector>();
 }
 
 std::optional<std::size_t> member_of(const ClassBody& body, const MemberDefinition& definition) {
