@@ -311,13 +311,24 @@ split` moves it out), or the header does not define it. Nothing else is
 written inside a class but the headings.
 
 `generate --inherit-draft` pairs an `\asdraft` item with the draft's inside
-the `\rSec` section of the same stable name, so the markers take effect once
-the definitions stand under the draft's sections, nested as the draft nests
-them.
+the `\rSec` section of the same stable name, so the command writes the draft's
+sections too: after the class, a `// \rSecN[stable]{Title}` header for each
+subclause the synopsis's groups name and for each subclause that encloses one,
+at the draft's depths. A group's header goes above the first of the class's
+definitions of its members; a group the class defines nothing of gets an empty
+section where the group before it ends; a class with no definition outside it
+gets them all after its closing brace. A class that already has a header for
+any of those subclauses is left alone, and one whose definitions of a group are
+not together is reported and gets none.
+
+A member the header declares and the draft does not is still the author's to
+mark: an undocumented definition that follows a marked one joins its item, and
+`generate` then finds no item of the draft's with both names. `\omit` or a
+docblock of its own settles it.
 
 Only these comment lines are inserted, and nothing is written unless the
 result parses and declares what the header did. `header tidy` then orders the
-groups, and puts each definition under the `\rSec` section of its group.
+groups and the sections.
 
 `--insert`, with `-o` or `--in-place`, also writes into each class the public
 member functions the draft's synopsis declares and the class does not, as the

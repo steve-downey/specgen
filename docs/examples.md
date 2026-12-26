@@ -304,7 +304,8 @@ header commands:
                             report where the classes of <header> and the
                              draft's synopses of them differ; with -o or
                              --in-place, write the draft's `\ref` group
-                             headings and `\asdraft` markers into it,
+                             headings, `\rSec` sections and `\asdraft`
+                             markers into it,
                              and with --insert the members it lacks
   split <header> [options]  move the in-class member function definitions of
                              <header> out of line

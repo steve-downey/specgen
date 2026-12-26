@@ -71,27 +71,13 @@ class Marker {
         const std::vector<std::size_t> described = described_members(*draft);
         const DraftMembers             members   = draft_members(source_, body, *draft);
 
-        // The member a definition is of: the last one that begins at or
-        // before where it is declared, in this class and not in one nested.
-        const auto own = [&](unsigned at) {
-            return at > body.begin && at < body.end &&
-                   std::ranges::none_of(
-                       body.nested, [&](const ClassBody& inner) { return at > inner.begin && at <= inner.end; });
-        };
-        const auto member_of = [&](const MemberDefinition& definition) -> std::optional<std::size_t> {
-            const auto next = std::ranges::upper_bound(body.functions, definition.declared);
-            if (!own(definition.declared) || next == body.functions.begin())
-                return std::nullopt;
-            return static_cast<std::size_t>(next - body.functions.begin()) - 1;
-        };
-
         std::ranges::for_each(std::views::iota(std::size_t{0}, body.functions.size()), [&](std::size_t function) {
             const std::optional<std::size_t>& of = members.draft_of[function];
             if (!of || !std::ranges::contains(described, *of))
                 return;
             const unsigned at         = body.functions[function];
             const auto     definition = std::ranges::find_if(
-                definitions_, [&](const MemberDefinition& d) { return member_of(d) == function; });
+                definitions_, [&](const MemberDefinition& d) { return member_of(body, d) == function; });
             if (definition == definitions_.end() &&
                 is_defaulted_or_deleted(member_declaration(source_, at, body.end))) {
                 // It can have no definition outside the class: the marker
@@ -148,6 +134,17 @@ std::vector<std::size_t> described_members(const DraftSynopsis& draft) {
         });
     return synopsis_check::pair_members(draft.code, {items, {}}).pairs | std::views::keys |
            std::ranges::to<std::vector>();
+}
+
+std::optional<std::size_t> member_of(const ClassBody& body, const MemberDefinition& definition) {
+    const unsigned at = definition.declared;
+    const bool     own =
+        at > body.begin && at < body.end &&
+        std::ranges::none_of(body.nested, [&](const ClassBody& inner) { return at > inner.begin && at <= inner.end; });
+    const auto next = std::ranges::upper_bound(body.functions, at);
+    if (!own || next == body.functions.begin())
+        return std::nullopt;
+    return static_cast<std::size_t>(next - body.functions.begin()) - 1;
 }
 
 bool is_defaulted_or_deleted(std::string_view declaration) {

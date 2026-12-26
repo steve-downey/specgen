@@ -391,6 +391,10 @@ Each is a PR that ends green. A command's first ship is a minor version.
    marked definition under its section; `tidy` keeps ordering them. And a stub that `--insert` writes goes
    at the end of the section of its member's group, with `//! \asdraft`.
 
+   Done: the sections (`split_inline/draft_sections`), for a class with none of them. A scaffolded header
+   then goes through `generate --inherit-draft`, checked by hand on [func.wrap.ref]. What still fails there
+   is the header's own: a member the draft lacks, undocumented after a marked one, joins that one's item.
+
    Done of `--insert`: the declarations (`split_inline/insert_members`), the draft's public member functions
    a class lacks, at the draft's place and formatted as `split` formats what it writes. To come: the stub
    definitions after the class (ruling `stub-body`), and `\verbatim-itemdecl` for a declaration that is not

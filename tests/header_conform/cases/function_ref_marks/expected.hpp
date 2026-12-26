@@ -31,10 +31,16 @@ class function_ref<R(ArgTypes...)> {
     void* bound_entity = nullptr;
 };
 
+// \rSec3[func.wrap.ref]{Non-owning wrapper}
+
+// \rSec4[func.wrap.ref.ctor]{Constructors and assignment operators}
+
 //! \effects Initializes `bound-entity` with `f`.
 template <class R, class... ArgTypes>
 template <class F>
 function_ref<R(ArgTypes...)>::function_ref(F*) noexcept {}
+
+// \rSec4[func.wrap.ref.inv]{Invocation}
 
 // Calls through.
 //! \asdraft
@@ -47,5 +53,7 @@ template <class R, class... ArgTypes>
 void function_ref<R(ArgTypes...)>::reset() noexcept {
     bound_entity = nullptr;
 }
+
+// \rSec4[func.wrap.ref.deduct]{Deduction guides}
 
 } // namespace std

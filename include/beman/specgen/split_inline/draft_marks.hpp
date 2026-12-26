@@ -26,6 +26,7 @@
 #include <beman/specgen/split_inline/rewrite.hpp>
 
 #include <cstddef>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -34,6 +35,11 @@ namespace beman::specgen::split_inline {
 // Which of the declarations of the draft's synopsis an item describes, as
 // indices into `synopsis_check::pair_members(draft.code, ...).synopsis`.
 std::vector<std::size_t> described_members(const DraftSynopsis& draft);
+
+// Which of `body.functions` a definition is of: the last one that begins at
+// or before where it is declared, in this class and not in one nested;
+// nothing for a definition of another class's member.
+std::optional<std::size_t> member_of(const ClassBody& body, const MemberDefinition& definition);
 
 // Whether a member's declaration, as `member_declaration` gives it or as the
 // draft shows it, is defaulted or deleted.

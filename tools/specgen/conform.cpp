@@ -23,6 +23,7 @@
 #include <beman/specgen/split_inline/command.hpp>
 #include <beman/specgen/split_inline/definition_order.hpp>
 #include <beman/specgen/split_inline/draft_marks.hpp>
+#include <beman/specgen/split_inline/draft_sections.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/group_headings.hpp>
 #include <beman/specgen/split_inline/group_order.hpp>
@@ -153,7 +154,10 @@ std::string usage_text() {
                        "class has none for the group yet, and `//! \\asdraft` above the definition\n"
                        "outside the class of each member the draft describes, where it has no docblock.\n"
                        "A member of a group that stands elsewhere, and a described member with no such\n"
-                       "definition, are reported and left as they are. Only these comment lines are\n"
+                       "definition, are reported and left as they are. After a class that has none\n"
+                       "of them, the draft's `// \\rSecN[stable]{{Title}}` section headers are written\n"
+                       "around its definitions, which is where `generate --inherit-draft` looks for\n"
+                       "what `\\asdraft` names. Only these comment lines are\n"
                        "inserted, and nothing is written unless the result parses and declares what\n"
                        "the header did.\n"
                        "\n"
@@ -261,6 +265,41 @@ void collect_items_of(const std::vector<ir::Node>& nodes, std::string_view stabl
     });
 }
 
+// The N of the `\rSecN` a top-level section of the draft was read from; 3,
+// the depth of a subclause of a library clause, when its source cannot say.
+int depth_of(const ir::Section& section) {
+    constexpr int kDefault = 3;
+    if (section.origin.range == nullptr)
+        return kDefault;
+    const std::optional<std::string> text = read_all(section.origin.range->file);
+    if (!text)
+        return kDefault;
+    constexpr std::string_view kHeading = "\\rSec";
+    const std::size_t          at       = text->find(kHeading, section.origin.range->begin);
+    const std::size_t          digit    = at == std::string::npos ? at : at + kHeading.size();
+    return digit < text->size() && (*text)[digit] >= '0' && (*text)[digit] <= '9' ? (*text)[digit] - '0' : kDefault;
+}
+
+// The subclauses in `nodes` that `groups` name, and those that enclose one,
+// in order, each at its depth.
+void collect_outline(const std::vector<ir::Node>&             nodes,
+                     int                                      depth,
+                     const std::vector<std::string>&          groups,
+                     std::vector<split_inline::DraftSection>& out) {
+    std::ranges::for_each(nodes, [&](const ir::Node& node) {
+        const auto* section = std::get_if<ir::Section>(&node);
+        if (section == nullptr)
+            return;
+        std::vector<split_inline::DraftSection> inner;
+        collect_outline(section->children, depth + 1, groups, inner);
+        const bool group = std::ranges::contains(groups, section->stable_name);
+        if (!group && inner.empty())
+            return;
+        out.push_back({section->stable_name, section->title, depth, group});
+        std::ranges::move(inner, std::back_inserter(out));
+    });
+}
+
 // The draft's class synopses in `nodes`, each with the items that describe
 // its members: those of the subclauses its group headings name, or, for a
 // synopsis with no groups, those of the subclause it is in.
@@ -276,15 +315,20 @@ void collect_drafts(const std::vector<ir::Node>&              nodes,
         if (synopsis == nullptr || synopsis->name.empty())
             return;
         split_inline::DraftSynopsis draft{synopsis->name, synopsis->code};
-        bool                        grouped = false;
+        std::vector<std::string>    groups;
         std::ranges::for_each(synopsis->code.text | std::views::split('\n'), [&](auto&& part) {
             if (const auto group = synopsis_order::group_heading(std::string_view(part.begin(), part.end()))) {
-                grouped = true;
+                groups.push_back(group->stable);
                 collect_items_of(document.nodes, group->stable, draft.items);
             }
         });
-        if (!grouped)
+        if (groups.empty())
             collect_items(nodes, draft.items);
+        // Each top-level subclause at the depth the draft's source gives it.
+        std::ranges::for_each(document.nodes, [&](const ir::Node& top) {
+            if (const auto* section = std::get_if<ir::Section>(&top))
+                collect_outline(std::vector<ir::Node>{top}, depth_of(*section), groups, draft.outline);
+        });
         out.push_back(std::move(draft));
     });
 }
@@ -369,16 +413,17 @@ int conform_command(const std::vector<std::string>& argv) {
     const std::vector<split_inline::ClassBody> classes = split_inline::class_bodies(*header.ast);
     // Two passes over the one text, which insert in different places: the
     // headings in the classes, the markers at the definitions after them.
-    const split_inline::Rewrite headings = split_inline::head_groups(*source, classes, drafts);
-    const split_inline::Rewrite marks =
-        split_inline::mark_as_draft(*source, classes, split_inline::member_definitions(*header.ast), drafts);
+    const split_inline::Rewrite                       headings = split_inline::head_groups(*source, classes, drafts);
+    const std::vector<split_inline::MemberDefinition> definitions = split_inline::member_definitions(*header.ast);
+    const split_inline::Rewrite marks = split_inline::mark_as_draft(*source, classes, definitions, drafts);
     const split_inline::Rewrite inserts =
         args.insert ? split_inline::insert_members(*source, classes, drafts) : split_inline::Rewrite{};
+    const split_inline::Rewrite sections = split_inline::write_sections(*source, classes, definitions, drafts);
     // In this order: where a heading and a declaration go in at one place,
-    // the heading is above.
+    // the heading is above, and a section's header is above a marker.
     std::vector<split_inline::Edit>    all;
     std::vector<split_inline::Refusal> refusals;
-    std::ranges::for_each(std::array{&headings, &inserts, &marks}, [&](const split_inline::Rewrite* pass) {
+    std::ranges::for_each(std::array{&headings, &inserts, &sections, &marks}, [&](const split_inline::Rewrite* pass) {
         std::ranges::copy(pass->edits, std::back_inserter(all));
         std::ranges::copy(pass->refusals, std::back_inserter(refusals));
     });
@@ -399,7 +444,7 @@ int conform_command(const std::vector<std::string>& argv) {
     const split_inline::Applied applied = split_inline::apply_edits_tracked(*source, edits);
     const std::string           text =
         inserts.moved > 0 ? split_inline::format_inserted(args.header, applied.text, applied.inserted) : applied.text;
-    if (headings.moved + marks.moved + inserts.moved > 0) {
+    if (headings.moved + marks.moved + inserts.moved + sections.moved > 0) {
         // Only comments went in, so the header declares what it did: checked,
         // as `tidy` checks itself (split_inline/shape.hpp).
         const frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, args.header, options, text);
