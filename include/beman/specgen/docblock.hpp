@@ -72,6 +72,9 @@ struct InlinePhrase {
 struct InlineKeyword {
     std::string name;
 }; // \keyword{x}: a keyword of the language, named as one
+struct InlineMath {
+    ir::Inline read; // a code inline that says `mathematics`, or an ir::MathInline
+}; // $...$, and \bigoh{x}: read as the draft importer reads the same text
 struct InlineRange {
     ir::RangeKind kind = ir::RangeKind::HalfOpen;
     ir::CodeText  first;
@@ -87,7 +90,8 @@ using ProseInline    = std::variant<InlineText,
                                     InlineTerm,
                                     InlinePhrase,
                                     InlineKeyword,
-                                    InlineRange>;
+                                    InlineRange,
+                                    InlineMath>;
 using ProseParagraph = std::vector<ProseInline>;
 
 struct Table2DRow {

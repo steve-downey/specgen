@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <beman/specgen/foundation/enumeration.hpp>
+#include <beman/specgen/parse/parser.hpp>
 
 #include <algorithm>
 #include <concepts>
@@ -255,6 +256,92 @@ void append_code(CodeText& code, const CodeText& more) {
 }
 
 } // namespace
+
+namespace {
+
+// The control words of mathematics that LaTeX, pandoc and MathJax all set.
+// Sorted, for the binary search.
+constexpr std::string_view kStandardMath[]{
+    "Delta",    "Gamma",   "Lambda",       "Omega",      "Phi",       "Pi",         "Psi",    "Sigma",   "Theta",
+    "Upsilon",  "Xi",      "alpha",        "approx",     "backslash", "beta",       "bigl",   "bigr",    "bmod",
+    "bot",      "cap",     "cdot",         "cdots",      "chi",       "cup",        "delta",  "dotsb",   "dotsc",
+    "ell",      "epsilon", "equiv",        "eta",        "exp",       "frac",       "gamma",  "ge",      "geq",
+    "in",       "infty",   "iota",         "kappa",      "lambda",    "land",       "lceil",  "ldots",   "le",
+    "left",     "leq",     "lfloor",       "ln",         "lnot",      "log",        "lor",    "mathcal", "mathit",
+    "mathrm",   "mathsf",  "mathtt",       "max",        "min",       "mod",        "mu",     "ne",      "neq",
+    "nu",       "omega",   "operatorname", "phi",        "pi",        "pm",         "prod",   "psi",     "qquad",
+    "quad",     "rceil",   "rfloor",       "rho",        "right",     "rightarrow", "sigma",  "sqrt",    "subset",
+    "subseteq", "sum",     "tau",          "text",       "textit",    "textrm",     "texttt", "theta",   "times",
+    "to",       "top",     "upsilon",      "varepsilon", "varphi",    "xi",         "zeta"};
+static_assert(std::ranges::is_sorted(kStandardMath));
+
+// The draft's own macros a formula may hold, and what each is outside the
+// draft's LaTeX: the opening of a group the macro's argument fills, and what
+// follows the group.
+struct MathRewrite {
+    std::string_view macro;
+    std::string_view opening;
+    std::string_view closing;
+};
+constexpr MathRewrite kMathRewrites[]{{"tcode", "\\mathtt{", "}"},
+                                      {"exposid", "\\mathit{", "}"},
+                                      {"placeholder", "\\mathit{", "}"},
+                                      {"bigoh", "\\mathcal{O}(", ")"}};
+
+const MathRewrite* math_rewrite_of(std::string_view word) {
+    const auto it = std::ranges::find(kMathRewrites, word, &MathRewrite::macro);
+    return it == std::end(kMathRewrites) ? nullptr : &*it;
+}
+
+bool is_math_letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+// The control word at `at`, a backslash: its letters, or nothing for a
+// control symbol (`\,`, `\{`), which every reader of mathematics sets.
+std::string_view math_word_at(std::string_view tex, std::size_t at) {
+    const std::string_view rest = tex.substr(at + 1);
+    return rest.substr(0, static_cast<std::size_t>(std::ranges::find_if_not(rest, is_math_letter) - rest.begin()));
+}
+
+} // namespace
+
+std::optional<std::string> unportable_math_macro(std::string_view tex) {
+    // What follows each backslash opens with its control word; a control
+    // symbol has none.
+    auto       words = tex | std::views::split('\\') | std::views::drop(1) | std::views::transform([](auto&& chunk) {
+                     const std::string_view rest(chunk.begin(), chunk.end());
+                     return rest.substr(
+                         0, static_cast<std::size_t>(std::ranges::find_if_not(rest, is_math_letter) - rest.begin()));
+                       });
+    const auto found = std::ranges::find_if(words, [](std::string_view word) {
+        return !word.empty() && !std::ranges::binary_search(kStandardMath, word) && math_rewrite_of(word) == nullptr;
+    });
+    if (found == words.end())
+        return std::nullopt;
+    return '\\' + std::string(*found);
+}
+
+std::string portable_math(std::string_view tex) {
+    // The first of the draft's macros with its argument, if any.
+    const auto offsets = std::views::iota(std::size_t{0}, tex.size());
+    const auto at      = std::ranges::find_if(offsets, [&](std::size_t i) {
+        if (tex[i] != '\\')
+            return false;
+        const std::string_view word = math_word_at(tex, i);
+        return math_rewrite_of(word) != nullptr && tex.substr(i + 1 + word.size()).starts_with('{');
+    });
+    if (at == offsets.end())
+        return std::string(tex);
+    const std::string_view word     = math_word_at(tex, *at);
+    const MathRewrite&     rewrite  = *math_rewrite_of(word);
+    const std::string_view from     = tex.substr(*at + 1 + word.size());
+    const auto             argument = parse::braced()(parse::cursor{from});
+    if (!argument)
+        return std::string(tex);
+    // The argument is mathematics in its turn, `\bigoh{\tcode{N}}`, as is
+    // what follows it.
+    return std::string(tex.substr(0, *at)) + std::string(rewrite.opening) + portable_math(argument->value) +
+           std::string(rewrite.closing) + portable_math(argument->rest.remaining());
+}
 
 CodeText range_code(const RangeInline& range) {
     const RangeFrame frame = range_frame(range.kind);
@@ -607,6 +694,10 @@ struct TypesettingRemover {
         v.bare = false;
         return v;
     }
+    PlainInline operator()(MathInline v) const {
+        v.bare = false;
+        return v;
+    }
     PlainInline operator()(RangeInline v) const {
         v.first = without_typesetting(std::move(v.first));
         v.last  = without_typesetting(std::move(v.last));
@@ -644,6 +735,7 @@ struct Leaves {
     Result operator()(const TableRef& v) const { return {v}; }
     Result operator()(const RawInline& v) const { return {v}; }
     Result operator()(const PhraseInline& v) const { return {v}; }
+    Result operator()(const MathInline& v) const { return {v}; }
     // A range is the code it prints as.
     Result operator()(const RangeInline& v) const { return {CodeInline{range_code(v)}}; }
     // A term's words and code.
@@ -678,6 +770,7 @@ struct LeafText {
     std::string operator()(const TableRef& v) const { return v.stable_name; }
     std::string operator()(const RawInline& v) const { return v.latex; }
     std::string operator()(const PhraseInline& v) const { return std::string(phrase_words(v.phrase)); }
+    std::string operator()(const MathInline& v) const { return v.tex; }
 };
 
 std::string leaves_text(const std::vector<LeafInline>& leaves) {

@@ -309,6 +309,27 @@ TEST_CASE("docblock_writer - a grammar term, an indexed definition and an adject
     CHECK(trip.same);
 }
 
+TEST_CASE("docblock_writer - mathematics, a variable in it and a dollar sign read back") {
+    const ir::CodeInline variable{ir::CodeText{"i", {ir::Span{0, 1, ir::SpanKind::MathVariable, "i"}}}, true};
+    const auto           trip =
+        round_trip(described({element(ir::ElementKind::Complexity,
+                                      {ir::BodyParagraph{{text("At most "),
+                                                          ir::MathInline{"N \\log N"},
+                                                          text(" steps for "),
+                                                          variable,
+                                                          text(", or "),
+                                                          ir::MathInline{.tex = "\\bigoh{N}", .bare = true},
+                                                          text("; it costs $5.")}}})}));
+    CHECK(trip.written.text == "\\complexity At most $N \\log N$ steps for $i$, or \\bigoh{N}; it costs \\$5.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    const auto& read = std::get<ir::BodyParagraph>(trip.read.elements.at(0).body.at(0)).text;
+    CHECK(std::get<ir::MathInline>(read.at(1)) == ir::MathInline{"N \\log N"});
+    CHECK(std::get<ir::CodeInline>(read.at(3)) == variable);
+    CHECK(std::get<ir::MathInline>(read.at(5)).bare);
+}
+
 TEST_CASE("docblock_writer - a keyword named as one is its prose macro") {
     ir::CodeInline keyword{ir::CodeText{"explicit", {ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}}}};
     const auto     trip = round_trip(
@@ -349,12 +370,13 @@ TEST_CASE("docblock_writer - what a docblock cannot say is a finding, and is not
         CHECK(constructs(trip.written) == std::vector<std::string>{"span in inline code"});
         CHECK_FALSE(trip.same_given_names);
     }
-    SECTION("mathematics") {
+    SECTION("mathematics that no span marks") {
         const auto trip = round_trip(described({element(
             ir::ElementKind::Complexity,
             {ir::BodyParagraph{{ir::CodeInline{.code = {"N", {}}, .mathematics = true}, text(" steps.")}}})}));
-        // The wording diff reads mathematics and code of one spelling as the
-        // same words, so the finding is all that says the typesetting is lost.
+        // Mathematics with no span is not a shape the importer makes. The
+        // wording diff reads mathematics and code of one spelling as the same
+        // words, so the finding is all that says the typesetting is lost.
         CHECK(constructs(trip.written) == std::vector<std::string>{"mathematics"});
     }
     SECTION("a note in a list item") {
@@ -385,9 +407,8 @@ TEST_CASE("docblock_writer - the draft slices read back as the wording the draft
         std::size_t      all;
     };
     // The slices that fall short hold what the census counts (docs/plans/spectidy-specread.md):
-    // mathematics and its variables in [bit.cast], a placeholder inside a code
-    // inline in [func.wrap.ref].
-    for (const Slice& slice : {Slice{"bit.cast.slice", "bit.cast", 0, 1},
+    // a placeholder inside a code inline in [func.wrap.ref].
+    for (const Slice& slice : {Slice{"bit.cast.slice", "bit.cast", 1, 1},
                                Slice{"expected.object.assign.slice", "expected.object.assign", 7, 7},
                                Slice{"expected.object.swap.slice", "expected.object.swap", 1, 2},
                                Slice{"func.wrap.move.slice", "func.wrap.move", 17, 17},

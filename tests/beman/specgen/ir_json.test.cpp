@@ -913,3 +913,16 @@ TEST_CASE("ir_json - a definition's index entry and an adjective definition roun
     REQUIRE(back.has_value());
     CHECK(*back == doc);
 }
+
+TEST_CASE("ir_json - mathematics round-trips") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{MathInline{"N \\log N"}, MathInline{.tex = "\\bigoh{N}", .bare = true}}}};
+    Document doc;
+    doc.nodes.push_back(item);
+    const std::string json = emit_json(doc);
+    CHECK(json.contains("{\"t\":\"math\",\"tex\":\"N \\\\log N\"}"));
+    CHECK(json.contains("\"bare\":true"));
+    const auto back = parse_document(json);
+    REQUIRE(back.has_value());
+    CHECK(*back == doc);
+}

@@ -74,7 +74,9 @@ std::string write_text(Sink& sink, std::string_view text) {
         sink.finding("backtick in prose", text);
     if (text.contains('\\'))
         sink.finding("backslash in prose", text);
-    return std::string(text);
+    // A dollar sign opens mathematics, and is text as `\$`.
+    return text | std::views::transform([](char c) { return c == '$' ? std::string("\\$") : std::string(1, c); }) |
+           std::views::join | std::ranges::to<std::string>();
 }
 
 // Code between backticks. What the spans of an inline say is the front end's
@@ -86,6 +88,12 @@ std::string write_code(Sink& sink, const ir::CodeInline& code) {
         spans.size() == 1 && spans.front().kind == ir::SpanKind::Keyword && spans.front().begin == 0 &&
         spans.front().end == code.code.text.size() && !code.mathematics)
         return std::format("\\keyword{{{}}}", code.code.text);
+    // Code and its subscripts in mathematics, as the draft writes them, which
+    // is how a docblock's `$...$` reads them.
+    if (code.mathematics && !code.code.spans.empty())
+        return backend::draft_code_inline(code);
+    // Mathematics with no span to say what in it is mathematics is a shape
+    // the importer does not make, and a docblock has no way to write.
     if (code.mathematics)
         sink.finding("mathematics", code.code.text);
     if (code.code.text.contains('`'))
@@ -130,6 +138,7 @@ struct InlineWriter {
     std::string operator()(const ir::PhraseInline& v) const {
         return std::format("\\{}{{{}}}", kPhraseMacros[v.phrase], v.index);
     }
+    std::string operator()(const ir::MathInline& v) const { return backend::draft_math(v); }
     // The bounds as the draft writes a \tcode's argument, which is how a
     // docblock's range macro reads them.
     std::string operator()(const ir::RangeInline& v) const {

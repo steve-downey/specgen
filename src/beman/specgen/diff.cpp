@@ -131,6 +131,7 @@ struct PlainTokenizer {
     std::vector<ProseToken> operator()(const ir::TermInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::PhraseInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::RangeInline& v) const { return {v}; }
+    std::vector<ProseToken> operator()(const ir::MathInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::FootnoteInline& v) const { return {v}; }
 };
 

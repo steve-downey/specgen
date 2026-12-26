@@ -1197,3 +1197,14 @@ TEST_CASE("mpark - a grammar term and an adjective definition are italic words")
                                          TextInline{"."}}}};
     CHECK(mpark::render_to_string(item).contains("A *type-id* and a *contiguous container*."));
 }
+
+TEST_CASE("mpark - mathematics is pandoc's, the draft's macros rewritten") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"At most "},
+                                         MathInline{"E(\\tcode{i}) \\le N \\log N"},
+                                         TextInline{" steps, or "},
+                                         MathInline{.tex = "\\bigoh{N}", .bare = true},
+                                         TextInline{"."}}}};
+    CHECK(mpark::render_to_string(item).contains(
+        "At most $E(\\mathtt{i}) \\le N \\log N$ steps, or $\\mathcal{O}(N)$."));
+}

@@ -69,6 +69,7 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                        [](const grammar::InlinePhrase& p) -> ir::Inline {
                            return ir::PhraseInline{p.phrase, p.index};
                        },
+                       [](const grammar::InlineMath& m) -> ir::Inline { return m.read; },
                        [](const grammar::InlineRange& r) -> ir::Inline {
                            return ir::RangeInline{r.kind, r.first, r.last};
                        },

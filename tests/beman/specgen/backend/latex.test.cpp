@@ -1018,3 +1018,13 @@ TEST_CASE("latex - a grammar term, an indexed definition and an adjective defini
         "A \\grammarterm{type-id}, a \\fmtgrammarterm{width}, the \\defnx{contained value}{contained "
         "value!\\idxcode{optional}} and a \\defnadj{contiguous}{container}.\n"));
 }
+
+TEST_CASE("latex - mathematics is written as the draft wrote it") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"At most "},
+                                         MathInline{"E(\\tcode{i}) \\le N \\log N"},
+                                         TextInline{" steps, or "},
+                                         MathInline{.tex = "\\bigoh{N}", .bare = true},
+                                         TextInline{"."}}}};
+    CHECK(latex::render_to_string(item).contains("At most $E(\\tcode{i}) \\le N \\log N$ steps, or \\bigoh{N}.\n"));
+}

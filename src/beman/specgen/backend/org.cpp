@@ -395,6 +395,12 @@ struct PieceRenderer {
         return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + std::string(ir::phrase_words(v.phrase)) + "@@";
     }
 
+    // Mathematics: as the draft wrote it in the LaTeX export, and MathJax's,
+    // the draft's own macros rewritten, in the HTML one.
+    std::string operator()(const ir::MathInline& v) const {
+        return "@@latex:" + backend::draft_math(v) + "@@@@html:\\(" + html_escape(ir::portable_math(v.tex)) + "\\)@@";
+    }
+
     // A range: the draft's macro in the LaTeX export, and the code it prints
     // as in the HTML one.
     std::string operator()(const ir::RangeInline& v) const {
@@ -439,6 +445,7 @@ struct RunPieceRenderer {
     std::string operator()(const ir::TermInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::PhraseInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::RangeInline& v) const { return PieceRenderer{}(v); }
+    std::string operator()(const ir::MathInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::FootnoteInline& v) const { return PieceRenderer{}(v); }
 };
 

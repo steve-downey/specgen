@@ -405,3 +405,17 @@ TEST_CASE("ir - an adjective definition is its words, and says where the adjecti
     CHECK(term_macro(TermRole::FormatGrammar) == "fmtgrammarterm");
     CHECK_FALSE(term_from_macro("tcode").has_value());
 }
+
+TEST_CASE("ir - mathematics every backend can set, and the draft's own macros rewritten for the others") {
+    CHECK_FALSE(unportable_math_macro("N \\log N").has_value());
+    CHECK_FALSE(unportable_math_macro("\\left\\lfloor \\frac{i - 1}{2} \\right\\rfloor \\, \\{x\\}").has_value());
+    CHECK_FALSE(unportable_math_macro("\\min(\\tcode{last - first}, \\bigoh{\\exposid{n}})").has_value());
+    CHECK(unportable_math_macro("\\state{x}{i} \\cdot a") == "\\state");
+    CHECK(unportable_math_macro("a \\xor b") == "\\xor");
+
+    CHECK(portable_math("N \\log N") == "N \\log N");
+    CHECK(portable_math("E(\\tcode{i})") == "E(\\mathtt{i})");
+    CHECK(portable_math("\\bigoh{\\tcode{N} \\log N} + \\placeholder{k}") ==
+          "\\mathcal{O}(\\mathtt{N} \\log N) + \\mathit{k}");
+    CHECK(portable_math("\\exposid{n}_i") == "\\mathit{n}_i");
+}

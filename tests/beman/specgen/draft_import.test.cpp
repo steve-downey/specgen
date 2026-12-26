@@ -413,14 +413,14 @@ namespace std {
 TEST_CASE("draft_import - what the IR has no kind for is kept as raw LaTeX and reported") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum
-A \textbf{thing} costs $O(n)$.
+A \textbf{thing} costs $\cedef n$.
 \begin{tokens}
 foo
 \end{tokens}
 )";
     const auto                 r   = import_sections(tex, Options{{"x"}});
     CHECK(has_diag(r, Severity::Warning, "\\textbf has no IR kind"));
-    CHECK(has_diag(r, Severity::Warning, "mathematics"));
+    CHECK(has_diag(r, Severity::Warning, "mathematics holding \\cedef is kept as raw LaTeX"));
     CHECK(has_diag(r, Severity::Warning, "tokens environment"));
     for (const auto& d : r.diagnostics)
         CHECK(d.section == "x");
@@ -472,6 +472,27 @@ A \grammarterm{type-id}, a \fmtgrammarterm{width}, the \defnx{contained value}{c
     const std::string rendered = backend::latex::render_to_string(r.document);
     CHECK(rendered.contains("A \\grammarterm{type-id}, a \\fmtgrammarterm{width}, the \\defnx{contained "
                             "value}{contained value!\\idxcode{optional}} and a \\defnadj{contiguous}{container}."));
+}
+
+TEST_CASE("draft_import - mathematics every backend can set is mathematics, and the rest stays raw") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+At most $N \log N$ steps for $i$, or \bigoh{\tcode{last - first}}; not $\state{x}{i}$.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    REQUIRE(r.diagnostics.size() == 1);
+    CHECK(has_diag(r, Severity::Warning, "mathematics holding \\state is kept as raw LaTeX"));
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    REQUIRE(para.size() == 9);
+    CHECK(std::get<ir::MathInline>(para.at(1)) == ir::MathInline{"N \\log N"});
+    CHECK(std::get<ir::CodeInline>(para.at(3)).mathematics);
+    CHECK(std::get<ir::MathInline>(para.at(5)) ==
+          ir::MathInline{.tex = "\\bigoh{\\tcode{last - first}}", .bare = true});
+    CHECK(std::get<ir::RawInline>(para.at(7)).latex == "$\\state{x}{i}$");
+
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains(
+        "At most $N \\log N$ steps for $i$, or \\bigoh{\\tcode{last - first}}; not $\\state{x}{i}$."));
 }
 
 TEST_CASE("draft_import - a term and a fixed phrase are inline kinds, and come back as written") {
@@ -1107,14 +1128,14 @@ TEST_CASE("draft_import - a placeholder with a subscript, and code as the subscr
 
 TEST_CASE("draft_import - mathematics in running text that reads as code is a code inline marked as mathematics") {
     // Issue #339: `$\tcode{T}_i$`, a lone variable, a variable and its
-    // subscript, and an ordinal, in running text. Anything else stays raw.
+    // subscript, and an ordinal, in running text. Anything else is
+    // mathematics, where every backend can set it.
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum
 For $\tcode{T}_i$ and each $i$, $r_K$, the $i^\text{th}$ and $\tcode{I}^\text{nd}$ ones in $[0, N)$.
 )";
     const auto                 r   = import_sections(tex, Options{{"x"}});
-    REQUIRE(r.diagnostics.size() == 1);
-    CHECK(r.diagnostics.front().message == "mathematics is kept as raw LaTeX");
+    CHECK(r.diagnostics.empty());
     const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
     const auto  math = [&](std::size_t at) {
         const auto& inline_ = std::get<ir::CodeInline>(para.at(at));
@@ -1129,7 +1150,7 @@ For $\tcode{T}_i$ and each $i$, $r_K$, the $i^\text{th}$ and $\tcode{I}^\text{nd
     CHECK(math(7).spans ==
           std::vector<ir::Span>{{0, 1, ir::SpanKind::MathVariable, "i"}, {1, 3, ir::SpanKind::Ordinal, "th"}});
     CHECK(math(9).text == "Ind");
-    CHECK(std::holds_alternative<ir::RawInline>(para.at(11)));
+    CHECK(std::get<ir::MathInline>(para.at(11)) == ir::MathInline{"[0, N)"});
     const std::string rendered = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
     CHECK(rendered.contains(R"(For $\tcode{T}_i$ and each $i$, $r_K$, the $i^\text{th}$ and $\tcode{I}^\text{nd}$ )"
                             R"(ones in $[0, N)$.)"));

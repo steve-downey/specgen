@@ -144,6 +144,9 @@ struct PieceRenderer {
     std::string operator()(const ir::TermInline& v) const { return backend::draft_term(v); }
     std::string operator()(const ir::PhraseInline& v) const { return backend::draft_phrase(v); }
 
+    // Mathematics, as the draft wrote it.
+    std::string operator()(const ir::MathInline& v) const { return backend::draft_math(v); }
+
     // A range, as the draft's macro for its kind.
     std::string operator()(const ir::RangeInline& v) const { return backend::draft_range(v); }
 

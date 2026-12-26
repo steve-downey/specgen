@@ -536,6 +536,33 @@ TEST_CASE("docblock - a grammar term, an indexed definition and an adjective def
     CHECK(one.diags.front().message == "\\defnadj takes two arguments");
 }
 
+TEST_CASE("docblock - mathematics is between dollar signs, and a dollar sign is \\$") {
+    auto r = parse_docblock("//! \\complexity At most $N \\log N$ steps for $i$, or \\bigoh{N}; it costs \\$5.\n");
+    CHECK(r.ok());
+    const ProseParagraph& para = paragraph(r.block.elements.front());
+    REQUIRE(para.size() == 7);
+    namespace ir = beman::specgen::ir;
+    CHECK(std::get<ir::MathInline>(std::get<InlineMath>(para.at(1)).read) == ir::MathInline{"N \\log N"});
+    // A lone variable is code that says it is mathematics, as the importer reads it.
+    CHECK(std::get<ir::CodeInline>(std::get<InlineMath>(para.at(3)).read).mathematics);
+    CHECK(std::get<ir::MathInline>(std::get<InlineMath>(para.at(5)).read) ==
+          ir::MathInline{.tex = "\\bigoh{N}", .bare = true});
+    CHECK(std::get<InlineText>(para.at(6)).text == "; it costs $5.");
+
+    const auto open = parse_docblock("//! \\remarks It costs $5.\n");
+    REQUIRE(open.diags.size() == 1);
+    CHECK(open.diags.front().message == "unterminated $ mathematics; a dollar sign is \\$");
+
+    const auto draft_only = parse_docblock("//! \\remarks Let $\\state{x}{i}$ be the state.\n");
+    REQUIRE(draft_only.diags.size() == 1);
+    CHECK(draft_only.diags.front().message == "mathematics holds \\state, which only the draft's LaTeX can set");
+
+    // Inside backticks a dollar sign is code.
+    const auto code = parse_docblock("//! \\remarks `$x` is not mathematics.\n");
+    CHECK(code.ok());
+    CHECK(std::get<InlineCode>(paragraph(code.block.elements.front()).at(0)).code == "$x");
+}
+
 TEST_CASE("docblock - a term and a fixed phrase are inline kinds, as the importer reads them") {
     // Issue #355.
     auto r = parse_docblock("//! \\remarks A \\term{valid `T`}, \\defn{d}, the \\Fundescx{Effects}, an "

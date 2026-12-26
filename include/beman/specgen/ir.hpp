@@ -393,6 +393,28 @@ struct RawInline {
 
     friend bool operator==(const RawInline&, const RawInline&) = default;
 };
+// Mathematics in running text that is not code and its subscripts (those are a
+// `CodeInline` that says `mathematics`): the draft's `$N \log N$`, kept as the
+// LaTeX between the dollar signs. The importer makes one only of LaTeX every
+// backend can set (`unportable_math_macro`), so a backend that does not write
+// LaTeX hands it to its own mathematics, the draft's own macros rewritten
+// (`portable_math`).
+struct MathInline {
+    std::string tex;
+    // The draft wrote a macro that sets its own mathematics, `\bigoh{N}`, with
+    // no dollar signs around it. Typesetting, as `Span::no_correction` is.
+    bool bare = false;
+
+    friend bool operator==(const MathInline&, const MathInline&) = default;
+};
+// The first macro of `tex` that only the draft's LaTeX can set, or nothing:
+// a control word that is neither standard mathematics nor one of the draft's
+// macros `portable_math` rewrites. Named with its backslash.
+std::optional<std::string> unportable_math_macro(std::string_view tex);
+// `tex` for a reader that is not the draft's LaTeX: `\tcode{x}` as
+// `\mathtt{x}`, `\exposid{x}` and `\placeholder{x}` as `\mathit{x}`, and
+// `\bigoh{x}` as `\mathcal{O}(x)`.
+std::string portable_math(std::string_view tex);
 // A range of the wording, as the draft's range macros write one: its two
 // bounds are code, and the brackets and the comma between them are
 // mathematics. \range{a}{b} is [a, b), \crange [a, b], \brange (a, b],
@@ -534,7 +556,8 @@ using FootnotePiece = std::variant<TextInline,
                                    OldConceptRef,
                                    TermInline,
                                    PhraseInline,
-                                   RangeInline>;
+                                   RangeInline,
+                                   MathInline>;
 struct FootnoteInline {
     std::vector<FootnotePiece> content;
 
@@ -557,6 +580,7 @@ using PlainInline = std::variant<TextInline,
                                  TermInline,
                                  PhraseInline,
                                  RangeInline,
+                                 MathInline,
                                  FootnoteInline>;
 
 // A marked run of prose: the wording diff's `[...]{.add}` / `\added{...}`.
@@ -580,6 +604,7 @@ using Inline = std::variant<TextInline,
                             TermInline,
                             PhraseInline,
                             RangeInline,
+                            MathInline,
                             FootnoteInline,
                             ChangedInline>;
 
@@ -601,7 +626,8 @@ using LeafInline = std::variant<TextInline,
                                 OldConceptRef,
                                 TableRef,
                                 RawInline,
-                                PhraseInline>;
+                                PhraseInline,
+                                MathInline>;
 
 // The leaves of an inline, or of a paragraph, in reading order: a term's
 // pieces, a footnote's and a changed run's in place of each, all the way
