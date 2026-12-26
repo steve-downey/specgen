@@ -341,8 +341,14 @@ reported and not written: a declaration the draft does not write in C++, with
 what it holds (`see below`, a placeholder such as *cv* or `noex`, or an
 exposition-only name), and one the class has nothing to place by. A defaulted
 or deleted member the draft describes is written with its `//! \asdraft`. The result must parse and
-declare everything the header did. Only declarations are written; definitions
-are not yet.
+declare everything the header did.
+
+Any other member the draft describes also gets a definition: a stub, after the
+class and under the `\rSec` section of its group, with `//! \asdraft` above it
+and the body `{ std::unreachable(); }`, so that `generate --inherit-draft` has
+the draft's description of it and the header says plainly that nothing is
+implemented. `#include <utility>` is added where the header lacks it. A member
+the draft declares and does not describe is written as a declaration only.
 
 ```text
 specgen header conform: function_ref.hpp: function_ref: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not

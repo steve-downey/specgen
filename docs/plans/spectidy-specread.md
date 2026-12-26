@@ -391,6 +391,15 @@ Each is a PR that ends green. A command's first ship is a minor version.
    marked definition under its section; `tidy` keeps ordering them. And a stub that `--insert` writes goes
    at the end of the section of its member's group, with `//! \asdraft`.
 
+   Ruled 2026-12-26: a member the header declares and the draft lacks is reported and never marked `\omit`;
+   the sections report's wording stands as printed; a definition of the author's whose body is exactly the
+   stub's may move out with the stubs; next is `\verbatim-itemdecl` for the declarations that are not C++.
+
+   Done: the stubs. `--insert` writes a described member into the class as a definition with the stub's
+   body under `//! \asdraft`, and the split rewrite (`Options::only_body`) then moves those and nothing of
+   the author's out, each under its group's section. A member the draft declares and does not describe is
+   written as a declaration only. `#include <utility>` goes in where the header lacks it.
+
    Done: the sections (`split_inline/draft_sections`), for a class with none of them. A scaffolded header
    then goes through `generate --inherit-draft`, checked by hand on [func.wrap.ref]. What still fails there
    is the header's own: a member the draft lacks, undocumented after a marked one, joins that one's item.

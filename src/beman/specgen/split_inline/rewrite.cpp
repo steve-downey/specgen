@@ -535,7 +535,7 @@ class Planner {
                 return;
             }
             const clang::FunctionDecl* fn = frontend::member_function_or_template(decl);
-            if (fn == nullptr || !is_in_class_definition(fn, record))
+            if (fn == nullptr || !is_in_class_definition(fn, record) || !wanted(fn))
                 return;
             if (std::optional<Moved> m = plan_member(record, decl, fn, class_begin, class_end))
                 out.push_back(std::move(*m));
@@ -548,10 +548,24 @@ class Planner {
                fn->getLexicalDeclContext() == record && fn->getBody() != nullptr;
     }
 
+    // Whether the options ask for this definition (`Options::only_body`).
+    bool wanted(const clang::FunctionDecl* fn) const {
+        if (options_.only_body.empty())
+            return true;
+        const auto solid = [](std::string_view text) {
+            return text | std::views::filter([](char c) { return c != ' ' && c != '\t' && c != '\n' && c != '\r'; }) |
+                   std::ranges::to<std::string>();
+        };
+        const clang::Stmt* body = fn->getBody();
+        return solid(src_.text(src_.offset(body->getBeginLoc()), src_.end_of(body->getEndLoc()))) ==
+               solid(options_.only_body);
+    }
+
     void refuse_all(const clang::CXXRecordDecl* record, std::string_view reason) {
         const auto refuse_member = [&](const clang::Decl* decl) {
             const clang::FunctionDecl* fn = frontend::member_function_or_template(decl);
-            if (fn != nullptr && !llvm::isa<clang::FriendDecl>(decl) && is_in_class_definition(fn, record))
+            if (fn != nullptr && !llvm::isa<clang::FriendDecl>(decl) && is_in_class_definition(fn, record) &&
+                wanted(fn))
                 refuse(src_.offset(fn->getLocation()), reason);
         };
         std::ranges::for_each(record->decls(), refuse_member);

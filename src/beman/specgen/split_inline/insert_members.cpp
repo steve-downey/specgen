@@ -106,7 +106,8 @@ bool is_public(std::string_view synopsis, std::string_view name, std::size_t ope
 
 class Inserter {
   public:
-    Inserter(std::string_view source, const std::vector<DraftSynopsis>& drafts) : source_(source), drafts_(drafts) {}
+    Inserter(std::string_view source, const std::vector<DraftSynopsis>& drafts, bool stubs)
+        : source_(source), drafts_(drafts), stubs_(stubs) {}
 
     void insert(const ClassBody& body) {
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { insert(inner); });
@@ -160,11 +161,15 @@ class Inserter {
             // A defaulted or deleted member the draft describes is written
             // with its marker, as the marking pass would write it next time.
             const auto declared = [&](std::string_view indent) {
-                const bool marked = is_defaulted_or_deleted(member.shown) && std::ranges::contains(described, k);
-                return std::format("{}{}{};\n",
-                                   marked ? std::format("{}//! \\asdraft\n", indent) : std::string(),
+                const bool is_described = std::ranges::contains(described, k);
+                const bool settled      = is_defaulted_or_deleted(member.shown);
+                const bool stub         = stubs_ && is_described && !settled;
+                return std::format("{}{}{}{}\n",
+                                   is_described && (settled || stub) ? std::format("{}//! \\asdraft\n", indent)
+                                                                     : std::string(),
                                    indent,
-                                   member.shown);
+                                   member.shown,
+                                   stub ? std::format(" {}", kStubBody) : std::string(";"));
             };
             // The first member the class has of this one's group, after it.
             const auto later = std::ranges::find_if(theirs | std::views::drop(place + 1), [&](std::size_t next) {
@@ -231,6 +236,7 @@ class Inserter {
 
     std::string_view                  source_;
     const std::vector<DraftSynopsis>& drafts_;
+    bool                              stubs_ = false;
     std::vector<Edit>                 edits_;
     std::vector<Refusal>              refusals_;
     unsigned                          moved_ = 0;
@@ -240,8 +246,9 @@ class Inserter {
 
 Rewrite insert_members(std::string_view                  source,
                        const std::vector<ClassBody>&     classes,
-                       const std::vector<DraftSynopsis>& drafts) {
-    Inserter inserter(source, drafts);
+                       const std::vector<DraftSynopsis>& drafts,
+                       bool                              stubs) {
+    Inserter inserter(source, drafts, stubs);
     std::ranges::for_each(classes, [&](const ClassBody& body) { inserter.insert(body); });
     return std::move(inserter).result();
 }
