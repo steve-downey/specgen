@@ -35,23 +35,14 @@ std::string_view trimmed(std::string_view s) {
     return s.substr(first, s.find_last_not_of(kBlank) - first + 1);
 }
 
+unsigned line_start(std::string_view source, unsigned at) {
+    const std::size_t before = at == 0 ? std::string_view::npos : source.rfind('\n', at - 1);
+    return before == std::string_view::npos ? 0 : static_cast<unsigned>(before + 1);
+}
+
 bool ends_groups(std::string_view line) {
     const std::string_view t = trimmed(line);
     return t == "public:" || t == "protected:" || t == "private:" || t.starts_with("}");
-}
-
-// The group the draft's synopsis has the declaration at `at` in: the last
-// heading above it, unless an access specifier or the end of a class comes
-// between, after which members are in no group.
-std::optional<Group> group_at(std::string_view synopsis, std::size_t at) {
-    return std::ranges::fold_left(synopsis.substr(0, at) | std::views::split('\n'),
-                                  std::optional<Group>{},
-                                  [](std::optional<Group> group, auto&& part) {
-                                      const std::string_view line(part.begin(), part.end());
-                                      if (auto heading = synopsis_order::group_heading(line))
-                                          return heading;
-                                      return ends_groups(line) ? std::nullopt : group;
-                                  });
 }
 
 class Header {
@@ -68,7 +59,7 @@ class Header {
         const DraftMembers                members = draft_members(source_, body, *draft);
         std::vector<std::optional<Group>> groups(body.functions.size());
         std::ranges::transform(members.draft_of, groups.begin(), [&](const std::optional<std::size_t>& of) {
-            return of ? group_at(draft->code.text, members.paired.synopsis[*of].begin) : std::optional<Group>{};
+            return of ? draft_group_at(draft->code.text, members.paired.synopsis[*of].begin) : std::optional<Group>{};
         });
 
         // The headings the class has already: those groups are the author's,
@@ -116,32 +107,15 @@ class Header {
         return static_cast<unsigned>(std::ranges::count(source_.substr(0, at), '\n')) + 1;
     }
 
-    unsigned line_start(unsigned at) const {
-        const std::size_t before = at == 0 ? std::string_view::npos : source_.rfind('\n', at - 1);
-        return before == std::string_view::npos ? 0 : static_cast<unsigned>(before + 1);
-    }
-
     std::string_view line_at(unsigned start) const { return source_.substr(start, source_.find('\n', start) - start); }
 
-    // The start of the comment lines directly above the line at `start`, or
-    // `start` when there are none; never above `floor`, and never over a
-    // group's heading.
-    unsigned over_comments(unsigned start, unsigned floor) const {
-        if (start == 0 || start <= floor)
-            return start;
-        const unsigned         above = line_start(start - 1);
-        const std::string_view line  = line_at(above);
-        if (above < floor || !trimmed(line).starts_with("//") || synopsis_order::group_heading(line))
-            return start;
-        return over_comments(above, floor);
-    }
-
     Edit heading_above(unsigned at, const Group& group, unsigned floor) const {
-        const unsigned         start  = over_comments(line_start(at), floor);
+        const unsigned         start  = member_block_begin(source_, at, floor);
         const std::string_view first  = line_at(start);
         const std::string_view indent = first.substr(0, first.find_first_not_of(" \t"));
-        const std::string_view above  = start == 0 ? std::string_view() : trimmed(line_at(line_start(start - 1)));
-        const bool             apart  = !above.empty() && !above.ends_with('{') && !above.ends_with(':');
+        const std::string_view above =
+            start == 0 ? std::string_view() : trimmed(line_at(line_start(source_, start - 1)));
+        const bool apart = !above.empty() && !above.ends_with('{') && !above.ends_with(':');
         return Edit{start,
                     start,
                     std::format("{}{}// \\ref{{{}}}, {}\n", apart ? "\n" : "", indent, group.stable, group.title)};
@@ -155,6 +129,28 @@ class Header {
 };
 
 } // namespace
+
+unsigned member_block_begin(std::string_view source, unsigned at, unsigned floor) {
+    const unsigned start = line_start(source, at);
+    if (start == 0 || start <= floor)
+        return start;
+    const unsigned         above = line_start(source, start - 1);
+    const std::string_view line  = source.substr(above, source.find('\n', above) - above);
+    if (above < floor || !trimmed(line).starts_with("//") || synopsis_order::group_heading(line))
+        return start;
+    return member_block_begin(source, above, floor);
+}
+
+std::optional<Group> draft_group_at(std::string_view synopsis, std::size_t at) {
+    return std::ranges::fold_left(synopsis.substr(0, at) | std::views::split('\n'),
+                                  std::optional<Group>{},
+                                  [](std::optional<Group> group, auto&& part) {
+                                      const std::string_view line(part.begin(), part.end());
+                                      if (auto heading = synopsis_order::group_heading(line))
+                                          return heading;
+                                      return ends_groups(line) ? std::nullopt : group;
+                                  });
+}
 
 std::string_view member_declaration(std::string_view source, unsigned begin, unsigned end) {
     struct Scan {

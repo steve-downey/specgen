@@ -19,6 +19,7 @@ target_sources(
         draft_marks.cpp
         group_headings.cpp
         group_order.cpp
+        insert_members.cpp
         rewrite.cpp
         section_order.cpp
         shape.cpp
@@ -35,6 +36,7 @@ target_sources(
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/edits.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/group_headings.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/group_order.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/insert_members.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/rewrite.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/section_order.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/shape.hpp"

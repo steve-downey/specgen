@@ -45,11 +45,12 @@ compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::v
 
 // One member function declaration of a synopsis: its name as the check reads
 // it (`pair`, `~pair`, `operator=`), the declaration on one line as a finding
-// names it, and where its statement starts in the synopsis's text.
+// names it, and where its statement starts and ends in the synopsis's text.
 struct Member {
     std::string name;
     std::string shown;
     std::size_t begin = 0;
+    std::size_t end   = 0;
 
     friend bool operator==(const Member&, const Member&) = default;
 };

@@ -312,6 +312,19 @@ Only these comment lines are inserted, and nothing is written unless the
 result parses and declares what the header did. `header tidy` then orders the
 groups, and puts each definition under the `\rSec` section of its group.
 
+`--insert`, with `-o` or `--in-place`, also writes into each class the public
+member functions the draft's synopsis declares and the class does not, as the
+draft declares them and in the header's own style (its `.clang-format`). Each
+goes where the draft has it: after the class's member for the draft's nearest
+one before it; or, when that one is in another group, above the first member
+the class has of its own group; or, when the class has no member of its group,
+after the nearest one before it under a heading of its own. Two kinds are
+reported and not written: a declaration the draft does not write in C++ (it
+holds `see below`, a placeholder such as *cv* or `noex`, or an exposition-only
+name), and one the class has nothing to place by. The result must parse and
+declare everything the header did. Only declarations are written; definitions
+are not yet.
+
 ```text
 specgen header conform: function_ref.hpp: function_ref: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not
 specgen header conform: function_ref.hpp: function_ref: `void reset() noexcept`: the header declares this, and the draft does not

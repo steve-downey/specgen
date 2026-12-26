@@ -6,7 +6,7 @@
 # compared with, and the report, which is the command's standard error.
 
 # header_conform_add_case(<case> SECTIONS <stable-name>... SLICES <file>...
-#                         [STATUS <n>] [SCAFFOLD] [INPUT <path>])
+#                         [STATUS <n>] [SCAFFOLD] [INSERT] [INPUT <path>])
 #
 # Registers `header_conform.<case>`: `cases/<case>/input.hpp` against the
 # SECTIONS of the draft pieces SLICES, the report compared with
@@ -14,11 +14,12 @@
 # default: a case is ordinarily a header that does not conform yet. SCAFFOLD
 # runs the command with `-o -` and compares what it writes with
 # `cases/<case>/expected.hpp`, and requires a second run over that file to
-# write it again. INPUT is another case's header.
+# write it again; INSERT is SCAFFOLD with `--insert`. INPUT is another case's
+# header.
 function(header_conform_add_case case)
     cmake_parse_arguments(
         ARG
-        "SCAFFOLD"
+        "SCAFFOLD;INSERT"
         "STATUS;INPUT"
         "SECTIONS;SLICES"
         ${ARGN}
@@ -32,8 +33,11 @@ function(header_conform_add_case case)
         set(input "${ARG_INPUT}")
     endif()
     set(scaffold "")
-    if(ARG_SCAFFOLD)
+    if(ARG_SCAFFOLD OR ARG_INSERT)
         set(scaffold "-DEXPECTED_HEADER=${case_dir}/expected.hpp")
+    endif()
+    if(ARG_INSERT)
+        list(APPEND scaffold "-DEXTRA_OPTIONS=--insert")
     endif()
     add_test(
         NAME header_conform.${case}
@@ -73,6 +77,14 @@ header_conform_add_case(
 header_conform_add_case(
     function_ref_marks
     SCAFFOLD
+    SECTIONS func.wrap.ref
+    SLICES "${slices}/func.wrap.ref.slice"
+)
+# `--insert`: the draft's members the class lacks written into it, at the
+# draft's places; the one the draft does not write in C++ reported.
+header_conform_add_case(
+    function_ref_insert
+    INSERT
     SECTIONS func.wrap.ref
     SLICES "${slices}/func.wrap.ref.slice"
 )

@@ -36,12 +36,13 @@ namespace beman::specgen::split_inline {
 // A class definition of the main file, by byte offsets into it.
 struct ClassBody {
     std::string            name;
-    unsigned               line  = 0; // of the class's name, for a refusal
-    unsigned               begin = 0; // just past the opening brace
-    unsigned               end   = 0; // the closing brace
-    std::vector<unsigned>  fields;    // its own non-static data members, in order
-    std::vector<unsigned>  functions; // where each member function it declares, friends included, begins
-    std::vector<ClassBody> nested;    // the classes defined directly in it, in order
+    unsigned               line  = 0;          // of the class's name, for a refusal
+    unsigned               begin = 0;          // just past the opening brace
+    unsigned               end   = 0;          // the closing brace
+    std::vector<unsigned>  fields;             // its own non-static data members, in order
+    std::vector<unsigned>  functions;          // where each member function it declares, friends included, begins
+    std::vector<unsigned>  function_ends = {}; // and where the last token of each begins
+    std::vector<ClassBody> nested;             // the classes defined directly in it, in order
 };
 
 // The outermost class definitions of the main file of `ast`, each with the

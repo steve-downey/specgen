@@ -278,6 +278,7 @@ class Bodies {
                 !(llvm::isa<clang::FunctionDecl>(declared) || llvm::isa<clang::FunctionTemplateDecl>(declared)))
                 return;
             body.functions.push_back(offset(member->getBeginLoc()));
+            body.function_ends.push_back(offset(member->getEndLoc()));
         });
         body.nested = in(record);
         return body;
