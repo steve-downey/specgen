@@ -6,7 +6,9 @@
 //
 //   place_definitions  an out-of-line member definition that sits under
 //                      another section than the one its `\ref` group names
-//                      goes to the end of its own, when the class has one;
+//                      goes to the end of its own, which is written after the
+//                      last, at the first one's depth, when the class has
+//                      sections and none for that group;
 //   order_sections     the sections into the order of the class's groups.
 //
 // The sections of a class are the `// \rSec<n>[stable]{...}` headers between

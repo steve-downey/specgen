@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // `specgen header tidy`: a definition under the section its group names, and
-// the sections in the order of the class's groups.
+// a section written for a group that has none, and the sections in the order
+// of the class's groups.
 #ifndef TESTS_SPLIT_INLINE_CASES_TIDY_PLACEMENT_INPUT_HPP
 #define TESTS_SPLIT_INLINE_CASES_TIDY_PLACEMENT_INPUT_HPP
 
@@ -13,6 +14,9 @@ class counter {
     // \ref{counter.cons}, constructors
     counter();
     explicit counter(int start);
+
+    // \ref{counter.swap}, swap
+    void swap(counter& other) noexcept;
 
     // \ref{counter.mod}, modifiers
     void reset();
@@ -31,6 +35,15 @@ counter::counter() = default;
 
 // Written before any section: it goes to the one its group names.
 counter::counter(int start) : count_(start) {}
+
+// \rSec3[counter.swap]{Swap}
+
+// Its group has no section yet: one is written for it.
+void counter::swap(counter& other) noexcept {
+    const int t  = count_;
+    count_       = other.count_;
+    other.count_ = t;
+}
 
 // \rSec3[counter.mod]{Modifiers}
 

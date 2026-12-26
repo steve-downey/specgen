@@ -339,11 +339,12 @@ Each is a PR that ends green. A command's first ship is a minor version.
    (`split_inline/definition_order`): each run of out-of-line member definitions in the order of their
    declarations, a section header or anything else ending a run. And the sections
    (`split_inline/section_order`): a definition under another section than the one its `\ref` group names
-   goes to its own, where the class has one, and the sections go into the order of the class's groups, a
+   goes to its own, which is written after the last when the class has sections and none for that group,
+   and the sections go into the order of the class's groups, a
    section no group names travelling with the one above it. And the oracle (`split_inline/shape`): the classes
    of the header with their bases and data members in order, and its functions with their types, are the
-   same before and after, or nothing is written. Still to come: writing a section that a group names and
-   the header lacks.
+   same before and after, or nothing is written. A class with no section at all gets none: `split --move-comments` is what
+   starts them. That is the whole of this step.
 
    The Note's wording and the three group behaviours (a group runs to the next heading, a group of an
    unknown title travels with the one above it, no group crosses an access specifier) were signed off on

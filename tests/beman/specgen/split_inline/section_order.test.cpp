@@ -180,3 +180,47 @@ c::c() {}
     CHECK(split_inline::order_sections(source, {the_class(source)}, defs).edits.empty());
     CHECK(split_inline::place_definitions(source, {the_class(source)}, defs).edits.empty());
 }
+
+TEST_CASE("place_definitions - a group with a definition and no section gets one, after the last") {
+    constexpr std::string_view                        source = R"(class c {
+    // \ref{c.cons}, constructors
+    c();
+    // \ref{c.obs}, observers
+    int get() const;
+    // \ref{c.mod}, modifiers
+    void set();
+};
+
+// \rSec4[c.cons]{Constructors}
+
+c::c() {}
+
+int c::get() const { return 0; }
+
+void c::set() {}
+
+int after();
+)";
+    const std::vector<split_inline::MemberDefinition> defs{
+        def(source, "c::c()", "c();"), def(source, "int c::get", "int get"), def(source, "void c::set", "void set")};
+    const split_inline::Rewrite plan = split_inline::place_definitions(source, {the_class(source)}, defs);
+    CHECK(plan.moved == 2);
+    const std::string placed = split_inline::apply_edits(source, plan.edits);
+    CHECK(placed.substr(placed.find("// \\rSec4[c.cons]")) == R"(// \rSec4[c.cons]{Constructors}
+
+c::c() {}
+
+// \rSec4[c.obs]{Observers}
+
+int c::get() const { return 0; }
+
+// \rSec4[c.mod]{Modifiers}
+
+void c::set() {}
+
+int after();
+)");
+    const std::vector<split_inline::MemberDefinition> again{
+        def(placed, "c::c()", "c();"), def(placed, "int c::get", "int get"), def(placed, "void c::set", "void set")};
+    CHECK(split_inline::place_definitions(placed, {the_class(placed)}, again).edits.empty());
+}
