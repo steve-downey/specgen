@@ -64,10 +64,22 @@ unsigned block_begin(std::string_view source, unsigned begin) {
 
 // A definition as the text that moves.
 struct Block {
-    unsigned begin    = 0;
-    unsigned end      = 0;
-    unsigned declared = 0;
+    unsigned begin      = 0;
+    unsigned end        = 0;
+    unsigned declared   = 0;
+    bool     documented = false; // a docblock is among the comment lines above it
+    bool     bare       = false; // no comment line is above it
 };
+
+// Whether the comment lines of a block hold a docblock.
+bool has_docblock(std::string_view comments) {
+    return std::ranges::any_of(comments | std::views::split('\n'), [](auto&& part) {
+        const std::string_view line(part.begin(), part.end());
+        const std::size_t      first = line.find_first_not_of(kBlank);
+        return first != std::string_view::npos &&
+               (line.substr(first).starts_with("//!") || line.substr(first).starts_with("/*!"));
+    });
+}
 
 } // namespace
 
@@ -80,7 +92,11 @@ Rewrite order_definitions(std::string_view source, const std::vector<MemberDefin
     std::vector<Block> blocks;
     std::ranges::transform(definitions, std::back_inserter(blocks), [&](const MemberDefinition& d) {
         const Span block = definition_block(source, d);
-        return Block{block.begin, block.end, d.declared};
+        return Block{block.begin,
+                     block.end,
+                     d.declared,
+                     has_docblock(source.substr(block.begin, line_start(source, d.begin) - block.begin)),
+                     block.begin == line_start(source, d.begin)};
     });
     std::ranges::sort(blocks, {}, &Block::begin);
 
@@ -90,9 +106,19 @@ Rewrite order_definitions(std::string_view source, const std::vector<MemberDefin
     };
     Rewrite plan;
     std::ranges::for_each(blocks | std::views::chunk_by(run_on), [&](auto&& run) {
-        std::vector<Block> sorted(run.begin(), run.end());
-        std::ranges::stable_sort(sorted, {}, &Block::declared);
-        const auto same_place = [](const Block& a, const Block& b) { return a.begin == b.begin; };
+        // A definition with nothing written above it is of the item above
+        // it, when that has a docblock: the two are one item to `generate`,
+        // and move as one, by where the first is declared.
+        std::vector<std::vector<Block>> ordered;
+        std::ranges::for_each(run, [&](const Block& block) {
+            if (!ordered.empty() && block.bare && ordered.back().front().documented)
+                ordered.back().push_back(block);
+            else
+                ordered.push_back({block});
+        });
+        std::ranges::stable_sort(ordered, {}, [](const std::vector<Block>& unit) { return unit.front().declared; });
+        const std::vector<Block> sorted     = ordered | std::views::join | std::ranges::to<std::vector>();
+        const auto               same_place = [](const Block& a, const Block& b) { return a.begin == b.begin; };
         if (std::ranges::equal(run, sorted, same_place))
             return;
         plan.moved += static_cast<unsigned>(std::ranges::count_if(std::views::zip(run, sorted), [&](const auto& pair) {

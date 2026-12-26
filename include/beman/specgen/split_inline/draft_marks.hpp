@@ -58,6 +58,20 @@ Rewrite mark_as_draft(std::string_view                     source,
                       const std::vector<MemberDefinition>& definitions,
                       const std::vector<DraftSynopsis>&    drafts);
 
+// The draft describes several declarations in one item where they read
+// alike (`operator->() const` and `operator->()`), and `generate
+// --inherit-draft` pairs an item of the header with an item of the draft's:
+// two definitions marked apart are two items, and the second finds nothing
+// left to pair with. A definition with no docblock is of the item above it,
+// so the edits here put the definitions of one item's declarations together,
+// in the item's order, where the first of them stands, and leave the marker
+// on the first alone. Only a definition whose docblock is the marker and
+// nothing else is moved. `moved` is how many markers go.
+Rewrite join_items(std::string_view                     source,
+                   const std::vector<ClassBody>&        classes,
+                   const std::vector<MemberDefinition>& definitions,
+                   const std::vector<DraftSynopsis>&    drafts);
+
 } // namespace beman::specgen::split_inline
 
 #endif // BEMAN_SPECGEN_SPLIT_INLINE_DRAFT_MARKS_HPP

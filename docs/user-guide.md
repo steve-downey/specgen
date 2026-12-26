@@ -223,7 +223,9 @@ stands among them. `--validate` notes the same order (the group-order Note),
 from the same table. Last, each run of out-of-line member definitions is put
 into the order of the declarations in the class body, each definition with the
 comment lines directly above it; a `\rSec` section header, or anything else
-between two definitions, ends a run, so a definition stays in its section.
+between two definitions, ends a run, so a definition stays in its section. A
+definition with nothing written above it that follows one with a docblock is
+of that one's item, as `generate` reads it, and the two move as one.
 Before that, where `\rSec` sections follow the class, a definition that sits
 under another section than the one its `\ref` group names moves to the end of
 its own (written after the last, at the first one's depth, when the class has
@@ -309,6 +311,14 @@ declaration there. Any other described member with no definition outside the
 class is reported with its line and why: it is defined in the class (`header
 split` moves it out), or the header does not define it. Nothing else is
 written inside a class but the headings.
+
+The draft describes several declarations in one item where they read alike,
+`operator->() const` and `operator->()`, and an item of the header's pairs
+with one item of the draft's. So the definitions of one item's declarations
+are put together, in the item's order, where the first of them stands, with
+the marker on the first alone: a definition with nothing above it is of the
+item above it. Only a definition whose docblock is the marker and nothing
+more is moved.
 
 `generate --inherit-draft` pairs an `\asdraft` item with the draft's inside
 the `\rSec` section of the same stable name, so the command writes the draft's
