@@ -146,6 +146,7 @@ void enclose_in_namespace(beman::specgen::ir::CodeText& code, std::string_view n
     if (!text.ends_with('\n'))
         text.push_back('\n');
     text.push_back('}');
+    // substrate generic algorithm: effect walk: moves each span to where its text now is.
     std::ranges::for_each(code.spans, [&moved](ir::Span& span) {
         const std::size_t begin = span.begin;
         span.begin              = moved[begin];
@@ -235,6 +236,7 @@ beman::specgen::ir::CodeText NamespaceRuns::finish(std::string_view outer) {
     if (!out_.text.empty())
         closed_.push_back(Segment{std::move(out_), false});
     ir::CodeText assembled;
+    // substrate generic algorithm: effect walk: encloses each segment in its namespaces and appends it.
     std::ranges::for_each(closed_, [&](Segment& segment) {
         if (!segment.macro && !outer.empty())
             enclose_in_namespace(segment.code, outer);

@@ -266,6 +266,8 @@ CodeScript code_script(const ir::CodeText&       draft,
         b += op != diff::Op::Delete ? 1 : 0;
     };
     const auto whole = [&](diff::Op op, std::size_t count) {
+        // substrate generic algorithm: effect walk: pushes one step per unit, the first marked as the start of its
+        // run.
         std::ranges::for_each(std::views::iota(std::size_t{0}, count), [&](std::size_t i) { push(op, i == 0); });
     };
     const auto paired = [&](const Unit& x, const Unit& y) {
@@ -292,6 +294,7 @@ CodeScript code_script(const ir::CodeText&       draft,
         const auto come = run | std::views::filter([](const diff::Edit& e) { return e.op == diff::Op::Insert; }) |
                           std::views::transform([&](const diff::Edit& e) { return pu[e.b]; }) |
                           std::ranges::to<std::vector>();
+        // substrate generic algorithm: effect walk: hands each edit of the script to the writer for its kind.
         std::ranges::for_each(diff::edit_script(gone, come, alike_unit), [&](const diff::Edit& e) {
             if (e.op == diff::Op::Keep)
                 paired(gone[e.a], come[e.b]);

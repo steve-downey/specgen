@@ -431,6 +431,7 @@ std::vector<Finding> disagreements(const Decl& s, const Decl& d, Compared compar
 }
 
 void collect_signatures(const std::vector<ir::Node>& nodes, std::vector<ir::CodeText>& out) {
+    // substrate generic algorithm: tree walk: collects the signatures of every item in every section.
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         if (const auto* section = std::get_if<ir::Section>(&node))
             collect_signatures(section->children, out);
@@ -609,6 +610,7 @@ Patched patch(const ir::CodeText& synopsis, const ir::CodeText& declared, const 
     }
     // A declaration the class does not make -- a member it has from a base
     // class -- takes them from the item that declares it (issue #329).
+    // substrate generic algorithm: effect walk: writes each pair's specifiers to the synopsis.
     std::ranges::for_each(pair_elsewhere(s, pairing.only_a, elsewhere),
                           [&](const ElsewherePair& pair) { write_specifiers(s[pair.synopsis], pair.item); });
     // substrate generic algorithm: cursor scan over the text; the position is the loop's state.

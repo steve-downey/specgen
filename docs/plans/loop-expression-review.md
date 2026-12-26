@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) has its marker-kind check in `style`; the other three checks wait on their rewrites. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
+**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) has its marker-kind check in `style`, and the other three (`iota` read through, neighbour reads, capturing `void` `for_each`) are turned on by the `loop-checks` feature branch, with the rewrites they needed. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
 
 ## Question
 
@@ -299,6 +299,10 @@ Outside this review; listed so its size is known.
 One pull request per shape, smallest first: position-as-element, prefix-walk, neighbour-read, effect-walk, then pairing-claims (with #452) and text-cursor (with #449), which are design work and not cleanups.
 Each changes `src/` and so bumps the version; none should move a golden, and one that does has found a bug.
 These depend on each other little, so they can go straight to `main` singly; pairing-claims and text-cursor are large enough to want a feature branch each.
+
+**Log.**
+2026-12-24: the user ruled that these rewrites land with the stage 4 checks on one feature branch, `loop-checks`, and reach `main` once, so that PyPI gets one release and not one per rewrite ([stage-4-landing](clang-tidy-extraction.md#stage-4-landing)).
+The checks themselves are now written in algorithms-check ([order](clang-tidy-extraction.md#order)), and the order the rewrites follow is the order of those checks.
 
 ## Questions
 

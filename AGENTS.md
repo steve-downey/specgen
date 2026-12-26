@@ -56,6 +56,11 @@ Gotchas that bite:
   (from the `vendor/algorithms-check` subtree),
   scope `src/`, `tools/`, `examples/`, and every `FILE_SET` header as its own
   TU. A new loop needs its marker before the suite is green.
+- Beside it, from the same subtree: `style.no-raw-for-each` (a capturing
+  `void` `for_each` is a loop), `style.no-index-only-iota`,
+  `style.no-neighbour-read`, `style.no-type-dispatch` (visitors go through
+  `foundation::overloaded`) and `style.no-stream-formatting` (decision
+  `format-print-output`). `docs/CODING_RULES.md` says what each allows.
 - The clang-tidy gates are **build edges** (`algorithms_check_style_gates`,
   target `style`): one clang-tidy per check per TU, under the build's `-j`
   like the compiler; `make style` runs them, `make test` runs them before
