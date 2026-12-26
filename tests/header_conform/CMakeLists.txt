@@ -6,23 +6,40 @@
 # compared with, and the report, which is the command's standard error.
 
 # header_conform_add_case(<case> SECTIONS <stable-name>... SLICES <file>...
-#                         [STATUS <n>])
+#                         [STATUS <n>] [SCAFFOLD] [INPUT <path>])
 #
 # Registers `header_conform.<case>`: `cases/<case>/input.hpp` against the
 # SECTIONS of the draft pieces SLICES, the report compared with
 # `cases/<case>/expected.stderr`. STATUS is the exit status required, 1 by
-# default: a case is ordinarily a header that does not conform yet.
+# default: a case is ordinarily a header that does not conform yet. SCAFFOLD
+# runs the command with `-o -` and compares what it writes with
+# `cases/<case>/expected.hpp`, and requires a second run over that file to
+# write it again. INPUT is another case's header.
 function(header_conform_add_case case)
-    cmake_parse_arguments(ARG "" "STATUS" "SECTIONS;SLICES" ${ARGN})
+    cmake_parse_arguments(
+        ARG
+        "SCAFFOLD"
+        "STATUS;INPUT"
+        "SECTIONS;SLICES"
+        ${ARGN}
+    )
     if(NOT DEFINED ARG_STATUS)
         set(ARG_STATUS 1)
     endif()
     set(case_dir "${CMAKE_CURRENT_SOURCE_DIR}/cases/${case}")
+    set(input "${case_dir}/input.hpp")
+    if(ARG_INPUT)
+        set(input "${ARG_INPUT}")
+    endif()
+    set(scaffold "")
+    if(ARG_SCAFFOLD)
+        set(scaffold "-DEXPECTED_HEADER=${case_dir}/expected.hpp")
+    endif()
     add_test(
         NAME header_conform.${case}
         COMMAND
             ${CMAKE_COMMAND} "-DSPECGEN=$<TARGET_FILE:specgen>"
-            "-DINPUT=${case_dir}/input.hpp"
+            "-DINPUT=${input}" ${scaffold}
             "-DEXPECTED=${case_dir}/expected.stderr"
             "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/${case}"
             "-DSECTIONS=${ARG_SECTIONS}" "-DSLICES=${ARG_SLICES}"
@@ -38,6 +55,15 @@ set(slices "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices")
 # differs, and a class the draft's subclause has no synopsis of.
 header_conform_add_case(
     function_ref
+    SECTIONS func.wrap.ref
+    SLICES "${slices}/func.wrap.ref.slice"
+)
+# The same header scaffolded: the draft's two groups headed in the class, the
+# report unchanged.
+header_conform_add_case(
+    function_ref_scaffold
+    SCAFFOLD
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/cases/function_ref/input.hpp"
     SECTIONS func.wrap.ref
     SLICES "${slices}/func.wrap.ref.slice"
 )

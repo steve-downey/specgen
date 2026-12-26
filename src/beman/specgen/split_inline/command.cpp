@@ -178,28 +178,11 @@ frontend::ParseOptions parse_options(const Invocation& invocation, const Argumen
         .extra_args = resolved.args, .compile_commands_dir = {}, .probe_compile_commands = false};
 }
 
-// `text` parsed under the same options, from a temporary file beside the
-// header so that relative includes resolve as they did. No AST when the file
-// could not be written.
 frontend::ParsedHeader parse_text(const Invocation&             invocation,
                                   const Arguments&              args,
                                   const frontend::ParseOptions& options,
                                   std::string_view              text) {
-    llvm::SmallString<256> model(llvm::sys::path::parent_path(args.header));
-    llvm::sys::path::append(model, ".split_inline-%%%%%%.hpp");
-    llvm::SmallString<256> temp;
-    int                    fd = -1;
-    if (llvm::sys::fs::createUniqueFile(model, fd, temp)) {
-        std::println(stderr, "{}: could not create a temporary file beside '{}'", invocation.program, args.header);
-        return {};
-    }
-    {
-        llvm::raw_fd_ostream out(fd, /*shouldClose=*/true);
-        out << text;
-    }
-    frontend::ParsedHeader parsed = frontend::parse_header(std::string_view(temp), options);
-    llvm::sys::fs::remove(temp);
-    return parsed;
+    return parse_rewritten(invocation.program, args.header, options, text);
 }
 
 // Whether the converted text parses without errors.
@@ -290,6 +273,27 @@ constexpr std::string_view kGroupsUsage =
     "\n";
 
 } // namespace
+
+frontend::ParsedHeader parse_rewritten(std::string_view              program,
+                                       const std::string&            header,
+                                       const frontend::ParseOptions& options,
+                                       std::string_view              text) {
+    llvm::SmallString<256> model(llvm::sys::path::parent_path(header));
+    llvm::sys::path::append(model, ".split_inline-%%%%%%.hpp");
+    llvm::SmallString<256> temp;
+    int                    fd = -1;
+    if (llvm::sys::fs::createUniqueFile(model, fd, temp)) {
+        std::println(stderr, "{}: could not create a temporary file beside '{}'", program, header);
+        return {};
+    }
+    {
+        llvm::raw_fd_ostream out(fd, /*shouldClose=*/true);
+        out << text;
+    }
+    frontend::ParsedHeader parsed = frontend::parse_header(std::string_view(temp), options);
+    llvm::sys::fs::remove(temp);
+    return parsed;
+}
 
 std::string usage_text(const Invocation& invocation) {
     // The rows are passed to std::format as an argument, never as part of the

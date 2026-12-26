@@ -355,8 +355,19 @@ Each is a PR that ends green. A command's first ship is a minor version.
    already compares a synopsis with one: the report is those two with the draft's synopsis of the class of
    the same name between them. It pairs members only; a draft item with no declaration that is not a class
    member (a free function, a deduction guide outside the synopsis's block) is not reported yet. Its
-   wording is a first cut, not signed off. Issue #452 is settled ahead of it: one pairing component, one
-   code tokenizer, one claimer.
+   wording was signed off as printed on 2026-12-25. Issue #452 is settled ahead of it: one pairing
+   component, one code tokenizer, one claimer.
+
+   Two rulings for the scaffold, of the same day. Where a header's members of one of the draft's groups
+   are not together, the heading goes above the first run of them, and a member of the group found
+   elsewhere is reported and left where it is: moving members is `--reorder`. And `//! \asdraft` goes on
+   a member's out-of-line definition, under its `\rSec` section; a member with none is reported as
+   wanting `header split` or `--insert` first, and nothing is written inside the class.
+
+   Done of the scaffold: the group headings (`split_inline/group_headings`), written with `-o` or
+   `--in-place`. A class's member functions are read from its own text as the synopsis check reads a
+   synopsis, paired with the draft's, and headed by the draft's groups under the first ruling. To come: the
+   `\rSec` sections and `//! \asdraft`.
 6. `header expand`; then `header new`.
 7. Bodies from the wording (part 7), after the exposition-name mapping is settled. Not scheduled.
 8. The acid test (docs/acid-test.md) rerun with the commands in place of its hand stages, as the acceptance

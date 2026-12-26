@@ -11,6 +11,7 @@
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
+#include <clang/AST/DeclFriend.h>
 #include <clang/AST/DeclTemplate.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
@@ -267,6 +268,17 @@ class Bodies {
         std::ranges::copy(record->fields() | std::views::transform(
                                                  [&](const clang::FieldDecl* f) { return offset(f->getBeginLoc()); }),
                           std::back_inserter(body.fields));
+        // The member functions as written: a template by its head, a friend
+        // by its `friend`.
+        std::ranges::for_each(record->decls(), [&](const clang::Decl* member) {
+            const clang::Decl* declared = member;
+            if (const auto* befriended = llvm::dyn_cast<clang::FriendDecl>(member))
+                declared = befriended->getFriendDecl();
+            if (declared == nullptr || member->isImplicit() ||
+                !(llvm::isa<clang::FunctionDecl>(declared) || llvm::isa<clang::FunctionTemplateDecl>(declared)))
+                return;
+            body.functions.push_back(offset(member->getBeginLoc()));
+        });
         body.nested = in(record);
         return body;
     }

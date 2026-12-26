@@ -10,6 +10,7 @@ foreach(
     component
     definition_order
     edits
+    group_headings
     group_order
     rewrite
     section_order

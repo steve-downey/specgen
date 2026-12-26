@@ -1,0 +1,39 @@
+// tests/header_conform/cases/function_ref/input.hpp              -*-C++-*-
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+// A header part of the way to [func.wrap.ref]: some of the draft's members,
+// one without the draft's `constexpr`, one of its own, and a class of its own.
+
+namespace std {
+
+template <class Sig>
+class function_ref;
+
+template <class R, class... ArgTypes>
+class function_ref<R(ArgTypes...)> {
+  public:
+    // \ref{func.wrap.ref.ctor}, constructors and assignment operators
+    template <class F>
+    function_ref(F*) noexcept;
+    template <class F>
+    function_ref(F&&) noexcept;
+
+    constexpr function_ref(const function_ref&) noexcept            = default;
+    constexpr function_ref& operator=(const function_ref&) noexcept = default;
+    template <class T>
+    function_ref& operator=(T) = delete;
+
+    // \ref{func.wrap.ref.inv}, invocation
+    R operator()(ArgTypes...) const;
+
+    void reset() noexcept;
+
+  private:
+    void* bound_entity;
+};
+
+struct function_ref_tag {
+    explicit function_ref_tag() = default;
+};
+
+} // namespace std
