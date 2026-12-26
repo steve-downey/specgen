@@ -53,7 +53,8 @@ Result import_sections(std::string_view tex, const Options& options);
 // Author-written listing text -- a `\verbatim-synopsis` or `\verbatim-itemdecl`
 // payload -- read as the draft's own listings are: an `@...@` escape made only
 // of macros the span vocabulary has (`@\cv{}@`, `@\placeholder{ref}@`,
-// `@\exposid{x}@`, `@\seebelow@`) becomes spans, and any other escape stays as
+// `@\exposid{x}@`, `@\seebelow@`) or of mathematics (`@$i$@`, `T@$_i$@`, the
+// spans it is in a `\tcode`) becomes spans, and any other escape stays as
 // written. So authored text and imported text of the same wording are the same
 // IR, which is what lets the differ compare them.
 ir::CodeText parse_listing(std::string_view raw);

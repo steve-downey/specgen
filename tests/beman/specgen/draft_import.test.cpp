@@ -312,6 +312,23 @@ void f() @\cv{}@ @\added{x}@; // \ref{y}
     CHECK(sigs[1].spans[1].payload == "y");
 }
 
+TEST_CASE("draft_import - mathematics in a listing's escape is the spans it is in a \\tcode") {
+    const ir::CodeText listing = draft_import::parse_listing("get<@$i$@>(T@$_i$@, @$\\dotsc$@, @$\\rho$@)");
+    const auto         coded   = draft_import::parse_code_argument("get<$i$>(T$_i$, $\\dotsc$, $\\rho$)");
+    REQUIRE(coded);
+    CHECK(listing.text == "get<i>(T_i, ..., \\rho)");
+    CHECK(listing.text == coded->text);
+    CHECK(listing.spans == coded->spans);
+    REQUIRE(listing.spans.size() == 4);
+    CHECK(listing.spans[0].kind == ir::SpanKind::MathVariable);
+    CHECK(listing.spans[1].kind == ir::SpanKind::Subscript);
+    CHECK(listing.spans[2].kind == ir::SpanKind::Ellipsis);
+    CHECK(listing.spans[3].kind == ir::SpanKind::Math);
+    // Mathematics that does not close stays the author's own escape.
+    CHECK(draft_import::parse_listing("f(@$i@)").text == "f(@$i@)");
+    CHECK(draft_import::parse_listing("f(@$i@)").spans.empty());
+}
+
 TEST_CASE("draft_import - an escaped ampersand, percent or hash in prose is the character") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum

@@ -638,6 +638,22 @@ ir::CodeText Importer::parse_code(std::string_view raw, bool listing, std::optio
             bool        ok = !inner.empty();
             // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
             while (ok && j < inner.size()) {
+                // Mathematics in an escape, `@$i$@` and `T@$_i$@`, as the
+                // draft's listings write it: the spans it is in a `\tcode`.
+                if (inner[j] == '$') {
+                    const std::size_t shut = inner.find('$', j + 1);
+                    if (shut == std::string_view::npos || shut == j + 1) {
+                        ok = false;
+                        break;
+                    }
+                    const std::string_view latex = inner.substr(j + 1, shut - j - 1);
+                    if (const auto math = code_mathematics(latex))
+                        trial.append(*math);
+                    else
+                        trial.span(ir::SpanKind::Math, std::string(latex), latex);
+                    j = shut + 1;
+                    continue;
+                }
                 if (inner[j] != '\\') {
                     ok = false;
                     break;

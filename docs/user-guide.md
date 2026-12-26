@@ -1193,7 +1193,8 @@ may name a standard subclause outside the generated document.
 Inside backticks, an escape the draft's listings use is the span it stands
 for, as it is in a `\codeblock`: `` `@\exposid{val}@.reset()` `` names an
 exposition-only member the header does not declare, `` `@\placeholder{T}@&` ``
-a placeholder, `` `@\cv{}@ T` `` the *cv* of the draft. A name the header does
+a placeholder, `` `@\cv{}@ T` `` the *cv* of the draft, and `` `get<@$i$@>(u)` ``
+and `` `T@$_i$@` `` mathematics in code: a variable and a subscript. A name the header does
 declare needs none: it is marked from the class. An escape specgen has no kind
 for stays as written.
 

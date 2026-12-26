@@ -214,11 +214,16 @@ Since the census, by what was closed:
 | mathematics in prose and `\bigoh`, a `MathInline` | 5,555 | 79.5% | 841 |
 | `\libheader` and its kin, a `HeaderInline` | 5,618 | 80.4% | 762 |
 | the `@...@` escapes in a code inline | 5,821 | 83.3% | 762 |
+| mathematics in an escape, `@$i$@` | 6,014 | 86.0% | 762 |
 
 With the escapes, the exposition-only names are the markup's to carry and no longer the front end's: 5,818 of
 the 5,821 have none left to it, where 3,759 of 4,880 had. Of the 6,227 descriptions the importer keeps no raw
-LaTeX in, 5,821 read back the same, 93.5%. A span in a code inline still fails in 261 descriptions, the ones
-whose escape the reader does not take back as the same spans; which spans those are has not been looked at.
+LaTeX in, 5,821 read back the same, 93.5%. A span in a code inline then still failed in 261 descriptions:
+mathematics inside code, a variable (602 occurrences), a subscript (205), an ellipsis, which the writer writes
+as the draft's listings do, `@$i$@`, and the listing reader took only macros in an escape. It reads
+mathematics there now, as the spans it is in a `\tcode`, which is also how `specgen import` now reads the
+draft's own listings that have it. With that, 6,014 read back the same, 96.6% of those with no raw LaTeX, and a
+span in a code inline fails in 5.
 
 Two things the census does not measure. It compares as the wording diff does, which reads mathematics and code
 of one spelling as the same words, so a lost `$N$` shows as a finding and not as a difference. And it reads
