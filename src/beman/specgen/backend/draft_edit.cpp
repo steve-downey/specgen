@@ -3,9 +3,9 @@
 
 #include <beman/specgen/backend/draft_edit.hpp>
 
-#include <beman/specgen/foundation/identifier.hpp>
 #include <beman/specgen/backend/draft_spans.hpp>
 #include <beman/specgen/backend/latex.hpp>
+#include <beman/specgen/code_tokens.hpp>
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/diff.hpp>
 #include <beman/specgen/diff/matching.hpp>
@@ -37,66 +37,26 @@ namespace {
 
 // --- code tokens ----------------------------------------------------------------
 
-// A token of code: a span whole, a run of word characters, or one other
-// character. Whitespace separates tokens and is not one, which is what makes a
-// line break, an indentation or a space no change.
-struct Token {
-    std::size_t     begin = 0;
-    std::size_t     end   = 0;
-    const ir::Span* span  = nullptr;
-};
-
-using foundation::is_identifier_char;
-bool is_space(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
+// The tokens of a listing (code_tokens.hpp), the differ's: whitespace
+// separates them and is not one, which is what makes a line break, an
+// indentation or a space no change.
+using code_tokens::is_space;
+using code_tokens::Token;
 
 std::vector<Token> tokens_of(const ir::CodeText& code) {
-    std::vector<Token> out;
-    const std::string& text = code.text;
-    auto               span = code.spans.begin();
-    std::size_t        i    = 0;
-    // substrate generic algorithm: cursor scan: a scan whose step is a span, a word or a
-    // character; the position and the next span are its state.
-    while (i < text.size()) {
-        // substrate generic algorithm: cursor scan: skips the spans the scan has passed.
-        while (span != code.spans.end() && span->begin < i)
-            ++span;
-        if (span != code.spans.end() && span->begin == i && span->end > i) {
-            out.push_back({span->begin, span->end, &*span});
-            i = span->end;
-            continue;
-        }
-        if (is_space(text[i])) {
-            ++i;
-            continue;
-        }
-        std::size_t end = i + 1;
-        if (is_identifier_char(text[i])) {
-            // substrate generic algorithm: cursor scan over a word.
-            while (end < text.size() && is_identifier_char(text[end]) &&
-                   (span == code.spans.end() || end < span->begin))
-                ++end;
-        }
-        out.push_back({i, end, nullptr});
-        i = end;
-    }
-    return out;
+    return code_tokens::tokens(code) | std::views::filter([](const Token& t) { return !t.blank(); }) |
+           std::ranges::to<std::vector>();
 }
 
 struct SameToken {
     const ir::CodeText& a;
     const ir::CodeText& b;
 
-    // An index entry around a name is the name (`ir::is_wording`): the draft's
-    // choice of whether a head carries one stands.
     bool operator()(const Token& x, const Token& y) const {
-        const ir::Span* xs = x.span != nullptr && ir::is_wording(*x.span) ? x.span : nullptr;
-        const ir::Span* ys = y.span != nullptr && ir::is_wording(*y.span) ? y.span : nullptr;
-        if ((xs == nullptr) != (ys == nullptr))
-            return false;
-        if (xs != nullptr && (xs->kind != ys->kind || xs->payload != ys->payload))
-            return false;
-        return std::string_view(a.text).substr(x.begin, x.end - x.begin) ==
-               std::string_view(b.text).substr(y.begin, y.end - y.begin);
+        return code_tokens::same(std::string_view(a.text).substr(x.begin, x.end - x.begin),
+                                 x.span,
+                                 std::string_view(b.text).substr(y.begin, y.end - y.begin),
+                                 y.span);
     }
 };
 
@@ -536,7 +496,7 @@ std::pair<std::string, std::vector<std::size_t>> normalized(std::string_view tex
     // substrate generic algorithm: cursor scan: a scan that copies the text, folding each
     // run of whitespace; whether one is pending is its state.
     for (std::size_t i = 0; i < text.size(); ++i) {
-        if (std::isspace(static_cast<unsigned char>(text[i])) != 0) {
+        if (is_space(text[i])) {
             space = !out.empty();
             continue;
         }

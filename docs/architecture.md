@@ -1826,6 +1826,10 @@ The build assembles the tool from these components, each following the shared CM
 - **Wording diff** — `include/beman/specgen/diff.hpp`, `src/beman/specgen/diff.cpp`, Tier A.
   §7's `diff::compare`: the prose and code tokenizers, the structural matcher over nodes,
   elements and blocks, the three `Context` levels, and `has_marks`.
+- **Code tokens** — `include/beman/specgen/code_tokens.hpp`, `src/beman/specgen/code_tokens.cpp`,
+  Tier A. The lexer a listing is cut by to be compared with another, and when two tokens are the
+  same token (issue #452): a span whole, a word, or one other character, with whitespace
+  between them and never one of them. The differ and `backend/draft_edit` both cut with it.
 - **Pairing** — `include/beman/specgen/pairing.hpp`, `src/beman/specgen/pairing.cpp`, Tier A.
   Which node of one list is which node of another (issue #452): the names an item declares, how
   alike two declarations read and how alike they must read to pair by reading alone, and the

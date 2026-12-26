@@ -9,6 +9,7 @@ if(BEMAN_SPECGEN_USE_MODULES)
             FILE_SET HEADERS
                 FILES
                     baseline_tree.hpp
+                    code_tokens.hpp
                     config.hpp
                     conjuncts.hpp
                     depfile.hpp
@@ -47,6 +48,7 @@ else()
             FILE_SET HEADERS
                 FILES
                     baseline_tree.hpp
+                    code_tokens.hpp
                     config.hpp
                     conjuncts.hpp
                     depfile.hpp

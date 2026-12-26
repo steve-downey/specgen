@@ -8,6 +8,7 @@ target_sources(
     beman.specgen
     PRIVATE
         baseline_tree.cpp
+        code_tokens.cpp
         ir.cpp
         ir_json.cpp
         docblock.cpp
