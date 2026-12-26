@@ -211,6 +211,17 @@ specgen header split widget.hpp -o widget.split.hpp
 specgen header split widget.hpp --in-place
 ```
 
+`specgen header tidy` does the same and then puts the `\ref` groups of each
+class body into the order the Standard's class synopses keep: constructors,
+destructor, assignment, swap, iterators, capacity, element access, modifiers,
+observers, comparisons. A group is its `// \ref{stable}, title` comment and
+the lines under it; it moves whole, and only between the same two access
+specifiers. A group whose title is none of those travels with the group above
+it. A class is refused, and left as written, when ordering its groups would
+change the order of its non-static data members or a preprocessor directive
+stands among them. `--validate` notes the same order (the group-order Note),
+from the same table.
+
 `header` is the group of commands that rewrite a header; no other command
 writes one, and none in the group reads markup into wording. The command was
 first released as a separate executable, `split_inline`, which is still

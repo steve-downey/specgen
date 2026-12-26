@@ -6,7 +6,8 @@
 // result still parses, and write it. One function, which two executables call:
 // `specgen header split` and, for one more release, `split_inline` itself
 // (docs/plans/spectidy-specread.md, `executables`). What differs between them
-// is the name a diagnostic and the usage text open with.
+// is the name a diagnostic and the usage text open with. `specgen header tidy`
+// is the same command with a pass more.
 
 #ifndef BEMAN_SPECGEN_SPLIT_INLINE_COMMAND_HPP
 #define BEMAN_SPECGEN_SPLIT_INLINE_COMMAND_HPP
@@ -24,6 +25,10 @@ struct Invocation {
     std::string_view program;
     // What `--version` prints, without the newline.
     std::string_view version;
+    // `specgen header tidy`: after the definitions are out of line, the
+    // `\ref` groups of each class body are put into the order the Standard's
+    // synopses keep (group_order.hpp).
+    bool order_groups = false;
 };
 
 // The usage text, as `--help` prints it.

@@ -25,7 +25,8 @@ namespace {
 
 int split_command(const std::vector<std::string>& args) {
     const std::string version = std::format("specgen {} (git {})", kVersion, kGitCommit);
-    return split_inline::run_command({.program = "specgen header split", .version = version}, args);
+    return split_inline::run_command({.program = "specgen header split", .version = version, .order_groups = false},
+                                     args);
 }
 
 // The group's commands, as main.cpp's table has the driver's.
@@ -34,8 +35,15 @@ struct HeaderCommand {
     int (*run)(const std::vector<std::string>& args);
 };
 
+int tidy_command(const std::vector<std::string>& args) {
+    const std::string version = std::format("specgen {} (git {})", kVersion, kGitCommit);
+    return split_inline::run_command({.program = "specgen header tidy", .version = version, .order_groups = true},
+                                     args);
+}
+
 constexpr HeaderCommand kHeaderCommands[]{
     {"split", split_command},
+    {"tidy", tidy_command},
 };
 
 } // namespace

@@ -87,7 +87,7 @@ function(
             "-DACTUAL=${scratch}/again.hpp" -P
             "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
     )
-    if(SPLIT_INLINE_CLANG AND prefix STREQUAL "split_inline")
+    if(SPLIT_INLINE_CLANG AND NOT prefix STREQUAL "header_split")
         add_test(
             NAME split_inline.${case}.compiles
             COMMAND
@@ -190,3 +190,28 @@ split_inline_add_case(
     SAME_WORDING
     INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_census_namespace.hpp"
 )
+
+# `specgen header tidy` (docs/plans/spectidy-specread.md, part 3): `split` and
+# then the `\ref` groups of each class body in the Standard's order. Its cases
+# sit beside the converter's and run the same three ways: the conversion, the
+# fixed point, and the result compiling.
+function(header_tidy_add_case case)
+    split_inline_add_case_for(
+        header_tidy
+        "$<TARGET_FILE:specgen>"
+        "header tidy"
+        "specgen header tidy"
+        ${case}
+        ${ARGN}
+    )
+endfunction()
+
+# The groups of a class in the draft's own order for `optional`, which the
+# table reorders: a group of a title it does not know travelling with the one
+# above it, a nested class with groups of its own, and groups that stay
+# between their access specifiers.
+header_tidy_add_case(tidy_groups)
+
+# A class whose groups cannot be ordered without reordering its data members,
+# and one with a directive among them: both refused and left as written.
+header_tidy_add_case(tidy_refusals REFUSALS)

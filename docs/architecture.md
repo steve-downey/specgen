@@ -1649,7 +1649,7 @@ Warning stop the render as an Error does, and a Note never fails a run.
     Standard's synopses put after it: constructors, destructor, assignment, swap, iterators,
     capacity, element access, modifiers, observers, comparisons. The order is one table
     (`synopsis_order`, plan `docs/plans/spectidy-specread.md`, ruling `group-table`) that
-    `specgen header tidy` will read too, so the two cannot disagree. A group whose title the
+    `specgen header tidy` reads too, so the two cannot disagree. A group whose title the
     table does not know is never reported, and a nested class's groups are its own. Nothing in
     the draft's tooling checks this order, and modifiers before observers is provisional.
 
@@ -1992,7 +1992,9 @@ The build assembles the tool from these components, each following the shared CM
   `src/beman/specgen/split_inline/{command,edits,rewrite}.cpp` (its own library, on the front end),
   reached as `specgen header split` (`tools/specgen/header.cpp`) and, for one more release, as
   `tools/split_inline/main.cpp`: one `run_command`, two names; cases under `tests/split_inline/`,
-  each run against both
+  each run against both. `specgen header tidy` is the same command with a pass more,
+  `group_order.{hpp,cpp}`: the `\ref` groups of each class body in `synopsis_order`'s order, as
+  text over the classes' extents so that it is tested without Clang
   ([plans/split-inline.md](plans/split-inline.md)). `rewrite` is the planner, which reads the
   AST and answers with a list of byte-range edits; `edits` is that list and its application,
   which reach no Clang. Each has its component tests under
