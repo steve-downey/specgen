@@ -224,6 +224,10 @@ from the same table. Last, each run of out-of-line member definitions is put
 into the order of the declarations in the class body, each definition with the
 comment lines directly above it; a `\rSec` section header, or anything else
 between two definitions, ends a run, so a definition stays in its section.
+Before that, where `\rSec` sections follow the class, a definition that sits
+under another section than the one its `\ref` group names moves to the end of
+its own, and the sections are put into the order of the class's groups; a
+section no group names travels with the one above it.
 
 `header` is the group of commands that rewrite a header; no other command
 writes one, and none in the group reads markup into wording. The command was

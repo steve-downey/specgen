@@ -10,6 +10,9 @@
 #include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
+#include <beman/specgen/split_inline/section_order.hpp>
+
+#include <clang/Frontend/ASTUnit.h>
 
 #include <llvm/ADT/SmallString.h>
 #include <llvm/Support/FileSystem.h>
@@ -17,6 +20,7 @@
 #include <llvm/Support/raw_ostream.h>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdio>
 #include <expected>
@@ -273,6 +277,11 @@ constexpr std::string_view kGroupsUsage =
     "declarations in the class body, each with the comment lines directly above\n"
     "it. A `\\rSec` section header, or anything else between two definitions, ends\n"
     "a run, so a definition stays in its section.\n"
+    "\n"
+    "Before that, where `\\rSec` sections follow the class: a definition under\n"
+    "another section than the one its `\\ref` group names moves to the end of its\n"
+    "own, and the sections go into the order of the class's groups. A section no\n"
+    "group names travels with the one above it.\n"
     "\n";
 
 } // namespace
@@ -351,32 +360,49 @@ int run_command(const Invocation& invocation, const std::vector<std::string>& ar
         return plan.refusals.empty() ? 0 : 1;
     }
 
-    // The second pass reads the first's result, so that is parsed again: the
-    // check `split` makes of it, and the AST the groups are found in.
-    frontend::ParsedHeader split =
-        plan.moved > 0 ? parse_text(invocation, args, options, result) : std::move(parsed_header);
-    if (split.ast == nullptr || split.had_error)
-        return not_clean();
-    const Rewrite     order   = order_groups(result, class_bodies(*split.ast));
-    const std::string ordered = apply_edits(result, order.edits);
-    std::ranges::for_each(order.refusals, [&](const Refusal& r) {
-        std::println(stderr, "{}: {}:{}: refused: {}", invocation.program, args.header, r.line, r.reason);
+    // Each further pass reads the result of the one before it, so that is
+    // parsed again when it changed anything: the check `split` makes of its
+    // own result, and the AST the next pass finds its classes in.
+    using Pass = Rewrite (*)(std::string_view, clang::ASTUnit&);
+    static constexpr std::array<Pass, 4> passes{
+        [](std::string_view text, clang::ASTUnit& ast) { return order_groups(text, class_bodies(ast)); },
+        [](std::string_view text, clang::ASTUnit& ast) {
+            return place_definitions(text, class_bodies(ast), member_definitions(ast));
+        },
+        [](std::string_view text, clang::ASTUnit& ast) {
+            return order_sections(text, class_bodies(ast), member_definitions(ast));
+        },
+        [](std::string_view text, clang::ASTUnit& ast) { return order_definitions(text, member_definitions(ast)); },
+    };
+    std::string            text    = result;
+    frontend::ParsedHeader current = std::move(parsed_header);
+    bool                   stale   = plan.moved > 0;
+    bool                   refused = !plan.refusals.empty();
+    // all_of for its short circuit: a pass that cannot be given a clean
+    // parse ends the run.
+    const bool clean = std::ranges::all_of(passes, [&](Pass pass) {
+        if (stale)
+            current = parse_text(invocation, args, options, text);
+        if (current.ast == nullptr || current.had_error)
+            return false;
+        const Rewrite step = pass(text, *current.ast);
+        std::ranges::for_each(step.refusals, [&](const Refusal& r) {
+            std::println(stderr, "{}: {}:{}: refused: {}", invocation.program, args.header, r.line, r.reason);
+        });
+        refused = refused || !step.refusals.empty();
+        stale   = step.moved > 0;
+        if (stale)
+            text = apply_edits(text, step.edits);
+        return true;
     });
-    // And the third pass reads the second's: the definitions follow the
-    // class body as it now is.
-    const frontend::ParsedHeader grouped =
-        order.moved > 0 ? parse_text(invocation, args, options, ordered) : std::move(split);
-    if (grouped.ast == nullptr || grouped.had_error)
+    // `--unchecked` writes what there is, for inspection.
+    if (!args.unchecked && (!clean || (stale && !reparses_clean(invocation, args, options, text))))
         return not_clean();
-    const Rewrite     defined = order_definitions(ordered, member_definitions(*grouped.ast));
-    const std::string tidied  = apply_edits(ordered, defined.edits);
-    if (!args.unchecked && defined.moved > 0 && !reparses_clean(invocation, args, options, tidied))
-        return not_clean();
-    if (!write_all(args.output, tidied)) {
+    if (!write_all(args.output, text)) {
         std::println(stderr, "{}: cannot write '{}'", invocation.program, args.output);
         return 1;
     }
-    return plan.refusals.empty() && order.refusals.empty() ? 0 : 1;
+    return refused ? 1 : 0;
 }
 
 } // namespace beman::specgen::split_inline

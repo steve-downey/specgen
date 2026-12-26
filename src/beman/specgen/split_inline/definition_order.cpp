@@ -3,6 +3,7 @@
 
 #include <beman/specgen/split_inline/definition_order.hpp>
 
+#include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 
 #include <clang/AST/ASTContext.h>
@@ -70,10 +71,16 @@ struct Block {
 
 } // namespace
 
+Span definition_block(std::string_view source, const MemberDefinition& definition) {
+    return {block_begin(source, definition.begin),
+            next_line_start(source, definition.end == 0 ? 0 : definition.end - 1)};
+}
+
 Rewrite order_definitions(std::string_view source, const std::vector<MemberDefinition>& definitions) {
     std::vector<Block> blocks;
     std::ranges::transform(definitions, std::back_inserter(blocks), [&](const MemberDefinition& d) {
-        return Block{block_begin(source, d.begin), next_line_start(source, d.end == 0 ? 0 : d.end - 1), d.declared};
+        const Span block = definition_block(source, d);
+        return Block{block.begin, block.end, d.declared};
     });
     std::ranges::sort(blocks, {}, &Block::begin);
 
