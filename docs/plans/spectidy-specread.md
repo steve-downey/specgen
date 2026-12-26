@@ -288,6 +288,12 @@ items). That is the census's largest remaining row, a backticked span that canno
 escapes, and closing it is what makes `expand` exact. Limits: a docblock with markup of its own is left; the
 class's own description and `\asdraft-synopsis` are not expanded.
 
+Done since: a backticked span reads the draft's `@...@` escapes and the writer writes a span in one. The six
+items of the scaffolded `function_ref` then expand with nothing reported, `generate` on the result differs
+from `generate --inherit-draft` on the scaffold only in the draft's line-break hints, and every description of
+the eight corpus slices reads back the same (14 of 14 in [func.wrap.ref], from 6). The census over the library
+clauses has not been rerun.
+
 Ruled 2026-12-26: one report line an item, listing what was lost; an item that cannot be written exactly is
 written as the nearest thing and reported; a docblock with markup of its own stays left; and the inline-code
 escapes are next, before `header new`.

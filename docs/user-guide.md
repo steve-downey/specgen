@@ -399,7 +399,7 @@ pairs with the draft's as it does for `generate --inherit-draft`, and the
 item as docblock markup:
 
 ```cpp
-//! \effects Equivalent to: `return thunk-ptr(bound-entity, std::forward<ArgTypes>(args)...);`
+//! \effects Equivalent to: `return @\exposid{thunk-ptr}@(@\exposid{bound-entity}@, std::forward<ArgTypes>(args)...);`
 //! \verbatim-itemdecl
 //! R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);
 ```
@@ -411,16 +411,22 @@ author's wording over the draft's, and is reported and left; so is an item the
 draft's subclauses have no pair for, and one whose description says nothing.
 The class's own description and an `\asdraft-synopsis` are not expanded.
 
-What a docblock cannot say is reported, in one line an item with the line of
-its docblock, and the nearest thing is written. Most often that is typesetting inside inline code:
-an exposition-only name the header does not declare, a placeholder. The
-wording then reads the same and is typeset as plain code, so compare
-`generate` on the result with `generate --inherit-draft` on the header before
-relying on it.
+A name the header does not declare, and a placeholder, are written inside
+backticks in the draft's own `@...@` escape, which reads back as what the
+draft has:
+
+```cpp
+//! \effects Equivalent to: `return @\exposid{thunk-ptr}@(@\exposid{bound-entity}@, std::forward<ArgTypes>(args)...);`
+```
+
+What a docblock cannot say at all, a footnote for one, is reported, in one
+line an item with the line of its docblock, and the nearest thing is written:
 
 ```text
-specgen header expand: function_ref.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: a docblock cannot say all of it, so the nearest thing is written: exposition-only name in inline code: bound-entity, thunk-ptr
+specgen header expand: function_ref.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: a docblock cannot say all of it, so the nearest thing is written: footnote
 ```
+
+The draft's line-break hints are typesetting and are not carried.
 
 Exit status is 0 when every item named was expanded and nothing was reported,
 1 when anything is reported, 2 for a usage error.
@@ -1183,6 +1189,13 @@ Text after a tag begins the element's first paragraph. A blank decorated line
 separates paragraphs, and the next tag ends the current element. Backticks mark
 code. Use `\iref{stable.name}` outside backticks for a reference in prose; it
 may name a standard subclause outside the generated document.
+
+Inside backticks, an escape the draft's listings use is the span it stands
+for, as it is in a `\codeblock`: `` `@\exposid{val}@.reset()` `` names an
+exposition-only member the header does not declare, `` `@\placeholder{T}@&` ``
+a placeholder, `` `@\cv{}@ T` `` the *cv* of the draft. A name the header does
+declare needs none: it is marked from the class. An escape specgen has no kind
+for stays as written.
 
 The draft's other prose macros that specgen has a kind for are read outside
 backticks too, and each backend writes them in its own form:

@@ -595,6 +595,9 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
 - `\pnum` and numbering are backend concerns; authors do not write them.
 - Multi-paragraph: blank `//!` line separates paragraphs; next `\tag` ends the
   element.
+- Inside backticks, an `@...@` escape of the draft's listings is the span it stands for
+  (`draft_import::parse_listing`, as in a `\codeblock`), so a description of the draft's is written
+  back as it was read (`docblock_writer`), names the header does not declare included.
 - Backticks → `\tcode`, and backticked spans are reference-resolved: expos names
   render as `\exposid`, the leakage checker runs inside prose. **Every use in a span is
   renamed, not only a span that is exactly the name** (issue #286): `` `*p_ == value_` ``

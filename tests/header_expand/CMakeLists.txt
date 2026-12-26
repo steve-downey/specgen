@@ -38,19 +38,17 @@ set(scaffolded
 )
 
 # One section's item, a detached one: its `\asdraft` line becomes the draft's
-# *Effects*, above the declaration it keeps. The exposition-only names the
-# header does not declare are reported.
+# *Effects*, above the declaration it keeps, the exposition-only names the
+# header does not declare in the draft's `@...@` escape.
 header_expand_add_case(
     function_ref_inv
     INPUT "${scaffolded}"
     NAMES func.wrap.ref.inv
     SLICES "${slices}/func.wrap.ref.slice"
-    STATUS 1
 )
 # Every marked item of a scaffolded header, the one in the class included.
 header_expand_add_case(
     function_ref_all
     INPUT "${scaffolded}"
     SLICES "${slices}/func.wrap.ref.slice"
-    STATUS 1
 )

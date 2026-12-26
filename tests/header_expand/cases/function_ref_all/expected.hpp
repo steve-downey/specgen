@@ -32,7 +32,7 @@ class function_ref<R(ArgTypes...)> {
 
     // Not assignable from anything else.
     //! \constraints
-    //! \item `is-convertible-from-specialization<T>` is `false`,
+    //! \item `@\exposid{is-convertible-from-specialization}@<T>` is `false`,
     //! \item `is_pointer_v<T>` is `false`, and
     //! \item `T` is not a specialization of `constant_wrapper`.
     template <class T>
@@ -50,16 +50,18 @@ class function_ref<R(ArgTypes...)> {
 //! \constraints
 //! \item `remove_cvref_t<F>` is not the same type as `function_ref`,
 //! \item `is_member_pointer_v<T>` is `false`, and
-//! \item `is-invocable-using<cv T&>` is `true`.
-//! \effects If `is-convertible-from-specialization<remove_cv_t<T>>` is `false`, initializes
-//! `bound-entity` with `addressof(f)`, and `thunk-ptr` with the address of a function `thunk` such
-//! that `thunk(bound-entity, call-args...)` is
-//! expression-equivalent\iref{defns.expression.equivalent} to `invoke_r<R>(static_cast<cv T&>(f),
-//! call-args...)`. Otherwise, initializes `bound-entity` with the value of `f.bound-entity` and
-//! `thunk-ptr` with the value of `f.thunk-ptr`.
+//! \item `@\exposid{is-invocable-using}@<@\cv{}@ T&>` is `true`.
+//! \effects If `@\exposid{is-convertible-from-specialization}@<remove_cv_t<T>>` is `false`,
+//! initializes `@\exposid{bound-entity}@` with `addressof(f)`, and `@\exposid{thunk-ptr}@` with the
+//! address of a function `@\placeholder{thunk}@` such that
+//! `@\placeholder{thunk}@(@\exposid{bound-entity}@, @\placeholder{call-args}@...)` is
+//! expression-equivalent\iref{defns.expression.equivalent} to `invoke_r<R>(static_cast<@\cv{}@
+//! T&>(f), @\placeholder{call-args}@...)`. Otherwise, initializes `@\exposid{bound-entity}@` with
+//! the value of `f.@\exposid{bound-entity}@` and `@\exposid{thunk-ptr}@` with the value of
+//! `f.@\exposid{thunk-ptr}@`.
 //! \remarks If `remove_cvref_t<F>` is a specialization of `function_ref`, an implementation may
-//! initialize `bound-entity` with the value of `f.bound-entity` and `thunk-ptr` with the value of
-//! `f.thunk-ptr`.
+//! initialize `@\exposid{bound-entity}@` with the value of `f.@\exposid{bound-entity}@` and
+//! `@\exposid{thunk-ptr}@` with the value of `f.@\exposid{thunk-ptr}@`.
 //! \example
 //! \codeblock
 //! void f1(std::string);
@@ -78,17 +80,18 @@ constexpr function_ref<R(ArgTypes...)>::function_ref(F&&) noexcept {
     std::unreachable();
 }
 
-//! \constraints `is-invocable-using<const F&>` is `true`.
+//! \constraints `@\exposid{is-invocable-using}@<const F&>` is `true`.
 //! \mandates
 //! \item If `is_pointer_v<F> || is_member_pointer_v<F>` is `true`, then `f.value != nullptr` is
 //! `true`, and
 //! \item if `ArgTypes` is not an empty pack and all types in `remove_cvref_t<ArgTypes>...` satisfy
-//! \exposconcept{constexpr-param} then `constant_wrapper<INVOKE(f.value,
+//! \exposconcept{constexpr-param} then `constant_wrapper<@\placeholder{INVOKE}@(f.value,
 //! remove_cvref_t<ArgTypes>::value...)>` is not a valid type.
-//! \effects Initializes `bound-entity` with a pointer to an unspecified object or null pointer
-//! value, and `thunk-ptr` with the address of a function `thunk` such that `thunk(bound-entity,
-//! call-args...)` is expression-equivalent\iref{defns.expression.equivalent} to
-//! `invoke_r<R>(f.value, call-args...)`.
+//! \effects Initializes `@\exposid{bound-entity}@` with a pointer to an unspecified object or null
+//! pointer value, and `@\exposid{thunk-ptr}@` with the address of a function
+//! `@\placeholder{thunk}@` such that `@\placeholder{thunk}@(@\exposid{bound-entity}@,
+//! @\placeholder{call-args}@...)` is expression-equivalent\iref{defns.expression.equivalent} to
+//! `invoke_r<R>(f.value, @\placeholder{call-args}@...)`.
 template <class R, class... ArgTypes>
 template <auto c, class F>
 constexpr function_ref<R(ArgTypes...)>::function_ref(constant_wrapper<c, F>) noexcept {
@@ -98,34 +101,37 @@ constexpr function_ref<R(ArgTypes...)>::function_ref(constant_wrapper<c, F>) noe
 //! Let `T` be `remove_reference_t<U>`.
 //! \constraints
 //! \item `is_rvalue_reference_v<U&&>` is `false`, and
-//! \item `is-invocable-using<const F&, cv T&>` is `true`.
+//! \item `@\exposid{is-invocable-using}@<const F&, @\cv{}@ T&>` is `true`.
 //! \mandates If `is_pointer_v<F> || is_member_pointer_v<F>` is `true`, then `f.value != nullptr` is
 //! `true`.
-//! \effects Initializes `bound-entity` with `addressof(obj)`, and `thunk-ptr` with the address of a
-//! function `thunk` such that `thunk(bound-entity, call-args...)` is
-//! expression-equivalent\iref{defns.expression.equivalent} to `invoke_r<R>(f.value, static_cast<cv
-//! T&>(obj), call-args...)`.
+//! \effects Initializes `@\exposid{bound-entity}@` with `addressof(obj)`, and
+//! `@\exposid{thunk-ptr}@` with the address of a function `@\placeholder{thunk}@` such that
+//! `@\placeholder{thunk}@(@\exposid{bound-entity}@, @\placeholder{call-args}@...)` is
+//! expression-equivalent\iref{defns.expression.equivalent} to `invoke_r<R>(f.value,
+//! static_cast<@\cv{}@ T&>(obj), @\placeholder{call-args}@...)`.
 template <class R, class... ArgTypes>
 template <auto c, class F, class U>
 constexpr function_ref<R(ArgTypes...)>::function_ref(constant_wrapper<c, F>, U&&) noexcept {
     std::unreachable();
 }
 
-//! \constraints `is-invocable-using<const F&, cv T*>` is `true`.
+//! \constraints `@\exposid{is-invocable-using}@<const F&, @\cv{}@ T*>` is `true`.
 //! \mandates If `is_pointer_v<F> || is_member_pointer_v<F>` is `true`, then `f.value != nullptr` is
 //! `true`.
 //! \expects If `is_member_pointer_v<F>` is `true`, `obj` is not a null pointer.
-//! \effects Initializes `bound-entity` with `obj`, and `thunk-ptr` with the address of a function
-//! `thunk` such that `thunk(bound-entity, call-args...)` is
+//! \effects Initializes `@\exposid{bound-entity}@` with `obj`, and `@\exposid{thunk-ptr}@` with the
+//! address of a function `@\placeholder{thunk}@` such that
+//! `@\placeholder{thunk}@(@\exposid{bound-entity}@, @\placeholder{call-args}@...)` is
 //! expression-equivalent\iref{defns.expression.equivalent} to `invoke_r<R>(f.value, obj,
-//! call-args...)`.
+//! @\placeholder{call-args}@...)`.
 //! \verbatim-itemdecl
 //! template<auto c, class F, class T>
 //!   constexpr function_ref(constant_wrapper<c, F> f, @\cv{}@ T* obj) noexcept;
 
 // \rSec4[func.wrap.ref.inv]{Invocation}
 
-//! \effects Equivalent to: `return thunk-ptr(bound-entity, std::forward<ArgTypes>(args)...);`
+//! \effects Equivalent to: `return @\exposid{thunk-ptr}@(@\exposid{bound-entity}@,
+//! std::forward<ArgTypes>(args)...);`
 //! \verbatim-itemdecl
 //! R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);
 
