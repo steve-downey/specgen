@@ -1938,6 +1938,7 @@ void check_synopsis_items(const std::vector<ir::Node>&               nodes,
                           std::vector<const std::vector<ir::Node>*>& enclosing,
                           Diagnostics&                               out) {
     enclosing.push_back(&nodes);
+    // substrate generic algorithm: tree walk: checks the synopsis items of every section.
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         if (const auto* section = std::get_if<ir::Section>(&node)) {
             check_synopsis_items(section->children,

@@ -461,13 +461,13 @@ inline std::string draft_term(const ir::TermInline& v) {
                           foundation::when<ir::TermRole::Term>([] { return std::string_view{"\\term{"}; }),
                           foundation::when<ir::TermRole::Definition>([] { return std::string_view{"\\defn{"}; }),
                           foundation::when<ir::TermRole::ElementName>([] { return std::string_view{"\\Fundescx{"}; }));
-    std::string out{macro};
-    std::ranges::for_each(v.content, [&](const ir::TermPiece& piece) {
+    const auto piece_text = [](const ir::TermPiece& piece) -> std::string {
         if (const auto* text = std::get_if<ir::TextInline>(&piece))
-            out += draft_hinted_text(text->text, text->hints, draft_escape_prose_text);
-        else
-            out += draft_code_inline(std::get<ir::CodeInline>(piece));
-    });
+            return draft_hinted_text(text->text, text->hints, draft_escape_prose_text);
+        return draft_code_inline(std::get<ir::CodeInline>(piece));
+    };
+    std::string out{macro};
+    out.append_range(v.content | std::views::transform(piece_text) | std::views::join);
     return out + '}';
 }
 
