@@ -177,7 +177,10 @@ algorithms_check_marker_baseline(
 )
 ```
 
-`algorithms_check_style_gates` makes each check a build edge per translation unit: one clang-tidy process and a stamp, scheduled by the build tool under its own `-j` like a compile, and rerun only when the TU or a header it includes changes.
+`algorithms_check_style_gates` makes one build edge per translation unit: one clang-tidy process running every check, scheduled by the build tool under its own `-j` like a compile, and rerun only when the TU or a header it includes changes.
+The edge keeps what clang-tidy printed, and fails only when clang-tidy cannot parse the TU.
+Each check then has its own target, `style.<check>`, which reports that check's findings from every TU's output, each once, and fails if there are any.
+A TU is parsed once however many checks there are, and the parse is nearly all of the cost.
 `cmake --build <dir> --target style` runs them all.
 The scope is every compiled source of every target under the project root, and the verification TU of every public header, less what `EXCLUDE` names (by default `tests/`, `vendor/` and `*.test.cpp`).
 At build time the scope is checked against the compile database, so a TU that compiles but is not checked fails the build.

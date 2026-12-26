@@ -62,7 +62,7 @@ Gotchas that bite:
   `foundation::overloaded`) and `style.no-stream-formatting` (decision
   `format-print-output`). `docs/CODING_RULES.md` says what each allows.
 - The clang-tidy gates are **build edges** (`algorithms_check_style_gates`,
-  target `style`): one clang-tidy per check per TU, under the build's `-j`
+  target `style`): one clang-tidy per TU running every check, under the build's `-j`
   like the compiler; `make style` runs them, `make test` runs them before
   ctest. Never run clang-tidy, a compiler, or any per-file tool through
   something that fans out on its own (`run-clang-tidy`, `xargs -P`):

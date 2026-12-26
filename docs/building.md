@@ -147,12 +147,15 @@ checks `algorithms-no-raw-loops`, `algorithms-no-raw-switch`,
 `vendor/algorithms-check` subtree), and the rule against relying on a
 transitive include by `misc-include-cleaner`. They are **build edges**
 (`algorithms_check_style_gates`, called last in the top-level
-`CMakeLists.txt`): one clang-tidy process per check per
-TU, each writing a stamp, scheduled by the build tool under its own `-j`
-exactly like the compiler. The targets are `style.<check>` and `style`, which
+`CMakeLists.txt`): one clang-tidy process per TU running every check, which
+keeps what it printed and writes a stamp, scheduled by the build tool under its
+own `-j` exactly like the compiler; a TU is parsed once however many checks
+there are (#605). Each check's target, `style.<check>`, reads every TU's output
+and reports that check's findings, each once. The targets are `style.<check>`
+and `style`, which
 the build presets build beside `all` and `make test` builds before it runs
 ctest (`make style` builds them alone). A clang-tidy depfile tracks the headers
-each TU includes, so an edit reruns only the checks it can affect. Nothing in
+each TU includes, so an edit reruns only the TUs it can affect. Nothing in
 the gates fans out on its own: an earlier version ran `run-clang-tidy` from
 inside a ctest case, one process per CPU per gate, and three gates under a
 parallel ctest took a 20-core machine down.
@@ -160,9 +163,9 @@ parallel ctest took a 20-core machine down.
 The ctest cases `style.no-raw-loops`, `style.no-raw-switch`,
 `style.no-raw-link-walk`, `style.no-raw-for-each`, `style.no-index-only-iota`,
 `style.no-neighbour-read`, `style.no-type-dispatch`,
-`style.no-stream-formatting` and `style.include-cleaner` build their check's target with `--parallel 1`: a no-op
-when the build already ran the edges, a serial rerun of the failing ones
-otherwise, so a finding is reported beside every other test result. They share
+`style.no-stream-formatting` and `style.include-cleaner` build their check's target with `--parallel 1`: a serial
+run of any stale edges, then a read of the outputs for that check, so a finding
+is reported beside every other test result. They share
 a resource lock, because two builds in one build tree at once are not safe.
 
 The scope is every production TU under `src/`, `tools/` and `examples/` plus
