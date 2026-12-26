@@ -4,6 +4,7 @@
 #include <beman/specgen/lower.hpp>
 
 #include <beman/specgen/docblock.hpp>
+#include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/foundation/overloaded.hpp>
 #include <beman/specgen/ir.hpp>
 
@@ -46,8 +47,16 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                    overloaded{
                        [](const grammar::InlineText& text) -> ir::Inline { return ir::TextInline{text.text}; },
                        [](const grammar::InlineCode& code) -> ir::Inline {
-                           // Empty span table: names are raw until the front end resolves them.
-                           return ir::CodeInline{ir::CodeText{code.code, {}}};
+                           // An escape the draft's listings use, `@\exposid{x}@`, is the span it
+                           // stands for, as it is in a `\codeblock`: what a description of the
+                           // draft's says of a name the header does not declare, or of a
+                           // placeholder. Otherwise an empty span table: names are raw until the
+                           // front end resolves them.
+                           if (!code.code.contains('@'))
+                               return ir::CodeInline{ir::CodeText{code.code, {}}};
+                           ir::CodeText read = draft_import::parse_listing(code.code);
+                           read.origin       = {};
+                           return ir::CodeInline{std::move(read)};
                        },
                        [](const grammar::InlineRef& ref) -> ir::Inline {
                            return ir::RefInline{.stable_name = ref.stable_name, .bare = ref.bare};

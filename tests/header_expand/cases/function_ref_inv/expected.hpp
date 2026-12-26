@@ -71,7 +71,8 @@ constexpr function_ref<R(ArgTypes...)>::function_ref(constant_wrapper<c, F>, U&&
 
 // \rSec4[func.wrap.ref.inv]{Invocation}
 
-//! \effects Equivalent to: `return thunk-ptr(bound-entity, std::forward<ArgTypes>(args)...);`
+//! \effects Equivalent to: `return @\exposid{thunk-ptr}@(@\exposid{bound-entity}@,
+//! std::forward<ArgTypes>(args)...);`
 //! \verbatim-itemdecl
 //! R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);
 

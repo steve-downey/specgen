@@ -7,6 +7,7 @@
 #include <beman/specgen/backend/draft_spans.hpp>
 #include <beman/specgen/diff.hpp>
 #include <beman/specgen/docblock.hpp>
+#include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
@@ -79,9 +80,11 @@ std::string write_text(Sink& sink, std::string_view text) {
            std::views::join | std::ranges::to<std::string>();
 }
 
-// Code between backticks. What the spans of an inline say is the front end's
-// to restore, from the names of the class the docblock is in, for an
-// exposition-only name; a docblock has no way to write any other span there.
+std::string listing_text(const ir::CodeText& code);
+
+// Code between backticks. A span of it is written in the draft's own `@...@`
+// escape, as in a `\codeblock`, when the reader takes that back as the same
+// spans; what it does not is said in a finding.
 std::string write_code(Sink& sink, const ir::CodeInline& code) {
     // A keyword named as one is a prose macro of its own.
     if (const auto spans = ir::without_typesetting(code.code).spans;
@@ -98,6 +101,12 @@ std::string write_code(Sink& sink, const ir::CodeInline& code) {
         sink.finding("mathematics", code.code.text);
     if (code.code.text.contains('`'))
         sink.finding("backtick in inline code", code.code.text);
+    if (const ir::CodeText plain = ir::without_typesetting(code.code); !plain.spans.empty() && !code.mathematics) {
+        const std::string escaped = listing_text(code.code);
+        ir::CodeText      read    = draft_import::parse_listing(escaped);
+        if (read.text == plain.text && read.spans == plain.spans && !escaped.contains('`') && !escaped.contains('\n'))
+            return std::format("`{}`", escaped);
+    }
     // substrate generic algorithm: effect walk: one finding per span the markup cannot carry.
     for (const ir::Span& span : ir::without_typesetting(code.code).spans)
         if (span.kind == ir::SpanKind::ExposId)

@@ -355,13 +355,20 @@ TEST_CASE("docblock_writer - a keyword named as one is its prose macro") {
     CHECK(trip.same);
 }
 
-TEST_CASE("docblock_writer - an exposition-only name in a code inline is the front end's to mark") {
+TEST_CASE("docblock_writer - a span in a code inline is written in the draft's escape") {
     ir::CodeInline named{ir::CodeText{"val.reset()", {ir::Span{0, 3, ir::SpanKind::ExposId, "val"}}}};
     const auto     trip = round_trip(described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{named}}})}));
-    CHECK(trip.written.text == "\\effects `val.reset()`");
-    CHECK(trip.written.findings == std::vector{Finding{"exposition-only name in inline code", "val"}});
-    CHECK_FALSE(trip.same);
-    CHECK(trip.same_given_names);
+    CHECK(trip.written.text == "\\effects `@\\exposid{val}@.reset()`");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+
+    ir::CodeInline spanned{ir::CodeText{"T&", {ir::Span{0, 1, ir::SpanKind::Placeholder, "T"}}}};
+    const auto     placed =
+        round_trip(described({element(ir::ElementKind::Returns, {ir::BodyParagraph{{spanned, text(".")}}})}));
+    CHECK(placed.written.text == "\\returns `@\\placeholder{T}@&`.");
+    CHECK(placed.written.findings.empty());
+    CHECK(placed.same);
 }
 
 TEST_CASE("docblock_writer - what a docblock cannot say is a finding, and is not the same wording") {
@@ -376,13 +383,6 @@ TEST_CASE("docblock_writer - what a docblock cannot say is a finding, and is not
             ir::ElementKind::Remarks,
             {ir::BodyParagraph{{text("Text"), ir::FootnoteInline{{ir::TextInline{"Aside."}}}, text(".")}}})}));
         CHECK(constructs(trip.written) == std::vector<std::string>{"footnote"});
-        CHECK_FALSE(trip.same_given_names);
-    }
-    SECTION("a span other than an exposition-only name in a code inline") {
-        ir::CodeInline spanned{ir::CodeText{"T", {ir::Span{0, 1, ir::SpanKind::Placeholder, "T"}}}};
-        const auto     trip =
-            round_trip(described({element(ir::ElementKind::Returns, {ir::BodyParagraph{{spanned, text(".")}}})}));
-        CHECK(constructs(trip.written) == std::vector<std::string>{"span in inline code"});
         CHECK_FALSE(trip.same_given_names);
     }
     SECTION("mathematics that no span marks") {
@@ -421,13 +421,13 @@ TEST_CASE("docblock_writer - the draft slices read back as the wording the draft
         std::size_t      same; // of its descriptions, how many read back the same
         std::size_t      all;
     };
-    // The slices that fall short hold what the census counts (docs/plans/spectidy-specread.md):
-    // a placeholder inside a code inline in [func.wrap.ref].
+    // Every one reads back whole, since a span in a code inline is written in
+    // the draft's escape (docs/plans/spectidy-specread.md).
     for (const Slice& slice : {Slice{"bit.cast.slice", "bit.cast", 1, 1},
                                Slice{"expected.object.assign.slice", "expected.object.assign", 7, 7},
-                               Slice{"expected.object.swap.slice", "expected.object.swap", 1, 2},
+                               Slice{"expected.object.swap.slice", "expected.object.swap", 2, 2},
                                Slice{"func.wrap.move.slice", "func.wrap.move", 17, 17},
-                               Slice{"func.wrap.ref.slice", "func.wrap.ref", 6, 14},
+                               Slice{"func.wrap.ref.slice", "func.wrap.ref", 14, 14},
                                Slice{"optional.assign.slice", "optional.assign", 8, 8},
                                Slice{"optional.ctor.slice", "optional.ctor", 9, 9},
                                Slice{"vector.data.slice", "vector.data", 1, 1}}) {

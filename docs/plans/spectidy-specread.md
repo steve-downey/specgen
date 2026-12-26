@@ -213,6 +213,12 @@ Since the census, by what was closed:
 | grammar terms and the other definitions, roles of `TermInline` | 5,224 | 74.7% | 1,207 |
 | mathematics in prose and `\bigoh`, a `MathInline` | 5,555 | 79.5% | 841 |
 | `\libheader` and its kin, a `HeaderInline` | 5,618 | 80.4% | 762 |
+| the `@...@` escapes in a code inline | 5,821 | 83.3% | 762 |
+
+With the escapes, the exposition-only names are the markup's to carry and no longer the front end's: 5,818 of
+the 5,821 have none left to it, where 3,759 of 4,880 had. Of the 6,227 descriptions the importer keeps no raw
+LaTeX in, 5,821 read back the same, 93.5%. A span in a code inline still fails in 261 descriptions, the ones
+whose escape the reader does not take back as the same spans; which spans those are has not been looked at.
 
 Two things the census does not measure. It compares as the wording diff does, which reads mathematics and code
 of one spelling as the same words, so a lost `$N$` shows as a finding and not as a difference. And it reads
@@ -287,6 +293,12 @@ exposition-only name the header does not declare, and a placeholder inside inlin
 items). That is the census's largest remaining row, a backticked span that cannot read the draft's `@...@`
 escapes, and closing it is what makes `expand` exact. Limits: a docblock with markup of its own is left; the
 class's own description and `\asdraft-synopsis` are not expanded.
+
+Done since: a backticked span reads the draft's `@...@` escapes and the writer writes a span in one. The six
+items of the scaffolded `function_ref` then expand with nothing reported, `generate` on the result differs
+from `generate --inherit-draft` on the scaffold only in the draft's line-break hints, and every description of
+the eight corpus slices reads back the same (14 of 14 in [func.wrap.ref], from 6). The census over the library
+clauses, rerun, is in part 1: 83.3%, from 80.4%.
 
 Ruled 2026-12-26: one report line an item, listing what was lost; an item that cannot be written exactly is
 written as the nearest thing and reported; a docblock with markup of its own stays left; and the inline-code
