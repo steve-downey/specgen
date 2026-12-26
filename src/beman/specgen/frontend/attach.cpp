@@ -323,6 +323,7 @@ bool same_binding(std::string_view written, std::string_view stated, const std::
         std::string out =
             text | std::views::filter([](char ch) { return std::isspace(static_cast<unsigned char>(ch)) == 0; }) |
             std::ranges::to<std::string>();
+        // substrate generic algorithm: effect walk: erases every occurrence of each dropped qualifier.
         std::ranges::for_each(ns_drop_set, [&out](const std::string& ns) {
             const std::string qualifier = ns + "::";
             // substrate generic algorithm: cursor scan: erase every occurrence of one qualifier.

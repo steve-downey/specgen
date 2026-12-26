@@ -369,6 +369,7 @@ void EventFold::append_deduction_guides(db::DocEvent&            event,
     };
     const auto run = std::ranges::find_if(
         after, [&](const RawItem& item) { return item.decl != nullptr ? !guide_of(item) : structure(item); });
+    // substrate generic algorithm: effect walk: appends each declaration of the run to the synopsis.
     std::ranges::for_each(std::ranges::subrange(after.begin(), run), [&](const RawItem& item) {
         if (item.decl != nullptr && !suppresses_generated_entity(docblock_directives(item.decl, unit_.code.sm)))
             append_synopsis_code(

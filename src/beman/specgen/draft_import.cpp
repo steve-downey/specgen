@@ -989,6 +989,8 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
                 close != std::string_view::npos && std::ranges::all_of(words, [&](const ir::Inline& piece) {
                     return std::visit(
                         [&](const auto& v) {
+                            // type dispatch: a trait sorts every alternative into a footnote piece or not, and the
+                            // else branch takes the rest, so no alternative can be missed.
                             if constexpr (std::is_constructible_v<ir::FootnotePiece, decltype(v)>) {
                                 content.emplace_back(v);
                                 return true;

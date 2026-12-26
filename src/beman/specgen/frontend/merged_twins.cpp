@@ -150,12 +150,23 @@ std::vector<SynopsisEdit> twin_cut_edits(const clang::FunctionDecl* fn, const So
     // and the kept conjunct after it may. The ranges abut rather than
     // overlap, so every one of them applies.
     const std::size_t first_kept = static_cast<std::size_t>(std::ranges::find(mask, false) - mask.begin());
-    return std::views::iota(std::size_t{0}, leaves.size()) |
-           std::views::filter([&mask](std::size_t i) { return mask[i]; }) | std::views::transform([&](std::size_t i) {
-               return i < first_kept ? SynopsisEdit{begin_of(leaves[i]), begin_of(leaves[i + 1]), " "}
-                                     : SynopsisEdit{end_of(leaves[i - 1]), end_of(leaves[i]), ""};
-           }) |
-           std::ranges::to<std::vector>();
+    // Each gap between neighbouring conjuncts, with whether the conjunct on
+    // its left and the one on its right are cut. Some conjunct is kept, so
+    // every leading cut has a gap after it.
+    const auto gaps = std::views::zip(mask, mask | std::views::drop(1), leaves | std::views::adjacent<2>);
+    std::vector<SynopsisEdit> edits = gaps | std::views::take(first_kept) |
+                                      std::views::transform([&](const auto& gap) {
+                                          const auto& [left, right] = std::get<2>(gap);
+                                          return SynopsisEdit{begin_of(left), begin_of(right), " "};
+                                      }) |
+                                      std::ranges::to<std::vector>();
+    edits.append_range(gaps | std::views::drop(first_kept) |
+                       std::views::filter([](const auto& gap) { return bool{std::get<1>(gap)}; }) |
+                       std::views::transform([&](const auto& gap) {
+                           const auto& [left, right] = std::get<2>(gap);
+                           return SynopsisEdit{end_of(left), end_of(right), ""};
+                       }));
+    return edits;
 }
 
 } // namespace beman::specgen::frontend
