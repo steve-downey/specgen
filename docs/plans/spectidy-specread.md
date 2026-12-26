@@ -555,10 +555,12 @@ Each is a PR that ends green. A command's first ship is a minor version.
      before `tidy` and after. Not done: an item with one declaration written as a stub and another
      detached is still two items; none was met. Done since, by the fourth round's ruling: such an item
      is detached whole, its C++ declarations in the class with neither stub nor marker, and the marking
-     pass does not ask a definition of them where the header has a detached item. No class of the draft's
-     has such an item among its members (its 25 are free functions, the mathematical special functions
-     among them), so a unit test and a class made up for the purpose are what it has been run on: the
-     skeleton of that class generates the draft's wording with no error.
+     pass does not ask a definition of them where the header has a detached item. A search of the draft's
+     items by their text finds 25 such, nearly all of free functions (the mathematical special functions,
+     `visit`, the comparisons of `basic_string`); the one of a class's members is the unary operators of
+     `basic_mask` ([simd.mask.unary]). That class has not been run, so a unit test and a class made up
+     for the purpose are what the rule has been run on: the skeleton of that class generates the draft's
+     wording with no error.
    - **`conform` pairs a class with a synopsis by name.** beman.optional defines `optional<T>` and
      `optional<T&>`, both compared with the one synopsis the draft was asked for; about half of the 59
      lines of its report are of that. Done: a class is the draft's of the same name and the same template
