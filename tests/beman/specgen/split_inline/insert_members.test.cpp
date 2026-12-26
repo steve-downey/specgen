@@ -131,3 +131,31 @@ TEST_CASE("insert_members - what is not C++ in the draft, or has nothing to be p
           "c: `c()` has no member of its group in the class to be placed by, so it is not inserted");
     CHECK(plan.refusals[1].reason == "c: `c(see below)` holds `see below` in the draft, so it is not inserted");
 }
+
+TEST_CASE("insert_members - with stubs, a member the draft describes is written as a marked definition") {
+    // The draft's items describe `explicit c(int)`, the deleted copy and
+    // `reset`; `has_value` has no item.
+    split_inline::DraftSynopsis draft = kDraft;
+    draft.items = {{"explicit c(int);", {}}, {"c(const c&) = delete;", {}}, {"void reset();", {}}};
+    constexpr std::string_view  source = "class c {\n"
+                                         "  public:\n"
+                                         "    c();\n"
+                                         "    int value() const;\n"
+                                         "};\n";
+    const split_inline::Rewrite plan =
+        split_inline::insert_members(source, {whole(source, {"c();", "int value"})}, {draft}, /*stubs=*/true);
+    CHECK(inserted(source, plan) == "class c {\n"
+                                    "  public:\n"
+                                    "    c();\n"
+                                    "    //! \\asdraft\n"
+                                    "    explicit c(int) { std::unreachable(); }\n"
+                                    "    //! \\asdraft\n"
+                                    "    c(const c&) = delete;\n"
+                                    "    bool has_value() const;\n"
+                                    "    int value() const;\n"
+                                    "\n"
+                                    "    // \\ref{c.mod}, modifiers\n"
+                                    "    //! \\asdraft\n"
+                                    "    void reset() { std::unreachable(); }\n"
+                                    "};\n");
+}

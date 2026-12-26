@@ -5,6 +5,8 @@
 // assignment operators and none of its invocation: `--insert` writes the
 // rest. `constant_wrapper` is declared, as the inserted declarations name it.
 
+#include <utility>
+
 namespace std {
 
 template <auto c, class F>
@@ -40,6 +42,27 @@ class function_ref<R(ArgTypes...)> {
 // \rSec3[func.wrap.ref]{Non-owning wrapper}
 
 // \rSec4[func.wrap.ref.ctor]{Constructors and assignment operators}
+
+//! \asdraft
+template <class R, class... ArgTypes>
+template <class F>
+constexpr function_ref<R(ArgTypes...)>::function_ref(F&&) noexcept {
+    std::unreachable();
+}
+
+//! \asdraft
+template <class R, class... ArgTypes>
+template <auto c, class F>
+constexpr function_ref<R(ArgTypes...)>::function_ref(constant_wrapper<c, F>) noexcept {
+    std::unreachable();
+}
+
+//! \asdraft
+template <class R, class... ArgTypes>
+template <auto c, class F, class U>
+constexpr function_ref<R(ArgTypes...)>::function_ref(constant_wrapper<c, F>, U&&) noexcept {
+    std::unreachable();
+}
 
 // \rSec4[func.wrap.ref.inv]{Invocation}
 

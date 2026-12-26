@@ -35,9 +35,15 @@ namespace beman::specgen::split_inline {
 // The edits that write the declarations into `classes` in `source`, one
 // report (`Rewrite::refusals`) for each that is not written, and in `moved`
 // how many are.
+//
+// With `stubs`, a member the draft describes, and neither defaults nor
+// deletes, is written as a definition with the body `kStubBody` under
+// `//! \asdraft`, for the caller to move out of the class (`plan_rewrite`
+// with `Options::only_body`).
 Rewrite insert_members(std::string_view                  source,
                        const std::vector<ClassBody>&     classes,
-                       const std::vector<DraftSynopsis>& drafts);
+                       const std::vector<DraftSynopsis>& drafts,
+                       bool                              stubs = false);
 
 } // namespace beman::specgen::split_inline
 
