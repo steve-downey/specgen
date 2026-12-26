@@ -1645,6 +1645,13 @@ Warning stop the render as an Error does, and a Note never fails a run.
    lowercase letters, digits and dots. It becomes a `\label` in the LaTeX backend, and the
    draft's own build (`tools/check-output.sh`, "bad label") fails on any other spelling, so the
    wording would not survive being pasted into the draft (issue #467).
+10. **Group order** (Note): a `\ref` group of a class synopsis that follows a group the
+    Standard's synopses put after it: constructors, destructor, assignment, swap, iterators,
+    capacity, element access, modifiers, observers, comparisons. The order is one table
+    (`synopsis_order`, plan `docs/plans/spectidy-specread.md`, ruling `group-table`) that
+    `specgen header tidy` will read too, so the two cannot disagree. A group whose title the
+    table does not know is never reported, and a nested class's groups are its own. Nothing in
+    the draft's tooling checks this order, and modifiers before observers is provisional.
 
 Validator metadata on a Constraints or Mandates element may include explicit
 `\covers [!]predicate` claims (decision `explicit-constraint-coverage`).
