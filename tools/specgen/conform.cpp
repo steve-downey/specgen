@@ -362,10 +362,11 @@ void collect_outline(const std::vector<ir::Node>&             nodes,
 // synopsis with no groups, those of the subclause it is in.
 void collect_drafts(const std::vector<ir::Node>&              nodes,
                     const ir::Document&                       document,
+                    const std::string&                        within,
                     std::vector<split_inline::DraftSynopsis>& out) {
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         if (const auto* section = std::get_if<ir::Section>(&node)) {
-            collect_drafts(section->children, document, out);
+            collect_drafts(section->children, document, section->stable_name, out);
             return;
         }
         const auto* synopsis = std::get_if<ir::Synopsis>(&node);
@@ -379,8 +380,12 @@ void collect_drafts(const std::vector<ir::Node>&              nodes,
                 collect_items_of(document.nodes, group->stable, draft);
             }
         });
-        if (groups.empty())
+        if (groups.empty()) {
             collect_items(nodes, draft);
+            draft.within = within;
+            if (!within.empty())
+                groups.push_back(within);
+        }
         // Each top-level subclause at the depth the draft's source gives it.
         std::ranges::for_each(document.nodes, [&](const ir::Node& top) {
             if (const auto* section = std::get_if<ir::Section>(&top))
@@ -414,7 +419,7 @@ std::string as_the_draft_says(std::string_view report) {
 
 std::vector<split_inline::DraftSynopsis> draft_synopses(const ir::Document& draft) {
     std::vector<split_inline::DraftSynopsis> drafts;
-    collect_drafts(draft.nodes, draft, drafts);
+    collect_drafts(draft.nodes, draft, std::string(), drafts);
     return drafts;
 }
 
@@ -450,7 +455,21 @@ std::optional<std::string> scaffold(std::string_view                            
     split_inline::Rewrite include;
     if (stubs && source.find("#include <utility>") == std::string::npos)
         include.edits.push_back(include_line(source, "#include <utility>"));
-    const split_inline::Rewrite sections = split_inline::write_sections(source, classes, definitions, drafts);
+    // The sections of a class whose synopsis has groups. One with none has
+    // the one section, which is written once its stubs are out of the class:
+    // they go directly after it, and the section's header above them.
+    const auto outlined = [&](bool grouped) {
+        std::vector<split_inline::DraftSynopsis> some = drafts;
+        std::ranges::for_each(some, [&](split_inline::DraftSynopsis& one) {
+            if (one.within.empty() != grouped)
+                one.outline.clear();
+        });
+        return some;
+    };
+    const bool ungrouped = std::ranges::any_of(
+        drafts, [](const split_inline::DraftSynopsis& one) { return !one.within.empty() && !one.outline.empty(); });
+    const split_inline::Rewrite sections =
+        split_inline::write_sections(source, classes, definitions, outlined(/*grouped=*/true));
     // In this order: where a heading and a declaration go in at one place,
     // the heading is above, and a section's header is above a marker.
     std::vector<split_inline::Edit>    all;
@@ -476,7 +495,7 @@ std::optional<std::string> scaffold(std::string_view                            
     const split_inline::Applied applied = split_inline::apply_edits_tracked(source, edits);
     std::string                 text =
         inserts.moved > 0 ? split_inline::format_inserted(path, applied.text, applied.inserted) : applied.text;
-    if (how.insert || how.reorder || headings.moved + marks.moved + inserts.moved + sections.moved > 0) {
+    if (how.insert || how.reorder || ungrouped || headings.moved + marks.moved + inserts.moved + sections.moved > 0) {
         // Only comments went in, so the header declares what it did: checked,
         // as `tidy` checks itself (split_inline/shape.hpp).
         frontend::ParsedHeader check = split_inline::parse_rewritten(program, path, options, text);
@@ -495,6 +514,20 @@ std::optional<std::string> scaffold(std::string_view                            
             const split_inline::Applied moved = split_inline::apply_edits_tracked(text, plan.edits);
             text                              = split_inline::format_inserted(path, moved.text, moved.inserted);
             check                             = split_inline::parse_rewritten(program, path, options, text);
+        }
+        // The one section of a class whose synopsis has no groups.
+        if (ungrouped && check.ast != nullptr && !check.had_error) {
+            const split_inline::Rewrite lone =
+                split_inline::write_sections(text,
+                                             split_inline::class_bodies(*check.ast),
+                                             split_inline::member_definitions(*check.ast),
+                                             outlined(/*grouped=*/false));
+            std::ranges::for_each(lone.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
+            found += lone.refusals.size();
+            if (!lone.edits.empty()) {
+                text  = split_inline::apply_edits(text, lone.edits);
+                check = split_inline::parse_rewritten(program, path, options, text);
+            }
         }
         // What `--insert` cannot write into a class, because the draft does
         // not write it in C++, goes after it as a detached item of the

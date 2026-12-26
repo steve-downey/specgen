@@ -222,15 +222,20 @@ struct Importer {
 // The names an item declares, which the differ pairs items by. The generator
 // takes them from the declarations; the draft says them in its `\indexlibrary`
 // entries, which name the same thing -- a constructor by its class, a
-// destructor with the tilde the declaration has. A zombie name and a
-// miscellaneous entry are not declarations.
+// destructor with the tilde the declaration has. The draft indexes a
+// specialization's by the specialization (`\indexlibraryctor{expected<void>}`),
+// and the declaration is of the class's name, so the arguments are left out.
+// A zombie name and a miscellaneous entry are not declarations.
 std::vector<std::string> declared_entities(const std::vector<ir::IndexEntry>& index) {
     std::vector<std::string> names;
     // substrate generic algorithm: effect walk: collects the distinct names in order of first appearance.
     for (const ir::IndexEntry& entry : index) {
         if (entry.kind == ir::IndexKind::Zombie || entry.kind == ir::IndexKind::Misc)
             continue;
-        std::string name = entry.kind == ir::IndexKind::Destructor ? "~" + entry.name : entry.name;
+        const bool  of_class = entry.kind == ir::IndexKind::Constructor || entry.kind == ir::IndexKind::Destructor;
+        std::string name     = of_class ? entry.name.substr(0, entry.name.find('<')) : entry.name;
+        if (entry.kind == ir::IndexKind::Destructor)
+            name.insert(0, "~");
         if (std::ranges::find(names, name) == names.end())
             names.push_back(std::move(name));
     }

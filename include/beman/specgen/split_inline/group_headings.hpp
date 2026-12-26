@@ -66,6 +66,10 @@ struct DraftSynopsis {
     // `operator->() const` and `operator->()` once. Empty when each is an
     // item of its own.
     std::vector<std::size_t> item_of = {};
+    // The subclause the synopsis is in, when it has no groups: the draft
+    // describes the class's members there, so it is the one section of the
+    // class's, and every member's. Empty for a synopsis with groups.
+    std::string within = {};
 };
 
 // The item of the draft's that `draft.items[declaration]` is a declaration of.
