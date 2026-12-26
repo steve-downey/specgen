@@ -104,6 +104,12 @@ std::optional<std::pair<std::size_t, std::size_t>> synopsis_comment_marker(llvm:
 
 bool is_docblock_comment(llvm::StringRef raw) { return docblock_start(raw).has_value(); }
 
+beman::specgen::ir::NodeOrigin
+raw_comment_origin(const clang::RawComment* rc, std::size_t markup_start, const clang::SourceManager& sm) {
+    const auto [file, begin] = sm.getDecomposedLoc(sm.getFileLoc(rc->getBeginLoc()));
+    return docblock_origin(sm, file, begin + markup_start, begin + rc->getRawText(sm).size());
+}
+
 std::vector<beman::specgen::document_build::Diagnostic>
 docblock_diagnostics(const clang::RawComment*                rc,
                      std::size_t                             markup_start,

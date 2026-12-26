@@ -384,6 +384,47 @@ specgen header conform: function_ref.hpp: function_ref: `template<class F> const
 specgen header conform: function_ref.hpp: function_ref: `void reset() noexcept`: the header declares this, and the draft does not
 ```
 
+`specgen header expand` writes the draft's description where an `\asdraft`
+stands for it, for the items a paper is about to change:
+
+```sh
+specgen header expand function_ref.hpp --draft ~/draft/source func.wrap.ref.inv --in-place
+```
+
+A name is the stable name of a section, for every `\asdraft` item in it and in
+its subsections, or the name an item declares (`operator=`); `--all` is every
+marked item of the header. It writes with `-o <file>` or `--in-place`. An item
+pairs with the draft's as it does for `generate --inherit-draft`, and the
+`//! \asdraft` line of its docblock becomes the description of the draft's
+item as docblock markup:
+
+```cpp
+//! \effects Equivalent to: `return thunk-ptr(bound-entity, std::forward<ArgTypes>(args)...);`
+//! \verbatim-itemdecl
+//! R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);
+```
+
+The description is the draft's alone: what the header derives for the item,
+from a requires-clause say, it derives again. A docblock with markup of its
+own beside `\asdraft`, other than a `\verbatim-itemdecl` after it, is the
+author's wording over the draft's, and is reported and left; so is an item the
+draft's subclauses have no pair for, and one whose description says nothing.
+The class's own description and an `\asdraft-synopsis` are not expanded.
+
+What a docblock cannot say is reported, with the line of the docblock, and the
+nearest thing is written. Most often that is typesetting inside inline code:
+an exposition-only name the header does not declare, a placeholder. The
+wording then reads the same and is typeset as plain code, so compare
+`generate` on the result with `generate --inherit-draft` on the header before
+relying on it.
+
+```text
+specgen header expand: function_ref.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: exposition-only name in inline code: thunk-ptr; a docblock cannot say it, so the nearest thing is written
+```
+
+Exit status is 0 when every item named was expanded and nothing was reported,
+1 when anything is reported, 2 for a usage error.
+
 ## The authoring loop
 
 Establish the document structure first and the entities second. This order

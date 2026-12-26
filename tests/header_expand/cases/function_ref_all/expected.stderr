@@ -1,0 +1,32 @@
+specgen header expand: expected.hpp:34: `operator=`: exposition-only name in inline code: is-convertible-from-specialization; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:46: `function_ref`: exposition-only name in inline code: bound-entity; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:46: `function_ref`: exposition-only name in inline code: is-convertible-from-specialization; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:46: `function_ref`: exposition-only name in inline code: is-invocable-using; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:46: `function_ref`: exposition-only name in inline code: thunk-ptr; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:46: `function_ref`: span in inline code: placeholder in `invoke_r<R>(static_cast<cv T&>(f), call-args...)`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:46: `function_ref`: span in inline code: placeholder in `is-invocable-using<cv T&>`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:46: `function_ref`: span in inline code: placeholder in `thunk(bound-entity, call-args...)`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:46: `function_ref`: span in inline code: placeholder in `thunk`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:53: `function_ref`: exposition-only name in inline code: bound-entity; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:53: `function_ref`: exposition-only name in inline code: is-invocable-using; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:53: `function_ref`: exposition-only name in inline code: thunk-ptr; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:53: `function_ref`: span in inline code: placeholder in `constant_wrapper<INVOKE(f.value, remove_cvref_t<ArgTypes>::value...)>`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:53: `function_ref`: span in inline code: placeholder in `invoke_r<R>(f.value, call-args...)`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:53: `function_ref`: span in inline code: placeholder in `thunk(bound-entity, call-args...)`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:53: `function_ref`: span in inline code: placeholder in `thunk`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:60: `function_ref`: exposition-only name in inline code: bound-entity; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:60: `function_ref`: exposition-only name in inline code: is-invocable-using; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:60: `function_ref`: exposition-only name in inline code: thunk-ptr; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:60: `function_ref`: span in inline code: placeholder in `invoke_r<R>(f.value, static_cast<cv T&>(obj), call-args...)`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:60: `function_ref`: span in inline code: placeholder in `is-invocable-using<const F&, cv T&>`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:60: `function_ref`: span in inline code: placeholder in `thunk(bound-entity, call-args...)`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:60: `function_ref`: span in inline code: placeholder in `thunk`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:67: `template<auto c, class F, class T> constexpr function_ref(constant_wrapper<c, F> f, @\cv{}@ T* obj) noexcept;`: exposition-only name in inline code: bound-entity; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:67: `template<auto c, class F, class T> constexpr function_ref(constant_wrapper<c, F> f, @\cv{}@ T* obj) noexcept;`: exposition-only name in inline code: is-invocable-using; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:67: `template<auto c, class F, class T> constexpr function_ref(constant_wrapper<c, F> f, @\cv{}@ T* obj) noexcept;`: exposition-only name in inline code: thunk-ptr; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:67: `template<auto c, class F, class T> constexpr function_ref(constant_wrapper<c, F> f, @\cv{}@ T* obj) noexcept;`: span in inline code: placeholder in `invoke_r<R>(f.value, obj, call-args...)`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:67: `template<auto c, class F, class T> constexpr function_ref(constant_wrapper<c, F> f, @\cv{}@ T* obj) noexcept;`: span in inline code: placeholder in `is-invocable-using<const F&, cv T*>`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:67: `template<auto c, class F, class T> constexpr function_ref(constant_wrapper<c, F> f, @\cv{}@ T* obj) noexcept;`: span in inline code: placeholder in `thunk(bound-entity, call-args...)`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:67: `template<auto c, class F, class T> constexpr function_ref(constant_wrapper<c, F> f, @\cv{}@ T* obj) noexcept;`: span in inline code: placeholder in `thunk`; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: exposition-only name in inline code: bound-entity; a docblock cannot say it, so the nearest thing is written
+specgen header expand: expected.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: exposition-only name in inline code: thunk-ptr; a docblock cannot say it, so the nearest thing is written
