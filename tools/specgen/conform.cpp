@@ -549,6 +549,8 @@ int conform_command(const std::vector<std::string>& argv) {
             });
             found += ordered.refusals.size();
             if (!ordered.edits.empty()) {
+                // What moved keeps its bytes: the header's formatter realigns
+                // a member among new neighbours.
                 text  = split_inline::apply_edits(text, ordered.edits);
                 check = split_inline::parse_rewritten(kProgram, args.header, options, text);
             }

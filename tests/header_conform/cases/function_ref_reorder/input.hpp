@@ -17,8 +17,10 @@ class function_ref<R(ArgTypes...)> {
     R    operator()(ArgTypes...) const;
     void reset() noexcept;
 
+    // Not assignable from anything else.
     template <class T>
-    function_ref& operator=(T)                                      = delete;
+    function_ref& operator=(T) = delete;
+
     constexpr function_ref& operator=(const function_ref&) noexcept = default;
     constexpr function_ref(const function_ref&) noexcept            = default;
     template <class F>
