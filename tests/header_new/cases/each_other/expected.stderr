@@ -1,0 +1,1 @@
+specgen header new: b.hpp names `a`, and a.hpp includes b.hpp, so b.hpp declares `a` and does not include a.hpp

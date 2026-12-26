@@ -353,6 +353,19 @@ file for `unexpected` and one for `expected`; for [optional], one file.
   declared forward and the cycle reported. This reading is to be confirmed; a module for each header is
   not built.
 
+Done, as read here and to be confirmed with the two readings above. Each `--section` is a header: it
+holds the classes of its subclause that no narrower `--section` has, a specialization going where its
+class template is, and is named for the class its stable name ends in, or its first. So
+`--section expected.unexpected --section expected` writes `unexpected.hpp` and `expected.hpp`, the
+second with `bad_expected_access`, which is "everything else in the header of the synopsis's tags" read
+as the header of the section that holds it, and not as the first file given. Each header is first written
+with the other headers' class templates declared above it, so that it parses alone; then a declaration
+becomes an `#include` of the sibling where the header names the class, in the order given, unless the
+sibling already reaches this header, when the declaration stays and the pair is reported. The headers
+are parsed once more as they stand in the directory. Both headers of [expected] generate the draft's
+wording with no error. Not built: a class derived from a class of another header, which does not parse
+with a declaration alone; an include prefix (`<beman/expected/unexpected.hpp>`); modules.
+
 **Other rulings of the round.** A specialization is named with its template arguments in every line of
 `conform`'s report (`function_ref<R(ArgTypes...)>:`; decided as built). An enclosing section's header is
 written once and not before each class's sections (decided against what was built; it changes `conform`
