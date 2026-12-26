@@ -41,6 +41,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -345,17 +346,24 @@ int expand_command(const std::vector<std::string>& argv) {
         if (item.as_draft)
             return at("the draft's subclauses have no item it pairs with, so it is not expanded");
         docblock_writer::Written written = docblock_writer::write_description(item.descr);
-        // Each thing a docblock cannot say, once an item.
-        std::vector<std::string> lost =
-            written.findings | std::views::transform([](const docblock_writer::Finding& finding) {
-                return std::format("{}{}{}", finding.construct, finding.detail.empty() ? "" : ": ", finding.detail);
-            }) |
-            std::ranges::to<std::vector<std::string>>();
-        std::ranges::sort(lost);
+        // What a docblock cannot say, in one line an item: each kind of
+        // thing once, with its occurrences.
+        std::vector<docblock_writer::Finding> lost = std::move(written.findings);
+        std::ranges::sort(lost, {}, [](const docblock_writer::Finding& f) { return std::tie(f.construct, f.detail); });
         lost.erase(std::ranges::unique(lost).begin(), lost.end());
-        std::ranges::for_each(lost, [&](const std::string& what) {
-            at(std::format("{}; a docblock cannot say it, so the nearest thing is written", what));
-        });
+        if (!lost.empty())
+            at(std::format(
+                "a docblock cannot say all of it, so the nearest thing is written: {}",
+                lost | std::views::chunk_by([](const docblock_writer::Finding& a, const docblock_writer::Finding& b) {
+                    return a.construct == b.construct;
+                }) | std::views::transform([](auto&& kind) {
+                    const std::string details = kind | std::views::transform(&docblock_writer::Finding::detail) |
+                                                std::views::filter([](const std::string& d) { return !d.empty(); }) |
+                                                std::views::join_with(std::string_view(", ")) |
+                                                std::ranges::to<std::string>();
+                    return std::format("{}{}{}", kind.front().construct, details.empty() ? "" : ": ", details);
+                }) | std::views::join_with(std::string_view("; ")) |
+                    std::ranges::to<std::string>()));
         expansions.push_back({static_cast<unsigned>(range->begin),
                               static_cast<unsigned>(range->end),
                               one.name,

@@ -283,11 +283,14 @@ the command resolves the marked items against the draft as `generate --inherit-d
 header derives set aside so that the description is the draft's alone, and writes it over the `\asdraft` line.
 On the scaffolded `function_ref`, `generate` on the expanded header and `generate --inherit-draft` on the
 scaffold give the same wording but for the typesetting a docblock cannot say, which is reported: an
-exposition-only name the header does not declare, and a placeholder inside inline code (30 reports over six
+exposition-only name the header does not declare, and a placeholder inside inline code (30 losses over six
 items). That is the census's largest remaining row, a backticked span that cannot read the draft's `@...@`
 escapes, and closing it is what makes `expand` exact. Limits: a docblock with markup of its own is left; the
-class's own description and `\asdraft-synopsis` are not expanded. The report lines are a first cut, not
-signed off.
+class's own description and `\asdraft-synopsis` are not expanded.
+
+Ruled 2026-12-26: one report line an item, listing what was lost; an item that cannot be written exactly is
+written as the nearest thing and reported; a docblock with markup of its own stays left; and the inline-code
+escapes are next, before `header new`.
 
 ### 7. Later: bodies from the wording
 

@@ -411,15 +411,15 @@ author's wording over the draft's, and is reported and left; so is an item the
 draft's subclauses have no pair for, and one whose description says nothing.
 The class's own description and an `\asdraft-synopsis` are not expanded.
 
-What a docblock cannot say is reported, with the line of the docblock, and the
-nearest thing is written. Most often that is typesetting inside inline code:
+What a docblock cannot say is reported, in one line an item with the line of
+its docblock, and the nearest thing is written. Most often that is typesetting inside inline code:
 an exposition-only name the header does not declare, a placeholder. The
 wording then reads the same and is typeset as plain code, so compare
 `generate` on the result with `generate --inherit-draft` on the header before
 relying on it.
 
 ```text
-specgen header expand: function_ref.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: exposition-only name in inline code: thunk-ptr; a docblock cannot say it, so the nearest thing is written
+specgen header expand: function_ref.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: a docblock cannot say all of it, so the nearest thing is written: exposition-only name in inline code: bound-entity, thunk-ptr
 ```
 
 Exit status is 0 when every item named was expanded and nothing was reported,
