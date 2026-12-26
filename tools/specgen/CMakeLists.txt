@@ -7,6 +7,7 @@ add_executable(specgen)
 target_sources(
     specgen
     PRIVATE
+        conform.cpp
         driver.cpp
         dump_decls.cpp
         generate.cpp

@@ -36,6 +36,7 @@ int generate_command(const std::vector<std::string>& args);   // generate.cpp
 int import_command(const std::vector<std::string>& args);     // import.cpp
 int dump_decls_command(const std::vector<std::string>& args); // dump_decls.cpp
 int header_command(const std::vector<std::string>& args);     // header.cpp: a group of commands
+int conform_command(const std::vector<std::string>& args);    // conform.cpp: `header conform`
 
 } // namespace beman::specgen::driver
 

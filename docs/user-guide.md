@@ -271,6 +271,29 @@ parses its own output again under the same arguments and refuses to write a
 result that no longer parses; `--unchecked` writes it anyway for inspection.
 The design is in [`docs/plans/split-inline.md`](plans/split-inline.md).
 
+`specgen header conform` compares a header with the working draft and writes
+nothing. It takes the draft's `source` directory and the subclauses to read:
+
+```sh
+specgen header conform function_ref.hpp --draft ~/draft/source --section func.wrap.ref
+```
+
+Each class the header defines is set beside the draft's synopsis of the class
+of the same name, found anywhere in those subclauses, and their member
+declarations are paired by name and then by how alike they read. The report,
+on standard error, is one line for each declaration only one of them has and
+for each pair that differs in `constexpr`, `explicit`, `noexcept`, `static`,
+`friend`, `= default` or `= delete`; a `noexcept` whose operand is a
+placeholder in the draft agrees with either. A class with no synopsis in the
+subclauses, and a synopsis with no class in the header, is a line too. The
+header needs no markup for this: the declarations are read as `generate` reads
+them for a synopsis. The exit status is 0 when nothing is reported.
+
+```text
+specgen header conform: function_ref.hpp: function_ref: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not
+specgen header conform: function_ref.hpp: function_ref: `void reset() noexcept`: the header declares this, and the draft does not
+```
+
 ## The authoring loop
 
 Establish the document structure first and the entities second. This order

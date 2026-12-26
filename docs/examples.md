@@ -89,7 +89,8 @@ commands:
   generate    render a C++ header to wording fragments
   import      read subclauses of the working draft's LaTeX into IR JSON
   dump-decls  print a header's decl/comment interleave (debug)
-  header      rewrite a header; `header split --help` and `header tidy --help`
+  header      rewrite a header, or compare one with the draft; `header split
+              --help`, `header tidy --help` and `header conform --help`
               describe the commands of the group
 
 import options:
@@ -299,6 +300,9 @@ render options:
                              (--depfile only)
 
 header commands:
+  conform <header> --draft <dir> --section <stable-name>...
+                            report where the classes of <header> and the
+                             draft's synopses of them differ; writes nothing
   split <header> [options]  move the in-class member function definitions of
                              <header> out of line
   tidy <header> [options]   `split`, and then the `\ref` groups of each class
@@ -308,7 +312,7 @@ header commands:
                              order of their declarations
 
   Only the commands of this group write a header, and none of them reads
-  markup into wording.
+  markup into wording. `conform` writes none yet.
 
 general:
   -h, --help                show this message

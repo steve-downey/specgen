@@ -1,0 +1,43 @@
+# tests/header_conform/CMakeLists.txt                              -*-CMake-*-
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+# `specgen header conform` (docs/plans/spectidy-specread.md, part 4): a header
+# beside the draft's subclauses. Each case is a header, the subclauses it is
+# compared with, and the report, which is the command's standard error.
+
+# header_conform_add_case(<case> SECTIONS <stable-name>... SLICES <file>...
+#                         [STATUS <n>])
+#
+# Registers `header_conform.<case>`: `cases/<case>/input.hpp` against the
+# SECTIONS of the draft pieces SLICES, the report compared with
+# `cases/<case>/expected.stderr`. STATUS is the exit status required, 1 by
+# default: a case is ordinarily a header that does not conform yet.
+function(header_conform_add_case case)
+    cmake_parse_arguments(ARG "" "STATUS" "SECTIONS;SLICES" ${ARGN})
+    if(NOT DEFINED ARG_STATUS)
+        set(ARG_STATUS 1)
+    endif()
+    set(case_dir "${CMAKE_CURRENT_SOURCE_DIR}/cases/${case}")
+    add_test(
+        NAME header_conform.${case}
+        COMMAND
+            ${CMAKE_COMMAND} "-DSPECGEN=$<TARGET_FILE:specgen>"
+            "-DINPUT=${case_dir}/input.hpp"
+            "-DEXPECTED=${case_dir}/expected.stderr"
+            "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/${case}"
+            "-DSECTIONS=${ARG_SECTIONS}" "-DSLICES=${ARG_SLICES}"
+            "-DEXPECTED_STATUS=${ARG_STATUS}" -P
+            "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
+    )
+endfunction()
+
+set(slices "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices")
+
+# A header part of the way to [func.wrap.ref]: members the draft has and the
+# header does not, one the header has and the draft does not, a specifier that
+# differs, and a class the draft's subclause has no synopsis of.
+header_conform_add_case(
+    function_ref
+    SECTIONS func.wrap.ref
+    SLICES "${slices}/func.wrap.ref.slice"
+)

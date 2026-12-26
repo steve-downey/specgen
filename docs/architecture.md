@@ -1989,7 +1989,8 @@ The build assembles the tool from these components, each following the shared CM
 - **Driver** — `tools/specgen/`. `main.cpp` is the table of commands, and each
   command is a file beside it (`generate.cpp`, `render.cpp`, `import.cpp`,
   `dump_decls.cpp`, and `header.cpp`, a group with a table of its own: the
-  commands that rewrite a header, of which `split` is the first); `wording.cpp` is the pipeline `generate` and `render`
+  commands that rewrite a header, of which `split` is the first, and `conform.cpp`, the
+  one that compares a header with the draft); `wording.cpp` is the pipeline `generate` and `render`
   share, and `driver.cpp` the usage text. The §2 CLI: `generate` (`--emit-ir` or the
   single-pass render), `render` (`--from-ir`), the wording options both share
   (`--backend`, `--validate`, `--split`/`--root`, `--paper`, `--depfile`/`--dep-target`,
