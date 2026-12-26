@@ -82,13 +82,13 @@ class Claims {
         });
     }
 
-    // Every pair of unpaired members that is `eligible(i, j)` and scores at
-    // least `minimum` (more than it, when `above`), claimed best first; of
-    // equals, the first in the first sequence's order, then the second's.
-    // With one candidate each, which is every case that is not ambiguous,
-    // this is first come.
-    template <class Eligible, class Score>
-    void best_first(Eligible eligible, Score score, double minimum, bool above = false) {
+    // Every pair of unpaired members that `score(i, j)` gives a score, which
+    // is a `std::optional<double>` and nothing for two that cannot be a pair,
+    // claimed best first; of equals, the first in the first sequence's order,
+    // then the second's. With one candidate each, which is every case that
+    // is not ambiguous, this is first come.
+    template <class Score>
+    void best_first(Score score) {
         struct Candidate {
             std::size_t i     = 0;
             std::size_t j     = 0;
@@ -99,16 +99,27 @@ class Claims {
                                                             std::views::iota(std::size_t{0}, of_b_.size())),
                               [&](const auto& pair) {
                                   const auto [i, j] = pair;
-                                  if (of_a_[i] || taken_b(j) || !eligible(i, j))
+                                  if (of_a_[i] || taken_b(j))
                                       return;
-                                  const double s = score(i, j);
-                                  if (above ? s > minimum : s >= minimum)
-                                      candidates.push_back({i, j, s});
+                                  if (const std::optional<double> s = score(i, j))
+                                      candidates.push_back({i, j, *s});
                               });
         std::ranges::stable_sort(candidates, std::greater<>{}, &Candidate::score);
         std::ranges::for_each(candidates, [&](const Candidate& c) {
             if (!of_a_[c.i] && !taken_b(c.j))
                 claim(c.i, c.j);
+        });
+    }
+
+    // The same, of the pairs that are `eligible(i, j)` and score at least
+    // `minimum` (more than it, when `above`).
+    template <class Eligible, class Score>
+    void best_first(Eligible eligible, Score score, double minimum, bool above = false) {
+        best_first([&](std::size_t i, std::size_t j) -> std::optional<double> {
+            if (!eligible(i, j))
+                return std::nullopt;
+            const double s = score(i, j);
+            return (above ? s > minimum : s >= minimum) ? std::optional(s) : std::nullopt;
         });
     }
 

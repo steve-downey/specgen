@@ -1836,6 +1836,8 @@ The build assembles the tool from these components, each following the shared CM
   claim table with its two orders, first come and best first. The differ, description
   inheritance and `backend/draft_edit` each bring their own rule of who may pair and make their
   claims here, so an overload set pairs one way for the marks, the description and the edit.
+  `diff/matching.hpp`'s `best_first_matching`, which the synopsis check and the draft edit's
+  signatures pair with, is the same claim table over two ranges.
 - **Docblock writer** — `include/beman/specgen/docblock_writer.hpp`,
   `src/beman/specgen/docblock_writer.cpp`, Tier A. The inverse of the docblock grammar (§4): a description as
   the `//!` markup that reads back as it, for the header commands that put the draft's wording above a

@@ -8,9 +8,11 @@
 #ifndef BEMAN_SPECGEN_DIFF_MATCHING_HPP
 #define BEMAN_SPECGEN_DIFF_MATCHING_HPP
 
+#include <beman/specgen/pairing.hpp>
+
 #include <algorithm>
 #include <cstddef>
-#include <functional>
+#include <optional>
 #include <ranges>
 #include <utility>
 #include <vector>
@@ -30,32 +32,23 @@ struct Matching {
 // equals, the earlier in `a`, then in `b`.
 template <std::ranges::random_access_range A, std::ranges::random_access_range B, class Score>
 Matching best_first_matching(const A& a, const B& b, Score score) {
-    struct Candidate {
-        std::size_t a;
-        std::size_t b;
-        double      score;
+    // The claims are the ones every reader of a pair makes (pairing.hpp).
+    pairing::Claims claims(std::ranges::size(a), std::ranges::size(b));
+    claims.best_first([&](std::size_t i, std::size_t j) -> std::optional<double> {
+        return score(a[static_cast<std::ranges::range_difference_t<A>>(i)],
+                     b[static_cast<std::ranges::range_difference_t<B>>(j)]);
+    });
+    Matching   out;
+    const auto took = [](const std::vector<std::optional<std::size_t>>& of) {
+        return of | std::views::transform([](const std::optional<std::size_t>& x) { return x.has_value(); }) |
+               std::ranges::to<std::vector<bool>>();
     };
-    std::vector<Candidate> candidates;
-    // substrate generic algorithm: implements best_first_matching: every pair that can be one, scored.
-    for (const auto& [x, y] : std::views::cartesian_product(std::views::enumerate(a), std::views::enumerate(b))) {
-        const auto& [i, from_a] = x;
-        const auto& [j, from_b] = y;
-        if (const auto s = score(from_a, from_b))
-            candidates.push_back({static_cast<std::size_t>(i), static_cast<std::size_t>(j), *s});
-    }
-    std::ranges::stable_sort(candidates, std::ranges::greater{}, &Candidate::score);
-
-    std::vector<bool> took_a(std::ranges::size(a), false);
-    std::vector<bool> took_b(std::ranges::size(b), false);
-    Matching          out;
-    // substrate generic algorithm: implements best_first_matching: a scatter into both claim tables.
-    for (const Candidate& c : candidates) {
-        if (took_a[c.a] || took_b[c.b])
-            continue;
-        took_a[c.a] = took_b[c.b] = true;
-        out.pairs.emplace_back(c.a, c.b);
-    }
-    std::ranges::sort(out.pairs);
+    const std::vector<bool> took_a = took(claims.of_a());
+    const std::vector<bool> took_b = took(claims.of_b());
+    std::ranges::for_each(std::views::iota(std::size_t{0}, took_a.size()), [&](std::size_t i) {
+        if (claims.of_a()[i])
+            out.pairs.emplace_back(i, *claims.of_a()[i]);
+    });
     const auto unclaimed = [](const std::vector<bool>& took) {
         return std::views::iota(std::size_t{0}, took.size()) |
                std::views::filter([&](std::size_t i) { return !took[i]; }) | std::ranges::to<std::vector>();
