@@ -395,6 +395,11 @@ Each is a PR that ends green. A command's first ship is a minor version.
    the sections report's wording stands as printed; a definition of the author's whose body is exactly the
    stub's may move out with the stubs; next is `\verbatim-itemdecl` for the declarations that are not C++.
 
+   Done: the detached items. A described declaration that is not C++ (`cv T*`, `noexcept(noex)`) is
+   written at the end of its group's section as `//! \asdraft` over `//! \verbatim-itemdecl` and the
+   declaration of the draft's item (`verbatim_items`, `place_detached`), and no longer reported; one whose
+   group has no section is. Left: `--reorder`.
+
    Done: the stubs. `--insert` writes a described member into the class as a definition with the stub's
    body under `//! \asdraft`, and the split rewrite (`Options::only_body`) then moves those and nothing of
    the author's out, each under its group's section. A member the draft declares and does not describe is

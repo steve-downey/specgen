@@ -27,6 +27,7 @@
 #include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -39,11 +40,37 @@ namespace beman::specgen::split_inline {
 // With `stubs`, a member the draft describes, and neither defaults nor
 // deletes, is written as a definition with the body `kStubBody` under
 // `//! \asdraft`, for the caller to move out of the class (`plan_rewrite`
-// with `Options::only_body`).
+// with `Options::only_body`); and a described one that is not C++ is left to
+// `verbatim_items`, and not reported.
 Rewrite insert_members(std::string_view                  source,
                        const std::vector<ClassBody>&     classes,
                        const std::vector<DraftSynopsis>& drafts,
                        bool                              stubs = false);
+
+// A described declaration of the draft's that is not C++ as written, which a
+// class lacks: what `insert_members` cannot write into the class. It is
+// written after the class instead, as a detached item
+// (ruling of 2026-12-26):
+//
+//   //! \asdraft
+//   //! \verbatim-itemdecl
+//   //! R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);
+//
+// with the declaration as the draft's item has it.
+struct Detached {
+    std::string stable; // the subclause of its group; empty when it is in none
+    std::string block;  // the lines above, each ended by a newline
+    unsigned    line = 0;
+    std::string shown; // "<class>: `<declaration>` <what is not C++>", for a report
+};
+std::vector<Detached> verbatim_items(std::string_view                  source,
+                                     const std::vector<ClassBody>&     classes,
+                                     const std::vector<DraftSynopsis>& drafts);
+
+// The edits that write each of `items` into `text` at the end of the
+// `// \rSecN[stable]` section of its group, where `text` does not have it
+// yet; a report for each whose section `text` lacks.
+Rewrite place_detached(std::string_view text, const std::vector<Detached>& items);
 
 } // namespace beman::specgen::split_inline
 

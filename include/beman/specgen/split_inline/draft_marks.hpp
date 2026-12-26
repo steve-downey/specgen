@@ -27,6 +27,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <utility>
 #include <string_view>
 #include <vector>
 
@@ -35,6 +36,10 @@ namespace beman::specgen::split_inline {
 // Which of the declarations of the draft's synopsis an item describes, as
 // indices into `synopsis_check::pair_members(draft.code, ...).synopsis`.
 std::vector<std::size_t> described_members(const DraftSynopsis& draft);
+
+// The same, each with the item that describes it, as an index into
+// `draft.items`.
+std::vector<std::pair<std::size_t, std::size_t>> describing_items(const DraftSynopsis& draft);
 
 // Which of `body.functions` a definition is of: the last one that begins at
 // or before where it is declared, in this class and not in one nested;

@@ -555,6 +555,8 @@ std::string decorate(std::string_view markup, std::string_view indent) {
            std::views::join | std::ranges::to<std::string>();
 }
 
+std::string write_listing(const ir::CodeText& code) { return listing_text(code); }
+
 RoundTrip round_trip(const ir::ItemDescr& descr) {
     RoundTrip out;
     out.written      = write_description(descr);

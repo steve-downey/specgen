@@ -3,6 +3,8 @@
 
 #include <beman/specgen/split_inline/insert_members.hpp>
 
+#include <beman/specgen/docblock_writer.hpp>
+
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/split_inline/draft_marks.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
@@ -16,6 +18,7 @@
 #include <array>
 #include <cstddef>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -155,7 +158,10 @@ class Inserter {
             }
             const Member& member = members.paired.synopsis[k];
             if (const auto what = not_cxx(draft->code, member)) {
-                refuse(body, member, std::format("{} in the draft, so it is not inserted", *what));
+                // With stubs, a described one is the caller's to write
+                // after the class (`verbatim_items`).
+                if (!stubs_ || !std::ranges::contains(described, k))
+                    refuse(body, member, std::format("{} in the draft, so it is not inserted", *what));
                 return;
             }
             // A defaulted or deleted member the draft describes is written
@@ -251,6 +257,98 @@ Rewrite insert_members(std::string_view                  source,
     Inserter inserter(source, drafts, stubs);
     std::ranges::for_each(classes, [&](const ClassBody& body) { inserter.insert(body); });
     return std::move(inserter).result();
+}
+
+std::vector<Detached> verbatim_items(std::string_view                  source,
+                                     const std::vector<ClassBody>&     classes,
+                                     const std::vector<DraftSynopsis>& drafts) {
+    std::vector<Detached> out;
+    const auto            of_class = [&](this const auto& self, const ClassBody& body) -> void {
+        std::ranges::for_each(body.nested, self);
+        const auto draft = std::ranges::find(drafts, body.name, &DraftSynopsis::name);
+        if (draft == drafts.end())
+            return;
+        const std::string_view text   = draft->code.text;
+        const Braces           braces = class_braces(text, body.name);
+        if (braces.close == std::string_view::npos)
+            return;
+        const DraftMembers members = draft_members(source, body, *draft);
+        std::ranges::for_each(describing_items(*draft), [&](const std::pair<std::size_t, std::size_t>& described) {
+            const auto [k, item] = described;
+            const Member& member = members.paired.synopsis[k];
+            const bool    theirs = member.begin > braces.open && member.begin < braces.close &&
+                                   is_public(text, body.name, braces.open, member.begin);
+            const auto    what   = not_cxx(draft->code, member);
+            if (!theirs || !what || std::ranges::contains(members.draft_of, std::optional(k)))
+                return;
+            const auto group = draft_group_at(text, member.begin);
+            out.push_back(
+                {group ? group->stable : std::string(),
+                 docblock_writer::decorate(std::format("\\asdraft\n\\verbatim-itemdecl\n{}",
+                                                       trimmed(docblock_writer::write_listing(draft->items[item])))),
+                 body.line,
+                 std::format("{}: `{}` {}", body.name, member.shown, *what)});
+        });
+    };
+    std::ranges::for_each(classes, of_class);
+    return out;
+}
+
+Rewrite place_detached(std::string_view text, const std::vector<Detached>& items) {
+    Rewrite plan;
+    // Where each line of `text` begins.
+    const std::vector<std::size_t> lines =
+        std::views::iota(std::size_t{0}, text.size()) |
+        std::views::filter([&](std::size_t at) { return at == 0 || text[at - 1] == '\n'; }) |
+        std::ranges::to<std::vector>();
+    const auto opens = [&](std::size_t at, std::string_view with) { return text.substr(at).starts_with(with); };
+    // Where the section of `stable` ends: at the next section's header, or
+    // at what closes the namespace or the header's guard.
+    const auto section_end = [&](std::string_view stable) -> std::optional<unsigned> {
+        const std::string name   = std::format("[{}]", stable);
+        const auto        header = std::ranges::find_if(lines, [&](std::size_t at) {
+            return opens(at, "// \\rSec") && text.substr(at, text.find('\n', at) - at).contains(name);
+        });
+        if (stable.empty() || header == lines.end())
+            return std::nullopt;
+        // The brace that closes what the header is in: the first one after
+        // it that none after it opens.
+        int               depth  = 0;
+        const auto        after  = std::views::iota(*header, text.size());
+        const auto        closer = std::ranges::find_if(after, [&](std::size_t at) {
+            depth += text[at] == '{' ? 1 : text[at] == '}' ? -1 : 0;
+            return depth < 0;
+        });
+        const std::size_t closed = closer == after.end() ? text.size() : *closer;
+        const auto        end    = std::ranges::find_if(header + 1, lines.end(), [&](std::size_t at) {
+            return at > closed || opens(at, "// \\rSec") || opens(at, "#endif");
+        });
+        // The line the closing brace is on, when that comes first.
+        const std::size_t stop = end == lines.end() ? text.size() : *end;
+        return static_cast<unsigned>(stop > closed ? *std::prev(std::ranges::upper_bound(lines, closed)) : stop);
+    };
+    std::ranges::for_each(items, [&](const Detached& item) {
+        if (text.contains(item.block))
+            return;
+        const std::optional<unsigned> end = section_end(item.stable);
+        if (!end) {
+            plan.refusals.push_back(
+                {item.line,
+                 std::format("{} in the draft, and the header has no section for it to be written in, so it is "
+                             "not written",
+                             item.shown)});
+            return;
+        }
+        ++plan.moved;
+        if (!plan.edits.empty() && plan.edits.back().begin == *end) {
+            plan.edits.back().text += item.block + "\n";
+            return;
+        }
+        const bool spaced = text.substr(0, *end).ends_with("\n\n");
+        plan.edits.push_back({*end, *end, std::format("{}{}\n", spaced ? "" : "\n", item.block)});
+    });
+    std::ranges::stable_sort(plan.edits, {}, &Edit::begin);
+    return plan;
 }
 
 } // namespace beman::specgen::split_inline

@@ -159,3 +159,59 @@ TEST_CASE("insert_members - with stubs, a member the draft describes is written 
                                     "    void reset() { std::unreachable(); }\n"
                                     "};\n");
 }
+
+TEST_CASE("insert_members - a described declaration that is not C++ is a detached item of the draft's") {
+    // `cv` in the second constructor, as the importer marks a placeholder.
+    std::string                 text = "class c {\npublic:\n  // [c.ctor], constructors\n  c();\n  c(cv int*);\n};";
+    const std::size_t           at   = text.find("cv");
+    split_inline::DraftSynopsis draft{"c", {text, {{at, at + 2, ir::SpanKind::Placeholder, {}}}}, {}};
+    draft.items                                       = {{"c(cv int* p);", {}}};
+    constexpr std::string_view                 source = "class c {\n    c();\n};\n";
+    const std::vector<split_inline::ClassBody> classes{whole(source, {"c();"})};
+
+    // The insert pass leaves it to the detached items, and says nothing.
+    CHECK(split_inline::insert_members(source, classes, {draft}, /*stubs=*/true).refusals.empty());
+    const std::vector<split_inline::Detached> items = split_inline::verbatim_items(source, classes, {draft});
+    REQUIRE(items.size() == 1);
+    CHECK(items[0].stable == "c.ctor");
+    CHECK(items[0].block == "//! \\asdraft\n//! \\verbatim-itemdecl\n//! c(cv int* p);\n");
+    CHECK(items[0].shown == "c: `c(cv int*)` holds the placeholder `cv`");
+}
+
+TEST_CASE("insert_members - a detached item goes at the end of its group's section, once") {
+    const std::vector<split_inline::Detached> items{
+        {"c.ctor", "//! \\asdraft\n//! \\verbatim-itemdecl\n//! c(cv int* p);\n", 1, "c: `c(cv int*)` holds `cv`"},
+        {"c.none",
+         "//! \\asdraft\n//! \\verbatim-itemdecl\n//! void f(see below);\n",
+         1,
+         "c: `void f(see below)` holds `see below`"},
+    };
+    constexpr std::string_view  text = "namespace n {\n"
+                                       "\n"
+                                       "// \\rSec3[c.ctor]{Constructors}\n"
+                                       "\n"
+                                       "inline c::c() {\n"
+                                       "}\n"
+                                       "\n"
+                                       "} // namespace n\n";
+    const split_inline::Rewrite plan = split_inline::place_detached(text, items);
+    CHECK(plan.moved == 1);
+    REQUIRE(plan.refusals.size() == 1);
+    CHECK(plan.refusals[0].reason == "c: `void f(see below)` holds `see below` in the draft, and the header has no "
+                                     "section for it to be written in, so it is not written");
+    const std::string written = split_inline::apply_edits(text, plan.edits);
+    CHECK(written == "namespace n {\n"
+                     "\n"
+                     "// \\rSec3[c.ctor]{Constructors}\n"
+                     "\n"
+                     "inline c::c() {\n"
+                     "}\n"
+                     "\n"
+                     "//! \\asdraft\n"
+                     "//! \\verbatim-itemdecl\n"
+                     "//! c(cv int* p);\n"
+                     "\n"
+                     "} // namespace n\n");
+    // What is there already is not written again.
+    CHECK(split_inline::place_detached(written, {items[0]}).edits.empty());
+}

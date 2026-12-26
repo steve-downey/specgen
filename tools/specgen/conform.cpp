@@ -164,11 +164,14 @@ std::string usage_text() {
                        "With --insert, the public member functions the draft declares and a class does\n"
                        "not are written into the class as the draft declares them, each after the\n"
                        "member before it in the draft or above the first of its group. One the draft\n"
-                       "does not write in C++ (`see below`, a placeholder), or that the class has\n"
+                       "neither describes nor writes in C++ (`see below`, a placeholder), or that the class has\n"
                        "nothing to place by, is reported and not written. One the draft describes\n"
                        "also gets a definition after the class, under the section of its group, with\n"
                        "`//! \\asdraft` above it and the body `{{ std::unreachable(); }}`: a stub to\n"
                        "write over, with `#include <utility>` added where the header lacks it.\n"
+                       "One the draft describes and does not write in C++ goes after the class as a\n"
+                       "detached `//! \\asdraft` / `//! \\verbatim-itemdecl` item, at the end of the\n"
+                       "section of its group.\n"
                        "\n"
                        "options:\n"
                        "{}"
@@ -480,7 +483,7 @@ int conform_command(const std::vector<std::string>& argv) {
     const split_inline::Applied applied = split_inline::apply_edits_tracked(*source, edits);
     std::string                 text =
         inserts.moved > 0 ? split_inline::format_inserted(args.header, applied.text, applied.inserted) : applied.text;
-    if (headings.moved + marks.moved + inserts.moved + sections.moved > 0) {
+    if (args.insert || headings.moved + marks.moved + inserts.moved + sections.moved > 0) {
         // Only comments went in, so the header declares what it did: checked,
         // as `tidy` checks itself (split_inline/shape.hpp).
         frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, args.header, options, text);
@@ -500,6 +503,21 @@ int conform_command(const std::vector<std::string>& argv) {
             const split_inline::Applied moved = split_inline::apply_edits_tracked(text, plan.edits);
             text                              = split_inline::format_inserted(args.header, moved.text, moved.inserted);
             check                             = split_inline::parse_rewritten(kProgram, args.header, options, text);
+        }
+        // What `--insert` cannot write into a class, because the draft does
+        // not write it in C++, goes after it as a detached item of the
+        // draft's, in the section of its group.
+        if (args.insert) {
+            const split_inline::Rewrite detached =
+                split_inline::place_detached(text, split_inline::verbatim_items(*source, classes, drafts));
+            std::ranges::for_each(detached.refusals, [&](const split_inline::Refusal& r) {
+                std::println(stderr, "{}: {}:{}: {}", kProgram, args.header, r.line, r.reason);
+            });
+            found += detached.refusals.size();
+            if (!detached.edits.empty()) {
+                text  = split_inline::apply_edits(text, detached.edits);
+                check = split_inline::parse_rewritten(kProgram, args.header, options, text);
+            }
         }
         // With `--insert` it declares more, and must still declare all of it.
         const auto declares = [&]() -> std::optional<std::string> {
