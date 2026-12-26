@@ -54,28 +54,6 @@ std::optional<Group> group_at(std::string_view synopsis, std::size_t at) {
                                   });
 }
 
-// A member function's declaration as it stands in the source, from `begin`
-// up to its body, its member initializers' first brace or its semicolon,
-// whichever is first outside parentheses.
-std::string_view declaration(std::string_view source, unsigned begin, unsigned end) {
-    struct Scan {
-        int         depth = 0;
-        std::size_t stop  = std::string_view::npos;
-    };
-    const std::string_view text = source.substr(begin, end - begin);
-    const Scan             scan =
-        std::ranges::fold_left(std::views::iota(std::size_t{0}, text.size()), Scan{}, [&](Scan s, std::size_t i) {
-            if (s.stop != std::string_view::npos)
-                return s;
-            const char c = text[i];
-            s.depth += c == '(' ? 1 : c == ')' ? -1 : 0;
-            if (s.depth == 0 && (c == ';' || c == '{'))
-                s.stop = i;
-            return s;
-        });
-    return text.substr(0, scan.stop);
-}
-
 class Header {
   public:
     Header(std::string_view source, const std::vector<DraftSynopsis>& drafts) : source_(source), drafts_(drafts) {}
@@ -86,25 +64,11 @@ class Header {
         if (draft == drafts_.end() || body.functions.empty())
             return;
 
-        // The class's member functions as one listing, a statement each, so
-        // that the synopsis check reads and pairs them as it does a synopsis.
-        std::string              listing;
-        std::vector<std::size_t> starts;
-        std::ranges::for_each(body.functions, [&](unsigned begin) {
-            starts.push_back(listing.size());
-            listing += declaration(source_, begin, body.end);
-            listing += ";\n";
-        });
-        const synopsis_check::MemberPairs paired = synopsis_check::pair_members(draft->code, {listing, {}});
-
         // The draft's group of each member function, by its place in the class.
+        const DraftMembers                members = draft_members(source_, body, *draft);
         std::vector<std::optional<Group>> groups(body.functions.size());
-        std::ranges::for_each(paired.pairs, [&](const auto& pair) {
-            const std::size_t function =
-                static_cast<std::size_t>(std::ranges::upper_bound(starts, paired.declared[pair.second].begin) -
-                                         starts.begin()) -
-                1;
-            groups[function] = group_at(draft->code.text, paired.synopsis[pair.first].begin);
+        std::ranges::transform(members.draft_of, groups.begin(), [&](const std::optional<std::size_t>& of) {
+            return of ? group_at(draft->code.text, members.paired.synopsis[*of].begin) : std::optional<Group>{};
         });
 
         // The headings the class has already: those groups are the author's,
@@ -127,7 +91,7 @@ class Header {
                 // Its group began above, and another has begun since.
                 refusals_.push_back({line_of(at),
                                      std::format("`{}` is in the draft's group `{}` ([{}]), and is not with it",
-                                                 trimmed(declaration(source_, at, body.end)),
+                                                 members.shown[function],
                                                  group->title,
                                                  group->stable)});
                 return;
@@ -191,6 +155,50 @@ class Header {
 };
 
 } // namespace
+
+std::string_view member_declaration(std::string_view source, unsigned begin, unsigned end) {
+    struct Scan {
+        int         depth = 0;
+        std::size_t stop  = std::string_view::npos;
+    };
+    const std::string_view text = source.substr(begin, end - begin);
+    const Scan             scan =
+        std::ranges::fold_left(std::views::iota(std::size_t{0}, text.size()), Scan{}, [&](Scan s, std::size_t i) {
+            if (s.stop != std::string_view::npos)
+                return s;
+            const char c = text[i];
+            s.depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+            if (s.depth == 0 && (c == ';' || c == '{'))
+                s.stop = i;
+            return s;
+        });
+    return text.substr(0, scan.stop);
+}
+
+DraftMembers draft_members(std::string_view source, const ClassBody& body, const DraftSynopsis& draft) {
+    // The class's member functions as one listing, a statement each, so that
+    // the synopsis check reads and pairs them as it does a synopsis.
+    std::string              listing;
+    std::vector<std::size_t> starts;
+    std::ranges::for_each(body.functions, [&](unsigned begin) {
+        starts.push_back(listing.size());
+        listing += member_declaration(source, begin, body.end);
+        listing += ";\n";
+    });
+    DraftMembers members{synopsis_check::pair_members(draft.code, {listing, {}}),
+                         std::vector<std::optional<std::size_t>>(body.functions.size()),
+                         std::vector<std::string>(body.functions.size())};
+    const auto   function_of = [&](const synopsis_check::Member& declared) {
+        return static_cast<std::size_t>(std::ranges::upper_bound(starts, declared.begin) - starts.begin()) - 1;
+    };
+    std::ranges::for_each(members.paired.declared, [&](const synopsis_check::Member& declared) {
+        members.shown[function_of(declared)] = declared.shown;
+    });
+    std::ranges::for_each(members.paired.pairs, [&](const auto& pair) {
+        members.draft_of[function_of(members.paired.declared[pair.second])] = pair.first;
+    });
+    return members;
+}
 
 Rewrite
 head_groups(std::string_view source, const std::vector<ClassBody>& classes, const std::vector<DraftSynopsis>& drafts) {
