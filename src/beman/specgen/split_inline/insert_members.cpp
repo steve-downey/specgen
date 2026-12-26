@@ -4,6 +4,7 @@
 #include <beman/specgen/split_inline/insert_members.hpp>
 
 #include <beman/specgen/ir.hpp>
+#include <beman/specgen/split_inline/draft_marks.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/group_headings.hpp>
 #include <beman/specgen/split_inline/group_order.hpp>
@@ -47,10 +48,20 @@ constexpr std::array kPlain{
     ir::SpanKind::Keyword,
 };
 
-bool is_cxx(const ir::CodeText& synopsis, const Member& member) {
-    return std::ranges::none_of(synopsis.spans, [&](const ir::Span& span) {
-        return span.begin < member.end && span.end > member.begin && !std::ranges::contains(kPlain, span.kind);
+// What in a declaration of the draft's is not C++, as the report says it;
+// nothing when it is all C++ as written.
+std::optional<std::string> not_cxx(const ir::CodeText& synopsis, const Member& member) {
+    const auto span = std::ranges::find_if(synopsis.spans, [&](const ir::Span& s) {
+        return s.begin < member.end && s.end > member.begin && !std::ranges::contains(kPlain, s.kind);
     });
+    if (span == synopsis.spans.end())
+        return std::nullopt;
+    const std::string_view text = std::string_view(synopsis.text).substr(span->begin, span->end - span->begin);
+    if (span->kind == ir::SpanKind::ExposId)
+        return std::format("names the exposition-only `{}`", text);
+    if (span->kind == ir::SpanKind::SeeBelow || span->kind == ir::SpanKind::ImplDefined)
+        return std::format("holds `{}`", text);
+    return std::format("holds the placeholder `{}`", text);
 }
 
 // The body of the class `name` in the draft's synopsis: just past its
@@ -106,7 +117,8 @@ class Inserter {
         const Braces           braces = class_braces(text, body.name);
         if (braces.close == std::string_view::npos)
             return;
-        const DraftMembers members = draft_members(source_, body, *draft);
+        const DraftMembers             members   = draft_members(source_, body, *draft);
+        const std::vector<std::size_t> described = described_members(*draft);
         // The class's member for each of the draft's, where it has one.
         std::vector<std::optional<std::size_t>> has(members.paired.synopsis.size());
         std::ranges::for_each(std::views::iota(std::size_t{0}, members.draft_of.size()), [&](std::size_t function) {
@@ -141,10 +153,19 @@ class Inserter {
                 return;
             }
             const Member& member = members.paired.synopsis[k];
-            if (!is_cxx(draft->code, member)) {
-                refuse(body, member, "is not written in C++ in the draft, so it is not inserted");
+            if (const auto what = not_cxx(draft->code, member)) {
+                refuse(body, member, std::format("{} in the draft, so it is not inserted", *what));
                 return;
             }
+            // A defaulted or deleted member the draft describes is written
+            // with its marker, as the marking pass would write it next time.
+            const auto declared = [&](std::string_view indent) {
+                const bool marked = is_defaulted_or_deleted(member.shown) && std::ranges::contains(described, k);
+                return std::format("{}{}{};\n",
+                                   marked ? std::format("{}//! \\asdraft\n", indent) : std::string(),
+                                   indent,
+                                   member.shown);
+            };
             // The first member the class has of this one's group, after it.
             const auto later = std::ranges::find_if(theirs | std::views::drop(place + 1), [&](std::size_t next) {
                 return has[next].has_value() && same_group(group_of(next), group);
@@ -154,18 +175,17 @@ class Inserter {
                 std::ranges::none_of(std::ranges::subrange(theirs.begin() + place + 1, later),
                                      [&](std::size_t between) { return has[between].has_value(); });
             if (after && same_group(after->group, group)) {
-                write(after->at, std::format("{}{};\n", after->indent, member.shown));
+                write(after->at, declared(after->indent));
             } else if (own_group_later) {
                 const unsigned begin = body.functions[*has[*later]];
-                write(member_block_begin(source_, begin, body.begin),
-                      std::format("{}{};\n", indent_of(begin), member.shown));
+                write(member_block_begin(source_, begin, body.begin), declared(indent_of(begin)));
             } else if (after && group && later == theirs.end()) {
                 write(after->at,
-                      std::format("\n{0}// \\ref{{{1}}}, {2}\n{0}{3};\n",
+                      std::format("\n{}// \\ref{{{}}}, {}\n{}",
                                   after->indent,
                                   group->stable,
                                   group->title,
-                                  member.shown));
+                                  declared(after->indent)));
                 after->group = group;
             } else {
                 refuse(body, member, "has no member of its group in the class to be placed by, so it is not inserted");

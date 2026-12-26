@@ -10,8 +10,10 @@
 // member the draft describes takes the draft's description with `\asdraft`,
 // which is written on its definition outside the class, directly above it,
 // when it has no docblock: one that is there is never rewritten. A member
-// with no definition outside the class is reported, and nothing is written
-// inside the class.
+// that is defaulted or deleted in the class can have no such definition, and
+// takes the marker on its declaration there (ruling of 2026-12-26). Any
+// other member with no definition outside the class is reported, and nothing
+// else is written inside the class.
 //
 // Text over a description of where things are, as group_order is.
 
@@ -23,10 +25,19 @@
 #include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 
+#include <cstddef>
 #include <string_view>
 #include <vector>
 
 namespace beman::specgen::split_inline {
+
+// Which of the declarations of the draft's synopsis an item describes, as
+// indices into `synopsis_check::pair_members(draft.code, ...).synopsis`.
+std::vector<std::size_t> described_members(const DraftSynopsis& draft);
+
+// Whether a member's declaration, as `member_declaration` gives it or as the
+// draft shows it, is defaulted or deleted.
+bool is_defaulted_or_deleted(std::string_view declaration);
 
 // The edits that write the markers in `source`, one report
 // (`Rewrite::refusals`) for each described member with no definition to

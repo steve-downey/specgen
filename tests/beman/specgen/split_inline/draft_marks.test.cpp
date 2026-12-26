@@ -111,25 +111,36 @@ TEST_CASE("draft_marks - a described member's definition is marked, and a docblo
     CHECK(split_inline::mark_as_draft(marked, {body_of(marked)}, again, {kDraft}).moved == 0);
 }
 
-TEST_CASE("draft_marks - why a described member has no definition to mark") {
-    constexpr std::string_view source = "class c {\n"
-                                        "    c() = default;\n"
-                                        "    explicit c(int) {}\n"
-                                        "    bool has_value() const;\n"
-                                        "};\n";
-    split_inline::ClassBody    body;
-    body.name                        = "c";
-    body.begin                       = at(source, "{") + 1;
-    body.end                         = at(source, "};");
-    body.functions                   = {at(source, "c() ="), at(source, "explicit"), at(source, "bool")};
-    const split_inline::Rewrite plan = split_inline::mark_as_draft(source, {body}, {}, {kDraft});
-    CHECK(plan.edits.empty());
-    REQUIRE(plan.refusals.size() == 3);
-    CHECK(plan.refusals[0].reason == "`c() = default` is described in the draft, and is defaulted or deleted in the "
-                                     "class, so it has no definition to write `\\asdraft` on");
-    CHECK(plan.refusals[1].reason == "`explicit c(int)` is described in the draft, and is defined in the class; "
+TEST_CASE("draft_marks - a defaulted member is marked in the class, and the others say why they are not") {
+    constexpr std::string_view source  = "class c {\n"
+                                         "    c() = default;\n"
+                                         "    explicit c(int) {}\n"
+                                         "    bool has_value() const;\n"
+                                         "};\n";
+    const auto                 body_in = [](std::string_view text) {
+        split_inline::ClassBody body;
+        body.name      = "c";
+        body.begin     = at(text, "{") + 1;
+        body.end       = at(text, "};");
+        body.functions = {at(text, "c() ="), at(text, "explicit"), at(text, "bool")};
+        return body;
+    };
+    const split_inline::Rewrite plan = split_inline::mark_as_draft(source, {body_in(source)}, {}, {kDraft});
+    CHECK(plan.moved == 1);
+    const std::string marked = split_inline::apply_edits(source, plan.edits);
+    CHECK(marked == "class c {\n"
+                    "    //! \\asdraft\n"
+                    "    c() = default;\n"
+                    "    explicit c(int) {}\n"
+                    "    bool has_value() const;\n"
+                    "};\n");
+    REQUIRE(plan.refusals.size() == 2);
+    CHECK(plan.refusals[0].reason == "`explicit c(int)` is described in the draft, and is defined in the class; "
                                      "`specgen header split` moves the definition out, where `\\asdraft` goes");
-    CHECK(plan.refusals[2].line == 4);
+    CHECK(plan.refusals[1].line == 4);
+
+    // A fixed point: the marker is a docblock.
+    CHECK(split_inline::mark_as_draft(marked, {body_in(marked)}, {}, {kDraft}).moved == 0);
 }
 
 TEST_CASE("draft_marks - a draft with no items marks nothing") {

@@ -49,13 +49,9 @@ bool has_docblock(std::string_view above) {
 
 // Why a described member has no definition to mark, as the report says it.
 std::string_view why_unmarked(std::string_view source, unsigned begin, unsigned end) {
-    const std::string_view declaration = member_declaration(source, begin, end);
-    const std::size_t      after       = begin + declaration.size();
+    const std::size_t after = begin + member_declaration(source, begin, end).size();
     if (after < end && source[after] == '{')
         return "is defined in the class; `specgen header split` moves the definition out, where `\\asdraft` goes";
-    const std::string_view text = trimmed(declaration);
-    if (text.ends_with("default") || text.ends_with("delete"))
-        return "is defaulted or deleted in the class, so it has no definition to write `\\asdraft` on";
     return "has no definition in the header to write `\\asdraft` on";
 }
 
@@ -72,15 +68,7 @@ class Marker {
         if (draft == drafts_.end() || body.functions.empty() || draft->items.empty())
             return;
 
-        // Which of the draft's declarations of members an item describes.
-        const std::string items =
-            std::ranges::fold_left(draft->items, std::string(), [](std::string listing, const ir::CodeText& item) {
-                listing += item.text;
-                listing += trimmed(item.text).ends_with(';') ? "\n" : ";\n";
-                return listing;
-            });
-        const std::vector<std::size_t> described = synopsis_check::pair_members(draft->code, {items, {}}).pairs |
-                                                   std::views::keys | std::ranges::to<std::vector>();
+        const std::vector<std::size_t> described = described_members(*draft);
         const DraftMembers             members   = draft_members(source_, body, *draft);
 
         // The member a definition is of: the last one that begins at or
@@ -104,6 +92,19 @@ class Marker {
             const unsigned at         = body.functions[function];
             const auto     definition = std::ranges::find_if(
                 definitions_, [&](const MemberDefinition& d) { return member_of(d) == function; });
+            if (definition == definitions_.end() &&
+                is_defaulted_or_deleted(member_declaration(source_, at, body.end))) {
+                // It can have no definition outside the class: the marker
+                // goes on the declaration, the one thing written in a class.
+                const unsigned block = member_block_begin(source_, at, body.begin);
+                const unsigned start = line_start(source_, at);
+                if (!has_docblock(source_.substr(block, start - block))) {
+                    edits_.push_back(
+                        {start, start, std::format("{}//! \\asdraft\n", source_.substr(start, at - start))});
+                    ++moved_;
+                }
+                return;
+            }
             if (definition == definitions_.end()) {
                 refusals_.push_back({static_cast<unsigned>(std::ranges::count(source_.substr(0, at), '\n')) + 1,
                                      std::format("`{}` is described in the draft, and {}",
@@ -137,6 +138,22 @@ class Marker {
 };
 
 } // namespace
+
+std::vector<std::size_t> described_members(const DraftSynopsis& draft) {
+    const std::string items =
+        std::ranges::fold_left(draft.items, std::string(), [](std::string listing, const ir::CodeText& item) {
+            listing += item.text;
+            listing += trimmed(item.text).ends_with(';') ? "\n" : ";\n";
+            return listing;
+        });
+    return synopsis_check::pair_members(draft.code, {items, {}}).pairs | std::views::keys |
+           std::ranges::to<std::vector>();
+}
+
+bool is_defaulted_or_deleted(std::string_view declaration) {
+    const std::string_view text = trimmed(declaration);
+    return text.ends_with("default") || text.ends_with("delete");
+}
 
 Rewrite mark_as_draft(std::string_view                     source,
                       const std::vector<ClassBody>&        classes,

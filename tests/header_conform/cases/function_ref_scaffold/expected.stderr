@@ -10,5 +10,4 @@ specgen header conform: input.hpp: function_ref: `void reset() noexcept`: the he
 specgen header conform: input.hpp: function_ref_tag: the header defines this class, and the draft's subclauses have no synopsis of it
 specgen header conform: input.hpp:15: `template <class F> function_ref(F*) noexcept` is described in the draft, and has no definition in the header to write `\asdraft` on
 specgen header conform: input.hpp:17: `template <class F> function_ref(F&&) noexcept` is described in the draft, and has no definition in the header to write `\asdraft` on
-specgen header conform: input.hpp:22: `template <class T> function_ref& operator=(T) = delete` is described in the draft, and is defaulted or deleted in the class, so it has no definition to write `\asdraft` on
 specgen header conform: input.hpp:25: `R operator()(ArgTypes...) const` is described in the draft, and has no definition in the header to write `\asdraft` on
