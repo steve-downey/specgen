@@ -402,7 +402,7 @@ std::vector<Detached> verbatim_items(std::string_view                  source,
             }
             written.push_back({number,
                                listing,
-                               group ? group->stable : std::string(),
+                               group ? group->stable : draft->within,
                                std::format("{}: `{}` {}", body.name, member.shown, *what)});
         });
         std::ranges::transform(written, std::back_inserter(out), [&](const Written& item) {

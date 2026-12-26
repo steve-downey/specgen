@@ -169,6 +169,54 @@ Text.
     CHECK(other.stable_name == "demo.other");
 }
 
+TEST_CASE("draft_import - a specialization's constructor and destructor are of the class's name") {
+    // The draft indexes them by the specialization; the declarations a
+    // header makes are named by the class, and items pair by name.
+    constexpr std::string_view tex = R"(\rSec2[demo.void]{Specialization}
+
+\indexlibraryctor{demo<void>}%
+\begin{itemdecl}
+demo() noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\ensures
+Nothing.
+\end{itemdescr}
+
+\indexlibrarydtor{demo<void>}%
+\begin{itemdecl}
+~demo();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibrarymember{swap}{demo<void>}%
+\begin{itemdecl}
+void swap(demo&);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.void"}});
+    CHECK(r.diagnostics.empty());
+    const auto& section = only_section(r);
+    REQUIRE(section.children.size() == 3);
+    CHECK(item_at(section, 0).decl.index[0].name == "demo<void>");
+    CHECK(item_at(section, 0).decl.entities == std::vector<std::string>{"demo"});
+    CHECK(item_at(section, 1).decl.entities == std::vector<std::string>{"~demo"});
+    CHECK(item_at(section, 2).decl.entities == std::vector<std::string>{"swap"});
+}
+
 TEST_CASE("draft_import - a name the source lacks is an error and adds no node") {
     const auto r = import_sections("\\rSec2[a]{A}\n", Options{{"missing", "a"}});
     CHECK(has_diag(r, Severity::Error, "no subclause"));

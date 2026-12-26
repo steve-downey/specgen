@@ -532,8 +532,15 @@ Each is a PR that ends green. A command's first ship is a minor version.
    - **A deduction guide is paired as a member.** `template<class T> optional(T) -> optional<T>` is
      reported as differing in `constexpr`, `= default` and `= delete`. Done: the synopsis check pairs a
      guide with a guide alone, so the one the header lacks is reported as that.
-   - **`header new` over the whole of [expected]** writes nothing: `bad_expected_access<void>` is an
-     explicit specialization, and the primary template names it as its base. Open.
+   - **`header new` over the whole of [expected]** wrote nothing: `bad_expected_access<void>` is an
+     explicit specialization, and the primary template names it as its base. Done, and what stood behind
+     it: a class goes after the classes written here that it derives from, and a name with a
+     specialization is declared first; a class whose synopsis has no groups has the subclause it is in
+     as its one section, written once its stubs are out of the class; a section a definition is moved
+     into ends at the next class, so a class's stubs stay above the class after it; and the importer
+     names a specialization's constructor and destructor by the class (`\indexlibraryctor{expected<void>}`
+     is `expected`), as a header's declarations are named, so that they pair. The round trip of the
+     whole of [expected] then has no error, before `tidy` and after.
    - As designed: `split` and `tidy` refuse one definition of beman.optional's partial specialization and
      move the rest; `conform --insert` writes nothing into the corpus header, which declares its own
      stand-ins inside `std`; `expand` has nothing to expand in a header with no `\asdraft`.

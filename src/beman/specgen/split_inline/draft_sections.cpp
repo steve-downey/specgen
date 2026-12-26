@@ -67,8 +67,14 @@ class Sections {
     void write(const ClassBody& body) {
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { write(inner); });
         const DraftSynopsis* draft = draft_of(drafts_, source_, body);
+        // A class that has any of its sections is the author's to section.
+        // One whose synopsis has no groups has the one, in a subclause that
+        // other classes' sections are in too.
         if (draft == nullptr || draft->outline.empty() ||
-            std::ranges::any_of(draft->outline, [&](const DraftSection& s) { return has_section(source_, s.stable); }))
+            (draft->within.empty()
+                 ? std::ranges::any_of(draft->outline,
+                                       [&](const DraftSection& s) { return has_section(source_, s.stable); })
+                 : has_section(source_, draft->within)))
             return;
 
         // The class's definitions, as they stand, each with the group of
@@ -88,7 +94,7 @@ class Sections {
             const std::optional<std::size_t> of    = members.draft_of[*function];
             const auto                       group =
                 of ? draft_group_at(draft->code.text, members.paired.synopsis[*of].begin) : std::nullopt;
-            placed.push_back({block.begin, block.end, group ? group->stable : std::string()});
+            placed.push_back({block.begin, block.end, group ? group->stable : of ? draft->within : std::string()});
         });
         std::ranges::sort(placed, {}, &Placed::begin);
 

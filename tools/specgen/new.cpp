@@ -34,6 +34,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <ios>
 #include <iterator>
 #include <map>
@@ -273,16 +274,69 @@ int new_command(const std::vector<std::string>& argv) {
         Start       out;
         std::string shells;
         std::string named;
+        // A class as it is first written: its head without its base
+        // classes, as a declaration; the base classes; and what it is
+        // called, template arguments and all.
+        struct Written {
+            std::string text;
+            std::string declared;
+            std::string bases;
+            std::string name;
+            std::string called;
+        };
+        std::vector<Written> written;
         std::ranges::for_each(drafts, [&](const split_inline::DraftSynopsis& synopsis) {
             split_inline::Shell shell = split_inline::class_shell(synopsis);
             std::ranges::move(shell.reports, std::back_inserter(out.reports));
             if (shell.text.empty())
                 return;
-            shells += std::format("{}\n", shell.text);
+            const std::string_view head  = std::string_view(shell.text).substr(0, shell.text.find(" {\n"));
+            const std::size_t      colon = head.find(" : ");
+            const auto             tight = [](std::string_view s) {
+                return s | std::views::filter([](char c) { return c != ' '; }) | std::ranges::to<std::string>();
+            };
+            written.push_back({shell.text,
+                               std::format("{};\n", head.substr(0, colon)),
+                               colon == std::string_view::npos ? std::string() : tight(head.substr(colon + 3)),
+                               synopsis.name,
+                               synopsis.name + split_inline::class_arguments(shell.text, synopsis.name)});
             named += synopsis.code.text;
         });
-        if (shells.empty())
+        if (written.empty())
             return out;
+        // A class goes after the classes written here that it derives from:
+        // the draft has `bad_expected_access<E>` before the
+        // `bad_expected_access<void>` it is derived from. And a name with a
+        // specialization is declared before any class, the template first.
+        const auto derives = [&](const Written& one, const Written& from) {
+            const std::size_t at = one.bases.find(from.called);
+            return &one != &from && at != std::string::npos &&
+                   (from.called != from.name || !one.bases.substr(at + from.called.size()).starts_with('<'));
+        };
+        std::vector<const Written*> ordered;
+        const auto                  place = [&](this const auto& self, const Written& one) -> void {
+            if (std::ranges::contains(ordered, &one))
+                return;
+            ordered.push_back(&one);
+            std::ranges::for_each(written, [&](const Written& from) {
+                if (derives(one, from))
+                    self(from);
+            });
+            std::ranges::rotate(std::ranges::find(ordered, &one), std::ranges::find(ordered, &one) + 1, ordered.end());
+        };
+        std::ranges::for_each(written, place);
+        const auto specialized = [&](const Written& one) {
+            return std::ranges::any_of(
+                written, [&](const Written& other) { return other.name == one.name && other.called != other.name; });
+        };
+        const auto  is_template = [](const Written& one) { return one.called == one.name; };
+        std::string declarations;
+        std::ranges::for_each(written | std::views::filter(specialized) | std::views::filter(is_template),
+                              [&](const Written& one) { declarations += one.declared; });
+        std::ranges::for_each(written | std::views::filter(std::not_fn(is_template)),
+                              [&](const Written& one) { declarations += one.declared; });
+        shells = declarations.empty() ? std::string() : declarations + "\n";
+        std::ranges::for_each(ordered, [&](const Written* one) { shells += std::format("{}\n", one->text); });
         if (!guard.empty())
             out.text += std::format("#ifndef {0}\n#define {0}\n\n", guard);
         std::vector<std::string> trial = split_inline::headers_naming(named);

@@ -43,6 +43,24 @@ header_new_add_case(
     SLICES "${slices}/expected.unexpected.slice"
     NAMESPACE beman::expected
 )
+# A class template and the explicit specialization it is derived from, which
+# the draft has after it: both declared first, the specialization defined
+# first, and each, having no groups, with its one section over its stubs.
+header_new_add_case(
+    bad_expected_access
+    SECTIONS expected.bad expected.bad.void
+    SLICES "${slices}/expected.bad.slice"
+    NAMESPACE beman::expected
+    STATUS 0
+)
+# The same after a class with groups: that class's stubs stay in its own
+# sections, above the class that follows them.
+header_new_add_case(
+    unexpected_and_bad
+    SECTIONS expected.unexpected expected.bad expected.bad.void
+    SLICES "${slices}/expected.unexpected.slice" "${slices}/expected.bad.slice"
+    NAMESPACE beman::expected
+)
 # A class whose head is not C++ (`cv`, `noex`): reported, and nothing written.
 header_new_add_case(
     function_ref

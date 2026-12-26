@@ -465,6 +465,14 @@ headers. The class's alias declarations are written too. `generate
 --inherit-draft` on the result gives the draft's wording for the members it
 describes.
 
+The classes are in the draft's order, but for one that derives from another
+written here, which goes after it: the draft has `bad_expected_access<E>`
+before the `bad_expected_access<void>` it is derived from. Where a name has a
+specialization among them, the template and its specializations are declared
+before any class. A class whose synopsis has no groups has one section, the
+subclause the synopsis is in, and its definitions are under that; `header
+conform` writes that section too.
+
 The draft writes its synopses inside `std`, and so names the rest of the
 library bare. Each such name is written `std::`, by Clang's lookup and not
 from a list, and the standard headers that declare the names used are

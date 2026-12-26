@@ -1024,7 +1024,7 @@ class Planner {
                           const clang::DeclContext* scope,
                           unsigned                  scope_end,
                           const std::vector<Moved>& moved) {
-        const std::vector<Section> sections = sections_after(class_end, scope_end);
+        const std::vector<Section> sections = sections_after(class_end, scope_end, scope);
         const unsigned  new_sections_at     = sections.empty() ? class_end : src_.line_start(sections.back().end);
         const PointKind new_sections_kind   = sections.empty() ? PointKind::AfterClass : PointKind::AtLineStart;
         const int       depth               = sections.empty() ? options_.section_depth : common_depth(sections);
@@ -1137,8 +1137,11 @@ class Planner {
 
     // The `\rSec` sections between `class_end` and `scope_end`, with each
     // one's end: the start of the next header's line of its own depth or
-    // shallower, else the line of the scope's closing brace.
-    std::vector<Section> sections_after(unsigned class_end, unsigned scope_end) const {
+    // shallower, else the line of the scope's closing brace; and no later
+    // than the next class `scope` defines after the header, whose own
+    // definitions are not of this section.
+    std::vector<Section>
+    sections_after(unsigned class_end, unsigned scope_end, const clang::DeclContext* scope = nullptr) const {
         std::vector<Section> sections;
         const auto*          comments = ctx_.Comments.getCommentsInFile(src_.main());
         if (comments == nullptr)
@@ -1149,10 +1152,43 @@ class Planner {
             if (const auto header = grammar::parse_rsec(std::string_view(raw).substr(0, raw.find('\n'))))
                 sections.push_back({header->value.depth, header->value.stable, entry.first, scope_end});
         });
+        // Where each class defined in `scope` begins: the line of its
+        // template head, or of the comment on it.
+        std::vector<unsigned> classes;
+        const auto            note = [&](const clang::Decl* decl) {
+            const auto* tmpl = llvm::dyn_cast<clang::ClassTemplateDecl>(decl);
+            const auto* record =
+                tmpl != nullptr ? tmpl->getTemplatedDecl() : llvm::dyn_cast<clang::CXXRecordDecl>(decl);
+            if (record == nullptr || !record->isThisDeclarationADefinition() || !src_.in_main(decl->getLocation()))
+                return;
+            // From the line of its name, up over the lines of its template
+            // head: an explicit specialization's own range does not begin
+            // at its `template <>`.
+            const auto head = [&](this const auto& self, unsigned at) -> unsigned {
+                const unsigned        above = at == 0 ? 0 : src_.line_start(at - 1);
+                const llvm::StringRef line  = src_.buffer().substr(above, at - above).ltrim();
+                return at != 0 && (line.starts_with("template") || line.starts_with("requires")) ? self(above) : at;
+            };
+            // A section's header directly above the class is no comment on it.
+            const auto is_header = [&](const clang::RawComment* rc) {
+                const std::string raw = rc->getRawText(src_.sm()).str();
+                return grammar::parse_rsec(std::string_view(raw).substr(0, raw.find('\n'))).has_value();
+            };
+            unsigned begin = head(src_.line_start(src_.offset(record->getLocation())));
+            if (const clang::RawComment* rc = frontend::attached_raw_comment(decl);
+                rc != nullptr && src_.in_main(rc->getBeginLoc()) && src_.offset(rc->getBeginLoc()) < begin &&
+                !is_header(rc))
+                begin = src_.line_start(src_.offset(rc->getBeginLoc()));
+            classes.push_back(begin);
+        };
+        if (scope != nullptr)
+            std::ranges::for_each(scope->decls(), note);
         const auto close = [&](Section& s) {
             const auto next = std::ranges::find_if(
                 sections, [&](const Section& t) { return t.header > s.header && t.depth <= s.depth; });
             s.end = src_.line_start(next == sections.end() ? scope_end : next->header);
+            s.end = std::ranges::fold_left(
+                classes, s.end, [&](unsigned end, unsigned at) { return at > s.header ? std::min(end, at) : end; });
         };
         std::ranges::for_each(sections, close);
         return sections;
