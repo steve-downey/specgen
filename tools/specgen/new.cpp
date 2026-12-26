@@ -141,7 +141,8 @@ std::string usage_text() {
                        "library bare. Each such name is written `std::` here, by Clang's lookup, and\n"
                        "the standard headers that declare the names used are included. A name of\n"
                        "the standard header of a class written here is the author's to declare:\n"
-                       "it is left without `std::`, and reported.\n"
+                       "it is left without `std::`, and reported. The library's tags (`nullopt`)\n"
+                       "stay the library's.\n"
                        "\n"
                        "Nothing is written unless the result parses.\n"
                        "\n"
@@ -380,9 +381,13 @@ int new_command(const std::vector<std::string>& argv) {
     // header, and what else that header declares is the author's to declare:
     // it is left as the draft names it. The header is checked with all of
     // it qualified, as it does not parse without.
-    std::vector<std::string> own;
+    std::vector<std::string>           own;
+    std::map<std::string, std::string> written; // a standard header, and a class of it written here
     std::ranges::for_each(drafts, [&](const split_inline::DraftSynopsis& synopsis) {
-        std::ranges::move(split_inline::headers_naming(synopsis.name), std::back_inserter(own));
+        std::ranges::for_each(split_inline::headers_naming(synopsis.name), [&](const std::string& header) {
+            own.push_back(header);
+            written.try_emplace(header, synopsis.name);
+        });
     });
     const split_inline::Qualified every = split_inline::qualify_std(*whole.ast);
     const split_inline::Qualified names = split_inline::qualify_std(*whole.ast, own);
@@ -394,12 +399,14 @@ int new_command(const std::vector<std::string>& argv) {
                      name);
         ++found;
     });
-    std::ranges::for_each(names.bare, [&](const std::string& name) {
+    std::ranges::for_each(names.bare, [&](const split_inline::Bare& name) {
         std::println(stderr,
-                     "{}: `{}` is declared by the standard header of a class written here, and is not written "
-                     "here, so it is left without `std::`; the header does not parse until it is declared",
+                     "{}: `{}` is declared by {}, which this header writes `{}` of, and is not written here, so "
+                     "it is left without `std::`; the header does not parse until it is declared",
                      kProgram,
-                     name);
+                     name.name,
+                     name.header,
+                     written[name.header]);
         ++found;
     });
     // All of it is this command's, so all of it takes the style found above

@@ -471,13 +471,15 @@ class unexpected {
 
 A class of the library's written here stands in place of its standard header,
 so what else that header declares is the author's to declare and not the
-library's: a skeleton of `expected` alone leaves `unexpected` and `unexpect_t`
-as the draft names them, does not include `<expected>`, and says so. It does
-not compile until they are declared; giving `--section expected.unexpected`
-as well writes that class with it.
+library's: a skeleton of `expected` alone leaves `unexpected` as the draft
+names it, and says so. It does not compile until `unexpected` is declared;
+giving `--section expected.unexpected` as well writes that class with it. The
+library's tags are the exception, a class with nothing in it or an object of
+one: `nullopt_t`, `nullopt` and `unexpect` are written `std::`, as the header's
+class is called with the library's.
 
 ```text
-specgen header new: `std::unexpected` is declared by the standard header of a class written here, and is not written here, so it is left without `std::`; the header does not parse until it is declared
+specgen header new: `unexpected` is declared by <expected>, which this header writes `expected` of, and is not written here, so it is left without `std::`; the header does not parse until it is declared
 ```
 
 What the draft does not write in C++ is not written as C++. A member with

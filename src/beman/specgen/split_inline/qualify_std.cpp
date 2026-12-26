@@ -10,6 +10,7 @@
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
+#include <clang/AST/DeclTemplate.h>
 #include <clang/AST/Expr.h>
 #include <clang/AST/ExprCXX.h>
 #include <clang/AST/NestedNameSpecifierBase.h>
@@ -18,6 +19,7 @@
 #include <clang/AST/TypeLoc.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
+#include <llvm/Support/Casting.h>
 #include <clang/Frontend/ASTUnit.h>
 #include <clang/Tooling/Inclusions/StandardLibrary.h>
 
@@ -51,6 +53,17 @@ clang::NamespaceAndPrefix outermost(clang::NamespaceAndPrefix parts) {
     return parts;
 }
 
+// Whether `decl` is a tag of the library's: a class that is no template
+// and holds nothing, or an object of one.
+bool is_tag(const clang::NamedDecl* decl) {
+    if (const auto* object = clang::dyn_cast<clang::VarDecl>(decl))
+        return is_tag(object->getType()->getAsCXXRecordDecl());
+    const auto* record = clang::dyn_cast_or_null<clang::CXXRecordDecl>(decl);
+    return record != nullptr && record->hasDefinition() && record->getDescribedClassTemplate() == nullptr &&
+           !clang::isa<clang::ClassTemplateSpecializationDecl>(record) && record->isEmpty() &&
+           record->getNumBases() == 0;
+}
+
 class StdNames : public clang::RecursiveASTVisitor<StdNames> {
   public:
     StdNames(const clang::ASTContext& ctx, const std::vector<std::string>& own)
@@ -59,7 +72,7 @@ class StdNames : public clang::RecursiveASTVisitor<StdNames> {
     std::set<unsigned>    at;
     std::set<std::string> headers;
     std::set<std::string> unknown;
-    std::set<std::string> bare;
+    std::set<Bare>        bare;
 
     bool VisitTypedefTypeLoc(clang::TypedefTypeLoc tl) {
         return note(tl.getDecl(), tl.getQualifierLoc(), tl.getNameLoc());
@@ -96,8 +109,8 @@ class StdNames : public clang::RecursiveASTVisitor<StdNames> {
             return true;
         if (const auto symbol = recognizer_(decl)) {
             if (const auto header = symbol->header()) {
-                if (std::ranges::contains(own_, header->name())) {
-                    bare.insert(decl->getQualifiedNameAsString());
+                if (std::ranges::contains(own_, header->name()) && !is_tag(decl)) {
+                    bare.insert({decl->getNameAsString(), header->name().str()});
                     return true;
                 }
                 headers.insert(header->name().str());

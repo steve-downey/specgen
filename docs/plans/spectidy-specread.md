@@ -323,8 +323,16 @@ importer's stand-in for it, in this command's reports and `conform`'s (recommend
 against the recommendation, which was to keep `std::` and report). Which names those are is read as: the
 names of the standard header of a class written here, since a header that writes `expected` is written
 in place of `<expected>`. That header is not included, each such name is reported, and the header is
-checked with all of it qualified, as it does not parse otherwise. It leaves `nullopt_t` bare in a
-skeleton of `optional`, which is `<optional>`'s too. **Next:** the acid test.
+checked with all of it qualified, as it does not parse otherwise. **Next:** the acid test.
+
+Rulings, 2026-12-26, third round. **Which names are left bare:** those of the same standard header, but
+not the library's tags, an empty class that is no template or an object of one (`nullopt_t`, `nullopt`,
+`unexpect_t`, `unexpect`), which stay `std::` so that the header's class is called with the library's
+(decided over leaving every name of the header bare, and over only classes that have a synopsis). **The
+report of one:** names the header and the class written of it (recommended and decided). **A skeleton
+that does not compile for them:** written, with status 1 (recommended and decided). **The acid test's
+headers:** the corpus's `optional`, beman.optional, and a round trip of `header new`; not `expected`,
+which is unfinished.
 
 ### 6. `specgen header expand`
 

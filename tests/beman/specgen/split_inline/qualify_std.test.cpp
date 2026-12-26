@@ -150,12 +150,15 @@ TEST_CASE("headers_naming - the headers of every name a text spells, more than i
 TEST_CASE("qualify_std - a name of a header the classes written stand in place of is left as it is written") {
     constexpr std::string_view                   source = R"(namespace std {
 struct in_place_t {};
+struct unexpect_t { explicit unexpect_t() = default; };
+inline constexpr unexpect_t unexpect{};
 template <class E> class unexpected {};
 }
 namespace n { using namespace std;
 template <class T, class E>
 struct expected {
     expected(in_place_t, const unexpected<E>&);
+    expected(unexpect_t, const unexpect_t& = unexpect);
 };
 }
 )";
@@ -165,6 +168,9 @@ struct expected {
     REQUIRE_FALSE(parsed.had_error);
     const split_inline::Qualified found = split_inline::qualify_std(*parsed.ast, {"<expected>"});
     CHECK(split_inline::apply_edits(source, found.edits).contains("expected(std::in_place_t, const unexpected<E>&);"));
-    CHECK(found.headers == std::vector<std::string>{"<utility>"});
-    CHECK(found.bare == std::vector<std::string>{"std::unexpected"});
+    // A tag stays the library's, and so does its header.
+    CHECK(split_inline::apply_edits(source, found.edits)
+              .contains("expected(std::unexpect_t, const std::unexpect_t& = std::unexpect);"));
+    CHECK(found.headers == std::vector<std::string>{"<expected>", "<utility>"});
+    CHECK(found.bare == std::vector<split_inline::Bare>{{"unexpected", "<expected>"}});
 }
