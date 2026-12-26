@@ -54,6 +54,10 @@ generate` renders the same wording from either form.
 release, with no shim that dispatches on the name it was invoked by: both call
 `split_inline::run_command`.
 
+2026-12-26: the executable is removed with the release that first ships
+`specgen header`, and not one release later (the fourth round of rulings in
+that plan). `specgen header split` is the one way to run it.
+
 What the original ruling protected still holds, as three rules about the
 `header` group. Only a `header` command writes a header. A `header` command
 builds no IR from markup and renders nothing, so the converter's reading of a

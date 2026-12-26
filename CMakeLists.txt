@@ -318,7 +318,6 @@ add_subdirectory(vendor/algorithms-check)
 
 if(BEMAN_SPECGEN_BUILD_TOOLS)
     add_subdirectory(tools/specgen)
-    add_subdirectory(tools/split_inline)
     add_subdirectory(tools/docblock_census)
 endif()
 

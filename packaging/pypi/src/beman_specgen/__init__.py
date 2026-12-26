@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-"""The `specgen` and `split_inline` commands, installed from the beman-specgen wheel.
+"""The `specgen` command, installed from the beman-specgen wheel.
 
 The wheel carries the native executables under data/bin and Clang's builtin
 headers under data/lib/clang, the layout both expect beside themselves. This
@@ -26,8 +26,3 @@ def run(name: str) -> None:
 def main() -> None:
     """The `specgen` command."""
     run("specgen")
-
-
-def split_inline() -> None:
-    """The `split_inline` command: in-class definitions to out-of-line form."""
-    run("split_inline")

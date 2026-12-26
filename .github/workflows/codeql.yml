@@ -162,7 +162,7 @@ jobs:
           -DClang_DIR=/opt/llvm23/lib/cmake/clang
 
       - name: Build the released programs
-        run: cmake --build --preset gcc-release --target specgen split_inline
+        run: cmake --build --preset gcc-release --target specgen
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@8aad20d150bbac5944a9f9d289da16a4b0d87c1e # v4.36.2

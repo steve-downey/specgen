@@ -45,12 +45,11 @@ Gotchas that bite:
   generate-mode golden's `.singlepass` sibling says so.
 - `generate` reports docblock findings on stderr and still produces output on an
   Error, then exits 1 (issue #350); read stderr for what the finding was.
-- `specgen header split <header>` (plan `docs/plans/split-inline.md`; also
-  the `split_inline` executable for one more release, the same
-  `split_inline::run_command` under another name)
+- `specgen header split <header>` (plan `docs/plans/split-inline.md`;
+  `split_inline::run_command`, once the `split_inline` executable)
   moves in-class member definitions out of line, into the class's own namespace
   block; `--move-comments` carries `//!` docblocks along and places definitions
-  under their `\rSec` sections. Its cases are `ctest -R 'split_inline|header_split'`
+  under their `\rSec` sections. Its cases are `ctest -R header_split`
   (`tests/split_inline/cases/`); regenerate an `expected.hpp` by running the tool
   from the case directory, never by hand. `specgen header tidy` is `split`
   and then the class's `\ref` groups in the Standard's order

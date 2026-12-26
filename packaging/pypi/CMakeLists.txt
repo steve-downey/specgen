@@ -21,9 +21,7 @@ if(NOT IS_DIRECTORY "${BEMAN_SPECGEN_STAGE}/bin")
 endif()
 
 install(
-    PROGRAMS
-        "${BEMAN_SPECGEN_STAGE}/bin/specgen"
-        "${BEMAN_SPECGEN_STAGE}/bin/split_inline"
+    PROGRAMS "${BEMAN_SPECGEN_STAGE}/bin/specgen"
     DESTINATION beman_specgen/data/bin
 )
 install(DIRECTORY "${BEMAN_SPECGEN_STAGE}/lib" DESTINATION beman_specgen/data)

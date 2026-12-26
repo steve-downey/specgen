@@ -101,7 +101,6 @@ names: decompress it and run `llvm-symbolizer --obj=specgen.debug <offset>`.
 The report ends with a numbered *Stack dump* naming the declarations specgen
 was working on, outermost first, each with its line and column in the header;
 the last one is where to start cutting the header down to a reproduction.
-`split_inline` reports a crash the same way.
 
 ## Start with one header
 
@@ -236,10 +235,9 @@ classes with the same bases and the same data members in the same order, and
 the same functions with the same types.
 
 `header` is the group of commands that rewrite a header; no other command
-writes one, and none in the group reads markup into wording. The command was
-first released as a separate executable, `split_inline`, which is still
-installed beside `specgen` for one more release and runs the same code: only
-the name its diagnostics open with differs.
+writes one, and none in the group reads markup into wording. `header split`
+was first released as a separate executable, `split_inline`, which is no
+longer installed: `specgen header split` takes the same arguments.
 
 Compile arguments resolve exactly as `specgen generate`'s do: a `--` tail, a
 `--compile-commands` directory, or the database found above the header.
