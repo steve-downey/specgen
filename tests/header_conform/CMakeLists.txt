@@ -6,7 +6,7 @@
 # compared with, and the report, which is the command's standard error.
 
 # header_conform_add_case(<case> SECTIONS <stable-name>... SLICES <file>...
-#                         [STATUS <n>] [SCAFFOLD] [INSERT] [INPUT <path>])
+#                         [STATUS <n>] [SCAFFOLD] [INSERT] [REORDER] [INPUT <path>])
 #
 # Registers `header_conform.<case>`: `cases/<case>/input.hpp` against the
 # SECTIONS of the draft pieces SLICES, the report compared with
@@ -14,12 +14,13 @@
 # default: a case is ordinarily a header that does not conform yet. SCAFFOLD
 # runs the command with `-o -` and compares what it writes with
 # `cases/<case>/expected.hpp`, and requires a second run over that file to
-# write it again; INSERT is SCAFFOLD with `--insert`. INPUT is another case's
+# write it again; INSERT is SCAFFOLD with `--insert`, and REORDER with
+# `--reorder`. INPUT is another case's
 # header.
 function(header_conform_add_case case)
     cmake_parse_arguments(
         ARG
-        "SCAFFOLD;INSERT"
+        "SCAFFOLD;INSERT;REORDER"
         "STATUS;INPUT"
         "SECTIONS;SLICES"
         ${ARGN}
@@ -33,11 +34,14 @@ function(header_conform_add_case case)
         set(input "${ARG_INPUT}")
     endif()
     set(scaffold "")
-    if(ARG_SCAFFOLD OR ARG_INSERT)
+    if(ARG_SCAFFOLD OR ARG_INSERT OR ARG_REORDER)
         set(scaffold "-DEXPECTED_HEADER=${case_dir}/expected.hpp")
     endif()
     if(ARG_INSERT)
         list(APPEND scaffold "-DEXTRA_OPTIONS=--insert")
+    endif()
+    if(ARG_REORDER)
+        list(APPEND scaffold "-DEXTRA_OPTIONS=--reorder")
     endif()
     add_test(
         NAME header_conform.${case}
@@ -85,6 +89,15 @@ header_conform_add_case(
 header_conform_add_case(
     function_ref_insert
     INSERT
+    SECTIONS func.wrap.ref
+    SLICES "${slices}/func.wrap.ref.slice"
+)
+# `--reorder`: the class's members into the order of the draft's synopsis,
+# the heading of each group above its first; the header's own member with
+# the one above it.
+header_conform_add_case(
+    function_ref_reorder
+    REORDER
     SECTIONS func.wrap.ref
     SLICES "${slices}/func.wrap.ref.slice"
 )

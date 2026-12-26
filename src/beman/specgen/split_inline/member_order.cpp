@@ -1,0 +1,245 @@
+// src/beman/specgen/split_inline/member_order.cpp        -*-C++-*-
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+#include <beman/specgen/split_inline/member_order.hpp>
+
+#include <beman/specgen/split_inline/edits.hpp>
+#include <beman/specgen/split_inline/group_headings.hpp>
+#include <beman/specgen/split_inline/group_order.hpp>
+#include <beman/specgen/split_inline/rewrite.hpp>
+#include <beman/specgen/synopsis_order.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <format>
+#include <iterator>
+#include <optional>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace beman::specgen::split_inline {
+
+namespace {
+
+constexpr std::string_view kBlank = " \t\r\n";
+
+std::string_view trimmed(std::string_view s) {
+    const std::size_t first = s.find_first_not_of(kBlank);
+    if (first == std::string_view::npos)
+        return {};
+    return s.substr(first, s.find_last_not_of(kBlank) - first + 1);
+}
+
+bool is_access_specifier(std::string_view line) {
+    const std::string_view t = trimmed(line);
+    return t == "public:" || t == "protected:" || t == "private:";
+}
+
+// The stable name a `// \ref{stable}, title` heading line names, or nothing.
+std::optional<std::string_view> heading_of(std::string_view line) {
+    constexpr std::string_view kOpen = "// \\ref{";
+    const std::string_view     t     = trimmed(line);
+    const std::size_t          close = t.find('}');
+    if (!t.starts_with(kOpen) || close == std::string_view::npos)
+        return std::nullopt;
+    return t.substr(kOpen.size(), close - kOpen.size());
+}
+
+// `text` without the blank lines it ends with, and whether it had any.
+std::pair<std::string, bool> without_trailing_blank(std::string_view text) {
+    const std::size_t last = text.find_last_not_of(kBlank);
+    const std::size_t end  = last == std::string_view::npos ? 0 : text.find('\n', last);
+    if (end == std::string_view::npos)
+        return {std::string(text) + "\n", false};
+    return {std::string(text.substr(0, end + 1)), end + 1 < text.size()};
+}
+
+// A member the draft has, with what travels with it.
+struct Unit {
+    std::size_t draft = 0;      // its place in the draft's synopsis
+    std::string group;          // the subclause of its group there; empty in none
+    std::string text;           // its lines, without the blank ones that end them
+    bool        spaced = false; // a blank line stood after it
+};
+
+class Orderer {
+  public:
+    Orderer(std::string_view source, const std::vector<DraftSynopsis>& drafts) : source_(source), drafts_(drafts) {}
+
+    void order(const ClassBody& body) {
+        std::ranges::for_each(body.nested, [&](const ClassBody& inner) { order(inner); });
+        const auto draft = std::ranges::find(drafts_, body.name, &DraftSynopsis::name);
+        if (draft == drafts_.end())
+            return;
+        const DraftMembers members = draft_members(source_, body, *draft);
+        const auto         nested  = [&](unsigned at) {
+            return std::ranges::any_of(body.nested,
+                                       [&](const ClassBody& inner) { return at > inner.begin && at <= inner.end; });
+        };
+        // The lines of the body, and the runs of them between access
+        // specifiers; a line of a nested class ends none.
+        const std::size_t opened = source_.find('\n', body.begin);
+        const unsigned    first  = static_cast<unsigned>(opened == std::string_view::npos ? body.end : opened + 1);
+        const unsigned    last   = line_start(body.end);
+        if (first >= last)
+            return;
+        std::vector<unsigned> bounds{first};
+        std::ranges::for_each(std::views::iota(first, last), [&](unsigned at) {
+            if ((at == first || source_[at - 1] == '\n') && !nested(at) && is_access_specifier(line_at(at)))
+                bounds.push_back(at);
+        });
+        bounds.push_back(last);
+        std::ranges::for_each(bounds | std::views::adjacent<2>, [&](const auto& run) {
+            const auto [from, to] = run;
+            // A run after the first begins with its access specifier's line.
+            const unsigned begin = from == first ? from : std::min(to, next_line(from));
+            order_run(body, *draft, members, begin, to);
+        });
+    }
+
+    Rewrite result() && { return Rewrite{std::move(edits_), std::move(refusals_), moved_}; }
+
+  private:
+    void order_run(
+        const ClassBody& body, const DraftSynopsis& draft, const DraftMembers& members, unsigned begin, unsigned end) {
+        // The members of the run the draft has, each where its block begins.
+        struct Placed {
+            unsigned    at    = 0;
+            std::size_t draft = 0;
+        };
+        std::vector<Placed> placed;
+        std::ranges::for_each(std::views::iota(std::size_t{0}, body.functions.size()), [&](std::size_t function) {
+            const unsigned at = body.functions[function];
+            const auto&    of = members.draft_of[function];
+            if (of && at >= begin && at < end)
+                placed.push_back({member_block_begin(source_, at, begin), *of});
+        });
+        std::ranges::sort(placed, {}, &Placed::at);
+        if (placed.size() < 2 || std::ranges::is_sorted(placed, {}, &Placed::draft))
+            return;
+        // The headings of the run, taken out of the lines they stand in: each
+        // goes above the first member of its group. The one above the first
+        // member is of the run too.
+        std::vector<std::pair<std::string, std::string>> headings; // stable, line
+        unsigned                                         start = placed.front().at;
+        if (start > begin) {
+            const unsigned         above = line_start(start - 1);
+            const std::string_view line  = line_at(above);
+            if (const auto stable = heading_of(line)) {
+                headings.emplace_back(std::string(*stable), std::string(line.substr(0, line.find('\n'))));
+                start = above;
+            }
+        }
+        const auto among = [&](unsigned at) { return at >= start && at < end; };
+        if (std::ranges::any_of(body.fields, among)) {
+            refuse(body, "a data member stands among the members the draft orders");
+            return;
+        }
+        const std::string_view run = source_.substr(start, end - start);
+        if (std::ranges::any_of(run | std::views::split('\n'), [](auto&& part) {
+                return trimmed(std::string_view(part.begin(), part.end())).starts_with('#');
+            })) {
+            refuse(body, "a preprocessor directive stands among the members the draft orders");
+            return;
+        }
+
+        const auto group_of = [&](std::size_t k) {
+            const auto group = draft_group_at(draft.code.text, members.paired.synopsis[k].begin);
+            return group ? group->stable : std::string();
+        };
+        const auto lines_of = [&](unsigned from, unsigned to, bool keep_headings) {
+            std::string out;
+            std::ranges::for_each(source_.substr(from, to - from) | std::views::split('\n'), [&](auto&& part) {
+                const std::string_view line(part.begin(), part.end());
+                const auto             stable = heading_of(line);
+                if (stable && !keep_headings)
+                    headings.emplace_back(std::string(*stable), std::string(line));
+                else
+                    out += std::format("{}\n", line);
+            });
+            // The split gives one piece more than there are lines.
+            if (!out.empty())
+                out.pop_back();
+            return out;
+        };
+        std::vector<Unit> units;
+        std::ranges::for_each(std::views::iota(std::size_t{0}, placed.size()), [&](std::size_t i) {
+            const unsigned to   = i + 1 < placed.size() ? placed[i + 1].at : end;
+            auto [text, spaced] = without_trailing_blank(lines_of(placed[i].at, to, false));
+            units.push_back({placed[i].draft, group_of(placed[i].draft), std::move(text), spaced});
+        });
+        // What the run ended with stays its end.
+        const bool                     spaced_end = std::exchange(units.back().spaced, false);
+        const std::vector<std::size_t> before =
+            units | std::views::transform(&Unit::draft) | std::ranges::to<std::vector>();
+        std::ranges::stable_sort(units, {}, &Unit::draft);
+        moved_ +=
+            static_cast<unsigned>(std::ranges::count_if(std::views::iota(std::size_t{0}, units.size()),
+                                                        [&](std::size_t i) { return units[i].draft != before[i]; }));
+
+        // Above the first member: what stood there, its headings among it
+        // when their groups have no member here.
+        std::string out;
+        const auto  write_headings = [&](std::string_view group) {
+            std::ranges::for_each(headings, [&](const auto& heading) {
+                if (heading.first == group)
+                    out += std::format("{}\n", heading.second);
+            });
+        };
+        std::ranges::for_each(std::views::iota(std::size_t{0}, units.size()), [&](std::size_t i) {
+            const Unit& unit      = units[i];
+            const bool  new_group = i == 0 || units[i - 1].group != unit.group;
+            if (i > 0 && (new_group || units[i - 1].spaced))
+                out += "\n";
+            if (new_group)
+                write_headings(unit.group);
+            out += unit.text;
+        });
+        if (spaced_end)
+            out += "\n";
+        // A heading of a group with no member in the run stays above them all.
+        std::string orphans;
+        std::ranges::for_each(headings, [&](const auto& heading) {
+            if (!std::ranges::contains(units, heading.first, &Unit::group))
+                orphans += std::format("{}\n", heading.second);
+        });
+        edits_.push_back({start, end, orphans + out});
+    }
+
+    void refuse(const ClassBody& body, std::string_view reason) {
+        refusals_.push_back({body.line, std::format("{}: {}, so they are not reordered", body.name, reason)});
+    }
+
+    unsigned line_start(unsigned at) const {
+        const std::size_t before = at == 0 ? std::string_view::npos : source_.rfind('\n', at - 1);
+        return static_cast<unsigned>(before == std::string_view::npos ? 0 : before + 1);
+    }
+    unsigned next_line(unsigned at) const {
+        const std::size_t end = source_.find('\n', at);
+        return static_cast<unsigned>(end == std::string_view::npos ? source_.size() : end + 1);
+    }
+    std::string_view line_at(unsigned at) const { return source_.substr(at, next_line(at) - at); }
+
+    std::string_view                  source_;
+    const std::vector<DraftSynopsis>& drafts_;
+    std::vector<Edit>                 edits_;
+    std::vector<Refusal>              refusals_;
+    unsigned                          moved_ = 0;
+};
+
+} // namespace
+
+Rewrite order_members(std::string_view                  source,
+                      const std::vector<ClassBody>&     classes,
+                      const std::vector<DraftSynopsis>& drafts) {
+    Orderer orderer(source, drafts);
+    std::ranges::for_each(classes, [&](const ClassBody& body) { orderer.order(body); });
+    Rewrite plan = std::move(orderer).result();
+    std::ranges::sort(plan.edits, {}, &Edit::begin);
+    return plan;
+}
+
+} // namespace beman::specgen::split_inline

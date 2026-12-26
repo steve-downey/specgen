@@ -15,6 +15,7 @@ foreach(
     group_headings
     group_order
     insert_members
+    member_order
     rewrite
     section_order
     shape
