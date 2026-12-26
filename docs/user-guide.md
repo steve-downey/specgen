@@ -331,7 +331,9 @@ subclause the synopsis's groups name and for each subclause that encloses one,
 at the draft's depths. A group's header goes above the first of the class's
 definitions of its members; a group the class defines nothing of gets an empty
 section where the group before it ends; a class with no definition outside it
-gets them all after its closing brace. A class that already has a header for
+gets them all after its closing brace. A subclause that encloses the
+subclauses of several classes of the header is headed once, above the first of
+them. A class that already has a header for
 any of those subclauses is left alone, and one whose definitions of a group are
 not together is reported and gets none.
 

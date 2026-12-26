@@ -573,6 +573,10 @@ Each is a PR that ends green. A command's first ship is a minor version.
      names a specialization's constructor and destructor by the class (`\indexlibraryctor{expected<void>}`
      is `expected`), as a header's declarations are named, so that they pair. The round trip of the
      whole of [expected] then has no error, before `tidy` and after.
+   - Done, by the fourth round's ruling: a subclause that encloses several classes' subclauses is headed
+     once, above the first class's sections, and not before each (`\rSec1[expected]` stood four times in
+     the skeleton of [expected]). No stored case moved: none had two classes under a subclause it was
+     asked for whole, which a unit test now has.
    - As designed: `split` and `tidy` refuse one definition of beman.optional's partial specialization and
      move the rest; `conform --insert` writes nothing into the corpus header, which declares its own
      stand-ins inside `std`; `expand` has nothing to expand in a header with no `\asdraft`.
