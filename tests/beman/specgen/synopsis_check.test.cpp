@@ -294,3 +294,37 @@ TEST_CASE("synopsis_check - a conditional explicit is a specifier, and the name 
     CHECK(findings[0].declaration == "constexpr explicit(see-below) pair(const T1& x, const T2& y)");
     CHECK(findings[0].message == "the synopsis has `explicit` and the declaration does not");
 }
+
+TEST_CASE("synopsis_check - a deduction guide pairs with a deduction guide, never with a constructor") {
+    // The header has a defaulted constructor the draft does not, and no
+    // guide: the guide is not that constructor with other specifiers.
+    const auto findings = check::compare(code(R"(namespace std {
+  template<class T>
+  class optional {
+  public:
+    optional(const optional&);
+  };
+  template<class T>
+    optional(T) -> optional<T>;
+})"),
+                                         code(R"(namespace std {
+  template<class T>
+  class optional {
+  public:
+    optional(const optional&);
+    constexpr optional() = default;
+  };
+})"));
+    REQUIRE(findings.size() == 2);
+    CHECK(findings[0].declaration == "template<class T> optional(T) -> optional<T>");
+    CHECK(findings[0].message == "the synopsis declares this, and the code does not");
+    CHECK(findings[1].declaration == "constexpr optional() = default");
+    CHECK(findings[1].message == "the code declares this, and the synopsis does not");
+
+    // And a guide on both sides is a pair.
+    const char* both = R"(namespace std {
+  template<class T> class optional { public: optional(); };
+  template<class T> optional(T) -> optional<T>;
+})";
+    CHECK(check::compare(code(both), code(both)).empty());
+}

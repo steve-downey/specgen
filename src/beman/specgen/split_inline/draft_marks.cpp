@@ -65,8 +65,8 @@ class Marker {
 
     void mark(const ClassBody& body) {
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { mark(inner); });
-        const auto draft = std::ranges::find(drafts_, body.name, &DraftSynopsis::name);
-        if (draft == drafts_.end() || body.functions.empty() || draft->items.empty())
+        const DraftSynopsis* draft = draft_of(drafts_, source_, body);
+        if (draft == nullptr || body.functions.empty() || draft->items.empty())
             return;
 
         const std::vector<std::size_t> described = described_members(*draft);
@@ -175,8 +175,8 @@ class Joiner {
 
     void join(const ClassBody& body) {
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { join(inner); });
-        const auto draft = std::ranges::find(drafts_, body.name, &DraftSynopsis::name);
-        if (draft == drafts_.end() || body.functions.empty() || draft->items.empty())
+        const DraftSynopsis* draft = draft_of(drafts_, source_, body);
+        if (draft == nullptr || body.functions.empty() || draft->items.empty())
             return;
         const std::vector<std::pair<std::size_t, std::size_t>> describing = describing_items(*draft);
         const DraftMembers                                     members    = draft_members(source_, body, *draft);

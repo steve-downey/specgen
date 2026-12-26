@@ -53,9 +53,13 @@ struct Decl {
     bool              is_noexcept  = false;
     // A placeholder in the `noexcept` operand (the draft's `noexcept(noex)`):
     // the declaration stands for both, so it agrees with either and is not patched.
-    bool        noexcept_any   = false;
-    bool        is_default     = false;
-    bool        is_delete      = false;
+    bool noexcept_any = false;
+    bool is_default   = false;
+    bool is_delete    = false;
+    // A deduction guide: `optional(T) -> optional<T>`. It has the class's
+    // name as a constructor has, and is no member, so it is a guide's pair
+    // and never a constructor's.
+    bool        is_guide       = false;
     std::size_t noexcept_begin = 0; // `noexcept` and its parenthesised operand, when there is one
     std::size_t noexcept_end   = 0;
     std::size_t tail_insert    = 0; // where a `noexcept` would go
@@ -305,6 +309,10 @@ std::optional<Decl> read_decl(std::string_view                                  
         d.is_friend    = d.is_friend || word.word == "friend";
     }
 
+    // An arrow after the parameters with no `auto` before the name.
+    d.is_guide = w.substr(skip_space(w, d.params_end)).starts_with("->") &&
+                 std::ranges::none_of(d.prefix, [](const Decl::Word& word) { return word.word != "explicit"; });
+
     // The tail after the parameter list.
     d.tail_insert = end;
     // substrate generic algorithm: cursor scan: a word scan of the tail.
@@ -393,8 +401,9 @@ std::vector<Decl::Word>::const_iterator named(const std::vector<Decl::Word>& wor
 // The first of a pair is the synopsis's, and the second the declared one.
 diff::Matching pair_up(const std::vector<Decl>& synopsis, const std::vector<Decl>& declared) {
     return diff::best_first_matching(synopsis, declared, [](const Decl& s, const Decl& d) {
-        return s.name == d.name ? std::optional(diff::declaration_similarity({s.text, {}}, {d.text, {}}))
-                                : std::nullopt;
+        return s.name == d.name && s.is_guide == d.is_guide
+                   ? std::optional(diff::declaration_similarity({s.text, {}}, {d.text, {}}))
+                   : std::nullopt;
     });
 }
 

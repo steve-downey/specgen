@@ -129,8 +129,8 @@ class Inserter {
 
     void insert(const ClassBody& body) {
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { insert(inner); });
-        const auto draft = std::ranges::find(drafts_, body.name, &DraftSynopsis::name);
-        if (draft == drafts_.end() || body.functions.size() != body.function_ends.size())
+        const DraftSynopsis* draft = draft_of(drafts_, source_, body);
+        if (draft == nullptr || body.functions.size() != body.function_ends.size())
             return;
         const std::string_view text   = draft->code.text;
         const Braces           braces = class_braces(text, body.name);
@@ -369,8 +369,8 @@ std::vector<Detached> verbatim_items(std::string_view                  source,
     std::vector<Detached> out;
     const auto            of_class = [&](this const auto& self, const ClassBody& body) -> void {
         std::ranges::for_each(body.nested, self);
-        const auto draft = std::ranges::find(drafts, body.name, &DraftSynopsis::name);
-        if (draft == drafts.end())
+        const DraftSynopsis* draft = draft_of(drafts, source, body);
+        if (draft == nullptr)
             return;
         const std::string_view text   = draft->code.text;
         const Braces           braces = class_braces(text, body.name);

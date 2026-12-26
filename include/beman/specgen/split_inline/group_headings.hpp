@@ -73,6 +73,20 @@ inline std::size_t draft_item(const DraftSynopsis& draft, std::size_t declaratio
     return declaration < draft.item_of.size() ? draft.item_of[declaration] : declaration;
 }
 
+// The template arguments a class's head gives its name, without white space:
+// `<T&>` of `class optional<T&> {`, and nothing for a class that is no
+// specialization. `text` is searched for a definition of `name`, a head that
+// reaches a `{` and no `;`: the first one, or with `last` the last, which for
+// a text cut off just past a class's opening brace is that class's.
+std::string class_arguments(std::string_view text, std::string_view name, bool last = false);
+
+// The draft's synopsis of the class `body` is of in `source`: of the same
+// name and the same template arguments, so that a partial specialization
+// (`optional<T&>`) is not taken for the class template; nothing when the
+// draft's subclauses have none.
+const DraftSynopsis*
+draft_of(const std::vector<DraftSynopsis>& drafts, std::string_view source, const ClassBody& body);
+
 // A member function's declaration as it stands in `source`: from `begin` up
 // to its body, its member initializers' first brace or its semicolon,
 // whichever is first outside parentheses.

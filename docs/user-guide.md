@@ -282,7 +282,10 @@ specgen header conform function_ref.hpp --draft ~/draft/source --section func.wr
 
 Each class the header defines is set beside the draft's synopsis of the class
 of the same name, found anywhere in those subclauses, and their member
-declarations are paired by name and then by how alike they read. The report,
+declarations are paired by name and then by how alike they read. A partial
+specialization is the class of the same template arguments in its head, and
+is named with them: `optional<T&>` is not `optional`. A deduction guide pairs
+with a deduction guide, and never with a constructor. The report,
 on standard error, is one line for each declaration only one of them has and
 for each pair that differs in `constexpr`, `explicit`, `noexcept`, `static`,
 `friend`, `= default` or `= delete`; a `noexcept` whose operand is a

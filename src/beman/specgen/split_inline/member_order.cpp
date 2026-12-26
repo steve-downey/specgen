@@ -60,8 +60,8 @@ class Orderer {
 
     void order(const ClassBody& body) {
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { order(inner); });
-        const auto draft = std::ranges::find(drafts_, body.name, &DraftSynopsis::name);
-        if (draft == drafts_.end())
+        const DraftSynopsis* draft = draft_of(drafts_, source_, body);
+        if (draft == nullptr)
             return;
         const DraftMembers members = draft_members(source_, body, *draft);
         const auto         nested  = [&](unsigned at) {

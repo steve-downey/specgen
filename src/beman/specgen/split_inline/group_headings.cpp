@@ -11,6 +11,7 @@
 #include <beman/specgen/synopsis_order.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <format>
 #include <optional>
@@ -51,8 +52,8 @@ class Header {
 
     void head(const ClassBody& body) {
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { head(inner); });
-        const auto draft = std::ranges::find(drafts_, body.name, &DraftSynopsis::name);
-        if (draft == drafts_.end() || body.functions.empty())
+        const DraftSynopsis* draft = draft_of(drafts_, source_, body);
+        if (draft == nullptr || body.functions.empty())
             return;
 
         // The draft's group of each member function, by its place in the class.
@@ -150,6 +151,59 @@ std::optional<Group> draft_group_at(std::string_view synopsis, std::size_t at) {
                                           return heading;
                                       return ends_groups(line) ? std::nullopt : group;
                                   });
+}
+
+std::string class_arguments(std::string_view text, std::string_view name, bool last) {
+    const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
+    // The arguments of the head whose name begins at `at`, when it is the
+    // head of a definition.
+    const auto of_head = [&](std::size_t at) -> std::optional<std::string> {
+        const std::string_view before = text.substr(0, at);
+        const std::size_t      key    = before.find_last_not_of(" \t\n");
+        const bool        named = key != std::string_view::npos && (before.substr(0, key + 1).ends_with("class") ||
+                                                                    before.substr(0, key + 1).ends_with("struct"));
+        const std::size_t after = at + name.size();
+        if (!named || (at > 0 && word(text[at - 1])) || (after < text.size() && word(text[after])))
+            return std::nullopt;
+        const std::size_t stop = text.find_first_of("{;", after);
+        if (stop == std::string_view::npos || text[stop] == ';')
+            return std::nullopt;
+        const std::size_t open = text.find_first_not_of(" \t\n", after);
+        if (open == std::string_view::npos || text[open] != '<')
+            return std::string();
+        int               depth = 0;
+        const auto        rest  = std::views::iota(open, stop);
+        const auto        close = std::ranges::find_if(rest, [&](std::size_t i) {
+            depth += text[i] == '<' ? 1 : text[i] == '>' ? -1 : 0;
+            return depth == 0;
+        });
+        const std::size_t end   = close == rest.end() ? stop : *close + 1;
+        return text.substr(open, end - open) |
+               std::views::filter([](char c) { return c != ' ' && c != '\t' && c != '\n'; }) |
+               std::ranges::to<std::string>();
+    };
+    auto places = std::views::iota(std::size_t{0}, text.size()) |
+                  std::views::filter([&](std::size_t at) { return text.substr(at).starts_with(name); });
+    std::optional<std::string> found;
+    // `find_if` for the first, a fold for the last: the heads are few.
+    if (!last) {
+        const auto first = std::ranges::find_if(places, [&](std::size_t at) { return of_head(at).has_value(); });
+        return first == places.end() ? std::string() : *of_head(*first);
+    }
+    std::ranges::for_each(places, [&](std::size_t at) {
+        if (auto arguments = of_head(at))
+            found = std::move(arguments);
+    });
+    return found.value_or(std::string());
+}
+
+const DraftSynopsis*
+draft_of(const std::vector<DraftSynopsis>& drafts, std::string_view source, const ClassBody& body) {
+    const std::string arguments = class_arguments(source.substr(0, body.begin), body.name, /*last=*/true);
+    const auto        same      = std::ranges::find_if(drafts, [&](const DraftSynopsis& draft) {
+        return draft.name == body.name && class_arguments(draft.code.text, draft.name) == arguments;
+    });
+    return same == drafts.end() ? nullptr : &*same;
 }
 
 std::string_view member_declaration(std::string_view source, unsigned begin, unsigned end) {
