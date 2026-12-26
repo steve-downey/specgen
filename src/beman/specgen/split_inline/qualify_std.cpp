@@ -56,11 +56,11 @@ clang::NamespaceAndPrefix outermost(clang::NamespaceAndPrefix parts) {
 // Whether `decl` is a tag of the library's: a class that is no template
 // and holds nothing, or an object of one.
 bool is_tag(const clang::NamedDecl* decl) {
-    if (const auto* object = clang::dyn_cast<clang::VarDecl>(decl))
+    if (const auto* object = llvm::dyn_cast<clang::VarDecl>(decl))
         return is_tag(object->getType()->getAsCXXRecordDecl());
-    const auto* record = clang::dyn_cast_or_null<clang::CXXRecordDecl>(decl);
+    const auto* record = llvm::dyn_cast_or_null<clang::CXXRecordDecl>(decl);
     return record != nullptr && record->hasDefinition() && record->getDescribedClassTemplate() == nullptr &&
-           !clang::isa<clang::ClassTemplateSpecializationDecl>(record) && record->isEmpty() &&
+           !llvm::isa<clang::ClassTemplateSpecializationDecl>(record) && record->isEmpty() &&
            record->getNumBases() == 0;
 }
 
