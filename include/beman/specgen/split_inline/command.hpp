@@ -15,6 +15,7 @@
 #include <beman/specgen/frontend/compile_args.hpp>
 #include <beman/specgen/frontend/parse_header.hpp>
 
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,11 +38,22 @@ struct Invocation {
 // `text` parsed in the place of `header`, under the same options: from a
 // temporary file beside it, so that relative includes resolve as they did. No
 // AST when the file could not be written, which is said as `program`. What
-// every command that rewrites a header checks its result with.
+// every command that rewrites a header checks its result with. Clang's
+// diagnostics go to `diagnostics` when it is given.
 frontend::ParsedHeader parse_rewritten(std::string_view              program,
                                        const std::string&            header,
                                        const frontend::ParseOptions& options,
-                                       std::string_view              text);
+                                       std::string_view              text,
+                                       clang::DiagnosticConsumer*    diagnostics = nullptr);
+
+// The same, with nothing said of what Clang finds: its errors are given back
+// in `errors`, each by its line of `text`, the first on a line, in Clang's
+// words.
+frontend::ParsedHeader parse_quietly(std::string_view                 program,
+                                     const std::string&               header,
+                                     const frontend::ParseOptions&    options,
+                                     std::string_view                 text,
+                                     std::map<unsigned, std::string>& errors);
 
 // The usage text, as `--help` prints it.
 std::string usage_text(const Invocation& invocation);

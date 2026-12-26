@@ -1,0 +1,53 @@
+#include <initializer_list>
+#include <utility>
+
+namespace beman::expected {
+
+template <class E>
+class unexpected {
+  public:
+    // \ref{expected.un.cons}, constructors
+    constexpr unexpected(const unexpected&) = default;
+    constexpr unexpected(unexpected&&)      = default;
+    template <class Err = E>
+    constexpr explicit unexpected(Err&&);
+    template <class... Args>
+    constexpr explicit unexpected(std::in_place_t, Args&&...);
+    template <class U, class... Args>
+    constexpr explicit unexpected(std::in_place_t, std::initializer_list<U>, Args&&...);
+    constexpr unexpected& operator=(const unexpected&) = default;
+    constexpr unexpected& operator=(unexpected&&)      = default;
+    constexpr const E&    error() const& noexcept;
+    constexpr E&          error() & noexcept;
+    constexpr const E&&   error() const&& noexcept;
+    constexpr E&&         error() && noexcept;
+    template <class E2>
+    friend constexpr bool operator==(const unexpected&, const unexpected<E2>&);
+};
+
+// \rSec2[expected.unexpected]{Class template \tcode{unexpected}}
+
+// \rSec3[expected.un.cons]{Constructors}
+
+//! \asdraft
+template <class E>
+template <class Err>
+constexpr unexpected<E>::unexpected(Err&&) {
+    std::unreachable();
+}
+
+//! \asdraft
+template <class E>
+template <class... Args>
+constexpr unexpected<E>::unexpected(std::in_place_t, Args&&...) {
+    std::unreachable();
+}
+
+//! \asdraft
+template <class E>
+template <class U, class... Args>
+constexpr unexpected<E>::unexpected(std::in_place_t, std::initializer_list<U>, Args&&...) {
+    std::unreachable();
+}
+
+} // namespace beman::expected

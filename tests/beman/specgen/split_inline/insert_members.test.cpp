@@ -175,7 +175,7 @@ TEST_CASE("insert_members - a described declaration that is not C++ is a detache
     REQUIRE(items.size() == 1);
     CHECK(items[0].stable == "c.ctor");
     CHECK(items[0].block == "//! \\asdraft\n//! \\verbatim-itemdecl\n//! c(cv int* p);\n");
-    CHECK(items[0].shown == "c: `c(cv int*)` holds the placeholder `cv`");
+    CHECK(items[0].shown == "c: `c(cv int*)` holds the placeholder `cv` in the draft");
 }
 
 TEST_CASE("insert_members - a detached item goes at the end of its group's section, once") {
@@ -184,7 +184,7 @@ TEST_CASE("insert_members - a detached item goes at the end of its group's secti
         {"c.none",
          "//! \\asdraft\n//! \\verbatim-itemdecl\n//! void f(see below);\n",
          1,
-         "c: `void f(see below)` holds `see below`"},
+         "c: `void f(see below)` holds `see below` in the draft"},
     };
     constexpr std::string_view  text = "namespace n {\n"
                                        "\n"
@@ -214,4 +214,90 @@ TEST_CASE("insert_members - a detached item goes at the end of its group's secti
                      "} // namespace n\n");
     // What is there already is not written again.
     CHECK(split_inline::place_detached(written, {items[0]}).edits.empty());
+}
+
+TEST_CASE("insert_members - a class with no member function takes the draft's, when it is asked to") {
+    constexpr std::string_view source = "class c {\n  public:\n};\n";
+    // As built for `conform --insert`, a class with nothing has nothing to place by.
+    CHECK(split_inline::insert_members(source, {whole(source, {})}, {kDraft}).edits.empty());
+
+    const split_inline::Rewrite plan =
+        split_inline::insert_members(source, {whole(source, {})}, {kDraft}, /*stubs=*/false, /*fill_empty=*/true);
+    CHECK(plan.refusals.empty());
+    CHECK(plan.moved == 6);
+    CHECK(inserted(source, plan) == "class c {\n"
+                                    "  public:\n"
+                                    "    // \\ref{c.ctor}, constructors\n"
+                                    "    c();\n"
+                                    "    explicit c(int);\n"
+                                    "    c(const c&) = delete;\n"
+                                    "\n"
+                                    "    // \\ref{c.observe}, observers\n"
+                                    "    bool has_value() const;\n"
+                                    "    int value() const;\n"
+                                    "\n"
+                                    "    // \\ref{c.mod}, modifiers\n"
+                                    "    void reset();\n"
+                                    "};\n");
+}
+
+TEST_CASE("insert_members - a declaration that does not parse where it is written is left out, as one that is "
+          "not C++") {
+    constexpr std::string_view  source = "class c {\n  public:\n};\n";
+    split_inline::DraftSynopsis draft  = kDraft;
+    draft.unparsed.push_back({"int value() const", "unknown type name 'int'"});
+    const split_inline::Rewrite plan =
+        split_inline::insert_members(source, {whole(source, {})}, {draft}, /*stubs=*/false, /*fill_empty=*/true);
+    CHECK(plan.moved == 5);
+    REQUIRE(plan.refusals.size() == 1);
+    CHECK(plan.refusals[0].reason == "c: `int value() const` does not parse in the class as it is written here "
+                                     "(unknown type name 'int'), so it is not inserted");
+}
+
+TEST_CASE("class_shell - the head, an access specifier and the aliases, as the draft writes them") {
+    std::string                 text = "namespace std {\n"
+                                       "  // a comment above the head\n"
+                                       "  template<class T, class A = int>\n"
+                                       "  class c : public base<T> {\n"
+                                       "  public:\n"
+                                       "    using value_type     = T;\n"
+                                       "    using iterator       = implementation-defined;  // see [c.iter]\n"
+                                       "    using const_iterator = iterator;\n"
+                                       "    template<class U>\n"
+                                       "      using rebind = c<U>;\n"
+                                       "\n"
+                                       "    // [c.ctor], constructors\n"
+                                       "    c();\n"
+                                       "  private:\n"
+                                       "    using hidden = int;\n"
+                                       "  };\n"
+                                       "}";
+    const std::size_t           at   = text.find("implementation-defined");
+    split_inline::DraftSynopsis draft{"c", {text, {{at, at + 22, ir::SpanKind::ImplDefined, {}}}}, {}};
+    draft.unparsed.push_back({"using const_iterator = iterator", "unknown type name 'iterator'"});
+    const split_inline::Shell shell = split_inline::class_shell(draft);
+    CHECK(shell.text == "template<class T, class A = int> class c : public base<T> {\n"
+                        "  public:\n"
+                        "    using value_type = T;\n"
+                        "    template<class U> using rebind = c<U>;\n"
+                        "};\n");
+    REQUIRE(shell.reports.size() == 2);
+    CHECK(shell.reports[0] == "c: `using iterator = implementation-defined` holds `implementation-defined` in the "
+                              "draft, so it is not written");
+    CHECK(shell.reports[1] == "c: `using const_iterator = iterator` does not parse in the class as it is written "
+                              "here (unknown type name 'iterator'), so it is not written");
+}
+
+TEST_CASE("class_shell - a struct has no access specifier, and a head that is not C++ is no class") {
+    const split_inline::DraftSynopsis plain{"s", {"namespace std {\n  struct s {\n    int f();\n  };\n}", {}}, {}};
+    CHECK(split_inline::class_shell(plain).text == "struct s {\n};\n");
+
+    std::string                       text = "namespace std {\n  template<class R>\n  class c<R() cv> {\n  };\n}";
+    const std::size_t                 at   = text.find("cv");
+    const split_inline::DraftSynopsis odd{"c", {text, {{at, at + 2, ir::SpanKind::Placeholder, "cv"}}}, {}};
+    const split_inline::Shell         shell = split_inline::class_shell(odd);
+    CHECK(shell.text.empty());
+    REQUIRE(shell.reports.size() == 1);
+    CHECK(shell.reports[0] ==
+          "c: the head of the class holds the placeholder `cv` in the draft, so the class is not written");
 }

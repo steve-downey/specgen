@@ -431,6 +431,71 @@ The draft's line-break hints are typesetting and are not carried.
 Exit status is 0 when every item named was expanded and nothing was reported,
 1 when anything is reported, 2 for a usage error.
 
+`specgen header new` writes the skeleton of a header that does not exist yet,
+from the draft's synopses:
+
+```sh
+specgen header new --draft ~/draft/source --section expected.unexpected \
+    --namespace beman::expected -o unexpected.hpp
+```
+
+Each class the subclauses have a synopsis of is written in the namespace
+given, which is required and is never `std`, with what `header conform
+--insert` writes into a class: the public member functions the draft declares
+in C++ under the draft's `// \ref` group headings, a definition after the class
+for each one a group's subclause describes, with `//! \asdraft` above it and
+the body `{ std::unreachable(); }`, and the draft's `// \rSecN` section
+headers. The class's alias declarations are written too. `generate
+--inherit-draft` on the result gives the draft's wording for the members it
+describes.
+
+The draft writes its synopses inside `std`, and so names the rest of the
+library bare. Each such name is written `std::`, by Clang's lookup and not
+from a list, and the standard headers that declare the names used are
+included:
+
+```cpp
+#include <initializer_list>
+#include <utility>
+
+namespace beman::expected {
+
+template <class E>
+class unexpected {
+  public:
+    // \ref{expected.un.cons}, constructors
+    constexpr unexpected(const unexpected&) = default;
+    template <class U, class... Args>
+    constexpr explicit unexpected(std::in_place_t, std::initializer_list<U>, Args&&...);
+```
+
+A name of another class of the draft's that the header does not define
+resolves to the library's and is written `std::` as well: `std::unexpected`
+in a skeleton of `expected` alone.
+
+What the draft does not write in C++ is not written as C++. A member with
+`see below` or a placeholder in it goes after the class as a detached
+`//! \asdraft` / `//! \verbatim-itemdecl` item when the draft describes it, and
+is reported when it does not. A declaration that is C++ and does not parse in
+the class, because it names a type the draft leaves to the implementation or
+a member that was not written, is treated the same, with what Clang said of
+it:
+
+```text
+specgen header new: unexpected: `constexpr void swap(unexpected& other) noexcept(SEEBELOW)` holds `SEEBELOW` in the draft, so it is not inserted
+specgen header new: unexpected: `friend constexpr void swap(unexpected& x, unexpected& y) noexcept(noexcept(x.swap(y)))` does not parse in the class as it is written here (no member named 'swap' in 'beman::expected::unexpected<E>'), so it is not inserted
+```
+
+A class whose head the draft does not write in C++, `function_ref<R(ArgTypes...)
+cv noexcept(noex)>`, is reported and not written. Only the members under a
+group heading of the synopsis are paired with the draft's items, as for
+`header conform`, so a member of a class whose synopsis has no heading for it
+is declared and gets no stub. A header written to a file gets an include guard
+made of the file's name; one written to standard output has none.
+
+Exit status is 0 when the header was written and nothing reported, 1 when
+anything is reported or nothing could be written, 2 for a usage error.
+
 ## The authoring loop
 
 Establish the document structure first and the entities second. This order

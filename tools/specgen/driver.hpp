@@ -38,6 +38,7 @@ int dump_decls_command(const std::vector<std::string>& args); // dump_decls.cpp
 int header_command(const std::vector<std::string>& args);     // header.cpp: a group of commands
 int conform_command(const std::vector<std::string>& args);    // conform.cpp: `header conform`
 int expand_command(const std::vector<std::string>& args);     // expand.cpp: `header expand`
+int new_command(const std::vector<std::string>& args);        // new.cpp: `header new`
 
 } // namespace beman::specgen::driver
 

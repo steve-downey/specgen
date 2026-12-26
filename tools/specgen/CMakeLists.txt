@@ -8,6 +8,7 @@ target_sources(
     specgen
     PRIVATE
         conform.cpp
+        new.cpp
         expand.cpp
         driver.cpp
         dump_decls.cpp

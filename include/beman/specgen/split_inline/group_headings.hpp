@@ -47,11 +47,20 @@ struct DraftSection {
 // The draft's synopsis of the class of this name, the declarations of the
 // draft's items that describe its members, and the subclauses of its groups
 // with those that enclose them, in the draft's order.
+//
+// `unparsed` is what `specgen header new` found of the class: a declaration
+// of the synopsis, on one line, that is C++ as the draft writes it and does
+// not parse in the class as the header has it, and what Clang said of it.
+struct Unparsed {
+    std::string shown;
+    std::string why;
+};
 struct DraftSynopsis {
     std::string               name;
     ir::CodeText              code;
-    std::vector<ir::CodeText> items   = {};
-    std::vector<DraftSection> outline = {};
+    std::vector<ir::CodeText> items    = {};
+    std::vector<DraftSection> outline  = {};
+    std::vector<Unparsed>     unparsed = {};
 };
 
 // A member function's declaration as it stands in `source`: from `begin` up

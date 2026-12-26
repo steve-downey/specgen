@@ -64,7 +64,8 @@ std::vector<std::string> bundled_resource_dir_args() {
 
 } // namespace
 
-ParsedHeader parse_header(std::string_view header_path, const ParseOptions& options) {
+ParsedHeader
+parse_header(std::string_view header_path, const ParseOptions& options, clang::DiagnosticConsumer* diagnostics) {
     std::ifstream in(std::string(header_path), std::ios::binary);
     if (!in)
         return {};
@@ -84,7 +85,14 @@ ParsedHeader parse_header(std::string_view header_path, const ParseOptions& opti
     args.push_back("-Xclang");
     args.push_back("-detailed-preprocessing-record");
     std::unique_ptr<clang::ASTUnit> ast =
-        clang::tooling::buildASTFromCodeWithArgs(buffer.str(), args, std::string(header_path));
+        clang::tooling::buildASTFromCodeWithArgs(buffer.str(),
+                                                 args,
+                                                 std::string(header_path),
+                                                 "clang-tool",
+                                                 std::make_shared<clang::PCHContainerOperations>(),
+                                                 clang::tooling::getClangStripDependencyFileAdjuster(),
+                                                 clang::tooling::FileContentMappings(),
+                                                 diagnostics);
     const bool had_error = ast && ast->getDiagnostics().hasErrorOccurred();
     return ParsedHeader{std::move(ast), had_error};
 }

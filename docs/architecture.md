@@ -2021,6 +2021,10 @@ The build assembles the tool from these components, each following the shared CM
   as detached `\verbatim-itemdecl` items after the class where it does not write them in C++;
   `member_order.{hpp,cpp}`: the member functions of a class between two access specifiers in the order
   of the draft's synopsis, for `specgen header conform --reorder`;
+  `qualify_std.{hpp,cpp}`: `std::` on each name of the main file that Clang resolved into `std` and
+  that is written without it, and the standard headers of the names used, by Clang's table of the
+  library, for `specgen header new`, which writes a class from the draft's synopsis
+  (`class_shell`, in `insert_members`) and fills it as `conform --insert` fills one;
   `expand_as_draft.{hpp,cpp}`: a description as docblock markup over the `\asdraft` line of a docblock,
   for `specgen header expand`, which finds the docblock by `ir::SpecItem::descr_origin`: the front end
   records there where it read an item's docblock;

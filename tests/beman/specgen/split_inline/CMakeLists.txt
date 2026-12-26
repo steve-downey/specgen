@@ -17,6 +17,7 @@ foreach(
     group_order
     insert_members
     member_order
+    qualify_std
     rewrite
     section_order
     shape
