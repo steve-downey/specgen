@@ -1011,3 +1011,15 @@ TEST_CASE("org - mathematics is the draft's in LaTeX and MathJax's in HTML") {
     CHECK(out.contains("@@latex:$E(\\tcode{i}) \\le N \\log N$@@@@html:\\(E(\\mathtt{i}) \\le N \\log N\\)@@"));
     CHECK(out.contains("@@latex:\\bigoh{N}@@@@html:\\(\\mathcal{O}(N)\\)@@"));
 }
+
+TEST_CASE("org - a header is code, and the reference the draft prints after it") {
+    SpecItem item;
+    item.descr.leading    = {BodyParagraph{{TextInline{"The header "},
+                                            HeaderInline{"vector", HeaderRole::Named, "vector.syn"},
+                                            TextInline{" and "},
+                                            HeaderInline{"new", HeaderRole::Defined, ""},
+                                            TextInline{"."}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("~<vector>~ ([[https://eel.is/c++draft/vector.syn]"));
+    CHECK(out.contains(" and ~<new>~."));
+}

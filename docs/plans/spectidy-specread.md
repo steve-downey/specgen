@@ -212,6 +212,7 @@ Since the census, by what was closed:
 | the range macros, a `RangeInline` | 5,125 | 73.3% | 1,343 |
 | grammar terms and the other definitions, roles of `TermInline` | 5,224 | 74.7% | 1,207 |
 | mathematics in prose and `\bigoh`, a `MathInline` | 5,555 | 79.5% | 841 |
+| `\libheader` and its kin, a `HeaderInline` | 5,618 | 80.4% | 762 |
 
 Two things the census does not measure. It compares as the wording diff does, which reads mathematics and code
 of one spelling as the same words, so a lost `$N$` shows as a finding and not as a difference. And it reads

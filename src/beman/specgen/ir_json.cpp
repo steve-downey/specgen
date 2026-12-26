@@ -64,6 +64,7 @@ using beman::specgen::ir::FootnotePiece;
 using beman::specgen::ir::ForeignDeclaration;
 using beman::specgen::ir::ForeignNamespace;
 using beman::specgen::ir::FreeParagraph;
+using beman::specgen::ir::HeaderInline;
 using beman::specgen::ir::ImplementationRecord;
 using beman::specgen::ir::index_kind_from_name;
 using beman::specgen::ir::index_kind_name;
@@ -487,6 +488,15 @@ struct json_descriptor<PhraseInline> {
 };
 
 template <>
+struct json_descriptor<HeaderInline> {
+    static constexpr auto members = std::tuple{
+        field("name", &HeaderInline::name),
+        enum_field("role", &HeaderInline::role, ir::header_role_name, ir::header_role_from_name, "header role"),
+        defaulted_field("ref", &HeaderInline::ref),
+    };
+};
+
+template <>
 struct json_descriptor<MathInline> {
     static constexpr auto members = std::tuple{
         field("tex", &MathInline::tex),
@@ -517,7 +527,8 @@ struct json_descriptor<FootnotePiece> {
                                               alt<TermInline>("term"),
                                               alt<PhraseInline>("phrase"),
                                               alt<RangeInline>("range"),
-                                              alt<MathInline>("math"));
+                                              alt<MathInline>("math"),
+                                              alt<HeaderInline>("header"));
 };
 
 template <>
@@ -543,6 +554,7 @@ struct json_descriptor<PlainInline> {
                                               alt<PhraseInline>("phrase"),
                                               alt<RangeInline>("range"),
                                               alt<MathInline>("math"),
+                                              alt<HeaderInline>("header"),
                                               alt<FootnoteInline>("footnote"));
 };
 
@@ -570,6 +582,7 @@ struct json_descriptor<Inline> {
                                               alt<PhraseInline>("phrase"),
                                               alt<RangeInline>("range"),
                                               alt<MathInline>("math"),
+                                              alt<HeaderInline>("header"),
                                               alt<FootnoteInline>("footnote"),
                                               alt<ChangedInline>("changed"));
 };

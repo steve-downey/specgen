@@ -1028,3 +1028,13 @@ TEST_CASE("latex - mathematics is written as the draft wrote it") {
                                          TextInline{"."}}}};
     CHECK(latex::render_to_string(item).contains("At most $E(\\tcode{i}) \\le N \\log N$ steps, or \\bigoh{N}.\n"));
 }
+
+TEST_CASE("latex - a header is the draft's macro for it") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"The header "},
+                                         HeaderInline{"vector", HeaderRole::Named, "vector.syn"},
+                                         TextInline{" and "},
+                                         HeaderInline{"new", HeaderRole::Defined, ""},
+                                         TextInline{"."}}}};
+    CHECK(latex::render_to_string(item).contains("The header \\libheaderref{vector} and \\libheaderdef{new}.\n"));
+}

@@ -495,6 +495,29 @@ At most $N \log N$ steps for $i$, or \bigoh{\tcode{last - first}}; not $\state{x
         "At most $N \\log N$ steps for $i$, or \\bigoh{\\tcode{last - first}}; not $\\state{x}{i}$."));
 }
 
+TEST_CASE("draft_import - a header named in prose is a header, and comes back as written") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+The header \libheaderdef{vector}, \libheader{new}, \libheaderref{array}, \libdeprheaderref{strstream},
+\libheaderrefx{assert.h}{support.c.headers} and \libnoheader{ciso646}; not \libheaderx{a}{b}.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    REQUIRE(r.diagnostics.size() == 1);
+    CHECK(has_diag(r, Severity::Warning, "\\libheaderx has no IR kind"));
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    CHECK(std::get<ir::HeaderInline>(para.at(1)) == ir::HeaderInline{"vector", ir::HeaderRole::Defined, ""});
+    CHECK(std::get<ir::HeaderInline>(para.at(3)) == ir::HeaderInline{"new", ir::HeaderRole::Named, ""});
+    CHECK(std::get<ir::HeaderInline>(para.at(5)) == ir::HeaderInline{"array", ir::HeaderRole::Named, "array.syn"});
+    CHECK(std::get<ir::HeaderInline>(para.at(7)).ref == "depr.strstream.syn");
+    CHECK(std::get<ir::HeaderInline>(para.at(9)).ref == "support.c.headers");
+    CHECK(std::get<ir::HeaderInline>(para.at(11)).role == ir::HeaderRole::Absent);
+
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains(
+        "The header \\libheaderdef{vector}, \\libheader{new}, \\libheaderref{array}, \\libdeprheaderref{strstream}, "
+        "\\libheaderrefx{assert.h}{support.c.headers} and \\libnoheader{ciso646}; not \\libheaderx{a}{b}."));
+}
+
 TEST_CASE("draft_import - a term and a fixed phrase are inline kinds, and come back as written") {
     // Issue #355, from [expected.bad] and [expected.object.general].
     constexpr std::string_view tex = R"(\rSec3[x]{X}

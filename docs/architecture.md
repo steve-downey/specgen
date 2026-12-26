@@ -635,7 +635,9 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   each a role of `ir::TermInline`. Mathematics is `$...$`, read as the
   importer reads it: code that says `mathematics` for a variable and its
   subscripts, and otherwise an `ir::MathInline` of LaTeX every backend can
-  set (`ir::unportable_math_macro`); `\bigoh{x}` is one too. A dollar sign
+  set (`ir::unportable_math_macro`); `\bigoh{x}` is one too. A library
+  header is the draft's macro for one, `\libheader{x}` and its kin, an
+  `ir::HeaderInline`. A dollar sign
   that is text is `\$`. They are the ones the draft importer reads, into the same
   kinds, so authored and inherited text of one sentence are one IR. A macro not
   in that list stays text.

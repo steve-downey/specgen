@@ -1208,3 +1208,13 @@ TEST_CASE("mpark - mathematics is pandoc's, the draft's macros rewritten") {
     CHECK(mpark::render_to_string(item).contains(
         "At most $E(\\mathtt{i}) \\le N \\log N$ steps, or $\\mathcal{O}(N)$."));
 }
+
+TEST_CASE("mpark - a header is code, and the reference the draft prints after it") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"The header "},
+                                         HeaderInline{"vector", HeaderRole::Named, "vector.syn"},
+                                         TextInline{" and "},
+                                         HeaderInline{"new", HeaderRole::Defined, ""},
+                                         TextInline{"."}}}};
+    CHECK(mpark::render_to_string(item).contains("The header `<vector>` ([vector.syn](){.sref}) and `<new>`."));
+}

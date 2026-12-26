@@ -139,6 +139,11 @@ struct InlineWriter {
         return std::format("\\{}{{{}}}", kPhraseMacros[v.phrase], v.index);
     }
     std::string operator()(const ir::MathInline& v) const { return backend::draft_math(v); }
+    // The draft's macro, which a docblock reads; which index entry it makes
+    // is not wording.
+    std::string operator()(const ir::HeaderInline& v) const {
+        return ir::header_macro_text(std::get<ir::HeaderInline>(ir::without_typesetting(ir::PlainInline{v})));
+    }
     // The bounds as the draft writes a \tcode's argument, which is how a
     // docblock's range macro reads them.
     std::string operator()(const ir::RangeInline& v) const {

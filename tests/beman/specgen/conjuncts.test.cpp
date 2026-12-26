@@ -50,6 +50,7 @@ std::string plain_prose(const PlainInline& piece) {
                           [](const PhraseInline&) { return std::string("<phrase>"); },
                           [](const RangeInline& v) { return range_code(v).text; },
                           [](const MathInline& v) { return v.tex; },
+                          [](const HeaderInline& v) { return v.name; },
                           [](const FootnoteInline&) { return std::string("<footnote>"); },
                       },
                       piece);
@@ -71,6 +72,7 @@ std::string prose(const Paragraph& paragraph) {
                               [](const PhraseInline& v) { return plain_prose(v); },
                               [](const RangeInline& v) { return plain_prose(v); },
                               [](const MathInline& v) { return plain_prose(v); },
+                              [](const HeaderInline& v) { return plain_prose(v); },
                               [](const FootnoteInline& v) { return plain_prose(v); },
                               // A changed run (the wording diff's mark) flattens to its contents;
                               // no conjunct carries one, so the mark itself is not shown.

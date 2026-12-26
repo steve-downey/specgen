@@ -318,3 +318,11 @@ TEST_CASE("lower - mathematics is what the draft importer reads of the same text
     CHECK(std::get<ir::MathInline>(text[1]) == ir::MathInline{"N \\log N"});
     CHECK(std::get<ir::CodeInline>(text[3]).mathematics);
 }
+
+TEST_CASE("lower - a header is the header the draft importer reads of the same macro") {
+    auto out = lower_text("//! \\remarks Declared in \\libheaderref{vector}.\n");
+    REQUIRE(out.descr.elements.size() == 1);
+    const auto& text = std::get<ir::BodyParagraph>(out.descr.elements[0].body.at(0)).text;
+    REQUIRE(text.size() == 3);
+    CHECK(std::get<ir::HeaderInline>(text[1]) == ir::HeaderInline{"vector", ir::HeaderRole::Named, "vector.syn"});
+}

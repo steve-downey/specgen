@@ -295,6 +295,13 @@ struct PieceRenderer {
     }
     std::string operator()(const ir::PhraseInline& v) const { return std::string(ir::phrase_words(v.phrase)); }
 
+    // A header is its name in the code font, and the reference the draft
+    // prints after it for the forms that link to the header's synopsis.
+    std::string operator()(const ir::HeaderInline& v) const {
+        const std::string code = "`<" + v.name + ">`";
+        return v.ref.empty() ? code : code + ' ' + (*this)(ir::RefInline{v.ref});
+    }
+
     // Mathematics is pandoc's, the draft's own macros rewritten.
     std::string operator()(const ir::MathInline& v) const { return '$' + ir::portable_math(v.tex) + '$'; }
 
