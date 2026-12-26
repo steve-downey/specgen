@@ -80,10 +80,16 @@ inline std::size_t draft_item(const DraftSynopsis& draft, std::size_t declaratio
 // a text cut off just past a class's opening brace is that class's.
 std::string class_arguments(std::string_view text, std::string_view name, bool last = false);
 
+// Whether the head of the definition of `name` in `code` holds something
+// that is not C++ as written, a placeholder: `function_ref<R(ArgTypes...) cv
+// noexcept(noex)>` stands for each of the specializations it describes.
+bool head_is_pattern(const ir::CodeText& code, std::string_view name);
+
 // The draft's synopsis of the class `body` is of in `source`: of the same
 // name and the same template arguments, so that a partial specialization
-// (`optional<T&>`) is not taken for the class template; nothing when the
-// draft's subclauses have none.
+// (`optional<T&>`) is not taken for the class template; failing that, for a
+// specialization, one whose head is a pattern; nothing when the draft's
+// subclauses have neither.
 const DraftSynopsis*
 draft_of(const std::vector<DraftSynopsis>& drafts, std::string_view source, const ClassBody& body);
 

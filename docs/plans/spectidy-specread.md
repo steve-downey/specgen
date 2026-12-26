@@ -526,7 +526,9 @@ Each is a PR that ends green. A command's first ship is a minor version.
      `optional<T&>`, both compared with the one synopsis the draft was asked for; about half of the 59
      lines of its report are of that. Done: a class is the draft's of the same name and the same template
      arguments in its head, in the report and in every pass of the scaffold, and the report names a
-     specialization with them (`optional<T&>`). The report of beman.optional is 26 lines.
+     specialization with them (`optional<T&>`). A head of the draft's that holds a placeholder
+     (`function_ref<R(ArgTypes...) cv noexcept(noex)>`) is of each specialization of the name that has no
+     synopsis of its own. The report of beman.optional is 26 lines.
    - **A deduction guide is paired as a member.** `template<class T> optional(T) -> optional<T>` is
      reported as differing in `constexpr`, `= default` and `= delete`. Done: the synopsis check pairs a
      guide with a guide alone, so the one the header lacks is reported as that.

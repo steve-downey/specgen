@@ -284,7 +284,10 @@ Each class the header defines is set beside the draft's synopsis of the class
 of the same name, found anywhere in those subclauses, and their member
 declarations are paired by name and then by how alike they read. A partial
 specialization is the class of the same template arguments in its head, and
-is named with them: `optional<T&>` is not `optional`. A deduction guide pairs
+is named with them: `optional<T&>` is not `optional`. Where the draft's head
+holds a placeholder, as `function_ref<R(ArgTypes...) cv noexcept(noex)>` does,
+its synopsis is of each specialization of that name the draft has no synopsis
+of its own for. A deduction guide pairs
 with a deduction guide, and never with a constructor. The report,
 on standard error, is one line for each declaration only one of them has and
 for each pair that differs in `constexpr`, `explicit`, `noexcept`, `static`,
@@ -393,8 +396,8 @@ neighbouring lines may want another run. The out-of-line definitions are not
 moved: `header tidy` puts them in declaration order.
 
 ```text
-specgen header conform: function_ref.hpp: function_ref: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not
-specgen header conform: function_ref.hpp: function_ref: `void reset() noexcept`: the header declares this, and the draft does not
+specgen header conform: function_ref.hpp: function_ref<R(ArgTypes...)>: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not
+specgen header conform: function_ref.hpp: function_ref<R(ArgTypes...)>: `void reset() noexcept`: the header declares this, and the draft does not
 ```
 
 `specgen header expand` writes the draft's description where an `\asdraft`
