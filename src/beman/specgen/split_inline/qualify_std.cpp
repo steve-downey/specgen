@@ -53,11 +53,13 @@ clang::NamespaceAndPrefix outermost(clang::NamespaceAndPrefix parts) {
 
 class StdNames : public clang::RecursiveASTVisitor<StdNames> {
   public:
-    explicit StdNames(const clang::ASTContext& ctx) : sm_(ctx.getSourceManager()) {}
+    StdNames(const clang::ASTContext& ctx, const std::vector<std::string>& own)
+        : sm_(ctx.getSourceManager()), own_(own) {}
 
     std::set<unsigned>    at;
     std::set<std::string> headers;
     std::set<std::string> unknown;
+    std::set<std::string> bare;
 
     bool VisitTypedefTypeLoc(clang::TypedefTypeLoc tl) {
         return note(tl.getDecl(), tl.getQualifierLoc(), tl.getNameLoc());
@@ -93,8 +95,13 @@ class StdNames : public clang::RecursiveASTVisitor<StdNames> {
         if (decl == nullptr || !in_std(decl->getDeclContext()) || !in_main(name))
             return true;
         if (const auto symbol = recognizer_(decl)) {
-            if (const auto header = symbol->header())
+            if (const auto header = symbol->header()) {
+                if (std::ranges::contains(own_, header->name())) {
+                    bare.insert(decl->getQualifiedNameAsString());
+                    return true;
+                }
                 headers.insert(header->name().str());
+            }
         } else {
             unknown.insert(decl->getQualifiedNameAsString());
         }
@@ -117,20 +124,22 @@ class StdNames : public clang::RecursiveASTVisitor<StdNames> {
         return loc.isValid() && loc.isFileID() && sm_.getFileID(loc) == sm_.getMainFileID();
     }
 
-    const clang::SourceManager& sm_;
-    stdlib::Recognizer          recognizer_;
+    const clang::SourceManager&     sm_;
+    const std::vector<std::string>& own_;
+    stdlib::Recognizer              recognizer_;
 };
 
 } // namespace
 
-Qualified qualify_std(clang::ASTUnit& ast) {
-    StdNames names(ast.getASTContext());
+Qualified qualify_std(clang::ASTUnit& ast, const std::vector<std::string>& own) {
+    StdNames names(ast.getASTContext(), own);
     names.TraverseDecl(ast.getASTContext().getTranslationUnitDecl());
     Qualified out;
     std::ranges::transform(
         names.at, std::back_inserter(out.edits), [](unsigned offset) { return Edit{offset, offset, "std::"}; });
     out.headers.assign(names.headers.begin(), names.headers.end());
     out.unknown.assign(names.unknown.begin(), names.unknown.end());
+    out.bare.assign(names.bare.begin(), names.bare.end());
     return out;
 }
 

@@ -14,6 +14,12 @@
 //
 // It also says which standard headers declare the names the header uses,
 // qualified or not, as Clang's table of the library has them.
+//
+// A header that writes a class of the library's writes it in place of that
+// class's standard header, and what else that header declares is not the
+// library's to this one: with `std::expected` written here, `unexpected` is
+// the author's to declare. A name of a header in `own` is left as it is
+// written, its header is not counted, and it is said.
 
 #ifndef BEMAN_SPECGEN_SPLIT_INLINE_QUALIFY_STD_HPP
 #define BEMAN_SPECGEN_SPLIT_INLINE_QUALIFY_STD_HPP
@@ -32,10 +38,11 @@ struct Qualified {
     std::vector<Edit>        edits;   // an insertion of `std::` each, sorted
     std::vector<std::string> headers; // `<optional>`, sorted, each once
     std::vector<std::string> unknown; // names of `std` the table has no header for
+    std::vector<std::string> bare;    // names of a header in `own`, left as written
 };
 
 // Over the main file of `ast`.
-Qualified qualify_std(clang::ASTUnit& ast);
+Qualified qualify_std(clang::ASTUnit& ast, const std::vector<std::string>& own = {});
 
 // The standard headers that declare a name `text` spells, as an identifier
 // anywhere in it: more than the text uses, and enough for it to parse.

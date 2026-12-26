@@ -139,7 +139,9 @@ std::string usage_text() {
                        "\n"
                        "The draft writes its synopses inside `std`, and so names the rest of the\n"
                        "library bare. Each such name is written `std::` here, by Clang's lookup, and\n"
-                       "the standard headers that declare the names used are included.\n"
+                       "the standard headers that declare the names used are included. A name of\n"
+                       "the standard header of a class written here is the author's to declare:\n"
+                       "it is left without `std::`, and reported.\n"
                        "\n"
                        "Nothing is written unless the result parses.\n"
                        "\n"
@@ -190,10 +192,14 @@ std::expected<Arguments, int> parse_arguments(const std::vector<std::string>& ar
     return args;
 }
 
-// The include guard of a header of this file name: its letters and digits in
-// capitals, and an underscore for anything else.
-std::string guard_of(const std::string& path) {
-    const std::string name = std::filesystem::path(path).filename().string();
+// The include guard of a header of this file name in this namespace: the
+// namespace's names and then the file's, their letters and digits in
+// capitals, and an underscore for anything else between them.
+std::string guard_of(std::string_view name_space, const std::string& path) {
+    const std::string name = std::format("{}_{}",
+                                         name_space | std::views::split(std::string_view("::")) |
+                                             std::views::join_with('_') | std::ranges::to<std::string>(),
+                                         std::filesystem::path(path).filename().string());
     return name | std::views::transform([](char c) {
                const auto u = static_cast<unsigned char>(c);
                return std::isalnum(u) != 0 ? static_cast<char>(std::toupper(u)) : '_';
@@ -251,7 +257,7 @@ int new_command(const std::vector<std::string>& argv) {
                                          .probe_compile_commands = !args.no_compile_commands};
     const bool                   to_stdout = args.output == "-";
     const std::string            path      = to_stdout ? std::string("specgen-header-new.hpp") : args.output;
-    const std::string            guard     = to_stdout ? std::string() : guard_of(path);
+    const std::string            guard     = to_stdout ? std::string() : guard_of(args.name_space, path);
 
     // The header as it is first parsed: each class with no member function
     // yet, every standard header that declares a name the synopses spell,
@@ -345,7 +351,7 @@ int new_command(const std::vector<std::string>& argv) {
         begun = start();
     }
     std::ranges::for_each(begun.reports, [&](const std::string& report) {
-        std::println(stderr, "{}: {}", kProgram, report);
+        std::println(stderr, "{}: {}", kProgram, as_the_draft_says(report));
         ++found;
     });
     if (begun.text.empty() || empty.ast == nullptr) {
@@ -370,7 +376,16 @@ int new_command(const std::vector<std::string>& argv) {
         std::println(stderr, "{}: the header does not parse with `std` open, so nothing was written", kProgram);
         return 1;
     }
-    const split_inline::Qualified names = split_inline::qualify_std(*whole.ast);
+    // A class of the library's written here stands in place of its standard
+    // header, and what else that header declares is the author's to declare:
+    // it is left as the draft names it. The header is checked with all of
+    // it qualified, as it does not parse without.
+    std::vector<std::string> own;
+    std::ranges::for_each(drafts, [&](const split_inline::DraftSynopsis& synopsis) {
+        std::ranges::move(split_inline::headers_naming(synopsis.name), std::back_inserter(own));
+    });
+    const split_inline::Qualified every = split_inline::qualify_std(*whole.ast);
+    const split_inline::Qualified names = split_inline::qualify_std(*whole.ast, own);
     std::ranges::for_each(names.unknown, [&](const std::string& name) {
         std::println(stderr,
                      "{}: `{}` is used, and which standard header declares it is not known, so none is included "
@@ -379,19 +394,30 @@ int new_command(const std::vector<std::string>& argv) {
                      name);
         ++found;
     });
-    std::string qualified = split_inline::apply_edits(*filled, names.edits);
-    if (const std::size_t at = qualified.find(kUsing); at != std::string::npos)
-        qualified.erase(at, kUsing.size());
-    qualified = with_includes(qualified, names.headers);
+    std::ranges::for_each(names.bare, [&](const std::string& name) {
+        std::println(stderr,
+                     "{}: `{}` is declared by the standard header of a class written here, and is not written "
+                     "here, so it is left without `std::`; the header does not parse until it is declared",
+                     kProgram,
+                     name);
+        ++found;
+    });
     // All of it is this command's, so all of it takes the style found above
     // where it is written.
-    const std::string result = split_inline::format_inserted(
-        path, qualified, {split_inline::Span{0, static_cast<unsigned>(qualified.size())}});
-    const frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, path, options, result);
+    const auto closed = [&](const split_inline::Qualified& with) {
+        std::string qualified = split_inline::apply_edits(*filled, with.edits);
+        if (const std::size_t at = qualified.find(kUsing); at != std::string::npos)
+            qualified.erase(at, kUsing.size());
+        qualified = with_includes(qualified, with.headers);
+        return split_inline::format_inserted(
+            path, qualified, {split_inline::Span{0, static_cast<unsigned>(qualified.size())}});
+    };
+    const frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, path, options, closed(every));
     if (check.ast == nullptr || check.had_error) {
         std::println(stderr, "{}: the header does not parse once `std` is closed, so nothing was written", kProgram);
         return 1;
     }
+    const std::string result = closed(names);
     if (to_stdout) {
         std::print(stdout, "{}", result);
     } else if (std::ofstream out(args.output, std::ios::binary | std::ios::trunc);

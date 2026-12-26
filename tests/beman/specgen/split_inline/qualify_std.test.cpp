@@ -146,3 +146,25 @@ TEST_CASE("headers_naming - the headers of every name a text spells, more than i
     CHECK(std::ranges::contains(headers, std::string("<ranges>")));
     CHECK(split_inline::headers_naming("class c { int f(); };").empty());
 }
+
+TEST_CASE("qualify_std - a name of a header the classes written stand in place of is left as it is written") {
+    constexpr std::string_view                   source = R"(namespace std {
+struct in_place_t {};
+template <class E> class unexpected {};
+}
+namespace n { using namespace std;
+template <class T, class E>
+struct expected {
+    expected(in_place_t, const unexpected<E>&);
+};
+}
+)";
+    const beman::specgen::frontend::ParsedHeader parsed =
+        split_inline::parse_rewritten("qualify_std.test", "snippet.hpp", {}, source);
+    REQUIRE(parsed.ast != nullptr);
+    REQUIRE_FALSE(parsed.had_error);
+    const split_inline::Qualified found = split_inline::qualify_std(*parsed.ast, {"<expected>"});
+    CHECK(split_inline::apply_edits(source, found.edits).contains("expected(std::in_place_t, const unexpected<E>&);"));
+    CHECK(found.headers == std::vector<std::string>{"<utility>"});
+    CHECK(found.bare == std::vector<std::string>{"std::unexpected"});
+}

@@ -469,9 +469,16 @@ class unexpected {
     constexpr explicit unexpected(std::in_place_t, std::initializer_list<U>, Args&&...);
 ```
 
-A name of another class of the draft's that the header does not define
-resolves to the library's and is written `std::` as well: `std::unexpected`
-in a skeleton of `expected` alone.
+A class of the library's written here stands in place of its standard header,
+so what else that header declares is the author's to declare and not the
+library's: a skeleton of `expected` alone leaves `unexpected` and `unexpect_t`
+as the draft names them, does not include `<expected>`, and says so. It does
+not compile until they are declared; giving `--section expected.unexpected`
+as well writes that class with it.
+
+```text
+specgen header new: `std::unexpected` is declared by the standard header of a class written here, and is not written here, so it is left without `std::`; the header does not parse until it is declared
+```
 
 What the draft does not write in C++ is not written as C++. A member with
 `see below` or a placeholder in it goes after the class as a detached
@@ -482,7 +489,7 @@ a member that was not written, is treated the same, with what Clang said of
 it:
 
 ```text
-specgen header new: unexpected: `constexpr void swap(unexpected& other) noexcept(SEEBELOW)` holds `SEEBELOW` in the draft, so it is not inserted
+specgen header new: unexpected: `constexpr void swap(unexpected& other) noexcept(see below)` holds `see below` in the draft, so it is not inserted
 specgen header new: unexpected: `friend constexpr void swap(unexpected& x, unexpected& y) noexcept(noexcept(x.swap(y)))` does not parse in the class as it is written here (no member named 'swap' in 'beman::expected::unexpected<E>'), so it is not inserted
 ```
 
@@ -491,7 +498,8 @@ cv noexcept(noex)>`, is reported and not written. Only the members under a
 group heading of the synopsis are paired with the draft's items, as for
 `header conform`, so a member of a class whose synopsis has no heading for it
 is declared and gets no stub. A header written to a file gets an include guard
-made of the file's name; one written to standard output has none.
+made of the namespace and the file's name, `BEMAN_EXPECTED_UNEXPECTED_HPP`; one
+written to standard output has none.
 
 Exit status is 0 when the header was written and nothing reported, 1 when
 anything is reported or nothing could be written, 2 for a usage error.

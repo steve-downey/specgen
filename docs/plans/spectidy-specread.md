@@ -316,6 +316,16 @@ the alternatives were to drop the clause, or to write a placeholder such as `noe
 false)`). **A class head that is not C++:** reported, and the class not written (recommended and
 decided).
 
+Rulings, 2026-12-26, second round. **Report words:** the draft's `see below` is printed, and not the
+importer's stand-in for it, in this command's reports and `conform`'s (recommended and decided).
+**Include guard:** the namespace's names and then the file's, `BEMAN_EXPECTED_UNEXPECTED_HPP`
+(recommended and decided). **A name of another class of the draft's:** written without `std::` (decided
+against the recommendation, which was to keep `std::` and report). Which names those are is read as: the
+names of the standard header of a class written here, since a header that writes `expected` is written
+in place of `<expected>`. That header is not included, each such name is reported, and the header is
+checked with all of it qualified, as it does not parse otherwise. It leaves `nullopt_t` bare in a
+skeleton of `optional`, which is `<optional>`'s too. **Next:** the acid test.
+
 ### 6. `specgen header expand`
 
 `specgen header expand <header> --draft <dir> <stable-or-name>...` replaces an `\asdraft` with the description

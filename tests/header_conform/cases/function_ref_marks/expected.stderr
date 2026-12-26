@@ -4,7 +4,7 @@ specgen header conform: input.hpp: function_ref: `template<auto c, class F, clas
 specgen header conform: input.hpp: function_ref: `template<class T> function_ref& operator=(T) = delete`: the draft declares this, and the header does not
 specgen header conform: input.hpp: function_ref: `R (*thunk-ptr)(BoundEntityType, ArgTypes&&...) noexcept(noex)`: the draft declares this, and the header does not
 specgen header conform: input.hpp: function_ref: `template<class F> function_ref(F*) -> function_ref<F>`: the draft declares this, and the header does not
-specgen header conform: input.hpp: function_ref: `template<auto c, class F0> function_ref(constant_wrapper<c, F0>) -> function_ref<SEEBELOW>`: the draft declares this, and the header does not
-specgen header conform: input.hpp: function_ref: `template<auto c, class F, class T> function_ref(constant_wrapper<c, F>, T&&) -> function_ref<SEEBELOW>`: the draft declares this, and the header does not
+specgen header conform: input.hpp: function_ref: `template<auto c, class F0> function_ref(constant_wrapper<c, F0>) -> function_ref<see below>`: the draft declares this, and the header does not
+specgen header conform: input.hpp: function_ref: `template<auto c, class F, class T> function_ref(constant_wrapper<c, F>, T&&) -> function_ref<see below>`: the draft declares this, and the header does not
 specgen header conform: input.hpp: function_ref: `void reset() noexcept`: the header declares this, and the draft does not
 specgen header conform: input.hpp:18: `template <class F> constexpr function_ref(F&&) noexcept` is described in the draft, and is defined in the class; `specgen header split` moves the definition out, where `\asdraft` goes
