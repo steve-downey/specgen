@@ -334,9 +334,14 @@ Rewrite place_detached(std::string_view text, const std::vector<Detached>& items
         if (!end) {
             plan.refusals.push_back(
                 {item.line,
-                 std::format("{} in the draft, and the header has no section for it to be written in, so it is "
-                             "not written",
-                             item.shown)});
+                 item.stable.empty()
+                     ? std::format("{} in the draft, and is in no group there for a section to be named by, so it "
+                                   "is not written",
+                                   item.shown)
+                     : std::format("{} in the draft, and the header has no section [{}] to write it in, so it is "
+                                   "not written",
+                                   item.shown,
+                                   item.stable)});
             return;
         }
         ++plan.moved;

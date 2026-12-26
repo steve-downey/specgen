@@ -363,8 +363,8 @@ its group, as a detached item with the declaration as the draft's item has it:
 
 `generate --inherit-draft` gives it the draft's description. Declaring the
 member in C++ is the author's: the class and the definition under that item's
-place. One whose group has no section in the header is reported and not
-written.
+place. One whose group has no section in the header is reported, with the
+section's name, and not written.
 
 `--reorder`, with `-o` or `--in-place`, puts the member functions of each class
 into the order of the draft's synopsis, members within a group included, which
@@ -372,7 +372,8 @@ into the order of the draft's synopsis, members within a group included, which
 access specifiers among themselves, so none changes its access. A member moves
 with the comment lines above it; a member the draft lacks goes with the one
 above it; the heading of a group goes above the first of its members, and a
-blank line stands between groups. A run in which a non-static data member or a
+blank line stands between groups and nowhere else among what moved, as in the
+draft's synopses. A run in which a non-static data member or a
 preprocessor directive stands among what would move is reported and left as
 written. A member keeps its bytes where it goes, so a formatter that aligns
 neighbouring lines may want another run. The out-of-line definitions are not

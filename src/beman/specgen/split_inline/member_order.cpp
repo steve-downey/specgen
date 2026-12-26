@@ -47,21 +47,11 @@ std::optional<std::string_view> heading_of(std::string_view line) {
     return t.substr(kOpen.size(), close - kOpen.size());
 }
 
-// `text` without the blank lines it ends with, and whether it had any.
-std::pair<std::string, bool> without_trailing_blank(std::string_view text) {
-    const std::size_t last = text.find_last_not_of(kBlank);
-    const std::size_t end  = last == std::string_view::npos ? 0 : text.find('\n', last);
-    if (end == std::string_view::npos)
-        return {std::string(text) + "\n", false};
-    return {std::string(text.substr(0, end + 1)), end + 1 < text.size()};
-}
-
 // A member the draft has, with what travels with it.
 struct Unit {
-    std::size_t draft = 0;      // its place in the draft's synopsis
-    std::string group;          // the subclause of its group there; empty in none
-    std::string text;           // its lines, without the blank ones that end them
-    bool        spaced = false; // a blank line stood after it
+    std::size_t draft = 0; // its place in the draft's synopsis
+    std::string group;     // the subclause of its group there; empty in none
+    std::string text;      // its lines, without the blank ones
 };
 
 class Orderer {
@@ -133,8 +123,9 @@ class Orderer {
             }
         }
         const auto among = [&](unsigned at) { return at >= start && at < end; };
-        if (std::ranges::any_of(body.fields, among)) {
-            refuse(body, "a data member stands among the members the draft orders");
+        if (const auto field = std::ranges::find_if(body.fields, among); field != body.fields.end()) {
+            refuse(body,
+                   std::format("the data member `{}` stands among the members the draft orders", field_name(*field)));
             return;
         }
         const std::string_view run = source_.substr(start, end - start);
@@ -149,29 +140,29 @@ class Orderer {
             const auto group = draft_group_at(draft.code.text, members.paired.synopsis[k].begin);
             return group ? group->stable : std::string();
         };
+        // The lines of a stretch, without its blank ones: a blank line
+        // stands between groups, and nowhere else, as in the draft.
         const auto lines_of = [&](unsigned from, unsigned to, bool keep_headings) {
             std::string out;
             std::ranges::for_each(source_.substr(from, to - from) | std::views::split('\n'), [&](auto&& part) {
                 const std::string_view line(part.begin(), part.end());
                 const auto             stable = heading_of(line);
+                if (trimmed(line).empty())
+                    return;
                 if (stable && !keep_headings)
                     headings.emplace_back(std::string(*stable), std::string(line));
                 else
                     out += std::format("{}\n", line);
             });
-            // The split gives one piece more than there are lines.
-            if (!out.empty())
-                out.pop_back();
             return out;
         };
         std::vector<Unit> units;
         std::ranges::for_each(std::views::iota(std::size_t{0}, placed.size()), [&](std::size_t i) {
-            const unsigned to   = i + 1 < placed.size() ? placed[i + 1].at : end;
-            auto [text, spaced] = without_trailing_blank(lines_of(placed[i].at, to, false));
-            units.push_back({placed[i].draft, group_of(placed[i].draft), std::move(text), spaced});
+            const unsigned to = i + 1 < placed.size() ? placed[i + 1].at : end;
+            units.push_back({placed[i].draft, group_of(placed[i].draft), lines_of(placed[i].at, to, false)});
         });
         // What the run ended with stays its end.
-        const bool                     spaced_end = std::exchange(units.back().spaced, false);
+        const bool                     spaced_end = run.ends_with("\n\n");
         const std::vector<std::size_t> before =
             units | std::views::transform(&Unit::draft) | std::ranges::to<std::vector>();
         std::ranges::stable_sort(units, {}, &Unit::draft);
@@ -191,7 +182,7 @@ class Orderer {
         std::ranges::for_each(std::views::iota(std::size_t{0}, units.size()), [&](std::size_t i) {
             const Unit& unit      = units[i];
             const bool  new_group = i == 0 || units[i - 1].group != unit.group;
-            if (i > 0 && (new_group || units[i - 1].spaced))
+            if (i > 0 && new_group)
                 out += "\n";
             if (new_group)
                 write_headings(unit.group);
@@ -210,6 +201,21 @@ class Orderer {
 
     void refuse(const ClassBody& body, std::string_view reason) {
         refusals_.push_back({body.line, std::format("{}: {}, so they are not reordered", body.name, reason)});
+    }
+
+    // The name of the data member whose declaration begins at `at`: the
+    // last identifier before its initializer, bit-field width or semicolon.
+    std::string_view field_name(unsigned at) const {
+        constexpr std::string_view kName = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+        const std::size_t          stop  = source_.find_first_of(";={", at);
+        std::string_view           head  = source_.substr(at, stop == std::string_view::npos ? stop : stop - at);
+        if (const std::size_t width = head.find(" : "); width != std::string_view::npos)
+            head = head.substr(0, width);
+        const std::size_t last = head.find_last_of(kName);
+        if (last == std::string_view::npos)
+            return {};
+        const std::size_t before = head.find_last_not_of(kName, last);
+        return head.substr(before == std::string_view::npos ? 0 : before + 1, last - before);
     }
 
     unsigned line_start(unsigned at) const {

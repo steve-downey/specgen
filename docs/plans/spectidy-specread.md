@@ -395,6 +395,10 @@ Each is a PR that ends green. A command's first ship is a minor version.
    the sections report's wording stands as printed; a definition of the author's whose body is exactly the
    stub's may move out with the stubs; next is `\verbatim-itemdecl` for the declarations that are not C++.
 
+   Ruled 2026-12-26: the detached item's report names the section the header lacks, and the reorder report
+   the data member; among reordered members a blank line stands between groups and nowhere else; PRs into
+   `header-commands` are merged when their CI is green; next is `header expand`.
+
    Done, as a first cut: `--reorder` (`split_inline/member_order`). The member functions between two access
    specifiers into the draft synopsis's order, each with its comment; the class's own members with the one
    above; headings above the first of each group. Not yet: a member across an access specifier. A use put

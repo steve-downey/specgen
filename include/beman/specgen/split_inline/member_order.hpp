@@ -12,7 +12,8 @@
 // lines above it and whatever stands under it up to the next such member: a
 // member the draft lacks travels with the one above it, and what stands above
 // the first stays. A `// \ref{stable}, title` heading of a group goes above
-// the first of the group's members; a blank line stands between groups. Such
+// the first of the group's members; a blank line stands between groups and
+// nowhere else among what moved, as in the draft's synopses. Such
 // a run is left as written, with a report, when a non-static data member
 // stands among what would move (their order is the class's layout and their
 // initialization order) or a preprocessor directive does.

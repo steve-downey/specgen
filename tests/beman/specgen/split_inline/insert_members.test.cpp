@@ -198,7 +198,7 @@ TEST_CASE("insert_members - a detached item goes at the end of its group's secti
     CHECK(plan.moved == 1);
     REQUIRE(plan.refusals.size() == 1);
     CHECK(plan.refusals[0].reason == "c: `void f(see below)` holds `see below` in the draft, and the header has no "
-                                     "section for it to be written in, so it is not written");
+                                     "section [c.none] to write it in, so it is not written");
     const std::string written = split_inline::apply_edits(text, plan.edits);
     CHECK(written == "namespace n {\n"
                      "\n"

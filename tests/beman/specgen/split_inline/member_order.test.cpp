@@ -109,5 +109,5 @@ TEST_CASE("member_order - a data member among them leaves the run as written") {
     CHECK(plan.edits.empty());
     REQUIRE(plan.refusals.size() == 1);
     CHECK(plan.refusals[0].reason ==
-          "c: a data member stands among the members the draft orders, so they are not reordered");
+          "c: the data member `v_` stands among the members the draft orders, so they are not reordered");
 }
