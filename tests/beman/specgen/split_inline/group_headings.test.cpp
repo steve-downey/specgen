@@ -4,6 +4,7 @@
 #include <beman/specgen/split_inline/group_headings.hpp>
 #include <beman/specgen/split_inline/group_headings.hpp> // Re-inclusion verification
 
+#include <beman/specgen/ir.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
@@ -170,4 +171,71 @@ TEST_CASE("group_headings - a class the draft has no synopsis of is left alone")
     const split_inline::Rewrite plan   = split_inline::head_groups(source, {whole(source, {"d();"}, "d")}, {kDraft});
     CHECK(plan.edits.empty());
     CHECK(plan.refusals.empty());
+}
+
+TEST_CASE("class_arguments - the template arguments a class's head gives its name") {
+    constexpr std::string_view text = "namespace std {\n"
+                                      "  template<class T> class optional;\n"
+                                      "  template<class T>\n"
+                                      "  class optional<T &> {\n"
+                                      "  public:\n"
+                                      "    optional<T&>& operator=(const optional<T&>&);\n"
+                                      "  };\n"
+                                      "  template<class T> struct hash<optional<T>> : base {\n"
+                                      "  };\n"
+                                      "  class plain final {\n"
+                                      "  };\n"
+                                      "}";
+    // The forward declaration is no definition.
+    CHECK(split_inline::class_arguments(text, "optional") == "<T&>");
+    CHECK(split_inline::class_arguments(text, "hash") == "<optional<T>>");
+    CHECK(split_inline::class_arguments(text, "plain").empty());
+    CHECK(split_inline::class_arguments(text, "absent").empty());
+}
+
+TEST_CASE("draft_of - a partial specialization is not the class template") {
+    const std::vector<split_inline::DraftSynopsis> drafts{
+        {"optional", {"template<class T> class optional {\n  void f();\n};", {}}, {}},
+        {"optional", {"template<class T> class optional<T&> {\n  void g();\n};", {}}, {}},
+    };
+    constexpr std::string_view source = "template <class T> class optional {\n    void f();\n};\n"
+                                        "template <class T> class optional<T&> {\n    void g();\n};\n"
+                                        "template <class T> class optional<T*> {\n    void h();\n};\n";
+    const auto                 body   = [&](std::string_view member) {
+        split_inline::ClassBody out;
+        out.name  = "optional";
+        out.begin = static_cast<unsigned>(source.rfind('{', source.find(member)) + 1);
+        out.end   = static_cast<unsigned>(source.find("};", out.begin));
+        return out;
+    };
+    CHECK(split_inline::draft_of(drafts, source, body("void f")) == &drafts[0]);
+    CHECK(split_inline::draft_of(drafts, source, body("void g")) == &drafts[1]);
+    CHECK(split_inline::draft_of(drafts, source, body("void h")) == nullptr);
+}
+
+TEST_CASE("draft_of - a head that holds a placeholder is of each specialization without its own") {
+    const std::string head = "template<class R, class... ArgTypes>\n"
+                             "class function_ref<R(ArgTypes...) cv noexcept(noex)> {\n  void f();\n};";
+    const auto        at   = [&](std::string_view word) {
+        const std::size_t begin = head.find(word);
+        return beman::specgen::ir::Span{begin, begin + word.size(), beman::specgen::ir::SpanKind::Placeholder, {}};
+    };
+    const std::vector<split_inline::DraftSynopsis> drafts{
+        {"function_ref", {head, {at("cv"), at("noex)")}}, {}},
+        {"function_ref", {"template<class R> class function_ref<R() const> {\n  void g();\n};", {}}, {}},
+    };
+    CHECK(split_inline::head_is_pattern(drafts[0].code, "function_ref"));
+    CHECK_FALSE(split_inline::head_is_pattern(drafts[1].code, "function_ref"));
+
+    constexpr std::string_view source = "template <class S> class function_ref;\n"
+                                        "template <class R> class function_ref<R()> {\n    void f();\n};\n"
+                                        "template <class R> class function_ref<R() const> {\n    void g();\n};\n";
+    const auto                 body   = [&](std::string_view member) {
+        split_inline::ClassBody out;
+        out.name  = "function_ref";
+        out.begin = static_cast<unsigned>(source.rfind('{', source.find(member)) + 1);
+        return out;
+    };
+    CHECK(split_inline::draft_of(drafts, source, body("void f")) == &drafts[0]);
+    CHECK(split_inline::draft_of(drafts, source, body("void g")) == &drafts[1]);
 }

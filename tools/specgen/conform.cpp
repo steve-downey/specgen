@@ -593,20 +593,41 @@ int conform_command(const std::vector<std::string>& argv) {
         std::println(stderr, "{}: {}: {}: {}", kProgram, args.header, of, as_the_draft_says(message));
         ++found;
     };
+    // A class is the one of the same name and the same template arguments:
+    // `optional<T&>` is not `optional`.
+    const auto called = [](const ir::Synopsis* synopsis) {
+        return synopsis->name + split_inline::class_arguments(synopsis->code.text, synopsis->name);
+    };
+    // The draft's of a class of the header's: the one called the same, or
+    // for a specialization one whose head is a pattern of several.
+    const auto draft_of = [&](const ir::Synopsis* synopsis) {
+        const auto same = std::ranges::find(theirs, called(synopsis), called);
+        if (same != theirs.end() || called(synopsis) == synopsis->name)
+            return same;
+        return std::ranges::find_if(theirs, [&](const ir::Synopsis* theirs_one) {
+            return theirs_one->name == synopsis->name &&
+                   split_inline::head_is_pattern(theirs_one->code, theirs_one->name);
+        });
+    };
     std::ranges::for_each(ours, [&](const ir::Synopsis* synopsis) {
-        const auto same = std::ranges::find(theirs, synopsis->name, &ir::Synopsis::name);
+        const auto same = draft_of(synopsis);
         if (same == theirs.end()) {
-            report(synopsis->name, "the header defines this class, and the draft's subclauses have no synopsis of it");
+            report(called(synopsis),
+                   "the header defines this class, and the draft's subclauses have no synopsis of it");
             return;
         }
         std::ranges::for_each(
             synopsis_check::compare((*same)->code, synopsis->code), [&](const synopsis_check::Finding& finding) {
-                report(synopsis->name, std::format("`{}`: {}", finding.declaration, in_these_words(finding.message)));
+                report(called(synopsis),
+                       std::format("`{}`: {}", finding.declaration, in_these_words(finding.message)));
             });
     });
     std::ranges::for_each(theirs, [&](const ir::Synopsis* synopsis) {
-        if (!std::ranges::contains(ours, synopsis->name, &ir::Synopsis::name))
-            report(synopsis->name, "the draft has a synopsis of this class, and the header does not define it");
+        if (std::ranges::none_of(ours, [&](const ir::Synopsis* one) {
+                const auto same = draft_of(one);
+                return same != theirs.end() && *same == synopsis;
+            }))
+            report(called(synopsis), "the draft has a synopsis of this class, and the header does not define it");
     });
     if (args.output.empty())
         return found == 0 ? 0 : 1;

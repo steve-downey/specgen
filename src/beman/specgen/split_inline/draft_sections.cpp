@@ -66,8 +66,8 @@ class Sections {
 
     void write(const ClassBody& body) {
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { write(inner); });
-        const auto draft = std::ranges::find(drafts_, body.name, &DraftSynopsis::name);
-        if (draft == drafts_.end() || draft->outline.empty() ||
+        const DraftSynopsis* draft = draft_of(drafts_, source_, body);
+        if (draft == nullptr || draft->outline.empty() ||
             std::ranges::any_of(draft->outline, [&](const DraftSection& s) { return has_section(source_, s.stable); }))
             return;
 
