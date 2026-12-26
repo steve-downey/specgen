@@ -90,8 +90,8 @@ commands:
   import      read subclauses of the working draft's LaTeX into IR JSON
   dump-decls  print a header's decl/comment interleave (debug)
   header      rewrite a header, or compare one with the draft; `header split
-              --help`, `header tidy --help` and `header conform --help`
-              describe the commands of the group
+              --help`, `header tidy --help`, `header conform --help` and
+              `header expand --help` describe the commands of the group
 
 import options:
   <file.tex>                the draft source file holding the subclauses
@@ -308,6 +308,10 @@ header commands:
                              markers into it,
                              with --insert the members it lacks, and
                              with --reorder its members in the draft's order
+  expand <header> --draft <dir> (<name>... | --all)
+                            with -o or --in-place, write the draft's
+                             description of each `\asdraft` item named
+                             where its `\asdraft` line is
   split <header> [options]  move the in-class member function definitions of
                              <header> out of line
   tidy <header> [options]   `split`, and then the `\ref` groups of each class

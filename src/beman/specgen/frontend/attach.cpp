@@ -589,6 +589,7 @@ void attach_docblock(AttachedItem& attached, const clang::Decl* decl, const clan
     attached.item.descr                = std::move(lowered.descr);
     attached.item.as_draft             = lowered.directives.asdraft;
     attached.item.covers               = std::move(lowered.inherited_covers);
+    attached.item.descr_origin         = raw_comment_origin(rc, *start, sm);
     attached.directives                = std::move(lowered.directives);
     attached.verbatim_itemdecl         = pr.block.verbatim_itemdecl;
     if (attached.directives.asdraft_synopsis && attached.grouping_line > 0)
@@ -651,6 +652,7 @@ AttachedItem attach_function(const clang::FunctionDecl* def,
             attached.item.descr        = std::move(lowered.descr);
             attached.item.as_draft     = lowered.directives.asdraft;
             attached.item.covers       = std::move(lowered.inherited_covers);
+            attached.item.descr_origin = raw_comment_origin(rc, *start, cc.sm);
             attached.directives        = std::move(lowered.directives);
             attached.verbatim_itemdecl = pr.block.verbatim_itemdecl;
             if (attached.directives.impdef) {

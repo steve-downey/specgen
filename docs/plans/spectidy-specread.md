@@ -278,6 +278,20 @@ this command's own problem and the least known part after the census.
 `specgen header expand <header> --draft <dir> <stable-or-name>...` replaces an `\asdraft` with the description
 it stood for, through part 1, for the items a paper is about to change.
 
+Done, as a first cut. The front end records where it read each item's docblock (`SpecItem::descr_origin`);
+the command resolves the marked items against the draft as `generate --inherit-draft` does, with what the
+header derives set aside so that the description is the draft's alone, and writes it over the `\asdraft` line.
+On the scaffolded `function_ref`, `generate` on the expanded header and `generate --inherit-draft` on the
+scaffold give the same wording but for the typesetting a docblock cannot say, which is reported: an
+exposition-only name the header does not declare, and a placeholder inside inline code (30 losses over six
+items). That is the census's largest remaining row, a backticked span that cannot read the draft's `@...@`
+escapes, and closing it is what makes `expand` exact. Limits: a docblock with markup of its own is left; the
+class's own description and `\asdraft-synopsis` are not expanded.
+
+Ruled 2026-12-26: one report line an item, listing what was lost; an item that cannot be written exactly is
+written as the nearest thing and reported; a docblock with markup of its own stays left; and the inline-code
+escapes are next, before `header new`.
+
 ### 7. Later: bodies from the wording
 
 Not at first (project owner, 2026-12-23), but to be designed for: where the Standard says enough, an inserted

@@ -84,6 +84,11 @@ bool is_docblock_comment(llvm::StringRef raw);
 // and `\effects-equiv` are mutually exclusive, and its `\returns` twin), which
 // belong to no single line; they report against the docblock's first line
 // rather than against line 0 of the file, which does not exist.
+// Where the markup of the docblock `rc`, which begins `markup_start` bytes
+// into it, was read (file_views.hpp's docblock_origin).
+beman::specgen::ir::NodeOrigin
+raw_comment_origin(const clang::RawComment* rc, std::size_t markup_start, const clang::SourceManager& sm);
+
 std::vector<beman::specgen::document_build::Diagnostic>
 docblock_diagnostics(const clang::RawComment*                rc,
                      std::size_t                             markup_start,

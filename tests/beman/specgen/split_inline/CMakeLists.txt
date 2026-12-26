@@ -10,6 +10,7 @@ foreach(
     component
     definition_order
     draft_marks
+    expand_as_draft
     draft_sections
     edits
     group_headings

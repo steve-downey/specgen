@@ -1,0 +1,1 @@
+specgen header expand: expected.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: a docblock cannot say all of it, so the nearest thing is written: exposition-only name in inline code: bound-entity, thunk-ptr

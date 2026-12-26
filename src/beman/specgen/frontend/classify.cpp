@@ -295,6 +295,8 @@ std::optional<db::DocEvent> detached_docblock_event(const RawItem& ev, const Uni
         item.descr    = std::move(lowered.descr);
         item.as_draft = lowered.directives.asdraft;
         item.covers   = std::move(lowered.inherited_covers);
+        item.descr_origin =
+            docblock_origin(unit.code.sm, file, local + *start, local + std::string_view(ev.comment_text).size());
         return db::ItemDecl{ev.offset, false, std::move(item), std::move(diagnostics)};
     }
     if (parsed.block.markers.verbatim_synopsis) {

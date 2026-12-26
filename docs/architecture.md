@@ -1989,8 +1989,9 @@ The build assembles the tool from these components, each following the shared CM
 - **Driver** — `tools/specgen/`. `main.cpp` is the table of commands, and each
   command is a file beside it (`generate.cpp`, `render.cpp`, `import.cpp`,
   `dump_decls.cpp`, and `header.cpp`, a group with a table of its own: the
-  commands that rewrite a header, of which `split` is the first, and `conform.cpp`, the
-  one that compares a header with the draft); `wording.cpp` is the pipeline `generate` and `render`
+  commands that rewrite a header, of which `split` is the first, `conform.cpp`, the
+  one that compares a header with the draft, and `expand.cpp`, the one that writes the draft's
+  description where an `\asdraft` stood for it); `wording.cpp` is the pipeline `generate` and `render`
   share, and `driver.cpp` the usage text. The §2 CLI: `generate` (`--emit-ir` or the
   single-pass render), `render` (`--from-ir`), the wording options both share
   (`--backend`, `--validate`, `--split`/`--root`, `--paper`, `--depfile`/`--dep-target`,
@@ -2017,6 +2018,9 @@ The build assembles the tool from these components, each following the shared CM
   as detached `\verbatim-itemdecl` items after the class where it does not write them in C++;
   `member_order.{hpp,cpp}`: the member functions of a class between two access specifiers in the order
   of the draft's synopsis, for `specgen header conform --reorder`;
+  `expand_as_draft.{hpp,cpp}`: a description as docblock markup over the `\asdraft` line of a docblock,
+  for `specgen header expand`, which finds the docblock by `ir::SpecItem::descr_origin`: the front end
+  records there where it read an item's docblock;
   `group_order.{hpp,cpp}`: the `\ref` groups of each class body in `synopsis_order`'s order, as
   text over the classes' extents so that it is tested without Clang; and another,
   `definition_order.{hpp,cpp}`: each run of out-of-line member definitions in the order of
