@@ -238,17 +238,32 @@ std::optional<Decl> read_decl(std::string_view                                  
             d.name = folded(w.substr(op, open - op));
         }
     } else {
+        // The identifier that ends just before `from`, as [begin, end).
+        const auto word_before = [&](std::size_t from) {
+            std::size_t k = from;
+            // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
+            while (k > at && std::isspace(static_cast<unsigned char>(w[k - 1])) != 0)
+                --k;
+            const std::size_t e = k;
+            // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
+            while (k > at && (is_identifier_char(w[k - 1]) || w[k - 1] == '~'))
+                --k;
+            return std::pair{k, e};
+        };
         open = w.find('(', at);
         if (open == std::string_view::npos || open >= end)
             return std::nullopt;
-        std::size_t k = open;
-        // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
-        while (k > at && std::isspace(static_cast<unsigned char>(w[k - 1])) != 0)
-            --k;
-        std::size_t e = k;
-        // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
-        while (k > at && (is_identifier_char(w[k - 1]) || w[k - 1] == '~'))
-            --k;
+        std::pair<std::size_t, std::size_t> word = word_before(open);
+        // A conditional `explicit(...)` is a specifier, and its parenthesis is
+        // not the parameter list's: the name is before the one after it.
+        if (w.substr(word.first, word.second - word.first) == "explicit") {
+            const std::size_t past = past_close(w, open, '(', ')');
+            open                   = past == std::string_view::npos ? past : w.find('(', past);
+            if (open == std::string_view::npos || open >= end)
+                return std::nullopt;
+            word = word_before(open);
+        }
+        const auto [k, e] = word;
         if (k == e)
             return std::nullopt;
         name_begin = k;
