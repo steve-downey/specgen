@@ -386,6 +386,11 @@ Each is a PR that ends green. A command's first ship is a minor version.
    (`\rSec3[func.wrap.ref]` over `\rSec4[func.wrap.ref.ctor]`). `tidy` has no draft to take the nesting
    from. Open again.
 
+   Ruled the same day: `conform` writes the sections. After the class, the enclosing subclause's header
+   and one `// \rSecN[stable]{Title}` for each of the draft's groups, at the draft's depths, with each
+   marked definition under its section; `tidy` keeps ordering them. And a stub that `--insert` writes goes
+   at the end of the section of its member's group, with `//! \asdraft`.
+
    Done of `--insert`: the declarations (`split_inline/insert_members`), the draft's public member functions
    a class lacks, at the draft's place and formatted as `split` formats what it writes. To come: the stub
    definitions after the class (ruling `stub-body`), and `\verbatim-itemdecl` for a declaration that is not
