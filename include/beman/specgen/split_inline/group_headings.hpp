@@ -35,12 +35,23 @@
 
 namespace beman::specgen::split_inline {
 
-// The draft's synopsis of the class of this name, and the declarations of
-// the draft's items that describe its members.
+// A subclause of the draft that a class's sections reproduce: one a group of
+// its synopsis names, or one that encloses such a subclause.
+struct DraftSection {
+    std::string stable;
+    std::string title;
+    int         depth = 0;     // the N of its `\rSecN`
+    bool        group = false; // a group of the synopsis names it
+};
+
+// The draft's synopsis of the class of this name, the declarations of the
+// draft's items that describe its members, and the subclauses of its groups
+// with those that enclose them, in the draft's order.
 struct DraftSynopsis {
     std::string               name;
     ir::CodeText              code;
-    std::vector<ir::CodeText> items = {};
+    std::vector<ir::CodeText> items   = {};
+    std::vector<DraftSection> outline = {};
 };
 
 // A member function's declaration as it stands in `source`: from `begin` up
