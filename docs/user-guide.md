@@ -366,6 +366,18 @@ member in C++ is the author's: the class and the definition under that item's
 place. One whose group has no section in the header is reported and not
 written.
 
+`--reorder`, with `-o` or `--in-place`, puts the member functions of each class
+into the order of the draft's synopsis, members within a group included, which
+`header tidy`'s table of groups cannot give. It orders the members between two
+access specifiers among themselves, so none changes its access. A member moves
+with the comment lines above it; a member the draft lacks goes with the one
+above it; the heading of a group goes above the first of its members, and a
+blank line stands between groups. A run in which a non-static data member or a
+preprocessor directive stands among what would move is reported and left as
+written. A member keeps its bytes where it goes, so a formatter that aligns
+neighbouring lines may want another run. The out-of-line definitions are not
+moved: `header tidy` puts them in declaration order.
+
 ```text
 specgen header conform: function_ref.hpp: function_ref: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not
 specgen header conform: function_ref.hpp: function_ref: `void reset() noexcept`: the header declares this, and the draft does not

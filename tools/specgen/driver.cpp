@@ -250,7 +250,8 @@ header commands:
                              --in-place, write the draft's `\ref` group
                              headings, `\rSec` sections and `\asdraft`
                              markers into it,
-                             and with --insert the members it lacks
+                             with --insert the members it lacks, and
+                             with --reorder its members in the draft's order
   split <header> [options]  move the in-class member function definitions of
                              <header> out of line
   tidy <header> [options]   `split`, and then the `\ref` groups of each class

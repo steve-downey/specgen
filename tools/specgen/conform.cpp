@@ -28,6 +28,7 @@
 #include <beman/specgen/split_inline/group_headings.hpp>
 #include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/insert_members.hpp>
+#include <beman/specgen/split_inline/member_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
 #include <beman/specgen/split_inline/shape.hpp>
 #include <beman/specgen/synopsis_order.hpp>
@@ -65,6 +66,7 @@ struct Arguments {
     std::string              output; // empty: the report alone
     bool                     in_place = false;
     bool                     insert   = false;
+    bool                     reorder  = false;
     std::string              compile_commands_dir;
     bool                     no_compile_commands = false;
     std::vector<std::string> clang_args;
@@ -120,6 +122,15 @@ constexpr foundation::option<Arguments> kOptions[]{
          a.insert = true;
          return {};
      }},
+    {"--reorder",
+     "",
+     "",
+     "with -o or --in-place, also put each class's member\n"
+     "functions into the order of the draft's synopsis",
+     [](Arguments& a, std::string_view) -> Set {
+         a.reorder = true;
+         return {};
+     }},
     {"--compile-commands",
      "",
      "<dir>",
@@ -173,6 +184,13 @@ std::string usage_text() {
                        "detached `//! \\asdraft` / `//! \\verbatim-itemdecl` item, at the end of the\n"
                        "section of its group.\n"
                        "\n"
+                       "With --reorder, the member functions of a class between two access\n"
+                       "specifiers are put into the order of the draft's synopsis, each with the\n"
+                       "comment above it; a member the draft lacks goes with the one above it, and a\n"
+                       "group's heading above the first of its members. A run with a data member or\n"
+                       "a preprocessor directive among what would move is reported and left as\n"
+                       "written. No member changes its access.\n"
+                       "\n"
                        "options:\n"
                        "{}"
                        "\n"
@@ -218,6 +236,8 @@ std::expected<Arguments, int> parse_arguments(const std::vector<std::string>& ar
         args.output = args.header;
     if (args.insert && args.output.empty())
         return usage_error("--insert writes the header; give -o <file> or --in-place");
+    if (args.reorder && args.output.empty())
+        return usage_error("--reorder writes the header; give -o <file> or --in-place");
     return args;
 }
 
@@ -483,7 +503,7 @@ int conform_command(const std::vector<std::string>& argv) {
     const split_inline::Applied applied = split_inline::apply_edits_tracked(*source, edits);
     std::string                 text =
         inserts.moved > 0 ? split_inline::format_inserted(args.header, applied.text, applied.inserted) : applied.text;
-    if (args.insert || headings.moved + marks.moved + inserts.moved + sections.moved > 0) {
+    if (args.insert || args.reorder || headings.moved + marks.moved + inserts.moved + sections.moved > 0) {
         // Only comments went in, so the header declares what it did: checked,
         // as `tidy` checks itself (split_inline/shape.hpp).
         frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, args.header, options, text);
@@ -516,6 +536,22 @@ int conform_command(const std::vector<std::string>& argv) {
             found += detached.refusals.size();
             if (!detached.edits.empty()) {
                 text  = split_inline::apply_edits(text, detached.edits);
+                check = split_inline::parse_rewritten(kProgram, args.header, options, text);
+            }
+        }
+        // Last, the members of each class into the draft's order, over the
+        // text as it now is.
+        if (args.reorder && check.ast != nullptr && !check.had_error) {
+            const split_inline::Rewrite ordered =
+                split_inline::order_members(text, split_inline::class_bodies(*check.ast), drafts);
+            std::ranges::for_each(ordered.refusals, [&](const split_inline::Refusal& r) {
+                std::println(stderr, "{}: {}:{}: {}", kProgram, args.header, r.line, r.reason);
+            });
+            found += ordered.refusals.size();
+            if (!ordered.edits.empty()) {
+                // What moved keeps its bytes: the header's formatter realigns
+                // a member among new neighbours.
+                text  = split_inline::apply_edits(text, ordered.edits);
                 check = split_inline::parse_rewritten(kProgram, args.header, options, text);
             }
         }

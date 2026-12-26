@@ -2015,6 +2015,8 @@ The build assembles the tool from these components, each following the shared CM
   `insert_members.{hpp,cpp}`: the draft's public member functions a class lacks, written into it at the
   draft's place, for `specgen header conform --insert`, as stubs where the draft describes them, and
   as detached `\verbatim-itemdecl` items after the class where it does not write them in C++;
+  `member_order.{hpp,cpp}`: the member functions of a class between two access specifiers in the order
+  of the draft's synopsis, for `specgen header conform --reorder`;
   `group_order.{hpp,cpp}`: the `\ref` groups of each class body in `synopsis_order`'s order, as
   text over the classes' extents so that it is tested without Clang; and another,
   `definition_order.{hpp,cpp}`: each run of out-of-line member definitions in the order of
