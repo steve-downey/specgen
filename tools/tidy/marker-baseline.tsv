@@ -50,6 +50,8 @@ src/beman/specgen/rsec.cpp	cursor scan	4
 src/beman/specgen/section_markers.cpp	cursor scan	1
 src/beman/specgen/span_sentinels.cpp	cursor scan	1
 src/beman/specgen/span_sentinels.cpp	awaiting rewrite	1
+src/beman/specgen/split_inline/insert_members.cpp	cursor scan	2
+src/beman/specgen/split_inline/qualify_std.cpp	cursor scan	1
 src/beman/specgen/split_inline/rewrite.cpp	cursor scan	7
 src/beman/specgen/split_inline/rewrite.cpp	awaiting rewrite	1
 src/beman/specgen/synopsis_check.cpp	cursor scan	26

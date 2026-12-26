@@ -46,6 +46,7 @@ int tidy_command(const std::vector<std::string>& args) {
 constexpr HeaderCommand kHeaderCommands[]{
     {"conform", conform_command},
     {"expand", expand_command},
+    {"new", new_command},
     {"split", split_command},
     {"tidy", tidy_command},
 };

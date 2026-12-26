@@ -284,6 +284,38 @@ qualifiers are Clang's and not a second parser's. There is no Clang-free header 
 synopsis needs before it parses (the exposition-only names, the declarations it leaves to other headers) is
 this command's own problem and the least known part after the census.
 
+Done, as a first cut. The command writes each class with no member function, in the namespace asked for,
+and fills it with the scaffold of part 4: `conform --insert` over a class that has nothing, which takes the
+draft's members from the top. What the synopsis needed before it parsed turned out to be three things.
+
+- **The library's names.** The draft is inside `std` and names `nullopt_t` bare. The header is parsed with
+  `std` open in its namespace and the standard headers of every name the synopses spell, and each name
+  Clang resolved into `std` is then written `std::`; the open `std` is taken out and the headers Clang's
+  table of the library gives for the names used are included. No list of names is kept.
+- **The class's own types.** The alias declarations of the public parts are written with the class, as
+  the members name them. One the draft leaves to the implementation is reported and not written.
+- **What is C++ and still does not parse here.** A member that names such a type, or another member that
+  was not written (`noexcept(noexcept(x.swap(y)))` where `swap` is `noexcept(see below)`). Clang decides:
+  the declarations are written one a line, each line it finds an error on is left out of the next try,
+  and what is left out is treated as what is not C++ is, a detached item where the draft describes it and
+  a report where it does not.
+
+Measured by hand over the draft at 65890fa: `unexpected`, `optional`, `expected` and `basic_string_view`
+are each written and parse; `generate --inherit-draft` on the skeleton of `unexpected` gives the draft's
+descriptions of its constructors. Limits: a class whose head is not C++ is not written (`function_ref`); a
+name of another class of the draft's that the header does not define is the library's, and is written
+`std::`; a synopsis that has no group heading for a member gives it no stub, as in part 4; the include
+guard is the file's name; the standard headers tried are those of the names Clang's table knows, so a
+name newer than the table fails the parse and nothing is written.
+
+Rulings, 2026-12-26. **Namespace:** `--namespace` is required, with no default (recommended and decided).
+**Standard names:** qualified with `std::` by Clang's lookup (recommended and decided; the alternatives
+were a `using namespace std;` left in the skeleton, and a report with no parse). **`see below` in a
+member:** the rule of `--insert` is kept, a detached item and not a declaration (recommended and decided;
+the alternatives were to drop the clause, or to write a placeholder such as `noexcept(/* see below */
+false)`). **A class head that is not C++:** reported, and the class not written (recommended and
+decided).
+
 ### 6. `specgen header expand`
 
 `specgen header expand <header> --draft <dir> <stable-or-name>...` replaces an `\asdraft` with the description

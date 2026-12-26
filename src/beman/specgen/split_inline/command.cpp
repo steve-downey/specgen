@@ -13,6 +13,9 @@
 #include <beman/specgen/split_inline/section_order.hpp>
 #include <beman/specgen/split_inline/shape.hpp>
 
+#include <clang/Basic/Diagnostic.h>
+#include <clang/Basic/SourceLocation.h>
+#include <clang/Basic/SourceManager.h>
 #include <clang/Frontend/ASTUnit.h>
 
 #include <llvm/ADT/SmallString.h>
@@ -33,6 +36,7 @@
 #include <print>
 #include <span>
 #include <sstream>
+#include <map>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -277,7 +281,8 @@ constexpr std::string_view kGroupsUsage =
 frontend::ParsedHeader parse_rewritten(std::string_view              program,
                                        const std::string&            header,
                                        const frontend::ParseOptions& options,
-                                       std::string_view              text) {
+                                       std::string_view              text,
+                                       clang::DiagnosticConsumer*    diagnostics) {
     llvm::SmallString<256> model(llvm::sys::path::parent_path(header));
     llvm::sys::path::append(model, ".split_inline-%%%%%%.hpp");
     llvm::SmallString<256> temp;
@@ -290,9 +295,44 @@ frontend::ParsedHeader parse_rewritten(std::string_view              program,
         llvm::raw_fd_ostream out(fd, /*shouldClose=*/true);
         out << text;
     }
-    frontend::ParsedHeader parsed = frontend::parse_header(std::string_view(temp), options);
+    frontend::ParsedHeader parsed = frontend::parse_header(std::string_view(temp), options, diagnostics);
     llvm::sys::fs::remove(temp);
     return parsed;
+}
+
+namespace {
+
+// The errors of a parse, each by its line of the main file.
+class ErrorLines : public clang::DiagnosticConsumer {
+  public:
+    explicit ErrorLines(std::map<unsigned, std::string>& found) : found_(found) {}
+
+    void HandleDiagnostic(clang::DiagnosticsEngine::Level level, const clang::Diagnostic& info) override {
+        clang::DiagnosticConsumer::HandleDiagnostic(level, info);
+        if (level < clang::DiagnosticsEngine::Error || !info.hasSourceManager() || !info.getLocation().isValid())
+            return;
+        const clang::SourceManager& sm  = info.getSourceManager();
+        const clang::SourceLocation loc = sm.getFileLoc(info.getLocation());
+        if (sm.getFileID(loc) != sm.getMainFileID())
+            return;
+        llvm::SmallString<128> message;
+        info.FormatDiagnostic(message);
+        found_.try_emplace(sm.getSpellingLineNumber(loc), std::string(message));
+    }
+
+  private:
+    std::map<unsigned, std::string>& found_;
+};
+
+} // namespace
+
+frontend::ParsedHeader parse_quietly(std::string_view                 program,
+                                     const std::string&               header,
+                                     const frontend::ParseOptions&    options,
+                                     std::string_view                 text,
+                                     std::map<unsigned, std::string>& errors) {
+    ErrorLines quiet(errors);
+    return parse_rewritten(program, header, options, text, &quiet);
 }
 
 std::string usage_text(const Invocation& invocation) {

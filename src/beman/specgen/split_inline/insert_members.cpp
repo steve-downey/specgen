@@ -53,18 +53,33 @@ constexpr std::array kPlain{
 
 // What in a declaration of the draft's is not C++, as the report says it;
 // nothing when it is all C++ as written.
-std::optional<std::string> not_cxx(const ir::CodeText& synopsis, const Member& member) {
+std::optional<std::string> not_cxx(const ir::CodeText& synopsis, std::size_t begin, std::size_t end) {
     const auto span = std::ranges::find_if(synopsis.spans, [&](const ir::Span& s) {
-        return s.begin < member.end && s.end > member.begin && !std::ranges::contains(kPlain, s.kind);
+        return s.begin < end && s.end > begin && !std::ranges::contains(kPlain, s.kind);
     });
     if (span == synopsis.spans.end())
         return std::nullopt;
     const std::string_view text = std::string_view(synopsis.text).substr(span->begin, span->end - span->begin);
     if (span->kind == ir::SpanKind::ExposId)
-        return std::format("names the exposition-only `{}`", text);
+        return std::format("names the exposition-only `{}` in the draft", text);
     if (span->kind == ir::SpanKind::SeeBelow || span->kind == ir::SpanKind::ImplDefined)
-        return std::format("holds `{}`", text);
-    return std::format("holds the placeholder `{}`", text);
+        return std::format("holds `{}` in the draft", text);
+    return std::format("holds the placeholder `{}` in the draft", text);
+}
+
+// The same of a declaration that is C++ and does not parse where it would
+// be written (`DraftSynopsis::unparsed`).
+std::optional<std::string> unparsed(const DraftSynopsis& draft, std::string_view shown) {
+    const auto found = std::ranges::find(draft.unparsed, shown, &Unparsed::shown);
+    if (found == draft.unparsed.end())
+        return std::nullopt;
+    return std::format("does not parse in the class as it is written here ({})", found->why);
+}
+
+std::optional<std::string> not_cxx(const DraftSynopsis& draft, const Member& member) {
+    if (auto what = not_cxx(draft.code, member.begin, member.end))
+        return what;
+    return unparsed(draft, member.shown);
 }
 
 // The body of the class `name` in the draft's synopsis: just past its
@@ -109,8 +124,8 @@ bool is_public(std::string_view synopsis, std::string_view name, std::size_t ope
 
 class Inserter {
   public:
-    Inserter(std::string_view source, const std::vector<DraftSynopsis>& drafts, bool stubs)
-        : source_(source), drafts_(drafts), stubs_(stubs) {}
+    Inserter(std::string_view source, const std::vector<DraftSynopsis>& drafts, bool stubs, bool fill_empty)
+        : source_(source), drafts_(drafts), stubs_(stubs), fill_empty_(fill_empty) {}
 
     void insert(const ClassBody& body) {
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { insert(inner); });
@@ -148,6 +163,19 @@ class Inserter {
             std::optional<Group> group;
         };
         std::optional<After> after;
+        // A class with no member function takes the draft's from the top:
+        // each before its closing brace, and the first with no line above.
+        bool fresh = false;
+        if (fill_empty_ && body.functions.empty()) {
+            // With no line above the first when the class has nothing yet
+            // but an access specifier.
+            const std::string_view has = trimmed(source_.substr(body.begin, body.end - body.begin));
+            fresh                      = has.empty() || has.ends_with(':');
+            const std::size_t before   = source_.rfind('\n', body.end);
+            after = After{static_cast<unsigned>(before == std::string_view::npos ? 0 : before + 1),
+                          std::format("{}    ", indent_of(body.end)),
+                          std::nullopt};
+        }
         std::ranges::for_each(std::views::iota(std::size_t{0}, theirs.size()), [&](std::size_t place) {
             const std::size_t          k     = theirs[place];
             const std::optional<Group> group = group_of(k);
@@ -157,11 +185,11 @@ class Inserter {
                 return;
             }
             const Member& member = members.paired.synopsis[k];
-            if (const auto what = not_cxx(draft->code, member)) {
+            if (const auto what = not_cxx(*draft, member)) {
                 // With stubs, a described one is the caller's to write
                 // after the class (`verbatim_items`).
                 if (!stubs_ || !std::ranges::contains(described, k))
-                    refuse(body, member, std::format("{} in the draft, so it is not inserted", *what));
+                    refuse(body, member, std::format("{}, so it is not inserted", *what));
                 return;
             }
             // A defaulted or deleted member the draft describes is written
@@ -187,12 +215,14 @@ class Inserter {
                                      [&](std::size_t between) { return has[between].has_value(); });
             if (after && same_group(after->group, group)) {
                 write(after->at, declared(after->indent));
+                fresh = false;
             } else if (own_group_later) {
                 const unsigned begin = body.functions[*has[*later]];
                 write(member_block_begin(source_, begin, body.begin), declared(indent_of(begin)));
             } else if (after && group && later == theirs.end()) {
                 write(after->at,
-                      std::format("\n{}// \\ref{{{}}}, {}\n{}",
+                      std::format("{}{}// \\ref{{{}}}, {}\n{}",
+                                  std::exchange(fresh, false) ? "" : "\n",
                                   after->indent,
                                   group->stable,
                                   group->title,
@@ -242,7 +272,8 @@ class Inserter {
 
     std::string_view                  source_;
     const std::vector<DraftSynopsis>& drafts_;
-    bool                              stubs_ = false;
+    bool                              stubs_      = false;
+    bool                              fill_empty_ = false;
     std::vector<Edit>                 edits_;
     std::vector<Refusal>              refusals_;
     unsigned                          moved_ = 0;
@@ -253,10 +284,83 @@ class Inserter {
 Rewrite insert_members(std::string_view                  source,
                        const std::vector<ClassBody>&     classes,
                        const std::vector<DraftSynopsis>& drafts,
-                       bool                              stubs) {
-    Inserter inserter(source, drafts, stubs);
+                       bool                              stubs,
+                       bool                              fill_empty) {
+    Inserter inserter(source, drafts, stubs, fill_empty);
     std::ranges::for_each(classes, [&](const ClassBody& body) { inserter.insert(body); });
     return std::move(inserter).result();
+}
+
+Shell class_shell(const DraftSynopsis& draft) {
+    const std::string_view text   = draft.code.text;
+    const Braces           braces = class_braces(text, draft.name);
+    if (braces.close == std::string_view::npos)
+        return {{}, {std::format("{}: the draft's synopsis has no class of this name", draft.name)}};
+    // The head opens after what ends the declaration before it, and after
+    // the comment lines between.
+    const std::size_t brace = braces.open - 1;
+    const std::size_t ended = text.find_last_of(";{}", brace - 1);
+    std::size_t       begin = ended == std::string_view::npos ? 0 : ended + 1;
+    // substrate generic algorithm: cursor scan: a blank or a comment line a step.
+    while (begin < brace) {
+        const std::size_t      end  = std::min(text.find('\n', begin), brace);
+        const std::string_view line = trimmed(text.substr(begin, end - begin));
+        if (!line.empty() && !line.starts_with("//"))
+            break;
+        begin = end + 1;
+    }
+    if (begin >= brace)
+        return {{}, {std::format("{}: the draft's synopsis has no head for the class", draft.name)}};
+    if (const auto what = not_cxx(draft.code, begin, brace))
+        return {{}, {std::format("{}: the head of the class {}, so the class is not written", draft.name, *what)}};
+    // On one line each, with one space where the draft has more.
+    const auto one_line = [](std::string_view s) {
+        return std::ranges::fold_left(s, std::string(), [](std::string out, char c) {
+            const bool blank = kBlank.contains(c);
+            if (!blank || (!out.empty() && out.back() != ' '))
+                out += blank ? ' ' : c;
+            return out;
+        });
+    };
+    Shell       shell;
+    std::string members;
+    // The members that are not functions and that a function may name: the
+    // alias declarations of the public parts, each a statement that ends at
+    // a semicolon. A template's head may stand on the line above its alias.
+    std::size_t at = braces.open;
+    // substrate generic algorithm: cursor scan: a line or a statement a step.
+    while (at < braces.close) {
+        const std::size_t      line_end = std::min(text.find('\n', at), braces.close);
+        const std::string_view line     = trimmed(text.substr(at, line_end - at));
+        const std::string_view below    = trimmed(
+            text.substr(std::min(line_end + 1, braces.close),
+                        std::min(text.find('\n', line_end + 1), braces.close) - std::min(line_end + 1, braces.close)));
+        const bool alias = line.starts_with("using ") || line.starts_with("typedef ") ||
+                           (line.starts_with("template") &&
+                            (line.contains(" using ") || (line.ends_with('>') && below.starts_with("using "))));
+        if (!alias || !is_public(text, draft.name, braces.open, at)) {
+            at = line_end + 1;
+            continue;
+        }
+        const std::size_t first = text.find_first_not_of(kBlank, at);
+        const std::size_t semi  = text.find(';', first);
+        if (semi == std::string_view::npos || semi > braces.close)
+            break;
+        const std::string whole = one_line(text.substr(first, semi - first));
+        const std::string shown(trimmed(whole));
+        const auto        what = not_cxx(draft.code, first, semi).or_else([&] { return unparsed(draft, shown); });
+        if (what)
+            shell.reports.push_back(std::format("{}: `{}` {}, so it is not written", draft.name, shown, *what));
+        else
+            members += std::format("    {};\n", shown);
+        at = std::min(text.find('\n', semi), braces.close) + 1;
+    }
+    const bool is_struct = text.find(std::format("struct {}", draft.name)) < brace;
+    shell.text           = std::format("{} {{\n{}{}}};\n",
+                                       trimmed(one_line(text.substr(begin, brace - begin))),
+                                       is_struct ? "" : "  public:\n",
+                                       members);
+    return shell;
 }
 
 std::vector<Detached> verbatim_items(std::string_view                  source,
@@ -278,7 +382,7 @@ std::vector<Detached> verbatim_items(std::string_view                  source,
             const Member& member = members.paired.synopsis[k];
             const bool    theirs = member.begin > braces.open && member.begin < braces.close &&
                                    is_public(text, body.name, braces.open, member.begin);
-            const auto    what   = not_cxx(draft->code, member);
+            const auto    what   = not_cxx(*draft, member);
             if (!theirs || !what || std::ranges::contains(members.draft_of, std::optional(k)))
                 return;
             const auto group = draft_group_at(text, member.begin);
@@ -335,10 +439,10 @@ Rewrite place_detached(std::string_view text, const std::vector<Detached>& items
             plan.refusals.push_back(
                 {item.line,
                  item.stable.empty()
-                     ? std::format("{} in the draft, and is in no group there for a section to be named by, so it "
+                     ? std::format("{}, and is in no group of the draft for a section to be named by, so it "
                                    "is not written",
                                    item.shown)
-                     : std::format("{} in the draft, and the header has no section [{}] to write it in, so it is "
+                     : std::format("{}, and the header has no section [{}] to write it in, so it is "
                                    "not written",
                                    item.shown,
                                    item.stable)});

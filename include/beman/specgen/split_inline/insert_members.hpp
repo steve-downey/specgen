@@ -42,10 +42,27 @@ namespace beman::specgen::split_inline {
 // `//! \asdraft`, for the caller to move out of the class (`plan_rewrite`
 // with `Options::only_body`); and a described one that is not C++ is left to
 // `verbatim_items`, and not reported.
+//
+// With `fill_empty`, a class that declares no member function has nothing
+// to place one by and takes them all, in the draft's order, before its
+// closing brace: the class `specgen header new` writes.
 Rewrite insert_members(std::string_view                  source,
                        const std::vector<ClassBody>&     classes,
                        const std::vector<DraftSynopsis>& drafts,
-                       bool                              stubs = false);
+                       bool                              stubs      = false,
+                       bool                              fill_empty = false);
+
+// The class of the draft's synopsis with no member function: its head as the
+// draft writes it, an access specifier where the draft's class is a `class`,
+// the alias declarations of its public parts, each on a line, and its
+// closing brace. No text when the head is not C++ as
+// written; and a report for that, and for each member left out because it is
+// not C++ or is `unparsed`.
+struct Shell {
+    std::string              text;
+    std::vector<std::string> reports;
+};
+Shell class_shell(const DraftSynopsis& draft);
 
 // A described declaration of the draft's that is not C++ as written, which a
 // class lacks: what `insert_members` cannot write into the class. It is

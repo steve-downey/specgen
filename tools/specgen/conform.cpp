@@ -10,6 +10,7 @@
 // into the classes (split_inline/group_headings.hpp).
 
 #include "driver.hpp"
+#include "scaffold.hpp"
 
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/draft_import.hpp>
@@ -33,6 +34,8 @@
 #include <beman/specgen/split_inline/shape.hpp>
 #include <beman/specgen/synopsis_order.hpp>
 #include <beman/specgen/synopsis_check.hpp>
+
+#include <clang/Frontend/ASTUnit.h>
 
 #include <algorithm>
 #include <array>
@@ -399,6 +402,142 @@ std::string in_these_words(std::string message) {
 
 } // namespace
 
+std::vector<split_inline::DraftSynopsis> draft_synopses(const ir::Document& draft) {
+    std::vector<split_inline::DraftSynopsis> drafts;
+    collect_drafts(draft.nodes, draft, drafts);
+    return drafts;
+}
+
+std::optional<std::string> scaffold(std::string_view                                program,
+                                    const std::string&                              path,
+                                    const frontend::ParseOptions&                   options,
+                                    std::string_view                                source,
+                                    clang::ASTUnit&                                 ast,
+                                    const std::vector<split_inline::DraftSynopsis>& drafts,
+                                    const Scaffold&                                 how,
+                                    std::size_t&                                    found) {
+    // A report of one place in the header, which a header being written for
+    // the first time does not have.
+    const auto say = [&](unsigned line, std::string_view reason) {
+        if (how.located)
+            std::println(stderr, "{}: {}:{}: {}", program, path, line, reason);
+        else
+            std::println(stderr, "{}: {}", program, reason);
+    };
+    const std::vector<split_inline::ClassBody> classes = split_inline::class_bodies(ast);
+    // Two passes over the one text, which insert in different places: the
+    // headings in the classes, the markers at the definitions after them.
+    const split_inline::Rewrite                       headings    = split_inline::head_groups(source, classes, drafts);
+    const std::vector<split_inline::MemberDefinition> definitions = split_inline::member_definitions(ast);
+    const split_inline::Rewrite marks = split_inline::mark_as_draft(source, classes, definitions, drafts);
+    const split_inline::Rewrite inserts =
+        how.insert ? split_inline::insert_members(source, classes, drafts, /*stubs=*/true, how.fill_empty)
+                   : split_inline::Rewrite{};
+    // A stub's body names `std::unreachable`, so the header includes its header.
+    const bool            stubs = std::ranges::any_of(inserts.edits, [](const split_inline::Edit& edit) {
+        return edit.text.find(split_inline::kStubBody) != std::string::npos;
+    });
+    split_inline::Rewrite include;
+    if (stubs && source.find("#include <utility>") == std::string::npos)
+        include.edits.push_back(include_line(source, "#include <utility>"));
+    const split_inline::Rewrite sections = split_inline::write_sections(source, classes, definitions, drafts);
+    // In this order: where a heading and a declaration go in at one place,
+    // the heading is above, and a section's header is above a marker.
+    std::vector<split_inline::Edit>    all;
+    std::vector<split_inline::Refusal> refusals;
+    std::ranges::for_each(
+        std::array<const split_inline::Rewrite*, 5>{&include, &headings, &inserts, &sections, &marks},
+        [&](const split_inline::Rewrite* pass) {
+            std::ranges::copy(pass->edits, std::back_inserter(all));
+            std::ranges::copy(pass->refusals, std::back_inserter(refusals));
+        });
+    std::ranges::stable_sort(all, {}, &split_inline::Edit::begin);
+    std::vector<split_inline::Edit> edits;
+    std::ranges::for_each(all, [&](split_inline::Edit& edit) {
+        if (!edits.empty() && edits.back().begin == edit.begin)
+            edits.back().text += edit.text;
+        else
+            edits.push_back(std::move(edit));
+    });
+    std::ranges::stable_sort(refusals, {}, &split_inline::Refusal::line);
+    std::ranges::for_each(refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
+    found += refusals.size();
+    // What `--insert` wrote takes the header's own style, as `split` has it.
+    const split_inline::Applied applied = split_inline::apply_edits_tracked(source, edits);
+    std::string                 text =
+        inserts.moved > 0 ? split_inline::format_inserted(path, applied.text, applied.inserted) : applied.text;
+    if (how.insert || how.reorder || headings.moved + marks.moved + inserts.moved + sections.moved > 0) {
+        // Only comments went in, so the header declares what it did: checked,
+        // as `tidy` checks itself (split_inline/shape.hpp).
+        frontend::ParsedHeader check = split_inline::parse_rewritten(program, path, options, text);
+        // The stubs then go out of the class, each under the section of its
+        // group, as `header split --move-comments` would move them; no
+        // definition of the author's is touched.
+        if (stubs && check.ast != nullptr && !check.had_error) {
+            split_inline::Options moving;
+            moving.comments                  = split_inline::Comments::Move;
+            moving.only_body                 = std::string(split_inline::kStubBody);
+            const split_inline::Rewrite plan = split_inline::plan_rewrite(*check.ast, moving);
+            std::ranges::for_each(plan.refusals, [&](const split_inline::Refusal& r) {
+                say(r.line, std::format("the stub stays in the class: {}", r.reason));
+            });
+            found += plan.refusals.size();
+            const split_inline::Applied moved = split_inline::apply_edits_tracked(text, plan.edits);
+            text                              = split_inline::format_inserted(path, moved.text, moved.inserted);
+            check                             = split_inline::parse_rewritten(program, path, options, text);
+        }
+        // What `--insert` cannot write into a class, because the draft does
+        // not write it in C++, goes after it as a detached item of the
+        // draft's, in the section of its group.
+        if (how.insert) {
+            const split_inline::Rewrite detached =
+                split_inline::place_detached(text, split_inline::verbatim_items(source, classes, drafts));
+            std::ranges::for_each(detached.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
+            found += detached.refusals.size();
+            if (!detached.edits.empty()) {
+                text  = split_inline::apply_edits(text, detached.edits);
+                check = split_inline::parse_rewritten(program, path, options, text);
+            }
+        }
+        // Last, the members of each class into the draft's order, over the
+        // text as it now is.
+        if (how.reorder && check.ast != nullptr && !check.had_error) {
+            const split_inline::Rewrite ordered =
+                split_inline::order_members(text, split_inline::class_bodies(*check.ast), drafts);
+            std::ranges::for_each(ordered.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
+            found += ordered.refusals.size();
+            if (!ordered.edits.empty()) {
+                // What moved keeps its bytes: the header's formatter realigns
+                // a member among new neighbours.
+                text  = split_inline::apply_edits(text, ordered.edits);
+                check = split_inline::parse_rewritten(program, path, options, text);
+            }
+        }
+        // With `--insert` it declares more, and must still declare all of it.
+        const auto declares = [&]() -> std::optional<std::string> {
+            const std::vector<std::string> before = split_inline::shape(ast);
+            const std::vector<std::string> after  = split_inline::shape(*check.ast);
+            if (inserts.moved == 0)
+                return split_inline::shape_difference(before, after);
+            const auto lost = std::ranges::find_if(
+                before, [&](const std::string& line) { return !std::ranges::binary_search(after, line); });
+            return lost == before.end() ? std::nullopt : std::optional<std::string>(std::format("lost `{}`", *lost));
+        };
+        const auto difference =
+            check.ast == nullptr || check.had_error ? std::optional<std::string>("it does not parse") : declares();
+        if (difference) {
+            std::println(stderr,
+                         "{}: the scaffolded '{}' does not declare what the header does ({}), so nothing was "
+                         "written",
+                         program,
+                         path,
+                         *difference);
+            return std::nullopt;
+        }
+    }
+    return text;
+}
+
 int conform_command(const std::vector<std::string>& argv) {
     const std::expected<Arguments, int> parsed = parse_arguments(argv);
     if (!parsed)
@@ -458,125 +597,18 @@ int conform_command(const std::vector<std::string>& argv) {
         std::println(stderr, "{}: cannot read '{}' to write it, so nothing was written", kProgram, args.header);
         return 1;
     }
-    std::vector<split_inline::DraftSynopsis> drafts;
-    collect_drafts(draft.document.nodes, draft.document, drafts);
-    const std::vector<split_inline::ClassBody> classes = split_inline::class_bodies(*header.ast);
-    // Two passes over the one text, which insert in different places: the
-    // headings in the classes, the markers at the definitions after them.
-    const split_inline::Rewrite                       headings = split_inline::head_groups(*source, classes, drafts);
-    const std::vector<split_inline::MemberDefinition> definitions = split_inline::member_definitions(*header.ast);
-    const split_inline::Rewrite marks = split_inline::mark_as_draft(*source, classes, definitions, drafts);
-    const split_inline::Rewrite inserts =
-        args.insert ? split_inline::insert_members(*source, classes, drafts, /*stubs=*/true) : split_inline::Rewrite{};
-    // A stub's body names `std::unreachable`, so the header includes its header.
-    const bool            stubs = std::ranges::any_of(inserts.edits, [](const split_inline::Edit& edit) {
-        return edit.text.find(split_inline::kStubBody) != std::string::npos;
-    });
-    split_inline::Rewrite include;
-    if (stubs && source->find("#include <utility>") == std::string::npos)
-        include.edits.push_back(include_line(*source, "#include <utility>"));
-    const split_inline::Rewrite sections = split_inline::write_sections(*source, classes, definitions, drafts);
-    // In this order: where a heading and a declaration go in at one place,
-    // the heading is above, and a section's header is above a marker.
-    std::vector<split_inline::Edit>    all;
-    std::vector<split_inline::Refusal> refusals;
-    std::ranges::for_each(
-        std::array<const split_inline::Rewrite*, 5>{&include, &headings, &inserts, &sections, &marks},
-        [&](const split_inline::Rewrite* pass) {
-            std::ranges::copy(pass->edits, std::back_inserter(all));
-            std::ranges::copy(pass->refusals, std::back_inserter(refusals));
-        });
-    std::ranges::stable_sort(all, {}, &split_inline::Edit::begin);
-    std::vector<split_inline::Edit> edits;
-    std::ranges::for_each(all, [&](split_inline::Edit& edit) {
-        if (!edits.empty() && edits.back().begin == edit.begin)
-            edits.back().text += edit.text;
-        else
-            edits.push_back(std::move(edit));
-    });
-    std::ranges::stable_sort(refusals, {}, &split_inline::Refusal::line);
-    std::ranges::for_each(refusals, [&](const split_inline::Refusal& r) {
-        std::println(stderr, "{}: {}:{}: {}", kProgram, args.header, r.line, r.reason);
-    });
-    found += refusals.size();
-    // What `--insert` wrote takes the header's own style, as `split` has it.
-    const split_inline::Applied applied = split_inline::apply_edits_tracked(*source, edits);
-    std::string                 text =
-        inserts.moved > 0 ? split_inline::format_inserted(args.header, applied.text, applied.inserted) : applied.text;
-    if (args.insert || args.reorder || headings.moved + marks.moved + inserts.moved + sections.moved > 0) {
-        // Only comments went in, so the header declares what it did: checked,
-        // as `tidy` checks itself (split_inline/shape.hpp).
-        frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, args.header, options, text);
-        // The stubs then go out of the class, each under the section of its
-        // group, as `header split --move-comments` would move them; no
-        // definition of the author's is touched.
-        if (stubs && check.ast != nullptr && !check.had_error) {
-            split_inline::Options moving;
-            moving.comments                  = split_inline::Comments::Move;
-            moving.only_body                 = std::string(split_inline::kStubBody);
-            const split_inline::Rewrite plan = split_inline::plan_rewrite(*check.ast, moving);
-            std::ranges::for_each(plan.refusals, [&](const split_inline::Refusal& r) {
-                std::println(
-                    stderr, "{}: {}:{}: the stub stays in the class: {}", kProgram, args.header, r.line, r.reason);
-            });
-            found += plan.refusals.size();
-            const split_inline::Applied moved = split_inline::apply_edits_tracked(text, plan.edits);
-            text                              = split_inline::format_inserted(args.header, moved.text, moved.inserted);
-            check                             = split_inline::parse_rewritten(kProgram, args.header, options, text);
-        }
-        // What `--insert` cannot write into a class, because the draft does
-        // not write it in C++, goes after it as a detached item of the
-        // draft's, in the section of its group.
-        if (args.insert) {
-            const split_inline::Rewrite detached =
-                split_inline::place_detached(text, split_inline::verbatim_items(*source, classes, drafts));
-            std::ranges::for_each(detached.refusals, [&](const split_inline::Refusal& r) {
-                std::println(stderr, "{}: {}:{}: {}", kProgram, args.header, r.line, r.reason);
-            });
-            found += detached.refusals.size();
-            if (!detached.edits.empty()) {
-                text  = split_inline::apply_edits(text, detached.edits);
-                check = split_inline::parse_rewritten(kProgram, args.header, options, text);
-            }
-        }
-        // Last, the members of each class into the draft's order, over the
-        // text as it now is.
-        if (args.reorder && check.ast != nullptr && !check.had_error) {
-            const split_inline::Rewrite ordered =
-                split_inline::order_members(text, split_inline::class_bodies(*check.ast), drafts);
-            std::ranges::for_each(ordered.refusals, [&](const split_inline::Refusal& r) {
-                std::println(stderr, "{}: {}:{}: {}", kProgram, args.header, r.line, r.reason);
-            });
-            found += ordered.refusals.size();
-            if (!ordered.edits.empty()) {
-                // What moved keeps its bytes: the header's formatter realigns
-                // a member among new neighbours.
-                text  = split_inline::apply_edits(text, ordered.edits);
-                check = split_inline::parse_rewritten(kProgram, args.header, options, text);
-            }
-        }
-        // With `--insert` it declares more, and must still declare all of it.
-        const auto declares = [&]() -> std::optional<std::string> {
-            const std::vector<std::string> before = split_inline::shape(*header.ast);
-            const std::vector<std::string> after  = split_inline::shape(*check.ast);
-            if (inserts.moved == 0)
-                return split_inline::shape_difference(before, after);
-            const auto lost = std::ranges::find_if(
-                before, [&](const std::string& line) { return !std::ranges::binary_search(after, line); });
-            return lost == before.end() ? std::nullopt : std::optional<std::string>(std::format("lost `{}`", *lost));
-        };
-        const auto difference =
-            check.ast == nullptr || check.had_error ? std::optional<std::string>("it does not parse") : declares();
-        if (difference) {
-            std::println(stderr,
-                         "{}: the scaffolded '{}' does not declare what the header does ({}), so nothing was "
-                         "written",
-                         kProgram,
-                         args.header,
-                         *difference);
-            return 1;
-        }
-    }
+    const std::vector<split_inline::DraftSynopsis> drafts  = draft_synopses(draft.document);
+    const std::optional<std::string>               written = scaffold(kProgram,
+                                                                      args.header,
+                                                                      options,
+                                                                      *source,
+                                                                      *header.ast,
+                                                                      drafts,
+                                                                      {.insert = args.insert, .reorder = args.reorder},
+                                                                      found);
+    if (!written)
+        return 1;
+    const std::string& text = *written;
     if (args.output == "-") {
         std::print(stdout, "{}", text);
     } else if (std::ofstream out(args.output, std::ios::binary | std::ios::trunc);

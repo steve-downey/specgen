@@ -1,0 +1,2 @@
+specgen header new: unexpected: `constexpr void swap(unexpected& other) noexcept(SEEBELOW)` holds `SEEBELOW` in the draft, so it is not inserted
+specgen header new: unexpected: `friend constexpr void swap(unexpected& x, unexpected& y) noexcept(noexcept(x.swap(y)))` does not parse in the class as it is written here (no member named 'swap' in 'beman::expected::unexpected<E>'), so it is not inserted

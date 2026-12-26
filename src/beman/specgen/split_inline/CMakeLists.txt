@@ -22,6 +22,7 @@ target_sources(
         group_headings.cpp
         group_order.cpp
         insert_members.cpp
+        qualify_std.cpp
         member_order.cpp
         rewrite.cpp
         section_order.cpp
@@ -42,6 +43,7 @@ target_sources(
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/group_headings.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/group_order.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/insert_members.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/qualify_std.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/member_order.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/rewrite.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/section_order.hpp"
