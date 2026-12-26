@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <ranges>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -391,6 +392,52 @@ TEST_CASE("diff - a code line added, one removed, one changed in a synopsis") {
 // A `\verbatim-synopsis` keeps its text as typed, `// \ref{x}` in a comment
 // included, where the importer reads the draft's comment as a reference span.
 // The same bytes are the same wording (issue #392).
+namespace {
+
+// The synopsis of gadget() with its code replaced, before and after.
+std::pair<Document, Document> with_code(std::string before, std::string after) {
+    Document a                               = gadget();
+    Document b                               = gadget();
+    std::get<Synopsis>(a.nodes[0]).code.text = std::move(before);
+    std::get<Synopsis>(b.nodes[0]).code.text = std::move(after);
+    return {std::move(a), std::move(b)};
+}
+
+// Each change run of a diffed synopsis, as its text after `+` if it was
+// added and `-` if it was removed.
+std::vector<std::string> runs_of(const Document& out) {
+    const auto& code = std::get<Synopsis>(out.nodes[0]).code;
+    return code.changes | std::views::transform([&](const ChangeRun& run) {
+               return (run.change == Change::Added ? "+" : "-") + code.text.substr(run.begin, run.end - run.begin);
+           }) |
+           std::ranges::to<std::vector>();
+}
+
+} // namespace
+
+// Indentation is layout: a declaration over two lines that becomes one is the
+// same tokens, and the deleted lines' indentation is no removed token.
+TEST_CASE("diff - lines rejoined are not a change, their indentation included") {
+    const auto [before, after] = with_code("class gadget {\n  void set(int a,\n           int b);\n};",
+                                           "class gadget {\n  void set(int a, int b);\n};");
+    const Document out         = diff::compare(before, after, {.context = diff::Context::All});
+    CHECK(std::get<Synopsis>(out.nodes[0]).code.text == "class gadget {\n  void set(int a, int b);\n};");
+    CHECK(runs_of(out).empty());
+}
+
+// Whether lines read as the same code laid out again is asked of their tokens,
+// not their indentation: two indented lines against one share no more for
+// both being indented.
+TEST_CASE("diff - lines are diffed as one run only when their tokens read alike") {
+    const auto [before, after] = with_code("class gadget {\n  p q\n  r s\n};", "class gadget {\n  p q r\n};");
+    const Document out         = diff::compare(before, after, {.context = diff::Context::All});
+    // Without their indentation the deleted lines share three keys of four
+    // with the inserted one, short of the 0.8 a merged run needs, so each
+    // line pairs on its own: `p q` with `p q r`, and `r s` goes whole.
+    CHECK(std::get<Synopsis>(out.nodes[0]).code.text == "class gadget {\n  p q r\n  r s\n};");
+    CHECK(runs_of(out) == std::vector<std::string>{"+r", "-r s"});
+}
+
 TEST_CASE("diff - a reference in an authored listing's comment is the draft's reference span") {
     const std::string typed = "namespace std {\n  // \\ref{demo.thing}, class \\tcode{thing}\n  class thing;\n}";
     Document          before;
