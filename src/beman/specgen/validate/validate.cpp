@@ -1666,7 +1666,7 @@ bool reads_as_nothing(const ir::DescriptionElement& element) {
 // compiler sees it, so wording that says a `noexcept` function throws is not
 // a difference of emphasis but false -- and Error would be the severity that
 // claim deserves on its own. What decides it is what an Error *does*:
-// `render --validate` (tools/specgen/main.cpp) skips rendering entirely once
+// `render --validate` (tools/specgen/wording.cpp) skips rendering entirely once
 // any Error is reported, so promoting this one would answer "your *Throws:*
 // paragraph is wrong" by producing no wording at all. Suppressing a whole
 // document over one paragraph is strictly worse than emitting it with the

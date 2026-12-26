@@ -1967,7 +1967,10 @@ The build assembles the tool from these components, each following the shared CM
   and what it was doing to it. One is live in `classify`, in `extract_synopsis` and per
   member in class synopsis extraction, the roster and in-class attachment, and in
   split_inline's walks.
-- **Driver** — `tools/specgen/main.cpp`. The §2 CLI: `generate` (`--emit-ir` or the
+- **Driver** — `tools/specgen/`. `main.cpp` is the table of commands, and each
+  command is a file beside it (`generate.cpp`, `render.cpp`, `import.cpp`,
+  `dump_decls.cpp`); `wording.cpp` is the pipeline `generate` and `render`
+  share, and `driver.cpp` the usage text. The §2 CLI: `generate` (`--emit-ir` or the
   single-pass render), `render` (`--from-ir`), the wording options both share
   (`--backend`, `--validate`, `--split`/`--root`, `--paper`, `--depfile`/`--dep-target`,
   and the wording diff's `--baseline-ir`, `--baseline-header` and `--baseline-rev` on

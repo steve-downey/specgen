@@ -56,6 +56,8 @@ src/beman/specgen/synopsis_check.cpp	awaiting rewrite	1
 src/beman/specgen/validate/validate.cpp	cursor scan	8
 src/beman/specgen/validate/validate.cpp	awaiting rewrite	1
 tools/docblock_census/main.cpp	cursor scan	2
-tools/specgen/main.cpp	cursor scan	4
-tools/specgen/main.cpp	awaiting rewrite	1
+tools/specgen/dump_decls.cpp	cursor scan	1
+tools/specgen/generate.cpp	cursor scan	2
+tools/specgen/generate.cpp	awaiting rewrite	1
+tools/specgen/import.cpp	cursor scan	1
 tools/split_inline/main.cpp	cursor scan	1

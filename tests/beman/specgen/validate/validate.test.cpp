@@ -1437,7 +1437,7 @@ TEST_CASE("validate - a noexcept signature whose authored Throws says it throws 
 
 TEST_CASE("validate - neither noexcept finding is an Error, so --validate still renders") {
     // Not a restatement of the severity checks above: `has_errors` is what
-    // tools/specgen/main.cpp branches on to skip rendering entirely, so this
+    // tools/specgen/wording.cpp branches on to skip rendering entirely, so this
     // is the assertion that a wrong *Throws:* paragraph does not cost the
     // whole document. Promoting either finding to Error fails here.
     CHECK_FALSE(has_errors(validate(ir::Node{throwing_item({"void f() noexcept;"}, "std::bad_alloc.")})));
