@@ -37,4 +37,12 @@ class function_ref<R(ArgTypes...)> {
     void* bound_entity = nullptr;
 };
 
+// \rSec3[func.wrap.ref]{Non-owning wrapper}
+
+// \rSec4[func.wrap.ref.ctor]{Constructors and assignment operators}
+
+// \rSec4[func.wrap.ref.inv]{Invocation}
+
+// \rSec4[func.wrap.ref.deduct]{Deduction guides}
+
 } // namespace std

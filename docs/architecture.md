@@ -2008,6 +2008,8 @@ The build assembles the tool from these components, each following the shared CM
   each run against both. `specgen header tidy` is the same command with a pass more,
   `draft_marks.{hpp,cpp}`: `//! \asdraft` on the out-of-line definition of each member the draft
   describes, for `specgen header conform`;
+  `draft_sections.{hpp,cpp}`: the draft's `\rSec` sections written after a class that has none of them,
+  at the draft's depths, for `specgen header conform`;
   `group_headings.{hpp,cpp}`: the draft's `\ref` groups written into a class body, for
   `specgen header conform`, each above the first run of the members the draft has in it;
   `insert_members.{hpp,cpp}`: the draft's public member functions a class lacks, written into it at the
