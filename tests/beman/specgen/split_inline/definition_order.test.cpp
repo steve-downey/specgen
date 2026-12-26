@@ -120,3 +120,49 @@ TEST_CASE("order_definitions - in order already, nothing to do") {
     CHECK(plan.edits.empty());
     CHECK(plan.moved == 0);
 }
+
+TEST_CASE("order_definitions - a definition with no docblock moves with the documented one above it") {
+    // `get() const` is declared last and is of the item of `get()`: it stays
+    // under it, and the item goes by where `get()` is declared.
+    constexpr std::string_view source = R"(struct c { int* get(); void set(); const int* get() const; };
+
+//! \effects Sets it.
+void c::set() {}
+
+//! \returns The value.
+int* c::get() { return 0; }
+
+const int* c::get() const { return 0; }
+)";
+    const std::vector<split_inline::MemberDefinition> definitions{
+        at(source, "void c::set", 20), at(source, "int* c::get", 10), at(source, "const int* c::get", 30)};
+    CHECK(ordered(source, definitions) == R"(struct c { int* get(); void set(); const int* get() const; };
+
+//! \returns The value.
+int* c::get() { return 0; }
+
+const int* c::get() const { return 0; }
+
+//! \effects Sets it.
+void c::set() {}
+)");
+}
+
+TEST_CASE("order_definitions - with no docblock above them, definitions go each by its own declaration") {
+    constexpr std::string_view                        source = R"(struct c { c(); int get() const; };
+
+int c::get() const { return 0; }
+
+// Makes one.
+c::c() {}
+)";
+    const std::vector<split_inline::MemberDefinition> definitions{at(source, "int c::get", 20),
+                                                                  at(source, "c::c()", 10)};
+    CHECK(ordered(source, definitions) == R"(struct c { c(); int get() const; };
+
+// Makes one.
+c::c() {}
+
+int c::get() const { return 0; }
+)");
+}

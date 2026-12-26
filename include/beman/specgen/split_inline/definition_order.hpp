@@ -8,7 +8,9 @@
 // A definition is its text and the comment lines directly above it, a `//!`
 // docblock included; a `\rSec` section header is not part of one. Definitions
 // with nothing but blank lines between them are a run, and a run is sorted by
-// where each member is declared. Anything else between two definitions (a
+// where each member is declared. A definition with nothing written above it that
+// follows one with a docblock is of that one's item, as `generate` reads it, and the
+// item moves as one, by where its first member is declared. Anything else between two definitions (a
 // section header, a free function, a directive, a comment standing alone)
 // ends the run, so a definition never leaves its section and nothing that is
 // not a member definition moves.

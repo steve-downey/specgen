@@ -149,3 +149,105 @@ TEST_CASE("draft_marks - a draft with no items marks nothing") {
     CHECK(plan.edits.empty());
     CHECK(plan.refusals.empty());
 }
+
+TEST_CASE("join_items - the definitions of one item's declarations are one item, under one marker") {
+    // The draft describes the two `get` in one item, const first.
+    split_inline::DraftSynopsis draft{"c",
+                                      {"class c {\n"
+                                       "public:\n"
+                                       "  // [c.observe], observers\n"
+                                       "  const int* get() const;\n"
+                                       "  int* get();\n"
+                                       "  void set();\n"
+                                       "};",
+                                       {}},
+                                      {{"const int* get() const;", {}}, {"int* get();", {}}, {"void set();", {}}}};
+    draft.item_of                     = {0, 0, 1};
+    constexpr std::string_view source = "class c {\n"
+                                        "  public:\n"
+                                        "    int*       get();\n"
+                                        "    void       set();\n"
+                                        "    const int* get() const;\n"
+                                        "};\n"
+                                        "\n"
+                                        "//! \\asdraft\n"
+                                        "inline int* c::get() { return nullptr; }\n"
+                                        "\n"
+                                        "//! \\asdraft\n"
+                                        "inline void c::set() {}\n"
+                                        "\n"
+                                        "//! \\asdraft\n"
+                                        "inline const int* c::get() const { return nullptr; }\n"
+                                        "\n"
+                                        "int after();\n";
+    split_inline::ClassBody    body;
+    body.name      = "c";
+    body.line      = 1;
+    body.begin     = at(source, "{") + 1;
+    body.end       = at(source, "};");
+    body.functions = {at(source, "int*       get"), at(source, "void       set"), at(source, "const int* get")};
+    const std::vector<split_inline::MemberDefinition> definitions{
+        definition(source, "inline int* c::get", "int*       get"),
+        definition(source, "inline void c::set", "void       set"),
+        definition(source, "inline const int* c::get", "const int* get"),
+    };
+    const split_inline::Rewrite plan = split_inline::join_items(source, {body}, definitions, {draft});
+    CHECK(plan.moved == 1);
+    const std::string joined = split_inline::apply_edits(source, plan.edits);
+    CHECK(joined == "class c {\n"
+                    "  public:\n"
+                    "    int*       get();\n"
+                    "    void       set();\n"
+                    "    const int* get() const;\n"
+                    "};\n"
+                    "\n"
+                    "//! \\asdraft\n"
+                    "inline const int* c::get() const { return nullptr; }\n"
+                    "\n"
+                    "inline int* c::get() { return nullptr; }\n"
+                    "\n"
+                    "//! \\asdraft\n"
+                    "inline void c::set() {}\n"
+                    "\n"
+                    "int after();\n");
+
+    // A fixed point: the second has no marker of its own to join by.
+    body.begin     = at(joined, "{") + 1;
+    body.end       = at(joined, "};");
+    body.functions = {at(joined, "int*       get"), at(joined, "void       set"), at(joined, "const int* get")};
+    const std::vector<split_inline::MemberDefinition> again{
+        definition(joined, "inline const int* c::get", "const int* get"),
+        definition(joined, "inline int* c::get", "int*       get"),
+        definition(joined, "inline void c::set", "void       set"),
+    };
+    CHECK(split_inline::join_items(joined, {body}, again, {draft}).edits.empty());
+}
+
+TEST_CASE("join_items - a docblock that says more than the marker is the author's, and stays") {
+    split_inline::DraftSynopsis draft{"c",
+                                      {"class c {\npublic:\n  const int* get() const;\n  int* get();\n};", {}},
+                                      {{"const int* get() const;", {}}, {"int* get();", {}}}};
+    draft.item_of                     = {0, 0};
+    constexpr std::string_view source = "class c {\n"
+                                        "    const int* get() const;\n"
+                                        "    int*       get();\n"
+                                        "};\n"
+                                        "\n"
+                                        "//! \\asdraft\n"
+                                        "inline const int* c::get() const { return nullptr; }\n"
+                                        "\n"
+                                        "//! \\asdraft\n"
+                                        "//! \\remarks Mine.\n"
+                                        "inline int* c::get() { return nullptr; }\n";
+    split_inline::ClassBody    body;
+    body.name      = "c";
+    body.begin     = at(source, "{") + 1;
+    body.end       = at(source, "};");
+    body.functions = {at(source, "const int* get"), at(source, "int*       get")};
+    CHECK(split_inline::join_items(source,
+                                   {body},
+                                   {definition(source, "inline const int* c::get", "const int* get"),
+                                    definition(source, "inline int* c::get", "int*       get")},
+                                   {draft})
+              .edits.empty());
+}

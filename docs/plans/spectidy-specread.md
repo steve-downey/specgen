@@ -508,6 +508,31 @@ Each is a PR that ends green. A command's first ship is a minor version.
 8. The acid test (docs/acid-test.md) rerun with the commands in place of its hand stages, as the acceptance
    test. `split_inline` is removed.
 
+   First pass, 2026-12-26, over the corpus's `spec_optional.hpp`, beman.optional at 1023211, and a round
+   trip of `header new` for `optional` (`new`, `tidy`, `conform`, `expand --all`, `generate
+   --inherit-draft`). What it found:
+
+   - **An item of the draft's with several declarations.** The draft describes `operator->() const` and
+     `operator->()` once, and `generate --inherit-draft` pairs item with item, so two definitions marked
+     apart are two items and the second pairs with nothing, or with another's: twelve errors in the
+     skeleton of `optional`. Ruled 2026-12-26: the scaffold writes one item of the header's for one of
+     the draft's (over `generate` joining the items that pair with one). Done: the definitions of one
+     item's declarations go together, in the item's order, under one marker (`join_items`); the
+     declarations of one item that are not C++ are one detached item; and `tidy` moves a definition with
+     nothing above it with the documented one it follows. The round trip of `optional` then has no error,
+     before `tidy` and after. Not done: an item with one declaration written as a stub and another
+     detached is still two items; none was met.
+   - **`conform` pairs a class with a synopsis by name.** beman.optional defines `optional<T>` and
+     `optional<T&>`, both compared with the one synopsis the draft was asked for; about half of the 59
+     lines of its report are of that. Open.
+   - **A deduction guide is paired as a member.** `template<class T> optional(T) -> optional<T>` is
+     reported as differing in `constexpr`, `= default` and `= delete`. Open.
+   - **`header new` over the whole of [expected]** writes nothing: `bad_expected_access<void>` is an
+     explicit specialization, and the primary template names it as its base. Open.
+   - As designed: `split` and `tidy` refuse one definition of beman.optional's partial specialization and
+     move the rest; `conform --insert` writes nothing into the corpus header, which declares its own
+     stand-ins inside `std`; `expand` has nothing to expand in a header with no `\asdraft`.
+
 Issues [#566](https://github.com/steve-downey/specgen/issues/566) (*Constant When*) and
 [#565](https://github.com/steve-downey/specgen/issues/565) (the editors' checks) are independent of these steps.
 The first should land before step 1's census, which would otherwise count its seven descriptions as failures.

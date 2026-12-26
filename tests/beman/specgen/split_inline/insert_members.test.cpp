@@ -301,3 +301,22 @@ TEST_CASE("class_shell - a struct has no access specifier, and a head that is no
     CHECK(shell.reports[0] ==
           "c: the head of the class holds the placeholder `cv` in the draft, so the class is not written");
 }
+
+TEST_CASE("insert_members - the declarations of one item of the draft's that are not C++ are one detached item") {
+    std::string                 text = "class c {\npublic:\n  // [c.iter], iterators\n  iterator begin();\n"
+                                       "  const_iterator begin() const;\n  iterator end();\n};";
+    split_inline::DraftSynopsis draft{"c", {text, {}}, {}};
+    draft.items   = {{"iterator begin();", {}}, {"const_iterator begin() const;", {}}, {"iterator end();", {}}};
+    draft.item_of = {0, 0, 1};
+    // None parses in the class: its types are the implementation's.
+    draft.unparsed = {{"iterator begin()", "unknown type name 'iterator'"},
+                      {"const_iterator begin() const", "unknown type name 'const_iterator'"},
+                      {"iterator end()", "unknown type name 'iterator'"}};
+    constexpr std::string_view                 source = "class c {\n    c();\n};\n";
+    const std::vector<split_inline::ClassBody> classes{whole(source, {"c();"})};
+    const std::vector<split_inline::Detached>  items = split_inline::verbatim_items(source, classes, {draft});
+    REQUIRE(items.size() == 2);
+    CHECK(items[0].block == "//! \\asdraft\n//! \\verbatim-itemdecl\n//! iterator begin();\n"
+                            "//! const_iterator begin() const;\n");
+    CHECK(items[1].block == "//! \\asdraft\n//! \\verbatim-itemdecl\n//! iterator end();\n");
+}

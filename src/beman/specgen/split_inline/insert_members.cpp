@@ -377,6 +377,13 @@ std::vector<Detached> verbatim_items(std::string_view                  source,
         if (braces.close == std::string_view::npos)
             return;
         const DraftMembers members = draft_members(source, body, *draft);
+        struct Written {
+            std::size_t item = 0;
+            std::string listing;
+            std::string stable;
+            std::string shown;
+        };
+        std::vector<Written> written;
         std::ranges::for_each(describing_items(*draft), [&](const std::pair<std::size_t, std::size_t>& described) {
             const auto [k, item] = described;
             const Member& member = members.paired.synopsis[k];
@@ -385,13 +392,24 @@ std::vector<Detached> verbatim_items(std::string_view                  source,
             const auto    what   = not_cxx(*draft, member);
             if (!theirs || !what || std::ranges::contains(members.draft_of, std::optional(k)))
                 return;
-            const auto group = draft_group_at(text, member.begin);
-            out.push_back(
-                {group ? group->stable : std::string(),
-                 docblock_writer::decorate(std::format("\\asdraft\n\\verbatim-itemdecl\n{}",
-                                                       trimmed(docblock_writer::write_listing(draft->items[item])))),
-                 body.line,
-                 std::format("{}: `{}` {}", body.name, member.shown, *what)});
+            const auto        group   = draft_group_at(text, member.begin);
+            const std::string listing = std::string(trimmed(docblock_writer::write_listing(draft->items[item])));
+            // The draft's item of several declarations is one item here.
+            const std::size_t number = draft_item(*draft, item);
+            if (const auto same = std::ranges::find(written, number, &Written::item); same != written.end()) {
+                same->listing += std::format("\n{}", listing);
+                return;
+            }
+            written.push_back({number,
+                               listing,
+                               group ? group->stable : std::string(),
+                               std::format("{}: `{}` {}", body.name, member.shown, *what)});
+        });
+        std::ranges::transform(written, std::back_inserter(out), [&](const Written& item) {
+            return Detached{item.stable,
+                            docblock_writer::decorate(std::format("\\asdraft\n\\verbatim-itemdecl\n{}", item.listing)),
+                            body.line,
+                            item.shown};
         });
     };
     std::ranges::for_each(classes, of_class);

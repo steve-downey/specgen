@@ -61,7 +61,17 @@ struct DraftSynopsis {
     std::vector<ir::CodeText> items    = {};
     std::vector<DraftSection> outline  = {};
     std::vector<Unparsed>     unparsed = {};
+    // Which item of the draft's each of `items` is a declaration of, as a
+    // number that two declarations of one item share: the draft describes
+    // `operator->() const` and `operator->()` once. Empty when each is an
+    // item of its own.
+    std::vector<std::size_t> item_of = {};
 };
+
+// The item of the draft's that `draft.items[declaration]` is a declaration of.
+inline std::size_t draft_item(const DraftSynopsis& draft, std::size_t declaration) {
+    return declaration < draft.item_of.size() ? draft.item_of[declaration] : declaration;
+}
 
 // A member function's declaration as it stands in `source`: from `begin` up
 // to its body, its member initializers' first brace or its semicolon,

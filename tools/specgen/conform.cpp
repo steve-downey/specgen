@@ -266,22 +266,26 @@ std::vector<const ir::Synopsis*> synopses_of(const ir::Document& document) {
     return out;
 }
 
-// The declarations of every item in the nodes.
-void collect_items(const std::vector<ir::Node>& nodes, std::vector<ir::CodeText>& out) {
+// The declarations of every item in the nodes, each with the number of its
+// item.
+void collect_items(const std::vector<ir::Node>& nodes, split_inline::DraftSynopsis& out) {
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
-        std::visit(
-            foundation::overloaded{
-                [&](const ir::Section& section) { collect_items(section.children, out); },
-                [&](const ir::SpecItem& item) { std::ranges::copy(item.decl.signatures, std::back_inserter(out)); },
-                [](const ir::Synopsis&) {},
-                [](const ir::FreeParagraph&) {},
-            },
-            node);
+        std::visit(foundation::overloaded{
+                       [&](const ir::Section& section) { collect_items(section.children, out); },
+                       [&](const ir::SpecItem& item) {
+                           const std::size_t number = out.item_of.empty() ? 0 : out.item_of.back() + 1;
+                           std::ranges::copy(item.decl.signatures, std::back_inserter(out.items));
+                           out.item_of.resize(out.items.size(), number);
+                       },
+                       [](const ir::Synopsis&) {},
+                       [](const ir::FreeParagraph&) {},
+                   },
+                   node);
     });
 }
 
 // The declarations of the items of the subclause of this stable name.
-void collect_items_of(const std::vector<ir::Node>& nodes, std::string_view stable, std::vector<ir::CodeText>& out) {
+void collect_items_of(const std::vector<ir::Node>& nodes, std::string_view stable, split_inline::DraftSynopsis& out) {
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         const auto* section = std::get_if<ir::Section>(&node);
         if (section == nullptr)
@@ -372,11 +376,11 @@ void collect_drafts(const std::vector<ir::Node>&              nodes,
         std::ranges::for_each(synopsis->code.text | std::views::split('\n'), [&](auto&& part) {
             if (const auto group = synopsis_order::group_heading(std::string_view(part.begin(), part.end()))) {
                 groups.push_back(group->stable);
-                collect_items_of(document.nodes, group->stable, draft.items);
+                collect_items_of(document.nodes, group->stable, draft);
             }
         });
         if (groups.empty())
-            collect_items(nodes, draft.items);
+            collect_items(nodes, draft);
         // Each top-level subclause at the depth the draft's source gives it.
         std::ranges::for_each(document.nodes, [&](const ir::Node& top) {
             if (const auto* section = std::get_if<ir::Section>(&top))
@@ -502,6 +506,18 @@ std::optional<std::string> scaffold(std::string_view                            
             found += detached.refusals.size();
             if (!detached.edits.empty()) {
                 text  = split_inline::apply_edits(text, detached.edits);
+                check = split_inline::parse_rewritten(program, path, options, text);
+            }
+        }
+        // What the draft describes once is one item here: the definitions
+        // of an item's declarations together, under one marker.
+        if (check.ast != nullptr && !check.had_error) {
+            const split_inline::Rewrite joined = split_inline::join_items(
+                text, split_inline::class_bodies(*check.ast), split_inline::member_definitions(*check.ast), drafts);
+            std::ranges::for_each(joined.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
+            found += joined.refusals.size();
+            if (!joined.edits.empty()) {
+                text  = split_inline::apply_edits(text, joined.edits);
                 check = split_inline::parse_rewritten(program, path, options, text);
             }
         }
