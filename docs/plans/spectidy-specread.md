@@ -340,9 +340,10 @@ Each is a PR that ends green. A command's first ship is a minor version.
    declarations, a section header or anything else ending a run. And the sections
    (`split_inline/section_order`): a definition under another section than the one its `\ref` group names
    goes to its own, where the class has one, and the sections go into the order of the class's groups, a
-   section no group names travelling with the one above it. Still to come: writing a section that a group
-   names and the header lacks, and the layout oracle beyond the refusal that already keeps data members in
-   order.
+   section no group names travelling with the one above it. And the oracle (`split_inline/shape`): the classes
+   of the header with their bases and data members in order, and its functions with their types, are the
+   same before and after, or nothing is written. Still to come: writing a section that a group names and
+   the header lacks.
 
    The Note's wording and the three group behaviours (a group runs to the next heading, a group of an
    unknown title travels with the one above it, no group crosses an access specifier) were signed off on

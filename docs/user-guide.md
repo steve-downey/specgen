@@ -227,7 +227,10 @@ between two definitions, ends a run, so a definition stays in its section.
 Before that, where `\rSec` sections follow the class, a definition that sits
 under another section than the one its `\ref` group names moves to the end of
 its own, and the sections are put into the order of the class's groups; a
-section no group names travels with the one above it.
+section no group names travels with the one above it. Before it writes
+anything, `tidy` checks that the result declares what the header did: the same
+classes with the same bases and the same data members in the same order, and
+the same functions with the same types.
 
 `header` is the group of commands that rewrite a header; no other command
 writes one, and none in the group reads markup into wording. The command was

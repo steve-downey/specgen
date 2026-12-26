@@ -13,6 +13,7 @@ foreach(
     group_order
     rewrite
     section_order
+    shape
 )
     add_executable(beman.specgen.tests.split_inline.${component})
     target_sources(
