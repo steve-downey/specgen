@@ -402,6 +402,12 @@ std::string in_these_words(std::string message) {
 
 } // namespace
 
+std::string as_the_draft_says(std::string_view report) {
+    static constexpr std::string_view kStandIn = "SEEBELOW";
+    return report | std::views::split(kStandIn) | std::views::join_with(std::string_view("see below")) |
+           std::ranges::to<std::string>();
+}
+
 std::vector<split_inline::DraftSynopsis> draft_synopses(const ir::Document& draft) {
     std::vector<split_inline::DraftSynopsis> drafts;
     collect_drafts(draft.nodes, draft, drafts);
@@ -420,9 +426,9 @@ std::optional<std::string> scaffold(std::string_view                            
     // the first time does not have.
     const auto say = [&](unsigned line, std::string_view reason) {
         if (how.located)
-            std::println(stderr, "{}: {}:{}: {}", program, path, line, reason);
+            std::println(stderr, "{}: {}:{}: {}", program, path, line, as_the_draft_says(reason));
         else
-            std::println(stderr, "{}: {}", program, reason);
+            std::println(stderr, "{}: {}", program, as_the_draft_says(reason));
     };
     const std::vector<split_inline::ClassBody> classes = split_inline::class_bodies(ast);
     // Two passes over the one text, which insert in different places: the
@@ -568,7 +574,7 @@ int conform_command(const std::vector<std::string>& argv) {
     const std::vector<const ir::Synopsis*> theirs = synopses_of(draft.document);
     std::size_t                            found  = draft.missing.size();
     const auto                             report = [&](std::string_view of, std::string_view message) {
-        std::println(stderr, "{}: {}: {}: {}", kProgram, args.header, of, message);
+        std::println(stderr, "{}: {}: {}: {}", kProgram, args.header, of, as_the_draft_says(message));
         ++found;
     };
     std::ranges::for_each(ours, [&](const ir::Synopsis* synopsis) {

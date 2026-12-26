@@ -10,6 +10,7 @@
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
+#include <clang/AST/DeclTemplate.h>
 #include <clang/AST/Expr.h>
 #include <clang/AST/ExprCXX.h>
 #include <clang/AST/NestedNameSpecifierBase.h>
@@ -18,6 +19,7 @@
 #include <clang/AST/TypeLoc.h>
 #include <clang/Basic/SourceLocation.h>
 #include <clang/Basic/SourceManager.h>
+#include <llvm/Support/Casting.h>
 #include <clang/Frontend/ASTUnit.h>
 #include <clang/Tooling/Inclusions/StandardLibrary.h>
 
@@ -51,13 +53,26 @@ clang::NamespaceAndPrefix outermost(clang::NamespaceAndPrefix parts) {
     return parts;
 }
 
+// Whether `decl` is a tag of the library's: a class that is no template
+// and holds nothing, or an object of one.
+bool is_tag(const clang::NamedDecl* decl) {
+    if (const auto* object = llvm::dyn_cast<clang::VarDecl>(decl))
+        return is_tag(object->getType()->getAsCXXRecordDecl());
+    const auto* record = llvm::dyn_cast_or_null<clang::CXXRecordDecl>(decl);
+    return record != nullptr && record->hasDefinition() && record->getDescribedClassTemplate() == nullptr &&
+           !llvm::isa<clang::ClassTemplateSpecializationDecl>(record) && record->isEmpty() &&
+           record->getNumBases() == 0;
+}
+
 class StdNames : public clang::RecursiveASTVisitor<StdNames> {
   public:
-    explicit StdNames(const clang::ASTContext& ctx) : sm_(ctx.getSourceManager()) {}
+    StdNames(const clang::ASTContext& ctx, const std::vector<std::string>& own)
+        : sm_(ctx.getSourceManager()), own_(own) {}
 
     std::set<unsigned>    at;
     std::set<std::string> headers;
     std::set<std::string> unknown;
+    std::set<Bare>        bare;
 
     bool VisitTypedefTypeLoc(clang::TypedefTypeLoc tl) {
         return note(tl.getDecl(), tl.getQualifierLoc(), tl.getNameLoc());
@@ -93,8 +108,13 @@ class StdNames : public clang::RecursiveASTVisitor<StdNames> {
         if (decl == nullptr || !in_std(decl->getDeclContext()) || !in_main(name))
             return true;
         if (const auto symbol = recognizer_(decl)) {
-            if (const auto header = symbol->header())
+            if (const auto header = symbol->header()) {
+                if (std::ranges::contains(own_, header->name()) && !is_tag(decl)) {
+                    bare.insert({decl->getNameAsString(), header->name().str()});
+                    return true;
+                }
                 headers.insert(header->name().str());
+            }
         } else {
             unknown.insert(decl->getQualifiedNameAsString());
         }
@@ -117,20 +137,22 @@ class StdNames : public clang::RecursiveASTVisitor<StdNames> {
         return loc.isValid() && loc.isFileID() && sm_.getFileID(loc) == sm_.getMainFileID();
     }
 
-    const clang::SourceManager& sm_;
-    stdlib::Recognizer          recognizer_;
+    const clang::SourceManager&     sm_;
+    const std::vector<std::string>& own_;
+    stdlib::Recognizer              recognizer_;
 };
 
 } // namespace
 
-Qualified qualify_std(clang::ASTUnit& ast) {
-    StdNames names(ast.getASTContext());
+Qualified qualify_std(clang::ASTUnit& ast, const std::vector<std::string>& own) {
+    StdNames names(ast.getASTContext(), own);
     names.TraverseDecl(ast.getASTContext().getTranslationUnitDecl());
     Qualified out;
     std::ranges::transform(
         names.at, std::back_inserter(out.edits), [](unsigned offset) { return Edit{offset, offset, "std::"}; });
     out.headers.assign(names.headers.begin(), names.headers.end());
     out.unknown.assign(names.unknown.begin(), names.unknown.end());
+    out.bare.assign(names.bare.begin(), names.bare.end());
     return out;
 }
 

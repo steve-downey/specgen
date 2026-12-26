@@ -25,6 +25,10 @@ namespace beman::specgen::driver {
 
 // The draft's class synopses in a document read from it, each with the
 // items that describe its members and the subclauses of its groups.
+// A report in the draft's words: the importer's stand-in for `see below` in
+// a listing's text is not what the draft prints.
+std::string as_the_draft_says(std::string_view report);
+
 std::vector<split_inline::DraftSynopsis> draft_synopses(const ir::Document& draft);
 
 struct Scaffold {
