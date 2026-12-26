@@ -3,7 +3,7 @@
 
 # Plan: the house clang-tidy checks as a project of their own
 
-**Status.** IN PROGRESS. Stages [1](#stage-1--stand-up), [2](#stage-2--package), [3](#stage-3--specgen-consumes) and [5](#stage-5--second-consumer) are done: [steve-downey/algorithms-check](https://github.com/steve-downey/algorithms-check) builds and tests the checks, is a package, and gates its own sources, and specgen runs its gates from it. [Stage 4](#stage-4--new-checks) has all seven new checks in algorithms-check, and specgen turns them on through the `loop-checks` feature branch, which has yet to merge into `main`. The questions at the end are decided, except two proposals that stage 4 proceeds on: [neighbour-in-marked-loop](#neighbour-in-marked-loop) and [stop-on-first-error-form](#stop-on-first-error-form).
+**Status.** DONE (2026-12-25). [steve-downey/algorithms-check](https://github.com/steve-downey/algorithms-check) builds and tests the checks, is a package, and gates its own sources, and specgen runs its gates from it. [Stage 4](#stage-4--new-checks) put all seven new checks in algorithms-check, and specgen turned them on through the `loop-checks` feature branch, merged as #594 (0.69.5). Every question at the end is decided. What the gates cost in CI is #605.
 
 ## Goal
 
@@ -145,7 +145,7 @@ Three more come from [more-rules](#more-rules): output discipline, visitation, a
 Which other rules in `docs/CODING_RULES.md` deserve a check is [more-rules](#more-rules).
 The stage opens with [self-gating](#self-gating), and the first new check is the link walk ([check-order](#check-order)).
 
-**Status.** IN PROGRESS.
+**Status.** DONE (2026-12-25), merged into specgen as #594.
 On 2026-12-18 algorithms-check began gating its own sources (algorithms-check #5), and its census report stopped describing specgen: it now opens with a line naming its target, or with a project's `CENSUS_PREAMBLE` (#6).
 `algorithms-no-raw-link-walk` landed the same day (#7).
 It reports a loop that tests a pointer against null and assigns it a node reached from itself, marked or not, unless the marker's kind is `implements`.
@@ -302,16 +302,18 @@ Its own sources are in the `src/smd/` layout, not specgen's `include/beman/`, an
 ### neighbour-in-marked-loop
 
 **Question.** Is a neighbour read inside a loop that already carries the marker a finding of its own?
-**Status.** PROPOSED; the work proceeds on it until the user rules.
+**Status.** DECIDED.
 **Decision.** No. The loop's marker covers the reads in its body, as it covers the loop: a hand scanner reads at a cursor and its neighbours, and its kind, `cursor scan`, says so and is ratcheted.
 **Why.** 33 of the 59 candidate sites are in hand scanners that wait on the grammar work in #449; counting them would hold the check back until that work is done, and would ask for a second marker on lines the first already explains. A neighbour read in a lambda fed from `iota`, or in an unmarked loop, is still a finding.
+**Decided by.** The user, 2026-12-25.
 
 ### stop-on-first-error-form
 
 **Question.** Is the stop-on-first-error loop a check of its own, or a second message from `algorithms-no-raw-loops`?
-**Status.** PROPOSED; the work proceeds on it until the user rules.
+**Status.** DECIDED.
 **Decision.** A second message: an unmarked loop whose body returns an error value, `std::unexpected` or a type the project names in an option, is reported with the short-circuiting suggestion (`foundation::fold_left_short` in specgen) in place of the general one.
 **Why.** The loop check already reports every such loop, so a separate check would report the same line twice. What [more-rules](#more-rules) asked for is the better advice.
+**Decided by.** The user, 2026-12-25.
 
 ### second-consumer
 
