@@ -297,8 +297,8 @@ int new_command(const std::vector<std::string>& argv) {
     // left out of the next try, until what is left parses.
     Start                  begun = start();
     frontend::ParsedHeader empty;
-    // substrate generic algorithm: a fixed point over a parse, which has no range; it ends
-    // when a try leaves nothing more out.
+    // substrate generic algorithm: effect walk: each try parses, and what Clang finds is left
+    // out of the next; it ends when a try leaves nothing more out.
     while (!begun.text.empty()) {
         std::map<unsigned, std::string> errors;
         empty = split_inline::parse_quietly(kProgram, path, options, begun.text, errors);

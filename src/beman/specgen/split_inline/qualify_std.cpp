@@ -3,17 +3,16 @@
 
 #include <beman/specgen/split_inline/qualify_std.hpp>
 
-#include <beman/specgen/split_inline/rewrite.hpp>
+#include <beman/specgen/split_inline/edits.hpp>
 
 #include <clang/AST/ASTConcept.h>
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclBase.h>
 #include <clang/AST/DeclCXX.h>
-#include <clang/AST/DeclTemplate.h>
 #include <clang/AST/Expr.h>
 #include <clang/AST/ExprCXX.h>
-#include <clang/AST/NestedNameSpecifier.h>
+#include <clang/AST/NestedNameSpecifierBase.h>
 #include <clang/AST/RecursiveASTVisitor.h>
 #include <clang/AST/TemplateName.h>
 #include <clang/AST/TypeLoc.h>
@@ -41,11 +40,15 @@ namespace stdlib = clang::tooling::stdlib;
 
 // Whether `context` is `std` or inside it.
 bool in_std(const clang::DeclContext* context) {
-    // substrate generic algorithm: a walk up a parent chain, which has no range.
-    for (; context != nullptr; context = context->getParent())
-        if (context->isStdNamespace())
-            return true;
-    return false;
+    return context != nullptr && (context->isStdNamespace() || in_std(context->getParent()));
+}
+
+// The namespace a qualifier of namespaces opens with, and what stands
+// before that.
+clang::NamespaceAndPrefix outermost(clang::NamespaceAndPrefix parts) {
+    if (parts.Prefix && parts.Prefix.getKind() == clang::NestedNameSpecifier::Kind::Namespace)
+        return outermost(parts.Prefix.getAsNamespaceAndPrefix());
+    return parts;
 }
 
 class StdNames : public clang::RecursiveASTVisitor<StdNames> {
@@ -103,11 +106,8 @@ class StdNames : public clang::RecursiveASTVisitor<StdNames> {
         clang::NestedNameSpecifier outer = qualifier.getNestedNameSpecifier();
         if (outer.getKind() != clang::NestedNameSpecifier::Kind::Namespace)
             return true;
-        clang::NamespaceAndPrefix parts = outer.getAsNamespaceAndPrefix();
-        // substrate generic algorithm: a walk up a prefix chain, which has no range.
-        while (parts.Prefix && parts.Prefix.getKind() == clang::NestedNameSpecifier::Kind::Namespace)
-            parts = parts.Prefix.getAsNamespaceAndPrefix();
-        const clang::SourceLocation begin = qualifier.getBeginLoc();
+        const clang::NamespaceAndPrefix parts = outermost(outer.getAsNamespaceAndPrefix());
+        const clang::SourceLocation     begin = qualifier.getBeginLoc();
         if (!parts.Prefix && parts.Namespace != nullptr && in_std(parts.Namespace->getDeclContext()) && in_main(begin))
             at.insert(sm_.getFileOffset(begin));
         return true;
@@ -148,8 +148,7 @@ std::vector<std::string> headers_naming(std::string_view text) {
             continue;
         }
         const std::size_t begin = i;
-        while (i < text.size() && word(text[i]))
-            ++i;
+        i = static_cast<std::size_t>(std::ranges::find_if_not(text.substr(begin), word) - text.begin());
         const std::string_view name = text.substr(begin, i - begin);
         std::ranges::for_each(kScopes, [&](std::string_view scope) {
             if (const auto symbol = stdlib::Symbol::named(scope, name))
