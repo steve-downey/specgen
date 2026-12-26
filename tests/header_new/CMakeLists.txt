@@ -26,7 +26,8 @@ function(header_new_add_case case)
             "-DCASE_DIR=${case_dir}" "-DNAMESPACE=${ARG_NAMESPACE}"
             "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/${case}"
             "-DSECTIONS=${ARG_SECTIONS}" "-DSLICES=${ARG_SLICES}"
-            "-DEXPECTED_STATUS=${ARG_STATUS}" -P
+            "-DEXPECTED_STATUS=${ARG_STATUS}"
+            "-DSTDLIB_ARG=${BEMAN_SPECGEN_TEST_STDLIB_ARG}" -P
             "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
     )
 endfunction()

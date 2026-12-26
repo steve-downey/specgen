@@ -393,6 +393,30 @@ if(BEMAN_SPECGEN_BUILD_TESTS)
                 "-DWORK_DIR=${PROJECT_BINARY_DIR}/tests/standard-streams" -P
                 "${PROJECT_SOURCE_DIR}/tests/run-standard-streams.cmake"
         )
+        # The cases of the header commands whose header includes the standard
+        # library parse it with the build compiler's own, where that is GCC.
+        # Clang's search for a GCC does not reach a toolset under /opt/rh,
+        # which is all the release image has, so it is named, as
+        # tools/release/smoke.sh names it there.
+        set(BEMAN_SPECGEN_TEST_STDLIB_ARG "")
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            execute_process(
+                COMMAND "${CMAKE_CXX_COMPILER}" -print-libgcc-file-name
+                OUTPUT_VARIABLE beman_specgen_libgcc
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                RESULT_VARIABLE beman_specgen_libgcc_failed
+            )
+            if(NOT beman_specgen_libgcc_failed AND beman_specgen_libgcc)
+                get_filename_component(
+                    beman_specgen_gcc_dir
+                    "${beman_specgen_libgcc}"
+                    DIRECTORY
+                )
+                set(BEMAN_SPECGEN_TEST_STDLIB_ARG
+                    "--gcc-install-dir=${beman_specgen_gcc_dir}"
+                )
+            endif()
+        endif()
         add_subdirectory(tests/golden)
         add_subdirectory(tests/split_inline)
         add_subdirectory(tests/header_conform)

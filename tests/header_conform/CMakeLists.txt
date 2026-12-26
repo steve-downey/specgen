@@ -51,7 +51,8 @@ function(header_conform_add_case case)
             "-DEXPECTED=${case_dir}/expected.stderr"
             "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/${case}"
             "-DSECTIONS=${ARG_SECTIONS}" "-DSLICES=${ARG_SLICES}"
-            "-DEXPECTED_STATUS=${ARG_STATUS}" -P
+            "-DEXPECTED_STATUS=${ARG_STATUS}"
+            "-DSTDLIB_ARG=${BEMAN_SPECGEN_TEST_STDLIB_ARG}" -P
             "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
     )
 endfunction()
