@@ -27,6 +27,13 @@ endforeach()
 if(NOT DEFINED EXPECTED_STATUS)
     set(EXPECTED_STATUS 0)
 endif()
+# TOOL_COMMAND is what comes between TOOL and its arguments (`header split`
+# for the driver, nothing for the converter's own executable), and PROGRAM the
+# name the command's diagnostics open with.
+separate_arguments(tool_command UNIX_COMMAND "${TOOL_COMMAND}")
+if(NOT DEFINED PROGRAM)
+    set(PROGRAM "split_inline")
+endif()
 
 get_filename_component(input_dir "${INPUT}" DIRECTORY)
 get_filename_component(input_name "${INPUT}" NAME)
@@ -50,7 +57,9 @@ endfunction()
 
 if(MODE STREQUAL "convert")
     execute_process(
-        COMMAND "${TOOL}" "${input_name}" --no-compile-commands ${OPTIONS}
+        COMMAND
+            "${TOOL}" ${tool_command} "${input_name}" --no-compile-commands
+            ${OPTIONS}
         WORKING_DIRECTORY "${input_dir}"
         OUTPUT_FILE "${ACTUAL}"
         ERROR_FILE "${ACTUAL}.stderr"
@@ -65,13 +74,25 @@ if(MODE STREQUAL "convert")
     endif()
     require_same("the converted header" "${EXPECTED}" "${ACTUAL}")
     if(DEFINED EXPECTED_STDERR)
-        require_same("the diagnostics" "${EXPECTED_STDERR}" "${ACTUAL}.stderr")
+        # The expected diagnostics are written under the converter's own name;
+        # the command reached another way opens each with PROGRAM instead.
+        file(READ "${EXPECTED_STDERR}" expected_stderr)
+        string(
+            REPLACE "split_inline: "
+            "${PROGRAM}: "
+            expected_stderr
+            "${expected_stderr}"
+        )
+        file(WRITE "${ACTUAL}.expected.stderr" "${expected_stderr}")
+        require_same("the diagnostics" "${ACTUAL}.expected.stderr" "${ACTUAL}.stderr")
     endif()
 elseif(MODE STREQUAL "fixed_point")
     get_filename_component(expected_dir "${EXPECTED}" DIRECTORY)
     get_filename_component(expected_name "${EXPECTED}" NAME)
     execute_process(
-        COMMAND "${TOOL}" "${expected_name}" --no-compile-commands ${OPTIONS}
+        COMMAND
+            "${TOOL}" ${tool_command} "${expected_name}" --no-compile-commands
+            ${OPTIONS}
         WORKING_DIRECTORY "${expected_dir}"
         OUTPUT_FILE "${ACTUAL}"
         ERROR_VARIABLE stderr

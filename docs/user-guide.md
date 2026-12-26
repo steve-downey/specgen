@@ -200,17 +200,22 @@ include and generated-header directories.
 ## Converting an existing header
 
 A header written the ordinary way defines its members where it declares them.
-`split_inline`, installed beside `specgen`, restructures it into the shape
-above: every in-class member function definition moves out of line, after the
+`specgen header split` restructures it into the shape above: every in-class member function definition moves out of line, after the
 class and inside the namespace block that already encloses it, so nothing is
 reopened and no free function can silently become a new one. Hidden friends,
 `= default` and `= delete` members stay in the class, as the input contract
 wants them.
 
 ```sh
-split_inline widget.hpp -o widget.split.hpp
-split_inline widget.hpp --in-place
+specgen header split widget.hpp -o widget.split.hpp
+specgen header split widget.hpp --in-place
 ```
+
+`header` is the group of commands that rewrite a header; no other command
+writes one, and none in the group reads markup into wording. The command was
+first released as a separate executable, `split_inline`, which is still
+installed beside `specgen` for one more release and runs the same code: only
+the name its diagnostics open with differs.
 
 Compile arguments resolve exactly as `specgen generate`'s do: a `--` tail, a
 `--compile-commands` directory, or the database found above the header.

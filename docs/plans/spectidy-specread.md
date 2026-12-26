@@ -327,6 +327,10 @@ Each is a PR that ends green. A command's first ship is a minor version.
    escapes in a code inline. The structural ones follow when something needs them.
 3. `tools/specgen/main.cpp` takes a second level of command (issue #450). `specgen header split` is
    `split_inline`'s planner under it; the `split_inline` executable stays for one release.
+   Done: the driver is a table of commands with a file each, `header` is a row whose command has a table
+   of its own, and `split_inline::run_command` is the one function both executables call. The command's
+   options are one table (`foundation/option_table.hpp`) that the scan and the usage text both read; the
+   later `header` commands declare theirs the same way, and `generate`'s chain is left to #450.
 4. `header tidy`: the definition-region pass, the group table, the `--validate` Note, cases beside
    `tests/split_inline/`, the layout oracle.
 5. `header conform` scaffold and report; then `--insert`; then `--reorder`. One PR each.

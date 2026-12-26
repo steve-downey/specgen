@@ -33,7 +33,14 @@ endif()
 # which renders both headers through the driver. REFUSALS is a case whose
 # point is what the tool will not move: exit status 1 is required and
 # standard error is compared with `cases/<case>/expected.stderr`.
-function(split_inline_add_case case)
+function(
+    split_inline_add_case_for
+    prefix
+    tool
+    tool_command
+    program
+    case
+)
     set(options MOVE_COMMENTS SAME_WORDING REFUSALS)
     set(one_value_args INPUT)
     cmake_parse_arguments(ARG "${options}" "${one_value_args}" "" ${ARGN})
@@ -43,13 +50,15 @@ function(split_inline_add_case case)
         set(input "${ARG_INPUT}")
     endif()
     set(expected "${case_dir}/expected.hpp")
-    set(scratch "${CMAKE_CURRENT_BINARY_DIR}/${case}")
+    set(scratch "${CMAKE_CURRENT_BINARY_DIR}/${prefix}/${case}")
     set(tool_options "")
     if(ARG_MOVE_COMMENTS)
         list(APPEND tool_options --move-comments)
     endif()
     set(common
-        "-DTOOL=$<TARGET_FILE:split_inline>"
+        "-DTOOL=${tool}"
+        "-DTOOL_COMMAND=${tool_command}"
+        "-DPROGRAM=${program}"
         "-DINPUT=${input}"
         "-DEXPECTED=${expected}"
         "-DOPTIONS=${tool_options}"
@@ -65,20 +74,20 @@ function(split_inline_add_case case)
         )
     endif()
     add_test(
-        NAME split_inline.${case}
+        NAME ${prefix}.${case}
         COMMAND
             ${CMAKE_COMMAND} -DMODE=convert ${common} ${convert_extra}
             "-DACTUAL=${scratch}/actual.hpp" -P
             "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
     )
     add_test(
-        NAME split_inline.${case}.fixed_point
+        NAME ${prefix}.${case}.fixed_point
         COMMAND
             ${CMAKE_COMMAND} -DMODE=fixed_point ${common}
             "-DACTUAL=${scratch}/again.hpp" -P
             "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
     )
-    if(SPLIT_INLINE_CLANG)
+    if(SPLIT_INLINE_CLANG AND prefix STREQUAL "split_inline")
         add_test(
             NAME split_inline.${case}.compiles
             COMMAND
@@ -86,15 +95,38 @@ function(split_inline_add_case case)
                 "${expected}"
         )
     endif()
-    if(ARG_SAME_WORDING)
+    if(ARG_SAME_WORDING AND prefix STREQUAL "split_inline")
         add_test(
-            NAME split_inline.${case}.same_wording
+            NAME ${prefix}.${case}.same_wording
             COMMAND
                 ${CMAKE_COMMAND} -DMODE=same_wording ${common}
                 "-DSPECGEN=$<TARGET_FILE:specgen>" "-DACTUAL=${scratch}/wording"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
         )
     endif()
+endfunction()
+
+# Every case runs twice: against the converter's own executable, and against
+# the same command as `specgen header split`, which is one function reached
+# two ways (split_inline/command.hpp). The `.compiles` and `.same_wording`
+# siblings are about the expected file, not the tool, and run once.
+function(split_inline_add_case case)
+    split_inline_add_case_for(
+        split_inline
+        "$<TARGET_FILE:split_inline>"
+        ""
+        "split_inline"
+        ${case}
+        ${ARGN}
+    )
+    split_inline_add_case_for(
+        header_split
+        "$<TARGET_FILE:specgen>"
+        "header split"
+        "specgen header split"
+        ${case}
+        ${ARGN}
+    )
 endfunction()
 
 # Plain mode over the shape the plan's spike covered: a constrained class

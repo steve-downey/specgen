@@ -1,0 +1,39 @@
+// include/beman/specgen/split_inline/command.hpp         -*-C++-*-
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+// split_inline -- the command: read the arguments, parse the header the way
+// `specgen generate` would, plan the rewrite (rewrite.hpp), check that the
+// result still parses, and write it. One function, which two executables call:
+// `specgen header split` and, for one more release, `split_inline` itself
+// (docs/plans/spectidy-specread.md, `executables`). What differs between them
+// is the name a diagnostic and the usage text open with.
+
+#ifndef BEMAN_SPECGEN_SPLIT_INLINE_COMMAND_HPP
+#define BEMAN_SPECGEN_SPLIT_INLINE_COMMAND_HPP
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace beman::specgen::split_inline {
+
+// How the command was reached.
+struct Invocation {
+    // What the user typed to reach it, `split_inline` or `specgen header
+    // split`: every diagnostic opens with it, and the usage line names it.
+    std::string_view program;
+    // What `--version` prints, without the newline.
+    std::string_view version;
+};
+
+// The usage text, as `--help` prints it.
+std::string usage_text(const Invocation& invocation);
+
+// Runs the command over the arguments after its name, and returns the
+// process's exit status: 0 when every in-class definition moved, 1 when any
+// was refused or the header did not parse, 2 for a usage error.
+int run_command(const Invocation& invocation, const std::vector<std::string>& args);
+
+} // namespace beman::specgen::split_inline
+
+#endif // BEMAN_SPECGEN_SPLIT_INLINE_COMMAND_HPP
