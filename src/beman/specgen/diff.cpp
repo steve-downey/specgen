@@ -9,12 +9,12 @@
 #include <beman/specgen/foundation/enumeration.hpp>
 #include <beman/specgen/foundation/overloaded.hpp>
 #include <beman/specgen/ir.hpp>
+#include <beman/specgen/pairing.hpp>
 
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
 #include <format>
-#include <functional>
 #include <iterator>
 #include <optional>
 #include <ranges>
@@ -992,9 +992,7 @@ struct NodeKeyOf {
     NodeKey operator()(const ir::Section& s) const { return {"S:" + s.stable_name, {}, false}; }
     NodeKey operator()(const ir::Synopsis& s) const { return {"Y:" + s.name, {}, false}; }
     NodeKey operator()(const ir::SpecItem& s) const {
-        std::vector<std::string> entities = s.decl.entities;
-        std::ranges::sort(entities);
-        entities.erase(std::ranges::unique(entities).begin(), entities.end());
+        const std::vector<std::string> entities = pairing::entity_names(s);
         const std::string loose = "E:" + (entities | std::views::join_with(',') | std::ranges::to<std::string>());
         const std::string sigs  = s.decl.signatures | std::views::transform(&ir::CodeText::text) |
                                   std::views::join_with('|') | std::ranges::to<std::string>();
@@ -1011,28 +1009,10 @@ diff_nodes(const std::vector<ir::Node>& a, const std::vector<ir::Node>& b, const
     const std::vector<NodeKey> ka     = a | std::views::transform(key_of) | std::ranges::to<std::vector>();
     const std::vector<NodeKey> kb     = b | std::views::transform(key_of) | std::ranges::to<std::vector>();
 
-    constexpr std::size_t    unpaired = static_cast<std::size_t>(-1);
-    std::vector<std::size_t> pair_a(a.size(), unpaired);
-    std::vector<std::size_t> pair_b(b.size(), unpaired);
-    const auto               pair_by = [&](auto&& matches) {
-        // substrate generic algorithm: scatter -- each unpaired baseline
-        // node claims the first unpaired current node it matches, writing
-        // into both tables.
-        for (std::size_t i = 0; i < a.size(); ++i) {
-            if (pair_a[i] != unpaired)
-                continue;
-            // substrate generic algorithm: awaiting rewrite: the scatter's inner search for the
-            // first unpaired match, which writes into both tables.
-            for (std::size_t j = 0; j < b.size(); ++j) {
-                if (pair_b[j] == unpaired && matches(i, j)) {
-                    pair_a[i] = j;
-                    pair_b[j] = i;
-                    break;
-                }
-            }
-        }
-    };
-    pair_by([&](std::size_t i, std::size_t j) { return !ka[i].exact.empty() && ka[i].exact == kb[j].exact; });
+    // The pairs, claimed as every reader of a pair claims them (pairing.hpp).
+    pairing::Claims claims(a.size(), b.size());
+    claims.first_come(
+        [&](std::size_t i, std::size_t j) { return !ka[i].exact.empty() && ka[i].exact == kb[j].exact; });
     // The looser key is the names an item declares, which an overload set
     // shares, so first-come pairing would hand each overload another's
     // baseline whenever the set's order or membership changed. The pairs are
@@ -1044,46 +1024,12 @@ diff_nodes(const std::vector<ir::Node>& a, const std::vector<ir::Node>& b, const
     // `is-callable-from` has none, where the header's has `is_callable_from`.
     // An item whose names are known on both sides and differ is a rename, which
     // is an item removed and an item added, not an edit.
-    const auto pair_best = [&](auto&& eligible, double minimum) {
-        struct Candidate {
-            std::size_t i;
-            std::size_t j;
-            double      score;
-        };
-        const auto alike = [&](std::size_t i, std::size_t j) {
-            const auto& x      = std::get<ir::SpecItem>(a[i]);
-            const auto& y      = std::get<ir::SpecItem>(b[j]);
-            const auto  scores = std::views::cartesian_product(x.decl.signatures, y.decl.signatures) |
-                                 std::views::transform([](const auto& pair) {
-                                    const auto& [p, q] = pair;
-                                    return p == q ? 1.0 : declaration_similarity(p, q);
-                                 });
-            return std::ranges::fold_left(
-                scores, 0.0, [](double best, double score) { return std::max(best, score); });
-        };
-        std::vector<Candidate> candidates;
-        // substrate generic algorithm: awaiting rewrite: enumerates the cross product of the unpaired
-        // baseline and current items that are eligible, scoring each.
-        for (std::size_t i = 0; i < a.size(); ++i)
-            // substrate generic algorithm: awaiting rewrite: the inner half of the same enumeration.
-            for (std::size_t j = 0; j < b.size(); ++j)
-                if (pair_a[i] == unpaired && pair_b[j] == unpaired && eligible(i, j)) {
-                    const double score = alike(i, j);
-                    if (score >= minimum)
-                        candidates.push_back({i, j, score});
-                }
-        std::ranges::stable_sort(candidates, std::greater<>{}, &Candidate::score);
-        // substrate generic algorithm: awaiting rewrite: claims the candidates best first, each
-        // writing both pairing tables.
-        for (const Candidate& c : candidates) {
-            if (pair_a[c.i] == unpaired && pair_b[c.j] == unpaired) {
-                pair_a[c.i] = c.j;
-                pair_b[c.j] = c.i;
-            }
-        }
+    const auto alike = [&](std::size_t i, std::size_t j) {
+        return pairing::signatures_alike(std::get<ir::SpecItem>(a[i]), std::get<ir::SpecItem>(b[j]));
     };
-    pair_best([&](std::size_t i, std::size_t j) { return !ka[i].loose.empty() && ka[i].loose == kb[j].loose; }, 0.0);
-    pair_best(
+    claims.best_first(
+        [&](std::size_t i, std::size_t j) { return !ka[i].loose.empty() && ka[i].loose == kb[j].loose; }, alike, 0.0);
+    claims.best_first(
         [&](std::size_t i, std::size_t j) {
             if (!std::holds_alternative<ir::SpecItem>(a[i]) || !std::holds_alternative<ir::SpecItem>(b[j]))
                 return false;
@@ -1092,16 +1038,18 @@ diff_nodes(const std::vector<ir::Node>& a, const std::vector<ir::Node>& b, const
             return !x.decl.signatures.empty() && !y.decl.signatures.empty() &&
                    (x.decl.entities.empty() || y.decl.entities.empty());
         },
+        alike,
         options.pairing_threshold);
-    pair_by([&](std::size_t i, std::size_t j) {
+    claims.first_come([&](std::size_t i, std::size_t j) {
         return ka[i].paragraph && kb[j].paragraph &&
                similar_paragraphs(
                    std::get<ir::FreeParagraph>(a[i]).text, std::get<ir::FreeParagraph>(b[j]).text, options);
     });
 
-    const auto              ia     = std::views::iota(std::size_t{0}, a.size()) | std::ranges::to<std::vector>();
-    const auto              ib     = std::views::iota(std::size_t{0}, b.size()) | std::ranges::to<std::vector>();
-    const std::vector<Edit> script = edit_script(ia, ib, [&](std::size_t i, std::size_t j) { return pair_a[i] == j; });
+    const auto              ia = std::views::iota(std::size_t{0}, a.size()) | std::ranges::to<std::vector>();
+    const auto              ib = std::views::iota(std::size_t{0}, b.size()) | std::ranges::to<std::vector>();
+    const std::vector<Edit> script =
+        edit_script(ia, ib, [&](std::size_t i, std::size_t j) { return claims.paired(i, j); });
     return script | std::views::transform([&](const Edit& e) {
                if (e.op == Op::Keep)
                    return std::visit(overloaded{NodeDiffer{b[e.b], options}}, a[e.a]);

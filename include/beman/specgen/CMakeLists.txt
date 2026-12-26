@@ -32,6 +32,7 @@ if(BEMAN_SPECGEN_USE_MODULES)
                     ir_json.hpp
                     lower.hpp
                     markers.hpp
+                    pairing.hpp
                     rsec.hpp
                     section_markers.hpp
                     span_sentinels.hpp
@@ -69,6 +70,7 @@ else()
                     ir_json.hpp
                     lower.hpp
                     markers.hpp
+                    pairing.hpp
                     rsec.hpp
                     section_markers.hpp
                     span_sentinels.hpp

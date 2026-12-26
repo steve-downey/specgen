@@ -1826,6 +1826,12 @@ The build assembles the tool from these components, each following the shared CM
 - **Wording diff** — `include/beman/specgen/diff.hpp`, `src/beman/specgen/diff.cpp`, Tier A.
   §7's `diff::compare`: the prose and code tokenizers, the structural matcher over nodes,
   elements and blocks, the three `Context` levels, and `has_marks`.
+- **Pairing** — `include/beman/specgen/pairing.hpp`, `src/beman/specgen/pairing.cpp`, Tier A.
+  Which node of one list is which node of another (issue #452): the names an item declares, how
+  alike two declarations read and how alike they must read to pair by reading alone, and the
+  claim table with its two orders, first come and best first. The differ, description
+  inheritance and `backend/draft_edit` each bring their own rule of who may pair and make their
+  claims here, so an overload set pairs one way for the marks, the description and the edit.
 - **Docblock writer** — `include/beman/specgen/docblock_writer.hpp`,
   `src/beman/specgen/docblock_writer.cpp`, Tier A. The inverse of the docblock grammar (§4): a description as
   the `//!` markup that reads back as it, for the header commands that put the draft's wording above a

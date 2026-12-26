@@ -17,7 +17,7 @@ src/beman/specgen/backend/draft_edit.cpp	cursor scan	15
 src/beman/specgen/backend/draft_edit.cpp	awaiting rewrite	6
 src/beman/specgen/backend/mpark.cpp	cursor scan	2
 src/beman/specgen/diff.cpp	cursor scan	12
-src/beman/specgen/diff.cpp	awaiting rewrite	6
+src/beman/specgen/diff.cpp	awaiting rewrite	2
 src/beman/specgen/docblock.cpp	cursor scan	7
 src/beman/specgen/docblock_writer.cpp	cursor scan	1
 src/beman/specgen/document_build.cpp	cursor scan	2

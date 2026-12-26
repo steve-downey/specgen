@@ -21,6 +21,7 @@ target_sources(
         diff.cpp
         draft_import.cpp
         inherit.cpp
+        pairing.cpp
         document_build.cpp
         fragments.cpp
         span_sentinels.cpp
