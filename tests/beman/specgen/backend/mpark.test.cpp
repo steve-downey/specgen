@@ -1232,3 +1232,30 @@ TEST_CASE("mpark - a formula is display mathematics") {
     CHECK(out.contains("As [x.sum](){.sref}\n"));
     CHECK(out.contains("$$S = \\sum_i \\mathtt{g.min()} \\cdot R^i$$\n"));
 }
+
+TEST_CASE("mpark - a table of any number of columns is a pipe table") {
+    Table    table{.environment = "libreqtab3a",
+                   .stable_name = "x.req",
+                   .caption     = {TextInline{"The "}, CodeInline{{"X", {}}}, TextInline{" requirements"}},
+                   .top         = TableRule::TopLine,
+                   .continued   = TableRule::TopLine,
+                   .header      = {{{{TextInline{"Expression"}}, {TextInline{"Operational"}}, {TextInline{"Note"}}}},
+                                   {{{}, {TextInline{"semantics"}}, {}}, TableRule::CapSep}},
+                   .rows        = {{{{CodeInline{{"a|b", {}}}}, {TextInline{"none"}}, {}}, TableRule::RowSep},
+                                   {{{}, {TextInline{"R&D"}}, {TextInline{"last"}}}}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(mpark::render_to_string(item).contains("| Expression | Operational semantics | Note |\n"
+                                                 "|---|---|---|\n"
+                                                 "| `a\\|b` | none |  |\n"
+                                                 "|  | R&D | last |\n"
+                                                 ": [The `X` requirements]{#x.req}\n"));
+    // The environment's own headings, and none at all.
+    table.environment  = "libsumtab";
+    item.descr.leading = {table};
+    CHECK(mpark::render_to_string(item).contains("|  | Subclause | Header |\n|---|---|---|\n"));
+    table.environment = "floattable";
+    table.header.clear();
+    item.descr.leading = {table};
+    CHECK(mpark::render_to_string(item).contains("|  |  |  |\n|---|---|---|\n"));
+}

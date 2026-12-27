@@ -165,6 +165,7 @@ enum class LayoutHintKind {
     LineBreak, // \linebreak: break here if it helps
     NewLine,   // \newline: break here
     Tie,       // ~: the space at this offset is one the line may not break at
+    CellBreak, // \br: break here, in a table cell
     MathOpen,  // $\tcode{: the code from here to the subscript after it is inside that subscript's mathematics
 };
 
@@ -177,12 +178,13 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::LayoutHintKind::LineBreak,
     beman::specgen::ir::LayoutHintKind::NewLine,
     beman::specgen::ir::LayoutHintKind::Tie,
+    beman::specgen::ir::LayoutHintKind::CellBreak,
     beman::specgen::ir::LayoutHintKind::MathOpen,
 };
 
 namespace beman::specgen::ir {
 
-std::string_view layout_hint_name(LayoutHintKind); // "brk", "hyphen", "linebreak", "newline", "tie", "math-open"
+std::string_view layout_hint_name(LayoutHintKind); // "brk", "hyphen", "linebreak", "newline", "tie", "br", "math-open"
 std::optional<LayoutHintKind> layout_hint_from_name(std::string_view);
 
 // One hint, between two bytes of a text -- a CodeText's, a TextInline's, or the
@@ -377,7 +379,7 @@ struct OldConceptRef {
 };
 // A reference to a table by its stable name: the draft's \tref{x}, which
 // prints "Table N" and links to the table's caption. A table's stable name is
-// the one its `libtab2` or `lib2dtab2` carries.
+// the one its environment (`libtab2`, `floattable`, `libreqtab4b`) carries.
 struct TableRef {
     std::string stable_name;
 
@@ -863,6 +865,109 @@ struct Table1D {
     friend bool operator==(const Table1D&, const Table1D&) = default;
 };
 
+// The horizontal rule the draft writes at a place in a table: which macro, or
+// none. `\topline`, `\rowsep` and `\hline` draw one line and `\capsep` two, so
+// the kind is the spelling.
+enum class TableRule {
+    None,
+    TopLine, // \topline: above the headings
+    RowSep,  // \rowsep: between two rows
+    CapSep,  // \capsep: under the headings, or between two groups of rows
+    HLine,   // \hline: LaTeX's own, which the draft writes in place of any of the others
+};
+
+// Where a table environment's column headings come from: the rows the table
+// itself writes, the environment's definition, or two of its arguments.
+enum class TableHeadings { Own, BuiltIn, Arguments };
+
+} // namespace beman::specgen::ir
+
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::TableRule> = std::array{
+    beman::specgen::ir::TableRule::None,
+    beman::specgen::ir::TableRule::TopLine,
+    beman::specgen::ir::TableRule::RowSep,
+    beman::specgen::ir::TableRule::CapSep,
+    beman::specgen::ir::TableRule::HLine,
+};
+
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::TableHeadings> = std::array{
+    beman::specgen::ir::TableHeadings::Own,
+    beman::specgen::ir::TableHeadings::BuiltIn,
+    beman::specgen::ir::TableHeadings::Arguments,
+};
+
+namespace beman::specgen::ir {
+
+std::string_view         table_rule_name(TableRule); // the macro's name, and "none"
+std::optional<TableRule> table_rule_from_name(std::string_view);
+
+// One of the draft's table environments, as its tables.tex defines them: what
+// arguments it takes besides the caption and the label, and what it supplies.
+struct TableEnvironment {
+    std::string_view name;
+    std::size_t      columns      = 0; // none where the layout argument says
+    TableHeadings    headings     = TableHeadings::Own;
+    bool             layout       = false; // takes a column layout, `{lx{.8\hsize}}`
+    bool             option       = false; // takes an argument in brackets before the caption
+    bool             breaks_pages = false; // is a longtable, whose headings are written again for the next page
+    // The headings of a `BuiltIn` one, one for each column.
+    std::array<std::string_view, 3> built_in = {};
+};
+
+// The environment of that name, if a `Table` can be one.
+const TableEnvironment* table_environment(std::string_view name);
+
+// One row of a table and the rule after it.
+struct TableRow {
+    std::vector<Paragraph> cells;
+    TableRule              rule = TableRule::None;
+
+    friend bool operator==(const TableRow&, const TableRow&) = default;
+};
+
+// Any other table of the draft: an environment of tables.tex with any number
+// of columns. `Table2D` and `Table1D` above are the two shapes read before it.
+struct Table {
+    std::string environment;
+    // The argument in brackets, `[floattable]` or `[x{2.1in}]`, and the column
+    // layout, `lx{0.35\hsize}`, each as written; unset where there is none.
+    std::optional<std::string> option      = std::nullopt;
+    std::string                stable_name = {};
+    Paragraph                  caption     = {};
+    std::optional<std::string> layout      = std::nullopt;
+    // The rule above everything else, and the one above the headings where a
+    // table that breaks across pages writes them again. The second set of
+    // headings is the first, so it is not kept.
+    TableRule top       = TableRule::None;
+    TableRule continued = TableRule::None;
+    // The heading rows the table writes, and the rows under them. No heading
+    // rows where the environment supplies the headings, or there are none.
+    std::vector<TableRow> header = {};
+    std::vector<TableRow> rows   = {};
+    Change                change = Change::Same;
+    // Whether the block opens a numbered paragraph of its own (`opens_paragraph`
+    // below). Unset, it belongs to the paragraph before it.
+    bool opens_paragraph = false;
+
+    friend bool operator==(const Table&, const Table&) = default;
+};
+
+// How many columns a table of `environment` has, by its definition or by the
+// layout given; 0 where neither says.
+std::size_t table_columns(std::string_view environment, const std::optional<std::string>& layout);
+// Whether the table is a longtable: a `libreqtab4b[floattable]` is not.
+bool table_breaks_pages(std::string_view environment, const std::optional<std::string>& option);
+// Whether the draft writes the table's headings with `\hdstyle`, and not with
+// `\lhdr`, `\chdr` and `\rhdr`, which draw the lines at the table's edges and
+// so none inside it: in a `concepttable`, and where the layout has a line of
+// its own between two columns.
+bool table_plain_headings(std::string_view environment, const std::optional<std::string>& layout);
+// One heading for each column: the environment's, or the table's own heading
+// rows read down each column. Empty where the table has none.
+std::vector<Paragraph> table_headings(const Table& table);
+
 // A paragraph either opens a numbered paragraph or continues the paragraph
 // containing the preceding list/table (decision ordered-description-bodies).
 // An Elided paragraph is an unnumbered ellipsis, including in an itemdescr.
@@ -899,7 +1004,7 @@ struct Formula {
 
 // Informative bodies have no recursive informative position: notes and
 // examples contain prose, code, lists, and tables, but cannot nest each other.
-using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula>;
+using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula, Table>;
 using InformativeBody  = std::vector<InformativeBlock>;
 
 struct Note {
@@ -930,7 +1035,7 @@ struct Example {
 };
 
 using BodyBlock =
-    std::variant<BodyParagraph, Itemize, Table2D, Table1D, EquivalentTo, AuthoredCode, Note, Example, Formula>;
+    std::variant<BodyParagraph, Itemize, Table2D, Table1D, EquivalentTo, AuthoredCode, Note, Example, Formula, Table>;
 using DescriptionBody = std::vector<BodyBlock>;
 
 // A list item's blocks, after its paragraph: prose, a code block, a list, a

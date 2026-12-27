@@ -309,6 +309,7 @@ struct ProseLeafRewriter {
     Block operator()(ir::AuthoredCode) const;
     // A formula is mathematics, which names no exposition-only entity.
     Block operator()(ir::Formula formula) const { return formula; }
+    Block operator()(ir::Table) const;
 };
 
 template <class Block>
@@ -378,6 +379,24 @@ Block ProseLeafRewriter<Block>::operator()(ir::Table1D table) const {
                      return row;
                     }) |
                     std::ranges::to<std::vector>();
+    return table;
+}
+
+template <class Block>
+Block ProseLeafRewriter<Block>::operator()(ir::Table table) const {
+    const auto rows = [this](std::vector<ir::TableRow> given) {
+        return std::move(given) | std::views::as_rvalue | std::views::transform([this](ir::TableRow row) {
+                   row.cells =
+                       std::move(row.cells) | std::views::as_rvalue |
+                       std::views::transform([this](ir::Paragraph cell) { return paragraph(std::move(cell)); }) |
+                       std::ranges::to<std::vector>();
+                   return row;
+               }) |
+               std::ranges::to<std::vector>();
+    };
+    table.caption = paragraph(std::move(table.caption));
+    table.header  = rows(std::move(table.header));
+    table.rows    = rows(std::move(table.rows));
     return table;
 }
 

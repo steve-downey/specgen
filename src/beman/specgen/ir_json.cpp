@@ -271,6 +271,43 @@ struct json_descriptor<ir::Formula> {
 };
 
 template <>
+struct json_descriptor<ir::TableRow> {
+    static constexpr auto members = std::tuple{
+        field("cells", &ir::TableRow::cells),
+        defaulted_enum_field("rule",
+                             &ir::TableRow::rule,
+                             ir::TableRule::None,
+                             ir::table_rule_name,
+                             ir::table_rule_from_name,
+                             "table rule"),
+    };
+};
+
+// "table" is `Table2D`, which had the name first.
+template <>
+struct json_descriptor<ir::Table> {
+    static constexpr auto members = std::tuple{
+        field("environment", &ir::Table::environment),
+        optional_field("option", &ir::Table::option),
+        field("stable", &ir::Table::stable_name),
+        field("caption", &ir::Table::caption),
+        optional_field("layout", &ir::Table::layout),
+        defaulted_enum_field(
+            "top", &ir::Table::top, ir::TableRule::None, ir::table_rule_name, ir::table_rule_from_name, "table rule"),
+        defaulted_enum_field("continued",
+                             &ir::Table::continued,
+                             ir::TableRule::None,
+                             ir::table_rule_name,
+                             ir::table_rule_from_name,
+                             "table rule"),
+        defaulted_field("header", &ir::Table::header),
+        field("rows", &ir::Table::rows),
+        defaulted_field("opens_paragraph", &ir::Table::opens_paragraph),
+        defaulted_enum_field("change", &ir::Table::change, Change::Same, change_name, change_from_name, "change"),
+    };
+};
+
+template <>
 struct json_descriptor<ir::InformativeBlock> {
     static constexpr auto alts = alternatives("block",
                                               "informative block",
@@ -279,7 +316,8 @@ struct json_descriptor<ir::InformativeBlock> {
                                               alt<Table2D>("table"),
                                               alt<Table1D>("flat-table"),
                                               alt<ir::AuthoredCode>("code"),
-                                              alt<ir::Formula>("formula"));
+                                              alt<ir::Formula>("formula"),
+                                              alt<ir::Table>("general-table"));
 };
 
 void json_descriptor<ir::ListItem>::emit(const ir::ListItem& item, std::string& out) {
@@ -329,7 +367,8 @@ struct json_descriptor<ir::BodyBlock> {
                                               alt<ir::AuthoredCode>("code"),
                                               alt<ir::Note>("note"),
                                               alt<ir::Example>("example"),
-                                              alt<ir::Formula>("formula"));
+                                              alt<ir::Formula>("formula"),
+                                              alt<ir::Table>("general-table"));
 };
 
 // Temporary migration carrier, never a second representation in semantic IR.

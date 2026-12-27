@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <format>
 #include <fstream>
 #include <ranges>
 #include <sstream>
@@ -1558,7 +1559,8 @@ Two.
 }
 
 TEST_CASE("draft_import - a floattable in the shape of a lib2dtab2 is a table, and keeps its form") {
-    // Issue #367: [expected.object.swap]'s table. One of any other shape stays raw.
+    // Issue #367: [expected.object.swap]'s table. One with a cell over several
+    // columns is of no shape there is a table for, and stays raw.
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum
 See \tref{x.t}.
@@ -1579,6 +1581,7 @@ See \tref{x.t}.
 {ll}
 \topline
 \lhdr{A} & \rhdr{B} \\ \capsep
+\multicolumn{2}{|c|}{both} \\ \rowsep
 a & b \\
 \end{floattable}
 )";
@@ -1743,4 +1746,209 @@ T = 1
                          "\\end{formula}\n"));
     CHECK(latex.contains("as \\eqref{x.sum} says."));
     CHECK(latex.contains("\\pnum\n\\begin{formula}{x.own}\nT = 1\n\\end{formula}\n"));
+}
+
+TEST_CASE("draft_import - a floattable of any number of columns is a table, and written back as it was") {
+    constexpr std::string_view tex     = R"(\rSec3[x]{X}
+\pnum
+The constants are those in \tref{x.ops}.
+\begin{floattable}
+{Enum \tcode{ops}}{x.ops}
+{lcp{.5\hsize}}
+\topline
+\lhdr{Name} & \chdr{Value} & \rhdr{Meaning}   \\
+            & \chdr{(octal)} &               \\ \capsep
+% a comment
+\indexlibraryglobal{add}%
+\tcode{add} & \tcode{1} & \tcode{a<}\br\tcode{b>} Adds,\br
+  and keeps \verb|{&\\|. \\ \rowsep
+            & \tcode{2} & As \tcode{a \& b}.
+\begin{tailnote}
+Once.
+\end{tailnote}
+  \\ \capsep
+none & & \\ \hline
+\end{floattable}
+
+\pnum
+\begin{floattable}{Bare}{x.bare}{l|l}
+\hline
+\hdstyle{Op} & \hdstyle{Is} \\ \hline
+a & b \\
+c & d \\
+\end{floattable}
+)";
+    const auto                 r       = import_sections(tex, Options{{"x"}});
+    const ir::Section&         section = only_section(r);
+    // An index entry at a row does not end the prose the table is in.
+    REQUIRE(section.children.size() == 1);
+    const auto& leading = item_at(section, 0).descr.leading;
+    REQUIRE(leading.size() == 3);
+    const auto& t = std::get<ir::Table>(leading.at(1));
+    CHECK(t.environment == "floattable");
+    CHECK(prose_of(t.caption) == "Enum ops");
+    CHECK(t.stable_name == "x.ops");
+    CHECK(t.layout == "lcp{.5\\hsize}");
+    CHECK_FALSE(t.option);
+    CHECK_FALSE(t.opens_paragraph);
+    CHECK(t.top == ir::TableRule::TopLine);
+    CHECK(t.continued == ir::TableRule::None);
+    REQUIRE(t.header.size() == 2);
+    CHECK(t.header[0].rule == ir::TableRule::None);
+    CHECK(t.header[1].rule == ir::TableRule::CapSep);
+    CHECK(t.header[1].cells.at(0).empty());
+    CHECK(prose_of(t.header[1].cells.at(1)) == "(octal)");
+    REQUIRE(t.rows.size() == 3);
+    CHECK(t.rows[0].rule == ir::TableRule::RowSep);
+    CHECK(t.rows[1].rule == ir::TableRule::CapSep);
+    CHECK(t.rows[2].rule == ir::TableRule::HLine);
+    CHECK(prose_of(t.rows[0].cells.at(0)) == "add");
+    CHECK(t.rows[1].cells.at(0).empty());
+    CHECK(t.rows[2].cells.size() == 3);
+    const auto headings = ir::table_headings(t);
+    REQUIRE(headings.size() == 3);
+    CHECK(prose_of(headings[0]) == "Name");
+    CHECK(prose_of(headings[1]) == "Value (octal)");
+
+    const auto& bare = std::get<ir::Table>(leading.at(2));
+    CHECK(bare.opens_paragraph);
+    CHECK(bare.top == ir::TableRule::HLine);
+    REQUIRE(bare.header.size() == 1);
+    CHECK(bare.header.front().rule == ir::TableRule::HLine);
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains(R"(\begin{floattable}{Enum \tcode{ops}}{x.ops}
+{lcp{.5\hsize}}
+\topline
+\lhdr{Name} & \chdr{Value} & \rhdr{Meaning} \\
+& \chdr{(octal)} & \\ \capsep
+\tcode{add} &
+  \tcode{1} &
+  \tcode{a<}\br\tcode{b>} Adds,\br and keeps \verb|{&\\|. \\ \rowsep
+&
+  \tcode{2} &
+  As \tcode{a \& b}. \begin{tailnote} Once. \end{tailnote} \\ \capsep
+none &
+  &
+  \\ \hline
+\end{floattable}
+)"));
+    CHECK(latex.contains(R"(\begin{floattable}{Bare}{x.bare}
+{l|l}
+\hline
+\hdstyle{Op} & \hdstyle{Is} \\ \hline
+a &
+  b \\
+c &
+  d \\
+\end{floattable}
+)"));
+    CHECK(import_sections(latex, Options{{"x"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - the draft's own table environments are tables, each with what it takes") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\begin{libsumtab}[x{2.1in}]{Library summary}{x.summary}
+\ref{x.a} & Traits & \tcode{<string>} \\
+\ref{x.b} & Views  &                  \\ \rowsep
+\ref{x.c} & Other  & \tcode{<a>}, \\ & & \tcode{<b>} \\
+\end{libsumtab}
+
+\begin{libreqtab4b}
+{\oldconcept{It} requirements}
+{x.req}
+\\ \topline
+\lhdr{Expression} & \chdr{Return type} & \chdr{Operational} & \rhdr{Note} \\
+                  &                    & \chdr{semantics}   &             \\ \capsep
+\endfirsthead
+\continuedcaption\\
+\hline
+\lhdr{Expression} & \chdr{Return type} & \chdr{Operational} & \rhdr{Note} \\
+                  &                    & \chdr{semantics}   &             \\ \capsep
+\endhead
+\tcode{*r} & unspecified & & none \\ \rowsep
+\tcode{++r} & \tcode{X\&} & & \\
+\end{libreqtab4b}
+
+\begin{libreqtab4b}[floattable]{Float}{x.float}
+\topline
+\lhdr{A} & \chdr{B} & \chdr{C} & \rhdr{D} \\ \capsep
+a & b & c & d \\
+\end{libreqtab4b}
+
+\begin{libefftab}{\tcode{f} effects}{x.eff}
+\tcode{app} & seek to end \\
+\tcode{ate} & open and seek \\
+\end{libefftab}
+
+\begin{libtab2}{\tcode{compare()} results}{x.cmp}{cc}{Condition}{Return Value}
+less & \tcode{< 0}\\
+more & \tcode{> 0}\\
+\end{libtab2}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 5);
+    const auto& summary = std::get<ir::Table>(leading[0]);
+    CHECK(summary.environment == "libsumtab");
+    CHECK(summary.option == "x{2.1in}");
+    CHECK(summary.header.empty());
+    CHECK(summary.top == ir::TableRule::None);
+    CHECK(summary.rows.size() == 4);
+    CHECK(prose_of(ir::table_headings(summary).at(1)) == "Subclause");
+    const auto& requirements = std::get<ir::Table>(leading[1]);
+    CHECK_FALSE(requirements.option);
+    CHECK(requirements.top == ir::TableRule::TopLine);
+    CHECK(requirements.continued == ir::TableRule::HLine);
+    CHECK(requirements.header.size() == 2);
+    CHECK(requirements.rows.size() == 2);
+    CHECK(std::get<ir::Table>(leading[2]).option == "floattable");
+    const auto& effects = std::get<ir::Table>(leading[3]);
+    CHECK(prose_of(ir::table_headings(effects).at(1)) == "Effect(s) if set");
+    CHECK(effects.rows.size() == 2);
+    const auto& compared = std::get<ir::Table>(leading[4]);
+    CHECK(compared.layout == "cc");
+    REQUIRE(compared.header.size() == 1);
+    CHECK(prose_of(compared.header.front().cells.at(1)) == "Return Value");
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("\\begin{libsumtab}[x{2.1in}]{Library summary}{x.summary}\n\\ref{x.a} &\n  Traits &\n"));
+    CHECK(latex.contains(R"(\begin{libreqtab4b}{\oldconcept{It} requirements}{x.req}
+\\ \topline
+\lhdr{Expression} & \chdr{Return type} & \chdr{Operational} & \rhdr{Note} \\
+& & \chdr{semantics} & \\ \capsep
+\endfirsthead
+\continuedcaption\\
+\hline
+\lhdr{Expression} & \chdr{Return type} & \chdr{Operational} & \rhdr{Note} \\
+& & \chdr{semantics} & \\ \capsep
+\endhead
+\tcode{*r} &
+)"));
+    CHECK(latex.contains("\\begin{libreqtab4b}[floattable]{Float}{x.float}\n\\topline\n"));
+    CHECK(
+        latex.contains("\\begin{libtab2}{\\tcode{compare()} results}{x.cmp}\n{cc}{Condition}{Return Value}\nless &"));
+    CHECK(import_sections(latex, Options{{"x"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - a table is read whole or not at all") {
+    const auto kept_raw = [](std::string_view environment, std::string_view rest) {
+        const std::string tex = std::format("\\rSec3[x]{{X}}\n\\begin{{{0}}}{1}\\end{{{0}}}\n", environment, rest);
+        const auto        r   = import_sections(tex, Options{{"x"}});
+        REQUIRE(r.diagnostics.size() == 1);
+        const auto& paragraph = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.at(0));
+        return std::holds_alternative<ir::RawInline>(paragraph.text.at(0));
+    };
+    // A row of another length, a code block or a list in a cell, a row that
+    // does not end, headings that differ on the next page, and a layout whose
+    // columns are not counted.
+    CHECK(kept_raw("floattable", "{A}{x.a}{ll}\n\\topline\na & b \\\\\na \\\\\n"));
+    CHECK(kept_raw("floattable", "{A}{x.a}{ll}\n\\topline\na & \\begin{codeblock}\nint i;\n\\end{codeblock}\n\\\\\n"));
+    CHECK(kept_raw("floattable", "{A}{x.a}{ll}\n\\topline\na & \\begin{itemize}\n\\item b\n\\end{itemize}\n\\\\\n"));
+    CHECK(kept_raw("floattable", "{A}{x.a}{ll}\n\\topline\na & b\n"));
+    CHECK(kept_raw("floattable", "{A}{x.a}{*{2}{l}}\n\\topline\na & b \\\\\n"));
+    CHECK(kept_raw("libreqtab2a",
+                   "{A}{x.a}\n\\\\ \\topline\n\\lhdr{A} & \\rhdr{B} \\\\ \\capsep\n\\endfirsthead\n"
+                   "\\continuedcaption\\\\\n\\topline\n\\lhdr{A} & \\rhdr{C} \\\\ \\capsep\n\\endhead\na & b \\\\\n"));
 }

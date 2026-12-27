@@ -1373,3 +1373,118 @@ TEST_CASE("docblock - a formula is a block between its tags, and \\eqref refers 
     REQUIRE(unlabelled.diags.size() == 1);
     CHECK(unlabelled.diags.front().message == "\\formula requires a label: \\formula{label}");
 }
+
+TEST_CASE("docblock - a table of the draft is a block of any number of columns") {
+    const auto parsed = parse_docblock("//! \\remarks See the table.\n"
+                                       "//! \\table{libreqtab4b}[floattable]{`It` {requirements}}{x.req}\n"
+                                       "//! \\column Expression\n"
+                                       "//! \\column Return type\n"
+                                       "//! \\column Operational\n"
+                                       "//! \\column Note\n"
+                                       "//! \\column\n"
+                                       "//! \\column\n"
+                                       "//! \\column semantics\n"
+                                       "//! \\column\n"
+                                       "//! \\row\n"
+                                       "//! \\cell `*r`\n"
+                                       "//! \\cell unspecified,\n"
+                                       "//!   over two lines\n"
+                                       "//!\n"
+                                       "//! \\cell\n"
+                                       "//! \\cell \\iref{x}\n"
+                                       "//! \\rowsep\n"
+                                       "//! \\row\n"
+                                       "//! \\cell `++r`\n"
+                                       "//! \\cell `X&`\n"
+                                       "//! \\cell\n"
+                                       "//! \\cell\n"
+                                       "//! \\endtable\n"
+                                       "//! More.\n");
+    CHECK(parsed.diags.empty());
+    const auto& body = parsed.block.elements.front().body;
+    REQUIRE(body.size() == 3);
+    const auto& table = std::get<Table>(body[1]);
+    CHECK(table.environment == "libreqtab4b");
+    CHECK(table.option == "floattable");
+    CHECK(table.stable_name == "x.req");
+    CHECK_FALSE(table.layout);
+    CHECK_FALSE(table.opens_paragraph);
+    CHECK(std::get<InlineCode>(table.caption.at(0)).code == "It");
+    CHECK(std::get<InlineText>(table.caption.at(1)).text == " {requirements}");
+    CHECK(table.top == ir::TableRule::TopLine);
+    CHECK(table.continued == ir::TableRule::None);
+    REQUIRE(table.header.size() == 2);
+    CHECK(table.header[0].rule == ir::TableRule::None);
+    CHECK(table.header[1].rule == ir::TableRule::CapSep);
+    CHECK(table.header[1].cells.at(0).empty());
+    REQUIRE(table.rows.size() == 2);
+    CHECK(table.rows[0].rule == ir::TableRule::RowSep);
+    CHECK(table.rows[1].rule == ir::TableRule::None);
+    CHECK(std::get<InlineText>(table.rows[0].cells.at(1).at(0)).text == "unspecified, over two lines");
+    CHECK(table.rows[0].cells.at(2).empty());
+    CHECK(table.rows[1].cells.size() == 4);
+    CHECK(std::get<BodyParagraph>(body[2]).continuation);
+}
+
+TEST_CASE("docblock - a table's rules, layout and paragraph are the author's to say") {
+    const auto parsed = parse_docblock("//! Leading.\n//!\n//!\n"
+                                       "//! \\table{floattable}{Ops}{x.ops}{l|l}\n"
+                                       "//! \\hline\n//! \\column Op\n//! \\column Is\n//! \\hline\n"
+                                       "//! \\row\n//! \\cell a\n//! \\cell b\n//! \\capsep\n"
+                                       "//! \\endtable\n"
+                                       "//! \\table{libreqtab2a}{Long}{x.long}\n"
+                                       "//! \\column A\n//! \\column B\n//! \\capsep\n//! \\hline\n"
+                                       "//! \\row\n//! \\cell a\n//! \\cell b\n//! \\endtable\n"
+                                       "//! \\table{libsumtab}{Summary}{x.sum}\n"
+                                       "//! \\row\n//! \\cell a\n//! \\cell b\n//! \\cell c\n//! \\endtable\n");
+    CHECK(parsed.diags.empty());
+    REQUIRE(parsed.block.leading.size() == 4);
+    const auto& ops = std::get<Table>(parsed.block.leading[1]);
+    CHECK(ops.opens_paragraph);
+    CHECK(ops.layout == "l|l");
+    CHECK(ops.top == ir::TableRule::HLine);
+    CHECK(ops.header.at(0).rule == ir::TableRule::HLine);
+    CHECK(ops.rows.at(0).rule == ir::TableRule::CapSep);
+    const auto& repeated = std::get<Table>(parsed.block.leading[2]);
+    CHECK(repeated.header.at(0).rule == ir::TableRule::CapSep);
+    CHECK(repeated.continued == ir::TableRule::HLine);
+    CHECK(repeated.top == ir::TableRule::TopLine);
+    const auto& summary = std::get<Table>(parsed.block.leading[3]);
+    CHECK(summary.top == ir::TableRule::None);
+    CHECK(summary.header.empty());
+}
+
+TEST_CASE("docblock - a malformed table says what is wrong with it") {
+    const auto only = [](std::string_view lines) {
+        const auto parsed = parse_docblock("\\remarks Table:\n" + std::string(lines));
+        REQUIRE(parsed.diags.size() == 1);
+        CHECK(parsed.diags.front().severity == Severity::Error);
+        return parsed.diags.front().message;
+    };
+    const std::string head = "\\table{libreqtab2a}{Cap}{x.t}\n\\column A\n\\column B\n";
+    const std::string row  = "\\row\n\\cell a\n\\cell b\n";
+    CHECK(only(head + row) == "missing \\endtable");
+    CHECK(only(head + row + "\\errors None.\n") == "missing \\endtable");
+    CHECK(only("\\endtable\n") == "\\endtable appears outside its block");
+    CHECK(only("\\rowsep\n") == "\\rowsep appears outside a table");
+    CHECK(only(head + "\\cell a\n" + row + "\\endtable\n") == "\\cell requires a preceding \\row");
+    CHECK(only(head + "\\row\n\\cell a\n" + row + "\\endtable\n") ==
+          "a row of \\table{libreqtab2a} takes 2 \\cell entries; found 1");
+    CHECK(only(head + row + "\\cell c\n\\endtable\n") ==
+          "a row of \\table{libreqtab2a} takes 2 \\cell entries; found 3");
+    CHECK(only(head + "\\endtable\n") == "\\table requires at least one \\row");
+    CHECK(only(head + row + "\\column C\n\\endtable\n") == "\\column must precede every \\row");
+    CHECK(only(head + "\\row a\n\\cell a\n\\cell b\n\\endtable\n") ==
+          "\\row takes no text in a \\table; write its first cell as a \\cell");
+    CHECK(only(head + row + "\\rowsep\n\\rowsep\n\\endtable\n") == "\\rowsep has no row before it to end");
+    CHECK(only(head + row + "\\libtab2[x]{y}\n\\endtable\n") == "nested \\libtab2 is not allowed");
+    CHECK(only(head + row + "\\item a\n\\endtable\n") == "unexpected \\item inside \\table");
+    CHECK(only("\\table{libreqtab2a}{Cap}\n" + row + "\\endtable\n") ==
+          "\\table requires {environment}{caption}{label}");
+    CHECK(only("\\table{tabular}{Cap}{x.t}\n" + row + "\\endtable\n") ==
+          "\\table does not know the environment 'tabular'");
+    CHECK(only("\\table{floattable}{Cap}{x.t}\n" + row + "\\endtable\n") ==
+          "\\table{floattable} requires a column layout: \\table{floattable}{caption}{label}{layout}");
+    CHECK(only("\\table{libefftab}{Cap}{x.t}\n\\column A\n" + row + "\\endtable\n") ==
+          "\\table{libefftab} has headings of its own, and takes no \\column");
+}

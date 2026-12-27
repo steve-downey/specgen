@@ -19,10 +19,10 @@ src/beman/specgen/backend/mpark.cpp	cursor scan	2
 src/beman/specgen/code_tokens.cpp	cursor scan	4
 src/beman/specgen/diff.cpp	cursor scan	9
 src/beman/specgen/diff.cpp	awaiting rewrite	2
-src/beman/specgen/docblock.cpp	cursor scan	7
+src/beman/specgen/docblock.cpp	cursor scan	8
 src/beman/specgen/docblock_writer.cpp	cursor scan	1
 src/beman/specgen/document_build.cpp	cursor scan	2
-src/beman/specgen/draft_import.cpp	cursor scan	47
+src/beman/specgen/draft_import.cpp	cursor scan	51
 src/beman/specgen/draft_import.cpp	awaiting rewrite	2
 src/beman/specgen/frontend/attach.cpp	cursor scan	5
 src/beman/specgen/frontend/attach.cpp	awaiting rewrite	1
@@ -45,6 +45,7 @@ src/beman/specgen/frontend/record_members.cpp	cursor scan	2
 src/beman/specgen/frontend/record_members.cpp	awaiting rewrite	1
 src/beman/specgen/frontend/synopsis_extraction.cpp	cursor scan	8
 src/beman/specgen/inherit.cpp	awaiting rewrite	4
+src/beman/specgen/ir.cpp	cursor scan	1
 src/beman/specgen/lower.cpp	cursor scan	1
 src/beman/specgen/rsec.cpp	cursor scan	4
 src/beman/specgen/section_markers.cpp	cursor scan	1

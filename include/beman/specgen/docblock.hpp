@@ -136,6 +136,29 @@ struct Table1D {
     bool opens_paragraph = false;
 };
 
+// `\table{environment}[option]{caption}{label}{layout}` ... `\endtable`: any
+// other table of the draft, an environment of its tables.tex with any number
+// of columns (`ir::Table`, whose fields these are).
+struct TableRow {
+    std::vector<ProseParagraph> cells = {};
+    ir::TableRule               rule  = ir::TableRule::None;
+};
+
+struct Table {
+    std::string                environment = {};
+    std::optional<std::string> option      = std::nullopt;
+    std::string                stable_name = {};
+    ProseParagraph             caption     = {};
+    std::optional<std::string> layout      = std::nullopt;
+    ir::TableRule              top         = ir::TableRule::None;
+    ir::TableRule              continued   = ir::TableRule::None;
+    std::vector<TableRow>      header      = {};
+    std::vector<TableRow>      rows        = {};
+    // Set where the block opens a numbered paragraph of its own: two blank
+    // decorated lines before it (ir::opens_paragraph).
+    bool opens_paragraph = false;
+};
+
 struct BodyParagraph {
     ProseParagraph text;
     bool           continuation = false;
@@ -177,7 +200,7 @@ struct AuthoredCode {
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
 };
-using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula>;
+using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula, Table>;
 using InformativeBody  = std::vector<InformativeBlock>;
 struct Note {
     InformativeBody body;
@@ -191,7 +214,7 @@ struct Example {
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
 };
-using BodyBlock       = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Note, Example, Formula>;
+using BodyBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Note, Example, Formula, Table>;
 using DescriptionBody = std::vector<BodyBlock>;
 
 struct Element {

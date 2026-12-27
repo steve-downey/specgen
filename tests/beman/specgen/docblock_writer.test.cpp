@@ -482,3 +482,57 @@ TEST_CASE("docblock_writer - a formula and a reference to it are read back") {
     CHECK(trip.diagnostics.empty());
     CHECK(trip.same);
 }
+
+TEST_CASE("docblock_writer - a table of any number of columns is read back whole") {
+    using ir::TableRule;
+    const auto cells = [](std::vector<std::string_view> words) {
+        return words | std::views::transform([](std::string_view word) {
+                   return word.empty() ? ir::Paragraph{} : ir::Paragraph{text(word)};
+               }) |
+               std::ranges::to<std::vector>();
+    };
+    const ir::Table ops{.environment     = "floattable",
+                        .stable_name     = "x.ops",
+                        .caption         = {text("The "), code("op"), text(" names")},
+                        .layout          = "l|p{3in}|l",
+                        .top             = TableRule::HLine,
+                        .header          = {{cells({"Op", "", "Is"})}, {cells({"", "b", "c"}), TableRule::RowSep}},
+                        .rows            = {{cells({"a", "", "c"}), TableRule::RowSep},
+                                            {cells({"", "b", "c"}), TableRule::CapSep},
+                                            {cells({"a", "b", ""})}},
+                        .opens_paragraph = true};
+    const ir::Table requirements{.environment = "libreqtab2a",
+                                 .stable_name = "x.req",
+                                 .caption     = {text("Requirements")},
+                                 .top         = TableRule::TopLine,
+                                 .continued   = TableRule::HLine,
+                                 .header      = {{cells({"A", "B"}), TableRule::CapSep}},
+                                 .rows        = {{cells({"a", "b"})}}};
+    const ir::Table results{.environment = "libtab2",
+                            .stable_name = "x.cmp",
+                            .caption     = {text("Results")},
+                            .layout      = "cc",
+                            .header      = {{cells({"A", "B"})}},
+                            .rows        = {{cells({"a", "b"})}}};
+    const ir::Table summary{.environment = "libsumtab",
+                            .option      = "x{2.1in}",
+                            .stable_name = "x.sum",
+                            .caption     = {text("Summary")},
+                            .rows        = {{cells({"a", "b", "c"}), TableRule::HLine}}};
+    const auto      trip = round_trip(described({element(
+        ir::ElementKind::Remarks, {ir::BodyParagraph{{text("The tables:")}}, ops, requirements, results, summary})}));
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    // The wording diff does not look at a rule or a layout, so the blocks are
+    // compared themselves.
+    const auto& body = trip.read.elements.at(0).body;
+    REQUIRE(body.size() == 5);
+    CHECK(std::get<ir::Table>(body[1]) == ops);
+    CHECK(std::get<ir::Table>(body[2]) == requirements);
+    CHECK(std::get<ir::Table>(body[3]) == results);
+    CHECK(std::get<ir::Table>(body[4]) == summary);
+    CHECK(trip.written.text.contains("\\table{libreqtab2a}{Requirements}{x.req}\n\\column A\n\\column B\n\\capsep\n"
+                                     "\\hline\n\\row\n\\cell a\n\\cell b\n\\endtable\n"));
+    CHECK(trip.written.text.contains("\\table{libsumtab}[x{2.1in}]{Summary}{x.sum}\n\\row\n\\cell a\n"));
+}

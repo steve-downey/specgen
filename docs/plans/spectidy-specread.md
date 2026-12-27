@@ -220,6 +220,11 @@ Since the census, by what was closed:
 | `\ctype`, `\required`, `\default`, `\returntype`, `\implimits`, `\templalias`, element kinds | 6,186 | 88.5% | 552 |
 | `\textit` in prose, an italic role of `TermInline` | 6,198 | 88.7% | 533 |
 | the `formula` environment and `\eqref`, a `Formula` block and an `equation` reference | 6,240 | 89.3% | 489 |
+| the draft's table environments, a `Table` block (of 6,866, see below) | 6,276 | 91.4% | 325 |
+
+The last row is of 6,866 descriptions, where the others are of 6,989. The importer ended the prose a table is
+in at each index entry among the table's rows, so one table outside an `itemdescr` was up to dozens of
+descriptions, each with a few raw rows. It takes a table whole now, and the 123 pieces are gone from the count.
 
 With the escapes, the exposition-only names are the markup's to carry and no longer the front end's: 5,818 of
 the 5,821 have none left to it, where 3,759 of 4,880 had. Of the 6,227 descriptions the importer keeps no raw

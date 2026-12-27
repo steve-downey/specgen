@@ -1515,6 +1515,56 @@ two data cells. `\libtab2` is the ordinary two-column form: each `\row` is its
 first data cell, followed by one `\cell`. Both require two column headings and
 at least one row. Both preserve their position among the element's prose and lists.
 
+`\table` is any other table of the draft: one of the table environments its
+`tables.tex` defines, with any number of columns. The line opens as the draft's
+`\begin` does, `\table{environment}{caption}{label}`, and `\endtable` closes it:
+
+```cpp
+//! \remarks The expressions have the semantics shown in \tref{example.req}.
+//! \table{libreqtab4b}[floattable]{Requirements of `It`}{example.req}
+//! \column Expression
+//! \column Return type
+//! \column Operational semantics
+//! \column Assertion
+//! \row
+//! \cell `*r`
+//! \cell unspecified
+//! \cell
+//! \cell `r` is dereferenceable, which a cell
+//!   may take several lines to say.
+//! \rowsep
+//! \row
+//! \cell `++r`
+//! \cell `X&`
+//! \cell
+//! \cell
+//! \endtable
+```
+
+- The environment's other arguments are where the draft writes them: an
+  argument in brackets, which `libreqtab4b` and `libsumtab` take, before the
+  caption, and the column layout, which `floattable`, `concepttable` and
+  `libtab2` require, after the label, as in
+  `\table{floattable}{Caption}{example.t}{lx{0.35\hsize}x{0.35\hsize}}`.
+- `\row` stands alone on its line, and each of its cells, the first too, is a
+  `\cell`. A row has as many as the environment or the layout has columns; a
+  `\cell` with no text is an empty one.
+- Each `\column` is a heading. More of them than there are columns make a
+  second row of headings. `libsumtab` and the `libefftab` family have headings of
+  their own and take no `\column`; a `floattable` may go without.
+- `\rowsep`, `\capsep` and `\hline`, each on a line of its own after a row's
+  cells, are the rule the draft draws after that row. The rules nearly every
+  table has are not written: `\topline` over the headings and `\capsep` under
+  them. Another rule in either place is, before the first `\column` or after the
+  last. Where the environment breaks across pages, one more after the headings'
+  own is the rule over the headings the next page repeats, a `\topline` unless
+  another is written.
+
+The LaTeX backend writes the environment with its arguments, headings and
+rules. Mpark writes a pipe table and org an org table of as many columns, under
+the table's headings or the environment's; headings in several rows become one,
+read down each column, and rules between rows are not shown.
+
 ### Notes, examples, and authored code
 
 Use `\note` / `\endnote` and `\example` / `\endexample` inside a
@@ -2412,8 +2462,17 @@ numbered (`enumerate`) list is still kept as raw LaTeX. A `floattable` in the sh
 and two data columns, `\chdr` and `\rhdr` over them and `\lhdr` on each row,
 as [expected.object.swap] has) is read as the same two-dimensional table, and
 the LaTeX backend writes it back as the `floattable` it was, with its column
-specification; mpark and org write it as any such table. A `floattable` of
-another shape is kept as raw LaTeX.
+specification; mpark and org write it as any such table.
+
+Any other table of the draft, a `floattable`, a `libsumtab`, one of the
+`libreqtab` or `libefftab` families, is the `\table` of [the docblock
+grammar](#notes-examples-and-authored-code), with its environment, arguments and
+rules kept, and the LaTeX backend writes it back. Index entries among its rows
+are dropped, and `\br`, which breaks a line in a cell, is a line-break hint. A
+table is read whole or kept whole as raw LaTeX: one with a cell across several
+columns (`\multicolumn`), a code block or a list in a cell, or headings a
+later page does not repeat is kept, as is a table in a list item. A
+`tailnote` in a cell is kept as raw LaTeX about its words.
 
 The wording diff compares this too. A block that opens a numbered paragraph in
 one revision and belongs to the paragraph before it in the other is marked
@@ -2489,7 +2548,8 @@ list item that holds blocks after its paragraph is written as an object
 (`{"text": [...], "blocks": [...]}`) where every other item is the array of
 inlines it always was, and an older renderer rejects it. A table's
 `floattable` field is added: an older renderer skips it and writes a
-`lib2dtab2`. A block's `opens_paragraph` is an
+`lib2dtab2`. A table of any number of columns is a block of a kind of its own,
+`general-table`, which an older renderer rejects. A block's `opens_paragraph` is an
 added field, which only the draft importer sets: an older renderer skips it and
 writes the block in the paragraph before it, so the words are all there and the
 paragraph numbers after it are one lower.
