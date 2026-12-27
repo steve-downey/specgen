@@ -119,7 +119,7 @@ struct InlineWriter {
     std::string operator()(const ir::TextInline& v) const { return write_text(sink, v.text); }
     std::string operator()(const ir::CodeInline& v) const { return write_code(sink, v); }
     std::string operator()(const ir::RefInline& v) const {
-        return std::format("\\{}{{{}}}", v.bare ? "ref" : "iref", v.stable_name);
+        return std::format("\\{}{{{}}}", v.equation ? "eqref" : v.bare ? "ref" : "iref", v.stable_name);
     }
     std::string operator()(const ir::ConceptRef& v) const {
         return std::format("\\{}{{{}}}", v.exposition ? "exposconcept" : "libconcept", v.name);
@@ -251,17 +251,32 @@ void write_code_block(Sink& sink, const ir::CodeText& code, std::size_t indent) 
     sink.line(pad + "\\endcodeblock");
 }
 
+// A formula: its label on the opening tag, and the mathematics as it is, each
+// line under the tag's indentation.
+void write_formula(Sink& sink, const ir::Formula& formula, std::size_t indent) {
+    const std::string pad(indent, ' ');
+    sink.flush_head(indent);
+    sink.line(std::format("{}\\formula{{{}}}", pad, formula.label));
+    std::ranges::copy(formula.tex | std::views::split('\n') | std::views::transform([&](auto&& part) {
+                          const std::string_view text(part.begin(), part.end());
+                          return text.empty() ? std::string{} : pad + std::string(text);
+                      }),
+                      std::back_inserter(sink.lines));
+    sink.line(pad + "\\endformula");
+}
+
 // --- lists and tables --------------------------------------------------------
 
 void write_list(Sink& sink, const ir::Itemize& list, std::size_t indent);
 
-// What an `\item` holds after its prose. The grammar reads a code block and a
-// list there, and nothing else.
+// What an `\item` holds after its prose. The grammar reads a code block, a
+// formula and a list there, and nothing else.
 struct ItemBlockWriter {
     Sink&       sink;
     std::size_t indent;
 
     void operator()(const ir::AuthoredCode& v) const { write_code_block(sink, v.code, indent); }
+    void operator()(const ir::Formula& v) const { write_formula(sink, v, indent); }
     void operator()(const ir::Itemize& v) const { write_list(sink, v, indent); }
     void operator()(const ir::BodyParagraph&) const { sink.finding("list item holds a block", "paragraph"); }
     void operator()(const ir::Table2D&) const { sink.finding("list item holds a block", "table"); }
@@ -335,6 +350,7 @@ struct BlockWriter {
     void operator()(const ir::Table2D& v) const { write_table(sink, v); }
     void operator()(const ir::Table1D& v) const { write_table(sink, v); }
     void operator()(const ir::AuthoredCode& v) const { write_code_block(sink, v.code, 0); }
+    void operator()(const ir::Formula& v) const { write_formula(sink, v, 0); }
     // `Equivalent to:` and its code, which is the pair of blocks the reader
     // of wording takes for this one.
     void operator()(const ir::EquivalentTo& v) const {
@@ -374,6 +390,7 @@ struct StartsParagraph {
     bool operator()(const ir::AuthoredCode& v) const { return v.opens_paragraph; }
     bool operator()(const ir::Note& v) const { return v.opens_paragraph; }
     bool operator()(const ir::Example& v) const { return v.opens_paragraph; }
+    bool operator()(const ir::Formula& v) const { return v.opens_paragraph; }
 };
 template <class Block>
 bool starts_paragraph(const Block& block) {

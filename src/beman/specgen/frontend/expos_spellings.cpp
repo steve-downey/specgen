@@ -307,6 +307,8 @@ struct ProseLeafRewriter {
     Block operator()(ir::Table1D) const;
     // Authored code is verbatim and has no attached AST.
     Block operator()(ir::AuthoredCode) const;
+    // A formula is mathematics, which names no exposition-only entity.
+    Block operator()(ir::Formula formula) const { return formula; }
 };
 
 template <class Block>

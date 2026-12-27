@@ -42,8 +42,9 @@ struct InlineCode {
 }; // backticked; unresolved
 struct InlineRef {
     std::string stable_name;
-    bool        bare = false;
-}; // \iref{stable-name}, and \ref{stable-name} (bare); prose references may name an external subclause
+    bool        bare     = false;
+    bool        equation = false;
+}; // \iref{stable-name}, \ref{stable-name} (bare) and \eqref{label} (equation); may name an external subclause
 struct InlinePlaceholder {
     std::string text;
     bool        cv_qualifier = false;
@@ -152,7 +153,17 @@ struct Itemize {
 // What an `\item` holds after its prose, written under it: a `\codeblock`
 // (issue #367) or a list of `\item`s (issue #390), each indented past the
 // `\item` line.
-using ItemBlock = std::variant<ir::CodeText, Itemize>;
+// `\formula{label}` ... `\endformula`: a displayed formula, its lines the
+// mathematics as the draft writes it.
+struct Formula {
+    std::string label;
+    std::string tex;
+    // Set where the block opens a numbered paragraph of its own: two blank
+    // decorated lines before it (ir::opens_paragraph).
+    bool opens_paragraph = false;
+};
+
+using ItemBlock = std::variant<ir::CodeText, Itemize, Formula>;
 
 // One `\item`: its prose, and the blocks written under it, in order.
 struct ListItem {
@@ -166,7 +177,7 @@ struct AuthoredCode {
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
 };
-using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode>;
+using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula>;
 using InformativeBody  = std::vector<InformativeBlock>;
 struct Note {
     InformativeBody body;
@@ -180,7 +191,7 @@ struct Example {
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
 };
-using BodyBlock       = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Note, Example>;
+using BodyBlock       = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Note, Example, Formula>;
 using DescriptionBody = std::vector<BodyBlock>;
 
 struct Element {

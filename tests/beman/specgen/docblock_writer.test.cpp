@@ -465,3 +465,20 @@ TEST_CASE("docblock_writer - the draft slices read back as the wording the draft
         CHECK(descriptions.size() == slice.all);
     }
 }
+
+TEST_CASE("docblock_writer - a formula and a reference to it are read back") {
+    const ir::Formula formula{"x.sum", "S = \\sum_{i=0}^{k-1} g_i\n  \\cdot R^i"};
+    const auto        trip = round_trip(described({element(
+        ir::ElementKind::Remarks,
+        {ir::BodyParagraph{{text("The sum is")}},
+         formula,
+         ir::BodyParagraph{{text("as "), ir::RefInline{.stable_name = "x.sum", .equation = true}, text(" says.")},
+                           true},
+         ir::Itemize{{ir::ListItem{{text("An item:")}, ir::DescriptionBody{ir::Formula{"x.item", "T = 1"}}}}}})}));
+    CHECK(trip.written.text.contains("\\formula{x.sum}\nS = \\sum_{i=0}^{k-1} g_i\n  \\cdot R^i\n\\endformula\n"));
+    CHECK(trip.written.text.contains("as \\eqref{x.sum} says."));
+    CHECK(trip.written.text.contains("  \\formula{x.item}\n  T = 1\n  \\endformula"));
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}

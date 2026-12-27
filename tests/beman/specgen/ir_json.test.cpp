@@ -940,3 +940,21 @@ TEST_CASE("ir_json - a header round-trips") {
     REQUIRE(back.has_value());
     CHECK(*back == doc);
 }
+
+TEST_CASE("ir_json - a formula and a reference to one round-trip") {
+    SpecItem item;
+    item.descr.leading = {
+        BodyParagraph{{TextInline{"See "}, beman::specgen::ir::RefInline{.stable_name = "x.sum", .equation = true}}},
+        beman::specgen::ir::Formula{"x.sum", "S = \\sum_i g_i", Change::Same, true},
+        Note{{beman::specgen::ir::Formula{"x.note", "T"}}}};
+    const std::string json = emit_json(item);
+    CHECK(json.find(R"({"t":"ref","stable":"x.sum","equation":true})") != std::string::npos);
+    CHECK(json.find(R"({"block":"formula","label":"x.sum","tex":"S = \\sum_i g_i","opens_paragraph":true})") !=
+          std::string::npos);
+    CHECK(json.find(R"({"block":"formula","label":"x.note","tex":"T"})") != std::string::npos);
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const auto parsed = parse_document(emit_json(doc));
+    REQUIRE(parsed.has_value());
+    CHECK(emit_json(*parsed) == emit_json(doc));
+}

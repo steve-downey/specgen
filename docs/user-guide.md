@@ -1554,6 +1554,25 @@ writes in its own form (`$val$` under mpark), and likewise `@\placeholder{x}@`,
 `@\seebelow@` and the draft's other code macros. Any other escape is kept as
 authored.
 
+`\formula{label}` / `\endformula` is a displayed formula, the draft's
+`formula` environment: the lines between are its mathematics, kept as written,
+and the label is what `\eqref{label}` in prose refers to.
+
+```cpp
+//! \effects Computes the sum
+//! \formula{rand.gencanonical}
+//! S = \sum_{i=0}^{k-1} (g_i - \tcode{g.min()}) \cdot R^i
+//! \endformula
+//! as \eqref{rand.gencanonical} gives it.
+```
+
+Like a code block it belongs to the paragraph before it unless two blank
+lines precede it, and indented past an `\item` it is that item's. The LaTeX
+backend writes the environment and `\eqref`; mpark writes pandoc's display
+mathematics (`$$...$$`) and org MathJax's (`\[...\]`) beside the environment
+for its LaTeX export, with the draft's own macros rewritten as they are in
+`$...$`; both write the reference as a bare one.
+
 The LaTeX backend writes the draft's note, example, and codeblock environments.
 Mpark uses note/example divs and fenced C++ blocks. Org uses `note`, `wgexample`,
 and `codeblock` special blocks; `wgexample` requires the corresponding wg21org

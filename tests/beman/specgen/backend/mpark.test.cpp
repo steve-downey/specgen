@@ -1223,3 +1223,12 @@ TEST_CASE("mpark - a header is code, and the reference the draft prints after it
                                          TextInline{"."}}}};
     CHECK(mpark::render_to_string(item).contains("The header `<vector>` ([vector.syn](){.sref}) and `<new>`."));
 }
+
+TEST_CASE("mpark - a formula is display mathematics") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
+                          Formula{"x.sum", "S = \\sum_i \\tcode{g.min()} \\cdot R^i"}};
+    const auto out     = mpark::render_to_string(item);
+    CHECK(out.contains("As [x.sum](){.sref}\n"));
+    CHECK(out.contains("$$S = \\sum_i \\mathtt{g.min()} \\cdot R^i$$\n"));
+}

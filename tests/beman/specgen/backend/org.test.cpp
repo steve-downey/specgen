@@ -1029,3 +1029,12 @@ TEST_CASE("org - a header is code, and the reference the draft prints after it")
     CHECK(out.contains("~<vector>~ ([[https://eel.is/c++draft/vector.syn]"));
     CHECK(out.contains(" and ~<new>~."));
 }
+
+TEST_CASE("org - a formula is the draft's environment in LaTeX and display mathematics in HTML") {
+    SpecItem item;
+    item.descr.leading = {Formula{"x.sum", "S = \\sum_i \\tcode{g.min()} \\cdot R^i"}};
+    const auto out     = org::render_to_string(item);
+    CHECK(out.contains("#+begin_export latex\n\\begin{formula}{x.sum}\nS = \\sum_i \\tcode{g.min()} \\cdot R^i\n"
+                       "\\end{formula}\n#+end_export\n"));
+    CHECK(out.contains("#+begin_export html\n\\[S = \\sum_i \\mathtt{g.min()} \\cdot R^i\\]\n#+end_export\n"));
+}

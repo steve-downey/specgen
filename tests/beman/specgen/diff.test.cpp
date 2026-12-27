@@ -937,3 +937,31 @@ TEST_CASE("diff - a list item's blocks diff as a body does, and an unpaired item
     REQUIRE(gone.items.size() == 2);
     CHECK(std::get<AuthoredCode>(gone.items[0].blocks.at(0)).change == Change::Removed);
 }
+
+TEST_CASE("diff - a formula that differs is the old one removed and the new one added") {
+    const auto with_formula = [](std::string tex) {
+        Document doc;
+        doc.nodes.push_back(Section{"s",
+                                    "S",
+                                    {item("void f();",
+                                          {"f"},
+                                          {element(ElementKind::Effects,
+                                                   {BodyParagraph{text("The sum is")},
+                                                    beman::specgen::ir::Formula{"x.sum", std::move(tex)}})})}});
+        return doc;
+    };
+    const auto body_of = [](const Document& doc) {
+        return std::get<SpecItem>(std::get<Section>(doc.nodes.front()).children.front()).descr.elements.front().body;
+    };
+    const Document before = with_formula("S = 1");
+    const auto     same   = body_of(diff::compare(before, before, {.context = diff::Context::All}));
+    REQUIRE(same.size() == 2);
+    CHECK(std::get<beman::specgen::ir::Formula>(same[1]).change == Change::Same);
+
+    const auto edited = body_of(diff::compare(before, with_formula("S = 2"), {.context = diff::Context::All}));
+    REQUIRE(edited.size() == 3);
+    CHECK(std::get<beman::specgen::ir::Formula>(edited[1]).change == Change::Removed);
+    CHECK(std::get<beman::specgen::ir::Formula>(edited[1]).tex == "S = 1");
+    CHECK(std::get<beman::specgen::ir::Formula>(edited[2]).change == Change::Added);
+    CHECK(std::get<beman::specgen::ir::Formula>(edited[2]).tex == "S = 2");
+}

@@ -1055,6 +1055,10 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             flush();
             out.push_back(ir::PhraseInline{ir::Phrase::ImplementationDefined, arg->inner});
             i = arg->next;
+        } else if (name == "eqref" && arg) {
+            flush();
+            out.push_back(ir::RefInline{.stable_name = arg->inner, .equation = true});
+            i = arg->next;
         } else if ((name == "xrefc" || name == "supercite") && arg) {
             // A reference to ISO C and a citation of the bibliography, each
             // printing its argument.
@@ -1168,7 +1172,12 @@ struct EvRaw {
     std::string latex;
     std::string environment;
 };
-using Event = std::variant<EvPnum, EvProse, EvItemize, EvCode, EvNote, EvTable, EvRaw>;
+// `\begin{formula}{label}`: the label, and the lines to `\end{formula}`.
+struct EvFormula {
+    std::string label;
+    std::string tex;
+};
+using Event = std::variant<EvPnum, EvProse, EvItemize, EvCode, EvNote, EvTable, EvRaw, EvFormula>;
 
 std::optional<std::string> begin_name(std::string_view line) {
     const std::string_view t = trim(line);
@@ -1541,6 +1550,11 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                 }
             } else if (*name == "codeblock") {
                 events.push_back(EvCode{body | std::views::join_with('\n') | std::ranges::to<std::string>()});
+            } else if (const std::string head = after_begin(t, *name);
+                       *name == "formula" && head.starts_with('{') && head.ends_with('}')) {
+                events.push_back(EvFormula{head.substr(1, head.size() - 2),
+                                           lines.subspan(i + 1, inner - i - 1) | std::views::join_with('\n') |
+                                               std::ranges::to<std::string>()});
             } else if (*name == "note" || *name == "example" || *name == "tailnote" || *name == "tailexample") {
                 events.push_back(EvNote{name->ends_with("example"), std::move(body), name->starts_with("tail")});
             } else if (*name == "itemize") {
@@ -1563,6 +1577,7 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                             std::min(environment_end(item_lines, k, *env), item_lines.size() - 1);
                         constexpr std::array kHeld{std::string_view{"codeblock"},
                                                    std::string_view{"itemize"},
+                                                   std::string_view{"formula"},
                                                    std::string_view{"note"},
                                                    std::string_view{"example"},
                                                    std::string_view{"tailnote"},
@@ -1674,7 +1689,8 @@ Body Importer::parse_body(Lines lines) {
                            else
                                body.push_back(make_table2d(e));
                        },
-                       [&](const EvRaw& e) { body.push_back(ir::BodyParagraph{{ir::RawInline{e.latex}}, false}); }},
+                       [&](const EvRaw& e) { body.push_back(ir::BodyParagraph{{ir::RawInline{e.latex}}, false}); },
+                       [&](const EvFormula& e) { body.push_back(ir::Formula{e.label, e.tex}); }},
             event);
     }
     return body;
@@ -1762,6 +1778,10 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
                     const bool first = target->empty();
                     const bool opens = opens_paragraph();
                     target->push_back(ir::BodyParagraph{{ir::RawInline{e.latex}}, first || !opens});
+                },
+                [&](const EvFormula& e) {
+                    const bool opens = opens_paragraph();
+                    target->push_back(ir::Formula{e.label, e.tex, ir::Change::Same, opens});
                 }},
             event);
     }
