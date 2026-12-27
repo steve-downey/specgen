@@ -17,6 +17,7 @@ class box {
 
   private:
     int count_ = 0;
+
     // Checks the invariant.
     void check() const;
 };
