@@ -638,6 +638,37 @@ An \impldef{return value of \tcode{what}} \ntbs{}, a \term{valid value type for 
                             "\\term{a \\placeholder{p}}."));
 }
 
+TEST_CASE("draft_import - the elements [structure.specifications] does not list are elements") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\begin{itemdecl}
+void* f();
+\end{itemdecl}
+\begin{itemdescr}
+\pnum
+\required
+Return a non-null pointer.
+
+\pnum
+\default
+Loops.
+
+\pnum
+\ctype \tcode{Ptr}.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& descr = item_at(only_section(r), 0).descr;
+    REQUIRE(descr.elements.size() == 3);
+    CHECK(descr.elements.at(0).kind == ir::ElementKind::Required);
+    CHECK(descr.elements.at(1).kind == ir::ElementKind::Default);
+    CHECK(descr.elements.at(2).kind == ir::ElementKind::Type);
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains("\\required\n"));
+    CHECK(rendered.contains("\\default\n"));
+    CHECK(rendered.contains("\\ctype\n"));
+}
+
 TEST_CASE("draft_import - the C++ name, a reference to ISO C and a citation are fixed phrases") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum

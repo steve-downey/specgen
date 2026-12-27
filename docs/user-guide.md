@@ -1325,10 +1325,18 @@ A specgen docblock contains only the elements that apply. The complete element
 vocabulary, in canonical output order, is:
 
 ```text
-\constraints  \mandates  \constantwhen  \expects  \hardexpects
-\effects      \sync      \ensures       \result   \returns
-\throws       \complexity  \remarks     \errors   \recommended
+\ctype        \templalias  \constraints  \mandates  \constantwhen
+\expects      \hardexpects \effects      \implimits \required
+\sync         \ensures     \result       \returntype \returns
+\throws       \complexity  \default      \remarks   \errors
+\recommended
 ```
+
+Six of them are not in [structure.specifications]: `\ctype` (*Type*),
+`\templalias` (*Alias template*), `\implimits` (*Implementation limits*),
+`\required` (*Required behavior*), `\returntype` (*Return type*) and
+`\default` (*Default behavior*). They stand where the draft most often writes
+them among the others.
 
 The display labels include *Constant When* for `\constantwhen`, *Preconditions* for `\expects`, *Hardened
 preconditions* for `\hardexpects`, *Postconditions* for `\ensures`, and *Error

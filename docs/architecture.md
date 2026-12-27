@@ -670,6 +670,13 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
 `\recommended` renders *Recommended practice*, after `\errors` in canonical
 order. It is accepted on a class description as well as an item description.
 
+Six elements the draft writes are not in [structure.specifications]' list:
+`\ctype`, `\templalias`, `\implimits`, `\required`, `\returntype` and
+`\default`. Each is an `ElementKind`, ranked where the draft most often
+writes it: `\ctype` and `\templalias` first, `\implimits` and `\required`
+after `\effects`, `\returntype` before `\returns`, `\default` before
+`\remarks`. The draft itself does not keep one order for them.
+
 All three backends render authored itemizations, prose references, and tables.
 
 An item description may begin with unlabelled paragraphs, or contain only

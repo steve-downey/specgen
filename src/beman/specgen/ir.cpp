@@ -53,7 +53,13 @@ inline constexpr auto kElementNames =
                                    foundation::is<ElementKind::Complexity>("complexity"sv),
                                    foundation::is<ElementKind::Remarks>("remarks"sv),
                                    foundation::is<ElementKind::Errors>("errors"sv),
-                                   foundation::is<ElementKind::Recommended>("recommended"sv));
+                                   foundation::is<ElementKind::Recommended>("recommended"sv),
+                                   foundation::is<ElementKind::Type>("ctype"sv),
+                                   foundation::is<ElementKind::TemplAlias>("templalias"sv),
+                                   foundation::is<ElementKind::ImplLimits>("implimits"sv),
+                                   foundation::is<ElementKind::Required>("required"sv),
+                                   foundation::is<ElementKind::ReturnType>("returntype"sv),
+                                   foundation::is<ElementKind::Default>("default"sv));
 
 inline constexpr auto kDispositionNames =
     foundation::table<Disposition>(foundation::is<Disposition::Described>("described"sv),
