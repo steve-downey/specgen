@@ -186,16 +186,14 @@ class Orderer {
                     out += std::format("{}\n", heading.second);
             });
         };
-        // substrate generic algorithm: effect walk: writes each member, with a blank line and its headings where a
-        // group begins.
-        std::ranges::for_each(std::views::iota(std::size_t{0}, units.size()), [&](std::size_t i) {
-            const Unit& unit      = units[i];
-            const bool  new_group = i == 0 || units[i - 1].group != unit.group;
-            if (i > 0 && new_group)
+        // substrate generic algorithm: effect walk: writes each group's members under its headings, a blank line
+        // between two groups.
+        const auto same_group = [](const Unit& a, const Unit& b) { return a.group == b.group; };
+        std::ranges::for_each(units | std::views::chunk_by(same_group), [&](const auto& members) {
+            if (!out.empty())
                 out += "\n";
-            if (new_group)
-                write_headings(unit.group);
-            out += unit.text;
+            write_headings(members.front().group);
+            out.append_range(members | std::views::transform(&Unit::text) | std::views::join);
         });
         if (spaced_end)
             out += "\n";
