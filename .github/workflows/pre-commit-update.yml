@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   auto-update-pre-commit:
-    uses: bemanproject/infra-workflows/.github/workflows/reusable-beman-update-pre-commit.yml@38e1dc585a0a91f26217ec81eb3dea327586d231 # 1.7.4
+    uses: bemanproject/infra-workflows/.github/workflows/reusable-beman-update-pre-commit.yml@42f9e3116a04fd5a2fcefaccb5a3cefecd20ea75 # 1.7.6
     permissions:
       checks: write
       issues: write
