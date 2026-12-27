@@ -246,6 +246,7 @@ std::expected<Arguments, int> parse_arguments(const std::vector<std::string>& ar
 
 // Every synopsis that names a class, anywhere in the nodes.
 void collect_synopses(const std::vector<ir::Node>& nodes, std::vector<const ir::Synopsis*>& out) {
+    // substrate generic algorithm: tree walk: collects the synopses among the nodes, and in the sections among them.
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         std::visit(foundation::overloaded{
                        [&](const ir::Section& section) { collect_synopses(section.children, out); },
@@ -269,6 +270,7 @@ std::vector<const ir::Synopsis*> synopses_of(const ir::Document& document) {
 // The declarations of every item in the nodes, each with the number of its
 // item.
 void collect_items(const std::vector<ir::Node>& nodes, split_inline::DraftSynopsis& out) {
+    // substrate generic algorithm: tree walk: collects the items among the nodes, and in the sections among them.
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         std::visit(foundation::overloaded{
                        [&](const ir::Section& section) { collect_items(section.children, out); },
@@ -286,6 +288,7 @@ void collect_items(const std::vector<ir::Node>& nodes, split_inline::DraftSynops
 
 // The declarations of the items of the subclause of this stable name.
 void collect_items_of(const std::vector<ir::Node>& nodes, std::string_view stable, split_inline::DraftSynopsis& out) {
+    // substrate generic algorithm: tree walk: finds the section of that name, and collects its items.
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         const auto* section = std::get_if<ir::Section>(&node);
         if (section == nullptr)
@@ -343,6 +346,7 @@ void collect_outline(const std::vector<ir::Node>&             nodes,
                      int                                      depth,
                      const std::vector<std::string>&          groups,
                      std::vector<split_inline::DraftSection>& out) {
+    // substrate generic algorithm: tree walk: outlines each section that is a group or holds one.
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         const auto* section = std::get_if<ir::Section>(&node);
         if (section == nullptr)
@@ -364,6 +368,7 @@ void collect_drafts(const std::vector<ir::Node>&              nodes,
                     const ir::Document&                       document,
                     const std::string&                        within,
                     std::vector<split_inline::DraftSynopsis>& out) {
+    // substrate generic algorithm: tree walk: makes a draft of each synopsis, with the section it is in.
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         if (const auto* section = std::get_if<ir::Section>(&node)) {
             collect_drafts(section->children, document, section->stable_name, out);
@@ -387,6 +392,7 @@ void collect_drafts(const std::vector<ir::Node>&              nodes,
                 groups.push_back(within);
         }
         // Each top-level subclause at the depth the draft's source gives it.
+        // substrate generic algorithm: effect walk: outlines each top-level subclause at its depth.
         std::ranges::for_each(document.nodes, [&](const ir::Node& top) {
             if (const auto* section = std::get_if<ir::Section>(&top))
                 collect_outline(std::vector<ir::Node>{top}, depth_of(*section), groups, draft.outline);
@@ -460,6 +466,7 @@ std::optional<std::string> scaffold(std::string_view                            
     // they go directly after it, and the section's header above them.
     const auto outlined = [&](bool grouped) {
         std::vector<split_inline::DraftSynopsis> some = drafts;
+        // substrate generic algorithm: effect walk: clears the outline of each draft of the other kind.
         std::ranges::for_each(some, [&](split_inline::DraftSynopsis& one) {
             if (one.within.empty() != grouped)
                 one.outline.clear();
@@ -474,6 +481,7 @@ std::optional<std::string> scaffold(std::string_view                            
     // the heading is above, and a section's header is above a marker.
     std::vector<split_inline::Edit>    all;
     std::vector<split_inline::Refusal> refusals;
+    // substrate generic algorithm: effect walk: gathers each pass's edits and refusals.
     std::ranges::for_each(
         std::array<const split_inline::Rewrite*, 5>{&include, &headings, &inserts, &sections, &marks},
         [&](const split_inline::Rewrite* pass) {
@@ -482,6 +490,7 @@ std::optional<std::string> scaffold(std::string_view                            
         });
     std::ranges::stable_sort(all, {}, &split_inline::Edit::begin);
     std::vector<split_inline::Edit> edits;
+    // substrate generic algorithm: effect walk: joins the edits at one place into one.
     std::ranges::for_each(all, [&](split_inline::Edit& edit) {
         if (!edits.empty() && edits.back().begin == edit.begin)
             edits.back().text += edit.text;
@@ -489,6 +498,7 @@ std::optional<std::string> scaffold(std::string_view                            
             edits.push_back(std::move(edit));
     });
     std::ranges::stable_sort(refusals, {}, &split_inline::Refusal::line);
+    // substrate generic algorithm: effect walk: reports each refusal.
     std::ranges::for_each(refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
     found += refusals.size();
     // What `--insert` wrote takes the header's own style, as `split` has it.
@@ -507,6 +517,7 @@ std::optional<std::string> scaffold(std::string_view                            
             moving.comments                  = split_inline::Comments::Move;
             moving.only_body                 = std::string(split_inline::kStubBody);
             const split_inline::Rewrite plan = split_inline::plan_rewrite(*check.ast, moving);
+            // substrate generic algorithm: effect walk: reports each refusal.
             std::ranges::for_each(plan.refusals, [&](const split_inline::Refusal& r) {
                 say(r.line, std::format("the stub stays in the class: {}", r.reason));
             });
@@ -522,6 +533,7 @@ std::optional<std::string> scaffold(std::string_view                            
                                              split_inline::class_bodies(*check.ast),
                                              split_inline::member_definitions(*check.ast),
                                              outlined(/*grouped=*/false));
+            // substrate generic algorithm: effect walk: reports each refusal.
             std::ranges::for_each(lone.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
             found += lone.refusals.size();
             if (!lone.edits.empty()) {
@@ -535,6 +547,7 @@ std::optional<std::string> scaffold(std::string_view                            
         if (how.insert) {
             const split_inline::Rewrite detached =
                 split_inline::place_detached(text, split_inline::verbatim_items(source, classes, drafts));
+            // substrate generic algorithm: effect walk: reports each refusal.
             std::ranges::for_each(detached.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
             found += detached.refusals.size();
             if (!detached.edits.empty()) {
@@ -547,6 +560,7 @@ std::optional<std::string> scaffold(std::string_view                            
         if (check.ast != nullptr && !check.had_error) {
             const split_inline::Rewrite joined = split_inline::join_items(
                 text, split_inline::class_bodies(*check.ast), split_inline::member_definitions(*check.ast), drafts);
+            // substrate generic algorithm: effect walk: reports each refusal.
             std::ranges::for_each(joined.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
             found += joined.refusals.size();
             if (!joined.edits.empty()) {
@@ -559,6 +573,7 @@ std::optional<std::string> scaffold(std::string_view                            
         if (how.reorder && check.ast != nullptr && !check.had_error) {
             const split_inline::Rewrite ordered =
                 split_inline::order_members(text, split_inline::class_bodies(*check.ast), drafts);
+            // substrate generic algorithm: effect walk: reports each refusal.
             std::ranges::for_each(ordered.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
             found += ordered.refusals.size();
             if (!ordered.edits.empty()) {
@@ -615,6 +630,7 @@ int conform_command(const std::vector<std::string>& argv) {
         std::println(stderr, "{}: cannot read the draft at '{}'", kProgram, args.draft);
         return 1;
     }
+    // substrate generic algorithm: effect walk: reports each name the draft lacks.
     std::ranges::for_each(draft.missing, [&](const std::string& name) {
         std::println(stderr, "{}: '{}' is not in the draft at {}", kProgram, name, args.draft);
     });
@@ -642,6 +658,7 @@ int conform_command(const std::vector<std::string>& argv) {
                    split_inline::head_is_pattern(theirs_one->code, theirs_one->name);
         });
     };
+    // substrate generic algorithm: effect walk: reports how each class differs from the draft's synopsis of it.
     std::ranges::for_each(ours, [&](const ir::Synopsis* synopsis) {
         const auto same = draft_of(synopsis);
         if (same == theirs.end()) {
@@ -649,12 +666,14 @@ int conform_command(const std::vector<std::string>& argv) {
                    "the header defines this class, and the draft's subclauses have no synopsis of it");
             return;
         }
+        // substrate generic algorithm: effect walk: reports each difference.
         std::ranges::for_each(
             synopsis_check::compare((*same)->code, synopsis->code), [&](const synopsis_check::Finding& finding) {
                 report(called(synopsis),
                        std::format("`{}`: {}", finding.declaration, in_these_words(finding.message)));
             });
     });
+    // substrate generic algorithm: effect walk: reports each synopsis of the draft that the header has no class for.
     std::ranges::for_each(theirs, [&](const ir::Synopsis* synopsis) {
         if (std::ranges::none_of(ours, [&](const ir::Synopsis* one) {
                 const auto same = draft_of(one);

@@ -59,6 +59,7 @@ class Orderer {
     Orderer(std::string_view source, const std::vector<DraftSynopsis>& drafts) : source_(source), drafts_(drafts) {}
 
     void order(const ClassBody& body) {
+        // substrate generic algorithm: tree walk: orders the classes nested in this one first.
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { order(inner); });
         const DraftSynopsis* draft = draft_of(drafts_, source_, body);
         if (draft == nullptr)
@@ -76,10 +77,9 @@ class Orderer {
         if (first >= last)
             return;
         std::vector<unsigned> bounds{first};
-        std::ranges::for_each(std::views::iota(first, last), [&](unsigned at) {
-            if ((at == first || source_[at - 1] == '\n') && !nested(at) && is_access_specifier(line_at(at)))
-                bounds.push_back(at);
-        });
+        bounds.append_range(line_starts(source_, first, last) | std::views::filter([&](unsigned at) {
+                                return !nested(at) && is_access_specifier(line_at(at));
+                            }));
         bounds.push_back(last);
         std::ranges::for_each(bounds | std::views::adjacent<2>, [&](const auto& run) {
             const auto [from, to] = run;
@@ -99,13 +99,16 @@ class Orderer {
             unsigned    at    = 0;
             std::size_t draft = 0;
         };
-        std::vector<Placed> placed;
-        std::ranges::for_each(std::views::iota(std::size_t{0}, body.functions.size()), [&](std::size_t function) {
-            const unsigned at = body.functions[function];
-            const auto&    of = members.draft_of[function];
-            if (of && at >= begin && at < end)
-                placed.push_back({member_block_begin(source_, at, begin), *of});
-        });
+        std::vector<Placed> placed = std::views::zip(body.functions, members.draft_of) |
+                                     std::views::filter([&](const auto& member) {
+                                         const auto& [at, of] = member;
+                                         return of && at >= begin && at < end;
+                                     }) |
+                                     std::views::transform([&](const auto& member) {
+                                         const auto& [at, of] = member;
+                                         return Placed{member_block_begin(source_, at, begin), *of};
+                                     }) |
+                                     std::ranges::to<std::vector>();
         std::ranges::sort(placed, {}, &Placed::at);
         if (placed.size() < 2 || std::ranges::is_sorted(placed, {}, &Placed::draft))
             return;
@@ -156,11 +159,15 @@ class Orderer {
             });
             return out;
         };
-        std::vector<Unit> units;
-        std::ranges::for_each(std::views::iota(std::size_t{0}, placed.size()), [&](std::size_t i) {
-            const unsigned to = i + 1 < placed.size() ? placed[i + 1].at : end;
-            units.push_back({placed[i].draft, group_of(placed[i].draft), lines_of(placed[i].at, to, false)});
-        });
+        // Each member's lines run to the next one's, the last one's to the end.
+        std::vector<unsigned> ends =
+            placed | std::views::drop(1) | std::views::transform(&Placed::at) | std::ranges::to<std::vector>();
+        ends.push_back(end);
+        std::vector<Unit> units = std::views::zip(placed, ends) | std::views::transform([&](const auto& member) {
+                                      const auto& [p, to] = member;
+                                      return Unit{p.draft, group_of(p.draft), lines_of(p.at, to, false)};
+                                  }) |
+                                  std::ranges::to<std::vector>();
         // What the run ended with stays its end.
         const bool                     spaced_end = run.ends_with("\n\n");
         const std::vector<std::size_t> before =
@@ -179,6 +186,8 @@ class Orderer {
                     out += std::format("{}\n", heading.second);
             });
         };
+        // substrate generic algorithm: effect walk: writes each member, with a blank line and its headings where a
+        // group begins.
         std::ranges::for_each(std::views::iota(std::size_t{0}, units.size()), [&](std::size_t i) {
             const Unit& unit      = units[i];
             const bool  new_group = i == 0 || units[i - 1].group != unit.group;
@@ -241,6 +250,7 @@ Rewrite order_members(std::string_view                  source,
                       const std::vector<ClassBody>&     classes,
                       const std::vector<DraftSynopsis>& drafts) {
     Orderer orderer(source, drafts);
+    // substrate generic algorithm: effect walk: orders the members of each class.
     std::ranges::for_each(classes, [&](const ClassBody& body) { orderer.order(body); });
     Rewrite plan = std::move(orderer).result();
     std::ranges::sort(plan.edits, {}, &Edit::begin);

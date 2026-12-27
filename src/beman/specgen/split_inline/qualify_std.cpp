@@ -172,10 +172,11 @@ std::vector<std::string> headers_naming(std::string_view text) {
         const std::size_t begin = i;
         i = static_cast<std::size_t>(std::ranges::find_if_not(text.substr(begin), word) - text.begin());
         const std::string_view name = text.substr(begin, i - begin);
+        // substrate generic algorithm: effect walk: adds the headers of the name in each scope that has it.
         std::ranges::for_each(kScopes, [&](std::string_view scope) {
             if (const auto symbol = stdlib::Symbol::named(scope, name))
-                std::ranges::for_each(symbol->headers(),
-                                      [&](stdlib::Header header) { headers.insert(header.name().str()); });
+                headers.insert_range(symbol->headers() |
+                                     std::views::transform([](stdlib::Header header) { return header.name().str(); }));
         });
     }
     return {headers.begin(), headers.end()};

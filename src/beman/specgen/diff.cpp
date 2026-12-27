@@ -15,7 +15,6 @@
 #include <concepts>
 #include <cstddef>
 #include <format>
-#include <functional>
 #include <optional>
 #include <ranges>
 #include <set>
@@ -602,7 +601,8 @@ ir::CodeText diff_code(const ir::CodeText& a, const ir::CodeText& b, const Optio
         // tokens when it reads as nearly the same, so a line break is not a change.
         if (!deleted.empty() && !inserted.empty() && deleted.size() != inserted.size()) {
             const auto keys = [&](const std::vector<Line>& lines, const std::vector<std::size_t>& which) {
-                return which | std::views::transform([&](std::size_t n) { return code_keys(code_tokens_of(lines[n])); }) |
+                return which |
+                       std::views::transform([&](std::size_t n) { return code_keys(code_tokens_of(lines[n])); }) |
                        std::views::join | std::views::filter([](const std::string& k) { return !k.empty(); }) |
                        std::ranges::to<std::vector>();
             };

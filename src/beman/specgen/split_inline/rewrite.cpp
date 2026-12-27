@@ -1195,6 +1195,7 @@ class Planner {
             classes.push_back(begin);
         };
         if (scope != nullptr)
+            // substrate generic algorithm: effect walk: notes each class and each section header of the scope.
             std::ranges::for_each(scope->decls(), note);
         const auto close = [&](Section& s) {
             const auto next = std::ranges::find_if(

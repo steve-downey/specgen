@@ -387,6 +387,7 @@ int run_command(const Invocation& invocation, const std::vector<std::string>& ar
     const Applied     applied = apply_edits_tracked(*source, plan.edits);
     const std::string result =
         args.no_format ? applied.text : format_inserted(args.header, applied.text, applied.inserted);
+    // substrate generic algorithm: effect walk: reports each refusal.
     std::ranges::for_each(plan.refusals, [&](const Refusal& r) {
         std::println(stderr, "{}: {}:{}: refused: {}", invocation.program, args.header, r.line, r.reason);
     });
@@ -436,6 +437,7 @@ int run_command(const Invocation& invocation, const std::vector<std::string>& ar
         if (current.ast == nullptr || current.had_error)
             return false;
         const Rewrite step = pass(text, *current.ast);
+        // substrate generic algorithm: effect walk: reports each refusal.
         std::ranges::for_each(step.refusals, [&](const Refusal& r) {
             std::println(stderr, "{}: {}:{}: refused: {}", invocation.program, args.header, r.line, r.reason);
         });

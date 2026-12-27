@@ -65,6 +65,7 @@ class Marker {
         : source_(source), definitions_(definitions), drafts_(drafts) {}
 
     void mark(const ClassBody& body) {
+        // substrate generic algorithm: tree walk: marks the classes nested in this one first.
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { mark(inner); });
         const DraftSynopsis* draft = draft_of(drafts_, source_, body);
         if (draft == nullptr || body.functions.empty() || draft->items.empty())
@@ -75,6 +76,7 @@ class Marker {
         const std::vector<std::size_t> detached  = detached_members(*draft, members);
         const bool has_detached                  = source_.find("//! \\verbatim-itemdecl") != std::string_view::npos;
 
+        // substrate generic algorithm: effect walk: marks each described member's definition, or reports why not.
         std::ranges::for_each(std::views::iota(std::size_t{0}, body.functions.size()), [&](std::size_t function) {
             const std::optional<std::size_t>& of = members.draft_of[function];
             if (!of || !std::ranges::contains(described, *of))
@@ -137,6 +139,7 @@ std::vector<std::pair<std::size_t, std::size_t>> describing_items(const DraftSyn
     // The items' declarations as one listing, and where each one's ends.
     std::string              items;
     std::vector<std::size_t> ends;
+    // substrate generic algorithm: effect walk: appends each item to the listing, noting where it ends.
     std::ranges::for_each(draft.items, [&](const ir::CodeText& item) {
         items += item.text;
         items += trimmed(item.text).ends_with(';') ? "\n" : ";\n";
@@ -181,6 +184,7 @@ class Joiner {
         : source_(source), definitions_(definitions), drafts_(drafts) {}
 
     void join(const ClassBody& body) {
+        // substrate generic algorithm: tree walk: joins the items of the classes nested in this one first.
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { join(inner); });
         const DraftSynopsis* draft = draft_of(drafts_, source_, body);
         if (draft == nullptr || body.functions.empty() || draft->items.empty())
@@ -196,6 +200,7 @@ class Joiner {
             unsigned    own = 0; // where its own first line starts, under the marker
         };
         std::map<std::size_t, std::vector<Part>> items;
+        // substrate generic algorithm: effect walk: files each definition of a described member under its item.
         std::ranges::for_each(definitions_, [&](const MemberDefinition& definition) {
             const std::optional<std::size_t> function = member_of(body, definition);
             if (!function || !members.draft_of[*function])
@@ -208,6 +213,7 @@ class Joiner {
                 return;
             items[draft_item(*draft, described->second)].push_back({described->second, block, own});
         });
+        // substrate generic algorithm: effect walk: joins the definitions of each item that has several.
         std::ranges::for_each(items | std::views::values, [&](std::vector<Part>& parts) {
             if (parts.size() < 2)
                 return;
@@ -218,9 +224,12 @@ class Joiner {
                 return std::string(text.substr(0, text.find_last_not_of(kBlank) + 1));
             };
             std::string text = without_blank(parts.front().block.begin, parts.front().block.end);
-            std::ranges::for_each(parts | std::views::drop(1), [&](const Part& part) {
-                text += std::format("\n\n{}", without_blank(part.own, part.block.end));
-            });
+            text.append_range(parts | std::views::drop(1) | std::views::transform([&](const Part& part) {
+                                  return std::format("\n\n{}", without_blank(part.own, part.block.end));
+                              }) |
+                              std::views::join);
+            // substrate generic algorithm: effect walk: writes the joined text over the first part and takes the
+            // others out.
             std::ranges::for_each(parts, [&](const Part& part) {
                 if (part.block.begin == at) {
                     edits_.push_back({part.block.begin, part.block.end, text + "\n"});
@@ -256,6 +265,7 @@ Rewrite join_items(std::string_view                     source,
                    const std::vector<MemberDefinition>& definitions,
                    const std::vector<DraftSynopsis>&    drafts) {
     Joiner joiner(source, definitions, drafts);
+    // substrate generic algorithm: effect walk: joins the items of each class.
     std::ranges::for_each(classes, [&](const ClassBody& body) { joiner.join(body); });
     return std::move(joiner).result();
 }
@@ -265,6 +275,7 @@ Rewrite mark_as_draft(std::string_view                     source,
                       const std::vector<MemberDefinition>& definitions,
                       const std::vector<DraftSynopsis>&    drafts) {
     Marker marker(source, definitions, drafts);
+    // substrate generic algorithm: effect walk: marks the definitions of each class.
     std::ranges::for_each(classes, [&](const ClassBody& body) { marker.mark(body); });
     return std::move(marker).result();
 }

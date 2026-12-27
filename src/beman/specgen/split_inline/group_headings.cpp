@@ -51,6 +51,7 @@ class Header {
     Header(std::string_view source, const std::vector<DraftSynopsis>& drafts) : source_(source), drafts_(drafts) {}
 
     void head(const ClassBody& body) {
+        // substrate generic algorithm: tree walk: heads the classes nested in this one first.
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { head(inner); });
         const DraftSynopsis* draft = draft_of(drafts_, source_, body);
         if (draft == nullptr || body.functions.empty())
@@ -74,16 +75,17 @@ class Header {
 
         std::vector<std::string>   headed;
         std::optional<std::string> open;
-        std::ranges::for_each(std::views::iota(std::size_t{0}, groups.size()), [&](std::size_t function) {
-            const std::optional<Group>& group = groups[function];
+        // substrate generic algorithm: effect walk: heads each group where it begins, or reports a member away from
+        // its group.
+        std::ranges::for_each(std::views::zip(groups, body.functions, members.shown), [&](const auto& member) {
+            const auto& [group, at, shown] = member;
             if (!group || group->stable == open)
                 return;
-            const unsigned at = body.functions[function];
             if (std::ranges::contains(headed, group->stable)) {
                 // Its group began above, and another has begun since.
                 refusals_.push_back({line_of(at),
                                      std::format("`{}` is in the draft's group `{}` ([{}]), and is not with it",
-                                                 members.shown[function],
+                                                 shown,
                                                  group->title,
                                                  group->stable)});
                 return;
@@ -254,6 +256,7 @@ DraftMembers draft_members(std::string_view source, const ClassBody& body, const
     // the synopsis check reads and pairs them as it does a synopsis.
     std::string              listing;
     std::vector<std::size_t> starts;
+    // substrate generic algorithm: effect walk: appends each member to the listing, noting where it starts.
     std::ranges::for_each(body.functions, [&](unsigned begin) {
         starts.push_back(listing.size());
         listing += member_declaration(source, begin, body.end);
@@ -265,6 +268,7 @@ DraftMembers draft_members(std::string_view source, const ClassBody& body, const
     const auto   function_of = [&](const synopsis_check::Member& declared) {
         return static_cast<std::size_t>(std::ranges::upper_bound(starts, declared.begin) - starts.begin()) - 1;
     };
+    // substrate generic algorithm: scatter: writes each declared member's text at its function's place.
     std::ranges::for_each(members.paired.declared, [&](const synopsis_check::Member& declared) {
         members.shown[function_of(declared)] = declared.shown;
     });
@@ -277,6 +281,7 @@ DraftMembers draft_members(std::string_view source, const ClassBody& body, const
 Rewrite
 head_groups(std::string_view source, const std::vector<ClassBody>& classes, const std::vector<DraftSynopsis>& drafts) {
     Header header(source, drafts);
+    // substrate generic algorithm: effect walk: heads the groups of each class.
     std::ranges::for_each(classes, [&](const ClassBody& body) { header.head(body); });
     return std::move(header).result();
 }

@@ -821,6 +821,7 @@ std::vector<std::optional<std::size_t>> pair_nodes(const std::vector<ir::Node>& 
         },
         score,
         pairing::kReadingThreshold);
+    // substrate generic algorithm: scatter: a pairing by reading takes the place of the one by entity.
     std::ranges::for_each(std::views::iota(std::size_t{0}, paper.size()), [&](std::size_t p) {
         if (claims.of_a()[p])
             out[p] = claims.of_a()[p];

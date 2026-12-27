@@ -280,6 +280,7 @@ int expand_command(const std::vector<std::string>& argv) {
         }
         ++count;
     });
+    // substrate generic algorithm: effect walk: reports each name that names no item.
     std::ranges::for_each(args.names, [&](const std::string& name) {
         if (std::ranges::none_of(marked, [&](const Marked& one) { return names(name, one); }))
             report(std::format("`{}` names no `\\asdraft` item of the header", name));
@@ -327,6 +328,7 @@ int expand_command(const std::vector<std::string>& argv) {
         return 1;
     }
     std::vector<split_inline::Expansion> expansions;
+    // substrate generic algorithm: effect walk: plans each item's expansion, or reports why not.
     std::ranges::for_each(wanted, [&](const Marked& one) {
         const ir::SpecItem&    item  = *items[one.index];
         const ir::SourceRange* range = one.docblock.range.get();
@@ -370,6 +372,7 @@ int expand_command(const std::vector<std::string>& argv) {
                               std::move(written.text)});
     });
     const split_inline::Rewrite rewrite = split_inline::expand_as_draft(*source, expansions);
+    // substrate generic algorithm: effect walk: reports each refusal.
     std::ranges::for_each(rewrite.refusals, [&](const split_inline::Refusal& r) {
         std::println(stderr, "{}: {}:{}: {}", kProgram, args.header, r.line, r.reason);
     });
