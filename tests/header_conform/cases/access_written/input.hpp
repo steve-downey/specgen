@@ -8,7 +8,7 @@ namespace std {
 
 class pod {
     void check() const;
-    int  size() const;
+    void clear();
     pod();
 };
 
