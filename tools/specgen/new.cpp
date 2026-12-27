@@ -41,6 +41,7 @@
 #include <optional>
 #include <print>
 #include <ranges>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -55,13 +56,14 @@ namespace {
 constexpr std::string_view kProgram = "specgen header new";
 
 struct Arguments {
-    std::string              draft;
-    std::vector<std::string> sections;
-    std::string              name_space;
-    std::string              output;
-    std::string              compile_commands_dir;
-    bool                     no_compile_commands = false;
-    std::vector<std::string> clang_args;
+    std::string                draft;
+    std::vector<std::string>   sections;
+    std::string                name_space;
+    std::string                output;
+    std::optional<std::string> include_prefix;
+    std::string                compile_commands_dir;
+    bool                       no_compile_commands = false;
+    std::vector<std::string>   clang_args;
 };
 
 using Set = std::expected<void, std::string>;
@@ -102,6 +104,17 @@ constexpr foundation::option<Arguments> kOptions[]{
      "each is written in it, named for its class",
      [](Arguments& a, std::string_view value) -> Set {
          a.output = value;
+         return {};
+     }},
+    {"--include-prefix",
+     "",
+     "<dir>",
+     "the directory a header of the command's includes\n"
+     "another under, as `<dir>/unexpected.hpp`; by\n"
+     "default the namespace's names, `beman/expected`.\n"
+     "Empty, the file's name alone, in quotes",
+     [](Arguments& a, std::string_view value) -> Set {
+         a.include_prefix = std::string(value);
          return {};
      }},
     {"--compile-commands",
@@ -152,9 +165,11 @@ std::string usage_text() {
                        "for [expected.unexpected]. A header holds the classes of its subclause that\n"
                        "no narrower --section names, and a specialization goes with its class\n"
                        "template. With more than one header, -o names the directory they are\n"
-                       "written in. A header includes the header of a class it names; where that\n"
-                       "would have two include each other, the class is declared and the pair\n"
-                       "reported. Under `-o -` all the classes are one header.\n"
+                       "written in. A header includes the header of a class it names, as\n"
+                       "`<beman/expected/unexpected.hpp>` in the namespace `beman::expected`; where\n"
+                       "that would have two include each other, the class is declared and the pair\n"
+                       "reported. The header of a base class is always included. Under `-o -` all\n"
+                       "the classes are one header.\n"
                        "\n"
                        "Nothing is written unless the result parses.\n"
                        "\n"
@@ -599,6 +614,27 @@ std::string without_declarations(std::string_view text, std::string_view name_sp
         "{}{}", text.substr(0, begin), text.substr(after + (text.substr(after).starts_with('\n') ? 1 : 0)));
 }
 
+// The base classes of a class of the draft's as its synopsis writes them;
+// empty when it has none, or its head is not C++.
+std::string bases_of(const split_inline::DraftSynopsis& synopsis) {
+    const split_inline::Shell shell = split_inline::class_shell(synopsis);
+    const std::string_view    head  = std::string_view(shell.text).substr(0, shell.text.find(" {\n"));
+    const std::size_t         colon = head.find(" : ");
+    return colon == std::string_view::npos ? std::string() : std::format("{}\n", head.substr(colon + 3));
+}
+
+// `options` with `more` after the flags they resolve to for `path`.
+frontend::ParseOptions
+with_arguments(const frontend::ParseOptions& options, const std::string& path, const std::vector<std::string>& more) {
+    if (more.empty())
+        return options;
+    frontend::ParseOptions out = options;
+    if (out.extra_args.empty())
+        out.extra_args = frontend::resolve_extra_args(path, options).args;
+    out.extra_args.append_range(more);
+    return out;
+}
+
 int new_command(const std::vector<std::string>& argv) {
     const std::expected<Arguments, int> parsed = parse_arguments(argv);
     if (!parsed)
@@ -670,6 +706,11 @@ int new_command(const std::vector<std::string>& argv) {
         return 1;
     }
     const auto at = [&](const File& file) { return (std::filesystem::path(args.output) / file.name).string(); };
+    // A header includes another of the command's by its path under the
+    // namespace's names, or under --include-prefix.
+    const std::string prefix =
+        args.include_prefix.value_or(args.name_space | std::views::split(std::string_view("::")) |
+                                     std::views::join_with('/') | std::ranges::to<std::string>());
     // Each is first written with every other header's classes declared
     // above it, so that it parses alone.
     struct Other {
@@ -686,19 +727,65 @@ int new_command(const std::vector<std::string>& argv) {
                 others.push_back({synopsis.name, file, std::move(declared)});
         });
     });
-    std::vector<Skeleton> written;
-    const bool all = std::ranges::all_of(std::views::iota(std::size_t{0}, per_section.size()), [&](std::size_t file) {
-        const std::string foreign =
-            others | std::views::filter([&](const Other& other) { return other.file != file; }) |
-            std::views::transform(&Other::declared) | std::views::join | std::ranges::to<std::string>();
-        const std::string       path_of = at(per_section[file]);
-        std::optional<Skeleton> one     = skeleton(
-            args, options, per_section[file].drafts, path_of, guard_of(args.name_space, path_of), foreign, found);
+    // A class cannot be derived from one that is only declared: the headers
+    // of a header's base classes are written before it, and it is parsed
+    // with them included.
+    const std::vector<std::vector<std::size_t>> base_files =
+        std::views::iota(std::size_t{0}, per_section.size()) | std::views::transform([&](std::size_t file) {
+            const std::string bases = per_section[file].drafts | std::views::transform(bases_of) | std::views::join |
+                                      std::ranges::to<std::string>();
+            const std::set<std::size_t> files = others | std::views::filter([&](const Other& other) {
+                                                    return other.file != file && names_class(bases, other.name);
+                                                }) |
+                                                std::views::transform(&Other::file) | std::ranges::to<std::set>();
+            return std::vector<std::size_t>(files.begin(), files.end());
+        }) |
+        std::ranges::to<std::vector>();
+    std::vector<std::size_t> seen;
+    std::vector<std::size_t> order;
+    const auto               after_bases = [&](this const auto& self, std::size_t file) -> void {
+        if (std::ranges::contains(seen, file))
+            return;
+        seen.push_back(file);
+        // substrate generic algorithm: tree walk: the headers of its base classes go first.
+        std::ranges::for_each(base_files[file], self);
+        order.push_back(file);
+    };
+    // substrate generic algorithm: tree walk: orders each header after the headers of its base classes.
+    std::ranges::for_each(std::views::iota(std::size_t{0}, per_section.size()), after_bases);
+
+    std::vector<Skeleton> written(per_section.size());
+    const bool            all = std::ranges::all_of(order, [&](std::size_t file) {
+        const std::vector<std::size_t>& bases   = base_files[file];
+        const std::string               foreign = others | std::views::filter([&](const Other& other) {
+                                        return other.file != file && !std::ranges::contains(bases, other.file);
+                                                  }) |
+                                                  std::views::transform(&Other::declared) | std::views::join |
+                                                  std::ranges::to<std::string>();
+        const std::string               path_of = at(per_section[file]);
+        const std::vector<std::string>  included =
+            bases | std::views::transform([&](std::size_t base) {
+                return std::vector<std::string>{"-include", at(per_section[base])};
+            }) |
+            std::views::join | std::ranges::to<std::vector>();
+        std::optional<Skeleton> one = skeleton(args,
+                                               with_arguments(options, path_of, included),
+                                               per_section[file].drafts,
+                                               path_of,
+                                               guard_of(args.name_space, path_of),
+                                               foreign,
+                                               found);
         if (!one)
             return false;
+        // As it parses alone, for the headers derived from it to be parsed with.
+        if (std::ofstream out(path_of, std::ios::binary | std::ios::trunc);
+            !out.write(one->text.data(), static_cast<std::streamsize>(one->text.size()))) {
+            std::println(stderr, "{}: cannot write '{}'", kProgram, path_of);
+            return false;
+        }
         if (!foreign.empty())
             one->text = without_declarations(one->text, args.name_space);
-        written.push_back(std::move(*one));
+        written[file] = std::move(*one);
         return true;
     });
     if (!all)
@@ -707,7 +794,7 @@ int new_command(const std::vector<std::string>& argv) {
     // A header includes the header of a class it names, the headers taken
     // in order, unless that one already reaches this one by its includes:
     // then the class stays declared, and the two are reported.
-    std::vector<std::vector<std::size_t>> includes(written.size());
+    std::vector<std::vector<std::size_t>> includes = base_files;
     const auto reaches = [&](this const auto& self, std::size_t from, std::size_t to) -> bool {
         return from == to || std::ranges::any_of(includes[from], [&](std::size_t next) { return self(next, to); });
     };
@@ -746,7 +833,9 @@ int new_command(const std::vector<std::string>& argv) {
                 {split_inline::Span{static_cast<unsigned>(space), static_cast<unsigned>(space + block.size())}});
         }
         const std::string lines = includes[file] | std::views::transform([&](std::size_t other) {
-                                      return std::format("#include \"{}\"\n", per_section[other].name);
+                                      return prefix.empty()
+                                                 ? std::format("#include \"{}\"\n", per_section[other].name)
+                                                 : std::format("#include <{}/{}>\n", prefix, per_section[other].name);
                                   }) |
                                   std::views::join | std::ranges::to<std::string>();
         if (const std::size_t first = std::min(text.find("#include <"), text.find(open));
@@ -769,16 +858,40 @@ int new_command(const std::vector<std::string>& argv) {
     // leaves a name bare does not parse, and has said so.
     // substrate generic algorithm: effect walk: parses each header that leaves no name bare, and reports one that
     // does not parse.
+    //
+    // They include each other by a path the directory is the end of, so a
+    // directory that holds it under that path stands in for the one their
+    // includes are found from.
+    const std::filesystem::path root = std::filesystem::path(args.output) / ".specgen-header-new";
+    std::vector<std::string>    found_from;
+    if (!prefix.empty()) {
+        const std::filesystem::path link = root / prefix;
+        std::filesystem::create_directories(link.parent_path(), failed);
+        if (!failed)
+            std::filesystem::create_directory_symlink(std::filesystem::absolute(args.output), link, failed);
+        if (failed) {
+            std::filesystem::remove_all(root, failed);
+            std::println(stderr,
+                         "{}: cannot make a directory in '{}' to find the headers' includes from, so they are not "
+                         "parsed as they are written",
+                         kProgram,
+                         args.output);
+            return 1;
+        }
+        found_from.push_back(std::format("-I{}", root.string()));
+    }
     std::ranges::for_each(std::views::zip(written, per_section), [&](const auto& header) {
         const auto& [one, file] = header;
         if (one.bare)
             return;
-        const frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, at(file), options, one.text);
+        const frontend::ParsedHeader check =
+            split_inline::parse_rewritten(kProgram, at(file), with_arguments(options, at(file), found_from), one.text);
         if (check.ast == nullptr || check.had_error) {
             std::println(stderr, "{}: {} does not parse as it is written", kProgram, file.name);
             ++found;
         }
     });
+    std::filesystem::remove_all(root, failed);
     return found == 0 ? 0 : 1;
 }
 
