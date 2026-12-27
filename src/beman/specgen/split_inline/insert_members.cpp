@@ -138,6 +138,9 @@ class Inserter {
             return;
         const DraftMembers             members   = draft_members(source_, body, *draft);
         const std::vector<std::size_t> described = described_members(*draft);
+        // Those a detached item describes, which get no stub of their own.
+        const std::vector<std::size_t> detached =
+            stubs_ ? detached_members(*draft, members) : std::vector<std::size_t>{};
         // The class's member for each of the draft's, where it has one.
         std::vector<std::optional<std::size_t>> has(members.paired.synopsis.size());
         std::ranges::for_each(std::views::iota(std::size_t{0}, members.draft_of.size()), [&](std::size_t function) {
@@ -195,7 +198,7 @@ class Inserter {
             // A defaulted or deleted member the draft describes is written
             // with its marker, as the marking pass would write it next time.
             const auto declared = [&](std::string_view indent) {
-                const bool is_described = std::ranges::contains(described, k);
+                const bool is_described = std::ranges::contains(described, k) && !std::ranges::contains(detached, k);
                 const bool settled      = is_defaulted_or_deleted(member.shown);
                 const bool stub         = stubs_ && is_described && !settled;
                 return std::format("{}{}{}{}\n",
@@ -376,7 +379,8 @@ std::vector<Detached> verbatim_items(std::string_view                  source,
         const Braces           braces = class_braces(text, body.name);
         if (braces.close == std::string_view::npos)
             return;
-        const DraftMembers members = draft_members(source, body, *draft);
+        const DraftMembers             members  = draft_members(source, body, *draft);
+        const std::vector<std::size_t> detached = detached_members(*draft, members);
         struct Written {
             std::size_t item = 0;
             std::string listing;
@@ -390,20 +394,23 @@ std::vector<Detached> verbatim_items(std::string_view                  source,
             const bool    theirs = member.begin > braces.open && member.begin < braces.close &&
                                    is_public(text, body.name, braces.open, member.begin);
             const auto    what   = not_cxx(*draft, member);
-            if (!theirs || !what || std::ranges::contains(members.draft_of, std::optional(k)))
+            if (!theirs || !std::ranges::contains(detached, k) ||
+                std::ranges::contains(members.draft_of, std::optional(k)))
                 return;
             const auto        group   = draft_group_at(text, member.begin);
             const std::string listing = std::string(trimmed(docblock_writer::write_listing(draft->items[item])));
             // The draft's item of several declarations is one item here.
             const std::size_t number = draft_item(*draft, item);
+            // The report names the first of its declarations that is not C++.
+            const std::string shown =
+                what ? std::format("{}: `{}` {}", body.name, member.shown, *what) : std::string();
             if (const auto same = std::ranges::find(written, number, &Written::item); same != written.end()) {
                 same->listing += std::format("\n{}", listing);
+                if (same->shown.empty())
+                    same->shown = shown;
                 return;
             }
-            written.push_back({number,
-                               listing,
-                               group ? group->stable : draft->within,
-                               std::format("{}: `{}` {}", body.name, member.shown, *what)});
+            written.push_back({number, listing, group ? group->stable : draft->within, shown});
         });
         std::ranges::transform(written, std::back_inserter(out), [&](const Written& item) {
             return Detached{item.stable,
@@ -414,6 +421,22 @@ std::vector<Detached> verbatim_items(std::string_view                  source,
     };
     std::ranges::for_each(classes, of_class);
     return out;
+}
+
+std::vector<std::size_t> detached_members(const DraftSynopsis& draft, const DraftMembers& members) {
+    const std::vector<std::pair<std::size_t, std::size_t>> describing = describing_items(draft);
+    const std::vector<std::size_t> items = describing |
+                                           std::views::filter([&](const std::pair<std::size_t, std::size_t>& one) {
+                                               return not_cxx(draft, members.paired.synopsis[one.first]).has_value();
+                                           }) |
+                                           std::views::transform([&](const std::pair<std::size_t, std::size_t>& one) {
+                                               return draft_item(draft, one.second);
+                                           }) |
+                                           std::ranges::to<std::vector>();
+    return describing | std::views::filter([&](const std::pair<std::size_t, std::size_t>& one) {
+               return std::ranges::contains(items, draft_item(draft, one.second));
+           }) |
+           std::views::keys | std::ranges::to<std::vector>();
 }
 
 Rewrite place_detached(std::string_view text, const std::vector<Detached>& items) {

@@ -149,3 +149,49 @@ TEST_CASE("draft_sections - definitions of a group that are not together are rep
     CHECK(plan.refusals[0].reason == "c: its definitions outside the class are not together by the draft's groups, so "
                                      "its sections are not written");
 }
+
+TEST_CASE("draft_sections - a subclause that encloses two classes' is headed once") {
+    const std::string_view            source = "class c {\n"
+                                               "  public:\n"
+                                               "    c();\n"
+                                               "};\n"
+                                               "\n"
+                                               "class d {\n"
+                                               "  public:\n"
+                                               "    d();\n"
+                                               "};\n";
+    const split_inline::DraftSynopsis c{"c",
+                                        {"class c {\npublic:\n  // [c.ctor], constructors\n  c();\n};", {}},
+                                        {},
+                                        {{"both", "Both", 2, false}, {"c.ctor", "Constructors", 3, true}}};
+    const split_inline::DraftSynopsis d{"d",
+                                        {"class d {\npublic:\n  // [d.ctor], constructors\n  d();\n};", {}},
+                                        {},
+                                        {{"both", "Both", 2, false}, {"d.ctor", "Constructors", 3, true}}};
+    const auto                        body = [&](std::string_view name, std::string_view member) {
+        split_inline::ClassBody out;
+        out.name      = std::string(name);
+        out.begin     = at(source, "{", at(source, std::string("class ") + std::string(name))) + 1;
+        out.end       = at(source, "};", out.begin);
+        out.functions = {at(source, member)};
+        return out;
+    };
+    const split_inline::Rewrite plan =
+        split_inline::write_sections(source, {body("c", "c();"), body("d", "d();")}, {}, {c, d});
+    CHECK(plan.refusals.empty());
+    CHECK(split_inline::apply_edits(source, plan.edits) == "class c {\n"
+                                                           "  public:\n"
+                                                           "    c();\n"
+                                                           "};\n"
+                                                           "\n"
+                                                           "// \\rSec2[both]{Both}\n"
+                                                           "\n"
+                                                           "// \\rSec3[c.ctor]{Constructors}\n"
+                                                           "\n"
+                                                           "class d {\n"
+                                                           "  public:\n"
+                                                           "    d();\n"
+                                                           "};\n"
+                                                           "\n"
+                                                           "// \\rSec3[d.ctor]{Constructors}\n");
+}

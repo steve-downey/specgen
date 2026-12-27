@@ -136,7 +136,14 @@ class Sections {
         std::optional<std::pair<unsigned, bool>> before; // where the last group written ends
         std::ranges::for_each(draft->outline, [&](const DraftSection& section) {
             if (!section.group) {
-                add({first, 0, placed.empty(), header_of(section)});
+                // A subclause that encloses several classes' is headed once:
+                // not where the header has it above this class, nor where
+                // a class before this one was given it.
+                if (!has_section(source_.substr(0, first), section.stable) &&
+                    !std::ranges::contains(enclosing_, section.stable)) {
+                    enclosing_.push_back(section.stable);
+                    add({first, 0, placed.empty(), header_of(section)});
+                }
                 return;
             }
             if (has_definitions(section.stable)) {
@@ -178,6 +185,7 @@ class Sections {
     const std::vector<DraftSynopsis>&    drafts_;
     std::vector<Header>                  headers_;
     std::vector<Refusal>                 refusals_;
+    std::vector<std::string>             enclosing_; // the enclosing subclauses headed so far
 };
 
 } // namespace

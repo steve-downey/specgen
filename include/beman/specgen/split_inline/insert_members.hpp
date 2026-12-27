@@ -74,6 +74,12 @@ Shell class_shell(const DraftSynopsis& draft);
 //   //! R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);
 //
 // with the declaration as the draft's item has it.
+//
+// An item of the draft's is one item of the header's, so where one of an
+// item's declarations is not C++ the whole item is detached: its C++
+// declarations are listed with it, and `insert_members` writes them into
+// the class as declarations alone, with no stub and no marker (ruling of
+// 2026-12-26, fourth round).
 struct Detached {
     std::string stable; // the subclause of its group; empty when it is in none
     std::string block;  // the lines above, each ended by a newline
@@ -83,6 +89,11 @@ struct Detached {
 std::vector<Detached> verbatim_items(std::string_view                  source,
                                      const std::vector<ClassBody>&     classes,
                                      const std::vector<DraftSynopsis>& drafts);
+
+// The members of the draft's synopsis, as `draft_members` numbers them, that
+// are of an item with a declaration that is not C++: those a detached item
+// describes.
+std::vector<std::size_t> detached_members(const DraftSynopsis& draft, const DraftMembers& members);
 
 // The edits that write each of `items` into `text` at the end of the
 // `// \rSecN[stable]` section of its group, where `text` does not have it

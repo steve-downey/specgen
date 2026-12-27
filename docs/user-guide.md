@@ -331,7 +331,9 @@ subclause the synopsis's groups name and for each subclause that encloses one,
 at the draft's depths. A group's header goes above the first of the class's
 definitions of its members; a group the class defines nothing of gets an empty
 section where the group before it ends; a class with no definition outside it
-gets them all after its closing brace. A class that already has a header for
+gets them all after its closing brace. A subclause that encloses the
+subclauses of several classes of the header is headed once, above the first of
+them. A class that already has a header for
 any of those subclauses is left alone, and one whose definitions of a group are
 not together is reported and gets none.
 
@@ -379,6 +381,11 @@ its group, as a detached item with the declaration as the draft's item has it:
 member in C++ is the author's: the class and the definition under that item's
 place. One whose group has no section in the header is reported, with the
 section's name, and not written.
+
+Where the draft describes several declarations as one item and one of them is
+not C++, the whole item is detached: all its declarations are in the one
+`\verbatim-itemdecl`, and those that are C++ are declared in the class with
+neither a stub nor a marker, since the item after the class describes them.
 
 `--reorder`, with `-o` or `--in-place`, puts the member functions of each class
 into the order of the draft's synopsis, members within a group included, which
