@@ -1052,3 +1052,41 @@ TEST_CASE("latex - a formula is the draft's environment, and its reference \\eqr
     CHECK(out.contains("As \\eqref{x.sum}\n"));
     CHECK(out.contains("\\begin{formula}{x.sum}\nS = \\sum_i \\tcode{g.min()}\n  \\cdot R^i\n\\end{formula}\n"));
 }
+
+TEST_CASE("latex - a table is the draft's environment, with its arguments, headings and rules") {
+    Table    table{.environment = "libreqtab3a",
+                   .stable_name = "x.req",
+                   .caption     = {TextInline{"The "}, CodeInline{{"X", {}}}, TextInline{" requirements"}},
+                   .top         = TableRule::TopLine,
+                   .continued   = TableRule::TopLine,
+                   .header      = {{{{TextInline{"Expression"}}, {TextInline{"Operational"}}, {TextInline{"Note"}}}},
+                                   {{{}, {TextInline{"semantics"}}, {}}, TableRule::CapSep}},
+                   .rows        = {{{{CodeInline{{"a|b", {}}}}, {TextInline{"none"}}, {}}, TableRule::RowSep},
+                                   {{{}, {TextInline{"R&D"}}, {TextInline{"last"}}}}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(latex::render_to_string(item).contains(R"(\begin{libreqtab3a}{The \tcode{X} requirements}{x.req}
+\\ \topline
+\lhdr{Expression} & \chdr{Operational} & \rhdr{Note} \\
+& \chdr{semantics} & \\ \capsep
+\endfirsthead
+\continuedcaption\\
+\topline
+\lhdr{Expression} & \chdr{Operational} & \rhdr{Note} \\
+& \chdr{semantics} & \\ \capsep
+\endhead
+\tcode{a|b} &
+  none &
+  \\ \rowsep
+&
+  R\&D &
+  last \\
+\end{libreqtab3a}
+)"));
+    table.environment  = "concepttable";
+    table.layout       = "p{1in}ll";
+    item.descr.leading = {table};
+    const auto plain   = latex::render_to_string(item);
+    CHECK(plain.contains("{x.req}\n{p{1in}ll}\n\\topline\n\\hdstyle{Expression} & \\hdstyle{Operational}"));
+    CHECK_FALSE(plain.contains("\\endhead"));
+}

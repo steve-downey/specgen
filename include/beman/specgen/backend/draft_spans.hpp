@@ -246,6 +246,7 @@ inline std::string draft_layout_hint_macro(const ir::LayoutHint& hint, std::stri
                           foundation::when<ir::LayoutHintKind::LineBreak>([] { return std::string{"\\linebreak"}; }),
                           foundation::when<ir::LayoutHintKind::NewLine>([] { return std::string{"\\newline"}; }),
                           foundation::when<ir::LayoutHintKind::Tie>([] { return std::string{"~"}; }),
+                          foundation::when<ir::LayoutHintKind::CellBreak>([] { return std::string{"\\br"}; }),
                           // Not a macro at a point: it opens mathematics that a
                           // subscript closes, and only `draft_code_inline`, which
                           // sees both ends, writes it.
@@ -285,7 +286,8 @@ inline std::string draft_escape_prose_text(std::string_view text) {
 // running text, or the name in a prose inline's argument. The text between
 // hints goes through `escape_text`, the hints do not. A control word that ends
 // the text takes a space as one before a letter does: what follows is another
-// inline's macro, and the draft mostly writes the space.
+// inline's macro, and the draft mostly writes the space. The one after a `\\br`
+// is in the text already, where the draft has it.
 template <typename EscapeText = std::identity>
 std::string
 draft_hinted_text(std::string_view text, const std::vector<ir::LayoutHint>& hints, EscapeText&& escape_text = {}) {
@@ -299,7 +301,8 @@ draft_hinted_text(std::string_view text, const std::vector<ir::LayoutHint>& hint
         out += escape_text(text.substr(pos, hint.at - pos));
         out += draft_layout_hint_macro(hint, text.substr(hint.at));
         const bool control_word = hint.kind != ir::LayoutHintKind::Hyphen && hint.kind != ir::LayoutHintKind::Tie &&
-                                  hint.kind != ir::LayoutHintKind::MathOpen;
+                                  hint.kind != ir::LayoutHintKind::MathOpen &&
+                                  hint.kind != ir::LayoutHintKind::CellBreak;
         if (!hint.braced && control_word && hint.at == text.size())
             out += ' ';
         // A tie stands in place of the space it is on.

@@ -104,7 +104,13 @@ inline constexpr auto kLayoutHintNames =
                                       foundation::is<LayoutHintKind::LineBreak>("linebreak"sv),
                                       foundation::is<LayoutHintKind::NewLine>("newline"sv),
                                       foundation::is<LayoutHintKind::Tie>("tie"sv),
+                                      foundation::is<LayoutHintKind::CellBreak>("br"sv),
                                       foundation::is<LayoutHintKind::MathOpen>("math-open"sv));
+inline constexpr auto kTableRuleNames = foundation::table<TableRule>(foundation::is<TableRule::None>("none"sv),
+                                                                     foundation::is<TableRule::TopLine>("topline"sv),
+                                                                     foundation::is<TableRule::RowSep>("rowsep"sv),
+                                                                     foundation::is<TableRule::CapSep>("capsep"sv),
+                                                                     foundation::is<TableRule::HLine>("hline"sv));
 
 inline constexpr auto kTermRoleNames =
     foundation::table<TermRole>(foundation::is<TermRole::Term>("term"sv),
@@ -222,6 +228,9 @@ std::string_view              layout_hint_name(LayoutHintKind k) { return kLayou
 std::optional<LayoutHintKind> layout_hint_from_name(std::string_view s) {
     return enumerator_named(kLayoutHintNames, s);
 }
+
+std::string_view         table_rule_name(TableRule r) { return kTableRuleNames[r]; }
+std::optional<TableRule> table_rule_from_name(std::string_view s) { return enumerator_named(kTableRuleNames, s); }
 
 std::string_view        term_role_name(TermRole r) { return kTermRoleNames[r]; }
 std::optional<TermRole> term_role_from_name(std::string_view s) { return enumerator_named(kTermRoleNames, s); }
@@ -473,6 +482,116 @@ struct WithChange {
 
 } // namespace
 
+namespace {
+
+// tables.tex, the environments a `Table` can be. The ones it leaves out take
+// arguments of a shape of their own (`tokentable`, `LibEffTab`), set their
+// columns by other macros (`multicolfloattable`), or are `Table2D`
+// (`lib2dtab2`).
+constexpr auto                                    kEffects = std::array{"Element"sv, "Effect(s) if set"sv, ""sv};
+constexpr auto                                    kMeaning = std::array{"Element"sv, "Meaning"sv, ""sv};
+constexpr auto                                    kValue   = std::array{"Element"sv, "Value"sv, ""sv};
+constexpr auto                                    kErrors  = std::array{"Value"sv, "Error condition"sv, ""sv};
+inline constexpr std::array<TableEnvironment, 28> kTableEnvironments{{
+    {.name = "floattable", .layout = true},
+    {.name = "concepttable", .layout = true},
+    {.name = "simpletypetable", .layout = true},
+    {.name = "LongTable", .layout = true, .breaks_pages = true},
+    {.name     = "libsumtab",
+     .columns  = 3,
+     .headings = TableHeadings::BuiltIn,
+     .option   = true,
+     .built_in = {""sv, "Subclause"sv, "Header"sv}},
+    {.name = "libtab2", .columns = 2, .headings = TableHeadings::Arguments, .layout = true},
+    {.name = "longlibtab2", .columns = 2, .headings = TableHeadings::Arguments, .layout = true},
+    {.name = "libefftab", .columns = 2, .headings = TableHeadings::BuiltIn, .built_in = kEffects},
+    {.name = "longlibefftab", .columns = 2, .headings = TableHeadings::BuiltIn, .built_in = kEffects},
+    {.name = "libefftabmean", .columns = 2, .headings = TableHeadings::BuiltIn, .built_in = kMeaning},
+    {.name = "libefftabvalue", .columns = 2, .headings = TableHeadings::BuiltIn, .built_in = kValue},
+    {.name = "longlibefftabvalue", .columns = 2, .headings = TableHeadings::BuiltIn, .built_in = kValue},
+    {.name = "liberrtab", .columns = 2, .headings = TableHeadings::BuiltIn, .built_in = kErrors},
+    {.name = "longliberrtab", .columns = 2, .headings = TableHeadings::BuiltIn, .built_in = kErrors},
+    {.name = "shortlibreqtab2", .columns = 2},
+    {.name = "libreqtab2", .columns = 2, .breaks_pages = true},
+    {.name = "libreqtab2a", .columns = 2, .breaks_pages = true},
+    {.name = "libreqtab2b", .columns = 2, .breaks_pages = true},
+    {.name = "libreqtab3", .columns = 3, .breaks_pages = true},
+    {.name = "libreqtab3a", .columns = 3, .breaks_pages = true},
+    {.name = "libreqtab3b", .columns = 3, .breaks_pages = true},
+    {.name = "libreqtab3e", .columns = 3, .breaks_pages = true},
+    {.name = "libreqtab3f", .columns = 3, .breaks_pages = true},
+    {.name = "libreqtab4a", .columns = 4, .breaks_pages = true},
+    {.name = "libreqtab4b", .columns = 4, .option = true, .breaks_pages = true},
+    {.name = "libreqtab4c", .columns = 4, .breaks_pages = true},
+    {.name = "libreqtab4d", .columns = 4, .breaks_pages = true},
+    {.name = "libreqtab5", .columns = 5, .breaks_pages = true},
+}};
+
+// How many columns a LaTeX column layout has: a letter each, with the width
+// in braces some take, and the lines between them. One with anything else in
+// it (`@{}`, `>{...}`, `*{3}{l}`) is not counted.
+std::size_t layout_columns(std::string_view layout) {
+    std::size_t columns = 0;
+    int         depth   = 0;
+    // substrate generic algorithm: cursor scan over the layout: a brace group is skipped whole, so the depth is
+    // the loop's state.
+    for (const char c : layout) {
+        depth += c == '{' ? 1 : c == '}' ? -1 : 0;
+        if (depth > 0 || c == '}' || c == '|' || c == ' ')
+            continue;
+        if ((c < 'a' || c > 'z') && (c < 'A' || c > 'Z'))
+            return 0;
+        ++columns;
+    }
+    return columns;
+}
+
+} // namespace
+
+const TableEnvironment* table_environment(std::string_view name) {
+    const auto found = std::ranges::find(kTableEnvironments, name, &TableEnvironment::name);
+    return found == kTableEnvironments.end() ? nullptr : &*found;
+}
+
+std::size_t table_columns(std::string_view environment, const std::optional<std::string>& layout) {
+    const TableEnvironment* known = table_environment(environment);
+    if (known != nullptr && known->columns != 0)
+        return known->columns;
+    return layout ? layout_columns(*layout) : 0;
+}
+
+bool table_breaks_pages(std::string_view environment, const std::optional<std::string>& option) {
+    const TableEnvironment* known = table_environment(environment);
+    return known != nullptr && known->breaks_pages && option != "floattable";
+}
+
+bool table_plain_headings(std::string_view environment, const std::optional<std::string>& layout) {
+    return environment == "concepttable" || (layout && layout->contains('|'));
+}
+
+std::vector<Paragraph> table_headings(const Table& table) {
+    if (const TableEnvironment* known = table_environment(table.environment);
+        known != nullptr && known->headings == TableHeadings::BuiltIn)
+        return known->built_in | std::views::take(known->columns) |
+               std::views::transform([](std::string_view heading) {
+                   return heading.empty() ? Paragraph{} : Paragraph{TextInline{std::string(heading)}};
+               }) |
+               std::ranges::to<std::vector>();
+    // The rows of a heading that takes several say one phrase, a line at a
+    // time: `Operational` over `semantics`.
+    return std::ranges::fold_left(
+        table.header, std::vector<Paragraph>{}, [](std::vector<Paragraph> headings, const TableRow& row) {
+            headings.resize(std::max(headings.size(), row.cells.size()));
+            // substrate generic algorithm: effect walk: each column's heading takes this row's words.
+            for (auto&& [heading, cell] : std::views::zip(headings, row.cells)) {
+                if (!heading.empty() && !cell.empty())
+                    heading.emplace_back(TextInline{" "});
+                heading.append_range(cell);
+            }
+            return headings;
+        });
+}
+
 Change change_of(const Node& node) { return std::visit(foundation::overloaded{ChangeOf{}}, node); }
 
 namespace {
@@ -489,6 +608,7 @@ struct BlockChange {
     Change operator()(const Note& b) const { return b.change; }
     Change operator()(const Example& b) const { return b.change; }
     Change operator()(const Formula& b) const { return b.change; }
+    Change operator()(const Table& b) const { return b.change; }
 };
 
 } // namespace
@@ -509,6 +629,7 @@ struct OpensParagraph {
     bool operator()(const Note& b) const { return b.opens_paragraph; }
     bool operator()(const Example& b) const { return b.opens_paragraph; }
     bool operator()(const Formula& b) const { return b.opens_paragraph; }
+    bool operator()(const Table& b) const { return b.opens_paragraph; }
 };
 
 } // namespace
@@ -552,6 +673,7 @@ struct LeafParagraphs {
     std::vector<const Paragraph*> operator()(const Table1D& t) const;
     std::vector<const Paragraph*> operator()(const AuthoredCode&) const;
     std::vector<const Paragraph*> operator()(const Formula&) const { return {}; }
+    std::vector<const Paragraph*> operator()(const Table& t) const;
     // A list item's blocks are a description body's (issue #389).
     std::vector<const Paragraph*> operator()(const EquivalentTo&) const { return {}; }
     std::vector<const Paragraph*> operator()(const Note& note) const { return body_leaves(note.body); }
@@ -585,6 +707,16 @@ std::vector<const Paragraph*> LeafParagraphs::operator()(const Table1D& t) const
     return result;
 }
 
+std::vector<const Paragraph*> LeafParagraphs::operator()(const Table& t) const {
+    std::vector<const Paragraph*> result{&t.caption};
+    const auto                    cells = [](const TableRow& row) {
+        return row.cells | std::views::transform([](const Paragraph& cell) { return &cell; });
+    };
+    result.append_range(t.header | std::views::transform(cells) | std::views::join);
+    result.append_range(t.rows | std::views::transform(cells) | std::views::join);
+    return result;
+}
+
 std::vector<const Paragraph*> LeafParagraphs::operator()(const AuthoredCode&) const { return {}; }
 
 std::vector<const Paragraph*> informative_paragraphs(const InformativeBody& body);
@@ -613,6 +745,7 @@ struct LeafCode {
     std::vector<const CodeText*> operator()(const Table1D&) const;
     std::vector<const CodeText*> operator()(const AuthoredCode& code) const;
     std::vector<const CodeText*> operator()(const Formula&) const { return {}; }
+    std::vector<const CodeText*> operator()(const Table&) const { return {}; }
     // A list item's blocks are a description body's (issue #389).
     std::vector<const CodeText*> operator()(const EquivalentTo& code) const { return {&code.code}; }
     std::vector<const CodeText*> operator()(const Note& note) const { return informative_code(note.body); }

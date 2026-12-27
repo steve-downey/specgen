@@ -217,6 +217,7 @@ struct Importer {
     std::vector<ir::CodeText> split_signatures(Lines lines);
     ir::Table2D               make_table2d(const struct EvTable& table);
     ir::Table1D               make_table1d(const struct EvTable& table);
+    ir::Table                 make_table(const struct EvGeneralTable& table);
 };
 
 // The names an item declares, which the differ pairs items by. The generator
@@ -247,7 +248,9 @@ std::vector<std::string> declared_entities(const std::vector<ir::IndexEntry>& in
 // One of the draft's line-break hints at `pos` (a backslash): `\-`, or `\brk`,
 // `\linebreak` or `\newline` with or without the empty group the draft mostly
 // writes after it. TeX discards the spaces after a control word, so `next` is
-// past them: they are not part of the code.
+// past them: they are not part of the code. `\br` breaks a line of a table's
+// cell between two words, so the space after it is kept, for a writer that
+// does not break there.
 struct HintAt {
     ir::LayoutHintKind kind;
     bool               braced = false;
@@ -259,7 +262,8 @@ std::optional<HintAt> layout_hint_at(std::string_view s, std::size_t pos) {
         return HintAt{ir::LayoutHintKind::Hyphen, false, pos + 2};
     constexpr std::pair<std::string_view, ir::LayoutHintKind> words[]{{"\\brk", ir::LayoutHintKind::Break},
                                                                       {"\\linebreak", ir::LayoutHintKind::LineBreak},
-                                                                      {"\\newline", ir::LayoutHintKind::NewLine}};
+                                                                      {"\\newline", ir::LayoutHintKind::NewLine},
+                                                                      {"\\br", ir::LayoutHintKind::CellBreak}};
     const auto                                                it = std::ranges::find_if(words, [&](const auto& w) {
         const std::string_view rest = s.substr(pos);
         return rest.starts_with(w.first) && (rest.size() == w.first.size() || !is_letter(rest[w.first.size()]));
@@ -273,7 +277,7 @@ std::optional<HintAt> layout_hint_at(std::string_view s, std::size_t pos) {
     if (s.substr(next).starts_with("["))
         return std::nullopt;
     // substrate generic algorithm: cursor scan over the spaces a control word swallows.
-    while (next < s.size() && s[next] == ' ')
+    while (it->second != ir::LayoutHintKind::CellBreak && next < s.size() && s[next] == ' ')
         ++next;
     return HintAt{it->second, false, next};
 }
@@ -808,6 +812,17 @@ ir::CodeText whole_named_span(ir::SpanKind kind, std::string_view raw, bool no_c
     return std::move(out.code);
 }
 
+// The end of the `\verb` at `pos`, past the character that closes it as the
+// one after the macro opened it, or nothing where there is not one at `pos`.
+std::optional<std::size_t> verb_end(std::string_view s, std::size_t pos) {
+    constexpr std::string_view macro = "\\verb";
+    const std::size_t          open  = pos + macro.size();
+    if (!s.substr(pos).starts_with(macro) || open >= s.size() || is_letter(s[open]) || s[open] == ' ')
+        return std::nullopt;
+    const std::size_t close = s.find(s[open], open + 1);
+    return close == std::string_view::npos ? std::nullopt : std::optional{close + 1};
+}
+
 ir::Inline code_inline_of(ir::CodeText code) { return ir::CodeInline{std::move(code)}; }
 
 ir::Paragraph Importer::parse_prose(std::string_view text) {
@@ -1113,13 +1128,18 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
                 raw(text.substr(i, stop - i), "a footnote holding what a footnote cannot is kept as raw LaTeX");
             }
             i = stop;
-        } else if (name == "br" || name == "linebreak" || name == "nolinebreak") {
-            // What is left of the layout macros once the hints are read: `\br`,
-            // which is the grammar environments', and the two that say how
-            // much a break is wanted (`\linebreak[2]`, `\nolinebreak[3]`), for
-            // which a hint has no field. Dropped, with the bracket.
+        } else if (name == "linebreak" || name == "nolinebreak") {
+            // What is left of the layout macros once the hints are read: the
+            // two that say how much a break is wanted (`\linebreak[2]`,
+            // `\nolinebreak[3]`), for which a hint has no field. Dropped, with
+            // the bracket.
             const auto urgency = read_braced(text, end, '[', ']');
-            i                  = urgency ? urgency->next : arg && name != "br" ? arg->next : end;
+            i                  = urgency ? urgency->next : arg ? arg->next : end;
+        } else if (const auto verbatim = verb_end(text, i)) {
+            // `\verb|^|` takes its characters as they are, so the macro and
+            // they are one piece.
+            raw(text.substr(i, *verbatim - i), "\\verb has no IR kind and is kept as raw LaTeX");
+            i = *verbatim;
         } else {
             // Any other macro, with the groups that follow it, as written.
             std::size_t stop = end;
@@ -1168,6 +1188,21 @@ struct EvTable {
     std::string                           column2;
     std::vector<std::vector<std::string>> rows; // [header,] cell1, cell2
 };
+// A row of any other table, its cells as written, and the rule after it.
+struct RawRow {
+    std::vector<std::string> cells;
+    ir::TableRule            rule = ir::TableRule::None;
+
+    friend bool operator==(const RawRow&, const RawRow&) = default;
+};
+// Any other table: `frame` is the table less what is prose in it, which is
+// here as written.
+struct EvGeneralTable {
+    ir::Table           frame;
+    std::string         caption = {};
+    std::vector<RawRow> header  = {};
+    std::vector<RawRow> rows    = {};
+};
 struct EvRaw {
     std::string latex;
     std::string environment;
@@ -1177,7 +1212,7 @@ struct EvFormula {
     std::string label;
     std::string tex;
 };
-using Event = std::variant<EvPnum, EvProse, EvItemize, EvCode, EvNote, EvTable, EvRaw, EvFormula>;
+using Event = std::variant<EvPnum, EvProse, EvItemize, EvCode, EvNote, EvTable, EvGeneralTable, EvRaw, EvFormula>;
 
 std::optional<std::string> begin_name(std::string_view line) {
     const std::string_view t = trim(line);
@@ -1283,6 +1318,11 @@ std::vector<std::string> split_cells(std::string_view row) {
     // substrate generic algorithm: cursor scan: a split on a delimiter that is only a
     // delimiter outside braces and when not escaped, so it carries state.
     for (std::size_t i = 0; i < row.size(); ++i) {
+        if (const auto verbatim = verb_end(row, i)) {
+            current += row.substr(i, *verbatim - i);
+            i = *verbatim - 1;
+            continue;
+        }
         const char c = row[i];
         if (c == '\\' && i + 1 < row.size()) {
             current += row.substr(i, 2);
@@ -1450,6 +1490,233 @@ std::optional<EvTable> parse_floattable(std::string_view text) {
     return table;
 }
 
+// Whether `text` goes on with the control word `command`, after any space;
+// if so, what is after it.
+std::optional<std::string_view> after_command(std::string_view text, std::string_view command) {
+    const std::string_view t = trim(text);
+    if (!starts_with_command(t, command))
+        return std::nullopt;
+    return trim(t.substr(command.size()));
+}
+
+// The rule that `text` begins with, taken off it.
+ir::TableRule take_rule(std::string_view& text) {
+    const auto rule = std::ranges::find_if(foundation::enumerators<ir::TableRule>, [&](ir::TableRule r) {
+        return r != ir::TableRule::None && after_command(text, std::format("\\{}", ir::table_rule_name(r)));
+    });
+    if (rule == foundation::enumerators<ir::TableRule>.end())
+        return ir::TableRule::None;
+    text = *after_command(text, std::format("\\{}", ir::table_rule_name(*rule)));
+    return *rule;
+}
+
+// Where the first `\\` outside braces is, which ends a row.
+std::size_t row_end(std::string_view text) {
+    int         depth = 0;
+    std::size_t i     = 0;
+    // substrate generic algorithm: cursor scan: a row ends at a macro of two characters that is only one outside
+    // braces and `\verb`, so the scan carries the depth and steps over an escape whole.
+    while (i < text.size()) {
+        if (const auto verbatim = verb_end(text, i)) {
+            i = *verbatim;
+            continue;
+        }
+        if (text[i] == '\\') {
+            if (depth == 0 && text.substr(i).starts_with("\\\\"))
+                return i;
+            i += 2;
+            continue;
+        }
+        depth += text[i] == '{' ? 1 : text[i] == '}' ? -1 : 0;
+        ++i;
+    }
+    return std::string_view::npos;
+}
+
+// A run of rows, each ending in `\\` and at most one rule. Nothing, if
+// anything else is there: a row that ends in no `\\`, or two rules together.
+std::optional<std::vector<RawRow>> read_rows(std::string_view text) {
+    std::vector<RawRow> rows;
+    text = trim(text);
+    // substrate generic algorithm: cursor scan: each row is read from where the last one's rule ended.
+    while (!text.empty()) {
+        const std::size_t end = row_end(text);
+        if (end == std::string_view::npos)
+            return std::nullopt;
+        RawRow row{split_cells(text.substr(0, end))};
+        text     = trim(text.substr(end + 2));
+        row.rule = take_rule(text);
+        if (std::string_view rest = text; take_rule(rest) != ir::TableRule::None || text.starts_with('['))
+            return std::nullopt;
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+// The words of a heading row, out of the macros its cells are in, which are
+// the ones `ir::table_plain_headings` says the draft uses there. Nothing for a
+// row that is not one.
+std::optional<RawRow> heading_row(const RawRow& row, bool plain) {
+    RawRow     out{.cells = {}, .rule = row.rule};
+    const auto last  = static_cast<std::ptrdiff_t>(row.cells.size()) - 1;
+    const auto words = [&](std::string_view cell, std::ptrdiff_t column) -> std::optional<std::string> {
+        if (cell.empty())
+            return std::string{};
+        const std::string_view macro = plain            ? "\\hdstyle"
+                                       : column == 0    ? "\\lhdr"
+                                       : column == last ? "\\rhdr"
+                                                        : "\\chdr";
+        const auto             rest  = after_command(cell, macro);
+        const auto             arg   = rest ? read_braced(*rest, 0) : std::nullopt;
+        if (!arg || arg->next != rest->size())
+            return std::nullopt;
+        return arg->inner;
+    };
+    if (std::ranges::all_of(row.cells, &std::string::empty))
+        return std::nullopt;
+    const auto cells =
+        row.cells | std::views::enumerate |
+        std::views::transform([&](const auto& entry) { return words(std::get<1>(entry), std::get<0>(entry)); }) |
+        std::ranges::to<std::vector>();
+    if (!std::ranges::all_of(cells, &std::optional<std::string>::has_value))
+        return std::nullopt;
+    out.cells = cells | std::views::transform([](const auto& cell) { return *cell; }) | std::ranges::to<std::vector>();
+    return out;
+}
+
+// Whether a cell holds what only a table's own structure can say: a heading or
+// a cell across several columns outside the headings, a rule across a few of
+// them, or an environment that is not running text (a code block or a list,
+// whose lines a cell of prose would lose).
+bool beyond_a_cell(std::string_view cell) {
+    constexpr std::array<std::string_view, 14> structure{"\\lhdr",
+                                                         "\\chdr",
+                                                         "\\rhdr",
+                                                         "\\ohdr",
+                                                         "\\lhdrx",
+                                                         "\\chdrx",
+                                                         "\\rhdrx",
+                                                         "\\ohdrx",
+                                                         "\\hdstyle",
+                                                         "\\Head",
+                                                         "\\multicolumn",
+                                                         "\\cline",
+                                                         "\\columnbreak",
+                                                         "\\rowhdr"};
+    constexpr std::array<std::string_view, 5>  running{"footnote", "note", "example", "tailnote", "tailexample"};
+    std::size_t                                at = 0;
+    // substrate generic algorithm: cursor scan over the cell's macros, each from the one before.
+    while ((at = cell.find('\\', at)) != std::string_view::npos) {
+        const std::string_view rest = cell.substr(at);
+        const auto             env  = rest.starts_with("\\begin") ? read_braced(rest, 6) : std::nullopt;
+        if (std::ranges::any_of(structure, [&](std::string_view macro) { return starts_with_command(rest, macro); }) ||
+            (env && !std::ranges::contains(running, std::string_view(env->inner))))
+            return true;
+        at += 2;
+    }
+    return false;
+}
+
+// Any table environment of tables.tex that `ir::table_environment` knows,
+// `text` being what follows `\begin{name}`. A table is read only if all of it
+// is: nothing, for one with a row of another length, a cell of a shape above,
+// or rules and headings the LaTeX backend would not write back where they
+// were.
+std::optional<EvGeneralTable> parse_general_table(const std::string& name, std::string_view text) {
+    const ir::TableEnvironment* environment = ir::table_environment(name);
+    if (environment == nullptr)
+        return std::nullopt;
+    EvGeneralTable table{.frame = {.environment = name}};
+    text = trim(text);
+    if (const auto option = environment->option ? read_braced(text, 0, '[', ']') : std::nullopt) {
+        table.frame.option = option->inner;
+        text               = text.substr(option->next);
+    }
+    const bool               in_arguments = environment->headings == ir::TableHeadings::Arguments;
+    const std::size_t        wanted = 2 + (environment->layout ? 1 : 0) + (in_arguments ? environment->columns : 0);
+    std::vector<std::string> groups;
+    // substrate generic algorithm: cursor scan: the argument groups are read one after the other, each from where
+    // the last ended.
+    while (groups.size() < wanted) {
+        text             = trim(text);
+        const auto group = read_braced(text, 0);
+        if (!group)
+            return std::nullopt;
+        groups.push_back(group->inner);
+        text = text.substr(group->next);
+    }
+    table.caption           = groups[0];
+    table.frame.stable_name = groups[1];
+    if (environment->layout)
+        table.frame.layout = groups[2];
+    if (in_arguments)
+        table.header.push_back(RawRow{groups | std::views::drop(3) | std::ranges::to<std::vector>()});
+
+    const std::size_t columns = ir::table_columns(name, table.frame.layout);
+    const bool        plain   = ir::table_plain_headings(name, table.frame.layout);
+    const auto        fits    = [&](const RawRow& row) {
+        return row.cells.size() == columns && std::ranges::none_of(row.cells, beyond_a_cell);
+    };
+    if (columns == 0)
+        return std::nullopt;
+    text = trim(text);
+    if (ir::table_breaks_pages(name, table.frame.option)) {
+        // The headings for the first page, and again for the others, which are
+        // the same.
+        constexpr std::string_view first_end = "\\endfirsthead";
+        constexpr std::string_view head_end  = "\\endhead";
+        const std::size_t          first     = text.find(first_end);
+        const std::size_t          second    = text.find(head_end);
+        if (first == std::string_view::npos || second == std::string_view::npos || second < first ||
+            !text.starts_with("\\\\"))
+            return std::nullopt;
+        std::string_view once  = text.substr(2, first - 2);
+        std::string_view again = text.substr(first + first_end.size(), second - first - first_end.size());
+        const auto       under = after_command(again, "\\continuedcaption");
+        table.frame.top        = take_rule(once);
+        if (!under || !under->starts_with("\\\\"))
+            return std::nullopt;
+        again                 = under->substr(2);
+        table.frame.continued = take_rule(again);
+        const auto rows       = read_rows(once);
+        if (!rows || rows->empty() || read_rows(again) != rows)
+            return std::nullopt;
+        const auto headings = *rows |
+                              std::views::transform([&](const RawRow& row) { return heading_row(row, plain); }) |
+                              std::ranges::to<std::vector>();
+        if (!std::ranges::all_of(headings, &std::optional<RawRow>::has_value))
+            return std::nullopt;
+        table.header =
+            headings | std::views::transform([](const auto& row) { return *row; }) | std::ranges::to<std::vector>();
+        text = trim(text.substr(second + head_end.size()));
+    } else {
+        table.frame.top = take_rule(text);
+    }
+    auto rows = read_rows(text);
+    if (!rows)
+        return std::nullopt;
+    if (environment->headings == ir::TableHeadings::Own && table.header.empty()) {
+        // The headings are the rows of heading cells down to the first rule.
+        const auto ruled =
+            std::ranges::find_if(*rows, [](ir::TableRule r) { return r != ir::TableRule::None; }, &RawRow::rule);
+        const auto above = std::ranges::subrange(rows->begin(), ruled == rows->end() ? ruled : std::next(ruled));
+        table.header = above | std::views::transform([&](const RawRow& row) { return heading_row(row, plain); }) |
+                       std::views::take_while([](const auto& row) { return row.has_value(); }) |
+                       std::views::transform([](const auto& row) { return *row; }) | std::ranges::to<std::vector>();
+        rows->erase(rows->begin(), rows->begin() + std::ranges::ssize(table.header));
+    }
+    // A docblock's headings end in a rule and its table has one on top unless
+    // the environment draws them, so a table without is not read.
+    const bool own   = environment->headings == ir::TableHeadings::Own;
+    const bool ruled = own ? table.frame.top != ir::TableRule::None &&
+                                 (table.header.empty() || table.header.back().rule != ir::TableRule::None)
+                           : table.frame.top == ir::TableRule::None;
+    if (!ruled || rows->empty() || !std::ranges::all_of(table.header, fits) || !std::ranges::all_of(*rows, fits))
+        return std::nullopt;
+    table.rows = std::move(*rows);
+    return table;
+}
+
 // --- scanning a body into events -------------------------------------------------
 
 void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
@@ -1521,6 +1788,16 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                 body.push_back(rest);
             body.append_range(lines.subspan(i + 1, inner - i - 1));
 
+            // Any table as a `Table`: its text without the index entries in it,
+            // which are no more content there than in a paragraph.
+            const auto general_table = [&] {
+                std::vector<std::string> table_lines{after_begin(t, *name)};
+                table_lines.append_range(
+                    lines.subspan(i + 1, inner - i - 1) |
+                    std::views::filter([](const std::string& l) { return !trim(l).starts_with("\\index"); }));
+                return parse_general_table(*name, join_prose(table_lines));
+            };
+
             if (*name == "lib2dtab2" || *name == "libtab2") {
                 std::vector<std::string> table_lines;
                 table_lines.push_back(
@@ -1528,6 +1805,8 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                 table_lines.append_range(lines.subspan(i + 1, inner - i - 1));
                 if (auto table = parse_table(*name == "libtab2", join_prose(table_lines))) {
                     events.push_back(std::move(*table));
+                } else if (auto general = general_table()) {
+                    events.push_back(std::move(*general));
                 } else {
                     imp.report(Severity::Warning, "a " + *name + " this importer cannot read is kept as raw LaTeX");
                     events.push_back(EvRaw{lines.subspan(i, std::min(end + 1, lines.size()) - i) |
@@ -1542,12 +1821,16 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                 if (auto table =
                         parse_floattable(table_lines | std::views::join_with('\n') | std::ranges::to<std::string>())) {
                     events.push_back(std::move(*table));
+                } else if (auto general = general_table()) {
+                    events.push_back(std::move(*general));
                 } else {
                     imp.report(Severity::Warning, "the floattable environment is kept as raw LaTeX");
                     events.push_back(EvRaw{lines.subspan(i, std::min(end + 1, lines.size()) - i) |
                                                std::views::join_with('\n') | std::ranges::to<std::string>(),
                                            *name});
                 }
+            } else if (auto general = general_table()) {
+                events.push_back(std::move(*general));
             } else if (*name == "codeblock") {
                 events.push_back(EvCode{body | std::views::join_with('\n') | std::ranges::to<std::string>()});
             } else if (const std::string head = after_begin(t, *name);
@@ -1652,6 +1935,23 @@ ir::Table1D Importer::make_table1d(const EvTable& table) {
     return out;
 }
 
+ir::Table Importer::make_table(const EvGeneralTable& table) {
+    const auto rows = [this](const std::vector<RawRow>& raw) {
+        return raw | std::views::transform([this](const RawRow& row) {
+                   return ir::TableRow{row.cells | std::views::transform([this](const std::string& cell) {
+                                           return parse_prose(cell);
+                                       }) | std::ranges::to<std::vector>(),
+                                       row.rule};
+               }) |
+               std::ranges::to<std::vector>();
+    };
+    ir::Table out = table.frame;
+    out.caption   = parse_prose(table.caption);
+    out.header    = rows(table.header);
+    out.rows      = rows(table.rows);
+    return out;
+}
+
 ir::InformativeBody Importer::parse_informative(Lines lines) { return parse_body<ir::InformativeBody>(lines); }
 
 template <class Body>
@@ -1689,6 +1989,7 @@ Body Importer::parse_body(Lines lines) {
                            else
                                body.push_back(make_table2d(e));
                        },
+                       [&](const EvGeneralTable& e) { body.push_back(make_table(e)); },
                        [&](const EvRaw& e) { body.push_back(ir::BodyParagraph{{ir::RawInline{e.latex}}, false}); },
                        [&](const EvFormula& e) { body.push_back(ir::Formula{e.label, e.tex}); }},
             event);
@@ -1771,6 +2072,12 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
                         table.opens_paragraph = opens;
                         target->push_back(std::move(table));
                     }
+                },
+                [&](const EvGeneralTable& e) {
+                    const bool opens      = opens_paragraph();
+                    ir::Table  table      = make_table(e);
+                    table.opens_paragraph = opens;
+                    target->push_back(std::move(table));
                 },
                 [&](const EvRaw& e) {
                     // Kept as raw LaTeX in a paragraph, which says where it
@@ -1974,6 +2281,16 @@ std::vector<ir::Node> Importer::parse_region(Lines lines) {
                 // the code block, and its origin would cover the synopsis
                 // (issue #378).
                 loose.clear();
+                i = end + 1;
+                continue;
+            }
+            if (ir::table_environment(*name) != nullptr) {
+                // A table is taken whole: the draft indexes a row's entity at
+                // the row, and the entry does not end the prose it is in.
+                const std::size_t end = std::min(environment_end(lines, i, *name), lines.size() - 1);
+                if (loose.empty())
+                    loose_begin = i;
+                loose.append_range(lines.subspan(i, end + 1 - i));
                 i = end + 1;
                 continue;
             }

@@ -106,6 +106,7 @@ struct LeafBodyLowerer {
     Block operator()(const grammar::Formula& formula) const {
         return ir::Formula{formula.label, formula.tex, ir::Change::Same, formula.opens_paragraph};
     }
+    Block operator()(const grammar::Table&) const;
 };
 
 template <class Block>
@@ -157,6 +158,28 @@ Block LeafBodyLowerer<Block>::operator()(const grammar::Table1D& table) const {
                                           }) |
                                           std::ranges::to<std::vector>(),
                        .opens_paragraph = table.opens_paragraph};
+}
+
+template <class Block>
+Block LeafBodyLowerer<Block>::operator()(const grammar::Table& table) const {
+    const auto lower_rows = [](const std::vector<grammar::TableRow>& rows) {
+        return rows | std::views::transform([](const grammar::TableRow& row) {
+                   return ir::TableRow{
+                       row.cells | std::views::transform(lower_paragraph) | std::ranges::to<std::vector>(), row.rule};
+               }) |
+               std::ranges::to<std::vector>();
+    };
+    return ir::Table{.environment     = table.environment,
+                     .option          = table.option,
+                     .stable_name     = table.stable_name,
+                     .caption         = lower_paragraph(table.caption),
+                     .layout          = table.layout,
+                     .top             = table.top,
+                     .continued       = table.continued,
+                     .header          = lower_rows(table.header),
+                     .rows            = lower_rows(table.rows),
+                     .change          = ir::Change::Same,
+                     .opens_paragraph = table.opens_paragraph};
 }
 
 template <class Block>

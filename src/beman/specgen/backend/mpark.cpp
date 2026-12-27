@@ -382,6 +382,37 @@ std::string render_flat_table(const ir::Table1D& table) {
     return out + std::format(": [{}]{{#{}}}\n", render_paragraph(table.caption), table.stable_name);
 }
 
+// A pipe table's row, or its row of dashes.
+std::string pipe_row(const std::vector<std::string>& cells, std::string_view between = " ") {
+    return std::format("|{}{}{}|\n",
+                       between,
+                       cells | std::views::join_with(std::format("{}|{}", between, between)) |
+                           std::ranges::to<std::string>(),
+                       between);
+}
+
+// Any other table of the draft, a pipe table of as many columns. Pandoc's has
+// one heading row, so a heading the draft writes over several is read down
+// each column, and a table with no headings has blank ones. The draft's rules
+// between rows have no place in one.
+std::string render_general_table(const ir::Table& table) {
+    const auto cells = [](const std::vector<ir::Paragraph>& row) {
+        return row | std::views::transform(render_table_cell) | std::ranges::to<std::vector>();
+    };
+    std::vector<std::string> headings = cells(ir::table_headings(table));
+    if (headings.empty() && !table.rows.empty())
+        headings.resize(table.rows.front().cells.size());
+    const std::string rows =
+        table.rows | std::views::transform([&](const ir::TableRow& row) { return pipe_row(cells(row.cells)); }) |
+        std::views::join | std::ranges::to<std::string>();
+    return std::format("{}{}{}: [{}]{{#{}}}\n",
+                       pipe_row(headings),
+                       pipe_row(std::vector<std::string>(headings.size(), "---"), ""),
+                       rows,
+                       render_paragraph(table.caption),
+                       table.stable_name);
+}
+
 // --- items --------------------------------------------------------------
 
 // One block's rendering and paragraph-boundary policy. Lists, tables, code,
@@ -409,6 +440,9 @@ struct LeafBodyRenderer {
     // rewritten as they are in a sentence.
     RenderedBodyBlock operator()(const ir::Formula& formula) const {
         return {std::format("$${}$$\n", ir::portable_math(formula.tex)), formula.opens_paragraph, false};
+    }
+    RenderedBodyBlock operator()(const ir::Table& t) const {
+        return {render_general_table(t), t.opens_paragraph, false};
     }
 };
 

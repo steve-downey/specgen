@@ -281,6 +281,7 @@ struct ItemBlockWriter {
     void operator()(const ir::BodyParagraph&) const { sink.finding("list item holds a block", "paragraph"); }
     void operator()(const ir::Table2D&) const { sink.finding("list item holds a block", "table"); }
     void operator()(const ir::Table1D&) const { sink.finding("list item holds a block", "table"); }
+    void operator()(const ir::Table&) const { sink.finding("list item holds a block", "table"); }
     void operator()(const ir::EquivalentTo&) const { sink.finding("list item holds a block", "equivalent-to"); }
     void operator()(const ir::Note&) const { sink.finding("list item holds a block", "note"); }
     void operator()(const ir::Example&) const { sink.finding("list item holds a block", "example"); }
@@ -335,6 +336,49 @@ void write_table(Sink& sink, const ir::Table1D& table) {
     sink.line("\\endlibtab2");
 }
 
+void write_rule(Sink& sink, ir::TableRule rule) {
+    if (rule != ir::TableRule::None)
+        sink.line(std::format("\\{}", ir::table_rule_name(rule)));
+}
+
+// A rule the reader puts there itself is left to it: the `\topline` over a
+// table's own headings, the `\capsep` under them, and the `\topline` over the
+// ones a page break repeats.
+void write_table(Sink& sink, const ir::Table& table) {
+    const ir::TableEnvironment* environment = ir::table_environment(table.environment);
+    const bool                  own = environment == nullptr || environment->headings == ir::TableHeadings::Own;
+    sink.flush_head(0);
+    sink.line(std::format("\\table{{{}}}{}{{{}}}{{{}}}{}",
+                          table.environment,
+                          table.option ? std::format("[{}]", *table.option) : std::string{},
+                          write_paragraph(sink, table.caption),
+                          table.stable_name,
+                          table.layout ? std::format("{{{}}}", *table.layout) : std::string{}));
+    if (table.top != ir::TableRule::TopLine)
+        write_rule(sink, table.top);
+    const bool other_repeat = table.continued != ir::TableRule::None && table.continued != ir::TableRule::TopLine;
+    // substrate generic algorithm: effect walk: the headings of each row, and the rule under it.
+    for (const auto& [index, row] : table.header | std::views::enumerate) {
+        // substrate generic algorithm: effect walk: a line of markup or more for each heading.
+        for (const ir::Paragraph& cell : row.cells)
+            write_cell(sink, "\\column", cell);
+        const bool last = index + 1 == std::ranges::ssize(table.header);
+        if (!(own && last && row.rule == ir::TableRule::CapSep && !other_repeat))
+            write_rule(sink, row.rule);
+    }
+    if (other_repeat)
+        write_rule(sink, table.continued);
+    // substrate generic algorithm: effect walk: the cells of each row, and the rule under it.
+    for (const ir::TableRow& row : table.rows) {
+        sink.line("\\row");
+        // substrate generic algorithm: effect walk: a line of markup or more for each cell.
+        for (const ir::Paragraph& cell : row.cells)
+            write_cell(sink, "\\cell", cell);
+        write_rule(sink, row.rule);
+    }
+    sink.line("\\endtable");
+}
+
 // --- bodies ------------------------------------------------------------------
 
 template <class Block>
@@ -349,6 +393,7 @@ struct BlockWriter {
     void operator()(const ir::Itemize& v) const { write_list(sink, v, 0); }
     void operator()(const ir::Table2D& v) const { write_table(sink, v); }
     void operator()(const ir::Table1D& v) const { write_table(sink, v); }
+    void operator()(const ir::Table& v) const { write_table(sink, v); }
     void operator()(const ir::AuthoredCode& v) const { write_code_block(sink, v.code, 0); }
     void operator()(const ir::Formula& v) const { write_formula(sink, v, 0); }
     // `Equivalent to:` and its code, which is the pair of blocks the reader
@@ -391,6 +436,7 @@ struct StartsParagraph {
     bool operator()(const ir::Note& v) const { return v.opens_paragraph; }
     bool operator()(const ir::Example& v) const { return v.opens_paragraph; }
     bool operator()(const ir::Formula& v) const { return v.opens_paragraph; }
+    bool operator()(const ir::Table& v) const { return v.opens_paragraph; }
 };
 template <class Block>
 bool starts_paragraph(const Block& block) {
@@ -476,7 +522,7 @@ void drop_names(ir::Paragraph& paragraph) {
 
 void drop_names(ir::DescriptionBody& body);
 
-// The four kinds of block that hold prose and are in a note as well as out of one.
+// The kinds of block that hold prose and are in a note as well as out of one.
 template <class Block>
 void drop_names_in_leaf(Block& block) {
     if (auto* paragraph = std::get_if<ir::BodyParagraph>(&block)) {
@@ -506,6 +552,15 @@ void drop_names_in_leaf(Block& block) {
             drop_names(row.cell1);
             drop_names(row.cell2);
         }
+    } else if (auto* general = std::get_if<ir::Table>(&block)) {
+        drop_names(general->caption);
+        const auto drop_in_rows = [](std::vector<ir::TableRow>& rows) {
+            // substrate generic algorithm: effect walk: each cell of each row.
+            for (ir::Paragraph& cell : rows | std::views::transform(&ir::TableRow::cells) | std::views::join)
+                drop_names(cell);
+        };
+        drop_in_rows(general->header);
+        drop_in_rows(general->rows);
     }
 }
 

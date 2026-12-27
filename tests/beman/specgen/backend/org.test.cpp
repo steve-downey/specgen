@@ -1038,3 +1038,30 @@ TEST_CASE("org - a formula is the draft's environment in LaTeX and display mathe
                        "\\end{formula}\n#+end_export\n"));
     CHECK(out.contains("#+begin_export html\n\\[S = \\sum_i \\mathtt{g.min()} \\cdot R^i\\]\n#+end_export\n"));
 }
+
+TEST_CASE("org - a table of any number of columns is an org table") {
+    Table    table{.environment = "libreqtab3a",
+                   .stable_name = "x.req",
+                   .caption     = {TextInline{"The "}, CodeInline{{"X", {}}}, TextInline{" requirements"}},
+                   .top         = TableRule::TopLine,
+                   .continued   = TableRule::TopLine,
+                   .header      = {{{{TextInline{"Expression"}}, {TextInline{"Operational"}}, {TextInline{"Note"}}}},
+                                   {{{}, {TextInline{"semantics"}}, {}}, TableRule::CapSep}},
+                   .rows        = {{{{CodeInline{{"a|b", {}}}}, {TextInline{"none"}}, {}}, TableRule::RowSep},
+                                   {{{}, {TextInline{"R&D"}}, {TextInline{"last"}}}}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(org::render_to_string(item).contains("#+name: x.req\n#+caption: The ~X~ requirements\n"
+                                               "| Expression | Operational semantics | Note |\n"
+                                               "|-\n"
+                                               "| ~a\\vert{}b~ | none |  |\n"
+                                               "|  | R&D | last |\n"));
+    // The environment's own headings, and none at all.
+    table.environment  = "libsumtab";
+    item.descr.leading = {table};
+    CHECK(org::render_to_string(item).contains("requirements\n|  | Subclause | Header |\n|-\n"));
+    table.environment = "floattable";
+    table.header.clear();
+    item.descr.leading = {table};
+    CHECK(org::render_to_string(item).contains("requirements\n| ~a\\vert{}b~ | none |  |\n"));
+}

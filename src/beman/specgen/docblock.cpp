@@ -476,23 +476,10 @@ bool is_tag_char(char c) { return static_cast<bool>(std::isalnum(static_cast<uns
 // Only the specgen vocabulary drives block state. Other LaTeX commands must
 // follow the same prose path wherever an author wraps the line (issue #253).
 bool is_docblock_tag(std::string_view name) {
-    constexpr std::string_view block_tags[]{"item",
-                                            "lib2dtab2",
-                                            "libtab2",
-                                            "endlib2dtab2",
-                                            "endlibtab2",
-                                            "column",
-                                            "row",
-                                            "cell",
-                                            "note",
-                                            "endnote",
-                                            "example",
-                                            "endexample",
-                                            "codeblock",
-                                            "endcodeblock",
-                                            "formula",
-                                            "endformula",
-                                            "returns-equiv"};
+    constexpr std::string_view block_tags[]{
+        "item",    "lib2dtab2",  "libtab2",   "endlib2dtab2", "endlibtab2", "column",     "row",          "cell",
+        "table",   "endtable",   "topline",   "rowsep",       "capsep",     "hline",      "note",         "endnote",
+        "example", "endexample", "codeblock", "endcodeblock", "formula",    "endformula", "returns-equiv"};
     return ir::element_from_name(name).has_value() || find_marker(name) != nullptr ||
            std::ranges::contains(block_tags, name);
 }
@@ -583,6 +570,221 @@ TableHead parse_table_head(std::string_view after, int line, std::vector<Diagnos
     return out;
 }
 
+// A `{...}` or `[...]` group at the start of `text`, taken off it. An escaped
+// bracket and one in a code span are text.
+std::optional<std::string> take_group(std::string_view& text, char open, char close) {
+    text = trim(text);
+    if (!text.starts_with(open))
+        return std::nullopt;
+    int         depth = 0;
+    bool        code  = false;
+    std::size_t i     = 0;
+    // substrate generic algorithm: cursor scan: a balanced-delimiter scan that steps over an escape whole and reads
+    // no bracket in a code span.
+    while (i < text.size()) {
+        const char c = text[i];
+        if (c == '\\' && !code) {
+            i += 2;
+            continue;
+        }
+        code = c == '`' ? !code : code;
+        depth += code ? 0 : c == open ? 1 : c == close ? -1 : 0;
+        ++i;
+        if (depth == 0) {
+            std::string inner(text.substr(1, i - 2));
+            text = trim(text.substr(i));
+            return inner;
+        }
+    }
+    return std::nullopt;
+}
+
+// `\table{environment}[option]{caption}{label}{layout}` to `\endtable`: a
+// table of any number of columns, read a tag at a time. Its tags are
+// `\column`, `\row` and `\cell`, and the draft's own rules between them.
+class TableReader {
+  public:
+    TableReader(std::string_view head, int line, bool opens_paragraph, std::vector<Diagnostic>& diags);
+
+    // A tag of the table's, with the text after it.
+    void tag(std::string_view name, std::string_view after, int line);
+    // A line with no tag, which goes on with the heading or cell before it.
+    void text(std::string_view line_text, int line);
+    // The table, at `\endtable` or where that is missing.
+    Table finish(int line);
+
+  private:
+    void error(int line, std::string message) { diags_->push_back({Severity::Error, line, std::move(message)}); }
+    std::string tag_name() const { return std::format("\\table{{{}}}", table_.environment); }
+    void        open_cell(std::vector<TableRow>& rows, std::string_view after, int line);
+    void        close_cell();
+    void        check_row(const std::vector<TableRow>& rows, std::string_view cell_tag, int line);
+    void        rule(ir::TableRule rule, int line);
+
+    std::vector<Diagnostic>* diags_;
+    Table                    table_;
+    ir::TableHeadings        headings_  = ir::TableHeadings::Own;
+    std::size_t              columns_   = 0;       // none where the head does not say
+    std::vector<TableRow>*   open_      = nullptr; // where the cell being read goes
+    std::vector<std::string> lines_     = {};
+    int                      cell_line_ = 0;
+};
+
+TableReader::TableReader(std::string_view head, int line, bool opens_paragraph, std::vector<Diagnostic>& diags)
+    : diags_(&diags) {
+    table_.opens_paragraph = opens_paragraph;
+    auto environment       = take_group(head, '{', '}');
+    table_.option          = take_group(head, '[', ']');
+    auto caption           = take_group(head, '{', '}');
+    auto label             = take_group(head, '{', '}');
+    table_.layout          = take_group(head, '{', '}');
+    if (!environment || !caption || !label) {
+        error(line, "\\table requires {environment}{caption}{label}");
+        return;
+    }
+    table_.environment = std::string(trim(*environment));
+    table_.stable_name = std::string(trim(*label));
+    table_.caption     = parse_inlines(trim(*caption), line, diags);
+    if (trim(*caption).empty())
+        error(line, tag_name() + " requires a caption");
+    if (table_.stable_name.empty())
+        error(line, tag_name() + " requires a label");
+    if (!head.empty())
+        diags.push_back({Severity::Warning, line, std::format("trailing text after {} ignored", tag_name())});
+
+    const ir::TableEnvironment* known = ir::table_environment(table_.environment);
+    if (known == nullptr) {
+        error(line, std::format("\\table does not know the environment '{}'", table_.environment));
+        return;
+    }
+    headings_ = known->headings;
+    columns_  = ir::table_columns(table_.environment, table_.layout);
+    if (table_.option && !known->option)
+        error(line, tag_name() + " takes no [option]");
+    if (table_.layout && !known->layout)
+        error(line, tag_name() + " takes no {column layout}");
+    if (!table_.layout && known->layout)
+        error(line, std::format("{0} requires a column layout: {0}{{caption}}{{label}}{{layout}}", tag_name()));
+    else if (columns_ == 0)
+        error(line, std::format("cannot count the columns of the layout '{}'", table_.layout.value_or("")));
+}
+
+void TableReader::open_cell(std::vector<TableRow>& rows, std::string_view after, int line) {
+    open_      = &rows;
+    cell_line_ = line;
+    lines_     = {std::string(trim(after))};
+}
+
+void TableReader::close_cell() {
+    if (open_ == nullptr)
+        return;
+    const std::string joined = lines_ | std::views::join_with(' ') | std::ranges::to<std::string>();
+    // A cell may be empty, as the draft leaves one.
+    const std::string_view content = trim(joined);
+    open_->back().cells.push_back(content.empty() ? ProseParagraph{} : parse_inlines(content, cell_line_, *diags_));
+    open_ = nullptr;
+}
+
+void TableReader::check_row(const std::vector<TableRow>& rows, std::string_view cell_tag, int line) {
+    if (columns_ != 0 && !rows.empty() && rows.back().cells.size() != columns_)
+        error(line,
+              std::format("a row of {} takes {} \\{} entries; found {}",
+                          tag_name(),
+                          columns_,
+                          cell_tag,
+                          rows.back().cells.size()));
+}
+
+void TableReader::rule(ir::TableRule rule, int line) {
+    // Each has one place: over the headings, after a row or the headings, and
+    // after the headings' own, the one that opens the headings a page break
+    // repeats.
+    const bool     repeats = ir::table_breaks_pages(table_.environment, table_.option);
+    ir::TableRule* place   = !table_.rows.empty()                               ? &table_.rows.back().rule
+                             : table_.header.empty()                            ? &table_.top
+                             : table_.header.back().rule == ir::TableRule::None ? &table_.header.back().rule
+                             : repeats                                          ? &table_.continued
+                                                                                : nullptr;
+    if (place == nullptr || *place != ir::TableRule::None ||
+        (headings_ != ir::TableHeadings::Own && table_.rows.empty()))
+        error(line, std::format("\\{} has no row before it to end", ir::table_rule_name(rule)));
+    else
+        *place = rule;
+}
+
+void TableReader::tag(std::string_view name, std::string_view after, int line) {
+    close_cell();
+    if (const auto named = ir::table_rule_from_name(name)) {
+        if (!after.empty())
+            diags_->push_back({Severity::Warning, line, std::format("trailing text after \\{} ignored", name)});
+        rule(*named, line);
+    } else if (name == "column") {
+        if (!table_.rows.empty()) {
+            error(line, "\\column must precede every \\row");
+            return;
+        }
+        if (headings_ == ir::TableHeadings::BuiltIn) {
+            error(line, tag_name() + " has headings of its own, and takes no \\column");
+            return;
+        }
+        // As many as there are columns make a row of headings, and more of
+        // them another under it.
+        auto& header = table_.header;
+        if (header.empty() || header.back().rule != ir::TableRule::None ||
+            (columns_ != 0 && header.back().cells.size() == columns_)) {
+            check_row(header, "column", line);
+            header.emplace_back();
+        }
+        open_cell(header, after, line);
+    } else if (name == "row") {
+        check_row(table_.rows, "cell", line);
+        if (!after.empty())
+            error(line, "\\row takes no text in a \\table; write its first cell as a \\cell");
+        table_.rows.emplace_back();
+    } else if (name == "cell") {
+        if (table_.rows.empty())
+            error(line, "\\cell requires a preceding \\row");
+        else if (table_.rows.back().rule != ir::TableRule::None)
+            error(line, "\\cell follows the rule that ends its row");
+        else
+            open_cell(table_.rows, after, line);
+    } else if (name == "table" || name == "libtab2" || name == "lib2dtab2") {
+        error(line, std::format("nested \\{} is not allowed", name));
+    } else {
+        error(line, std::format("unexpected \\{} inside \\table", name));
+    }
+}
+
+void TableReader::text(std::string_view line_text, int line) {
+    if (open_ == nullptr)
+        error(line, "table continuation has no active caption, header, or cell");
+    else
+        lines_.emplace_back(line_text);
+}
+
+Table TableReader::finish(int line) {
+    close_cell();
+    check_row(table_.header, "column", line);
+    check_row(table_.rows, "cell", line);
+    if (table_.rows.empty())
+        error(line, "\\table requires at least one \\row");
+    if (headings_ == ir::TableHeadings::Arguments && table_.header.size() != 1)
+        error(line, std::format("{} requires {} \\column entries", tag_name(), columns_));
+    // The rules nearly every table of the draft has, for the ones not said.
+    const auto usual = [](ir::TableRule& rule, ir::TableRule value) {
+        if (rule == ir::TableRule::None)
+            rule = value;
+    };
+    if (headings_ == ir::TableHeadings::Own) {
+        usual(table_.top, ir::TableRule::TopLine);
+        if (!table_.header.empty())
+            usual(table_.header.back().rule, ir::TableRule::CapSep);
+        if (ir::table_breaks_pages(table_.environment, table_.option))
+            usual(table_.continued, ir::TableRule::TopLine);
+    }
+    return std::move(table_);
+}
+
 } // namespace
 
 std::string strip_comment_decorations(std::string_view raw) {
@@ -661,6 +863,8 @@ ParseResult parse_docblock(std::string_view raw) {
     // The label of the `\formula` being read, which is read as a code block
     // is: its lines, to its closing tag, less the tag's indentation.
     std::optional<std::string> formula_label;
+    // The `\table` being read.
+    std::optional<TableReader> general_table;
 
     auto current_body = [&]() -> DescriptionBody& {
         return current_element() == nullptr ? block.leading : current_element()->body;
@@ -947,7 +1151,7 @@ ParseResult parse_docblock(std::string_view raw) {
         }
 
         if (is_blank(line)) {
-            if (in_table)
+            if (in_table || general_table)
                 continue;
             if (in_itemize)
                 flush_item();
@@ -981,6 +1185,32 @@ ParseResult parse_docblock(std::string_view raw) {
                 diags.push_back(
                     {Severity::Error, lineno, std::format("unknown tag \\{}; line kept as prose", *tag->value)});
             tag->value.reset();
+        }
+
+        if (general_table) {
+            const bool is_tag = tag->value && *tag->value != "iref";
+            if (!is_tag) {
+                general_table->text(stripped, lineno);
+                continue;
+            }
+            const std::string_view name    = *tag->value;
+            const std::string_view after   = trim(tag->rest.remaining());
+            const bool             ended   = name == "endtable";
+            const bool             missing = ir::element_from_name(name) || name == "endnote" || name == "endexample";
+            if (!ended && !missing) {
+                general_table->tag(name, after, lineno);
+                continue;
+            }
+            if (missing)
+                diags.push_back({Severity::Error, lineno, "missing \\endtable"});
+            else if (!after.empty())
+                diags.push_back({Severity::Warning, lineno, "trailing text after \\endtable ignored"});
+            append_block(general_table->finish(lineno));
+            general_table.reset();
+            continuation_next = true;
+            if (ended)
+                continue;
+            // The tag that found the table open is read below.
         }
 
         if (tag->value && in_table && *tag->value != "iref") {
@@ -1268,8 +1498,15 @@ ParseResult parse_docblock(std::string_view raw) {
                 table_part      = TablePart::Caption;
                 table_part_line = lineno;
                 table_lines.emplace_back(head.caption);
+            } else if (name == "table") {
+                flush_item();
+                flush_paragraph();
+                in_itemize = false;
+                general_table.emplace(after, lineno, opens_here, diags);
+            } else if (name == "endtable") {
+                diags.push_back({Severity::Error, lineno, "\\endtable appears outside its block"});
             } else if (name == "endlib2dtab2" || name == "endlibtab2" || name == "column" || name == "row" ||
-                       name == "cell") {
+                       name == "cell" || ir::table_rule_from_name(name)) {
                 diags.push_back({Severity::Error, lineno, std::format("\\{} appears outside a table", name)});
             } else if (name == "item") {
                 flush_paragraph();
@@ -1375,6 +1612,11 @@ ParseResult parse_docblock(std::string_view raw) {
     }
     if (informative != nullptr)
         diags.push_back({Severity::Error, informative_line, std::format("missing \\end{}", informative_name)});
+    if (general_table) {
+        const int last = static_cast<int>(lines.size());
+        diags.push_back({Severity::Error, last, "missing \\endtable"});
+        append_block(general_table->finish(last));
+    }
     if (in_table)
         finish_table(lines.empty() ? 0 : static_cast<int>(lines.size()), true);
     flush_item();

@@ -958,3 +958,38 @@ TEST_CASE("ir_json - a formula and a reference to one round-trip") {
     REQUIRE(parsed.has_value());
     CHECK(emit_json(*parsed) == emit_json(doc));
 }
+
+TEST_CASE("ir_json - a table of any number of columns round-trips") {
+    using beman::specgen::ir::Table;
+    using beman::specgen::ir::TableRule;
+    SpecItem item;
+    item.descr.leading = {Table{.environment     = "libreqtab4b",
+                                .option          = "floattable",
+                                .stable_name     = "x.req",
+                                .caption         = {TextInline{"Cap"}},
+                                .layout          = "ll",
+                                .top             = TableRule::HLine,
+                                .continued       = TableRule::TopLine,
+                                .header          = {{{{TextInline{"A"}}, {}}, TableRule::CapSep}},
+                                .rows            = {{{{TextInline{"a"}}, {TextInline{"b"}}}, TableRule::RowSep}},
+                                .opens_paragraph = true},
+                          Note{{Table{.environment = "libefftab",
+                                      .stable_name = "x.eff",
+                                      .caption     = {TextInline{"Cap"}},
+                                      .rows        = {{{{TextInline{"a"}}, {}}}}}}}};
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const std::string json = emit_json(doc);
+    CHECK(
+        json.contains(R"({"block":"general-table","environment":"libreqtab4b","option":"floattable","stable":"x.req",)"
+                      R"("caption":[{"t":"text","text":"Cap"}],"layout":"ll","top":"hline","continued":"topline",)"
+                      R"("header":[{"cells":[[{"t":"text","text":"A"}],[]],"rule":"capsep"}],)"
+                      R"("rows":[{"cells":[[{"t":"text","text":"a"}],[{"t":"text","text":"b"}]],"rule":"rowsep"}],)"
+                      R"("opens_paragraph":true})"));
+    CHECK(json.contains(
+        R"({"block":"general-table","environment":"libefftab","stable":"x.eff","caption":[{"t":"text","text":"Cap"}],)"
+        R"("rows":[{"cells":[[{"t":"text","text":"a"}],[]]}]})"));
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc);
+}

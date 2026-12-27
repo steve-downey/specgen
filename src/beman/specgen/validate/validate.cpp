@@ -865,6 +865,51 @@ Diagnostics check_leaf_table_block(const std::string& label, const Block& block)
             diagnostics_monoid));
     }
 
+    if (const auto* t = std::get_if<ir::Table>(&block)) {
+        const ir::Table&  table   = *t;
+        const std::string context = label + "/general_table";
+        const auto        require = [&](bool condition, std::string message) {
+            if (!condition)
+                out.push_back({Severity::Error, context, std::move(message)});
+        };
+        const std::size_t columns = ir::table_columns(table.environment, table.layout);
+
+        require(ir::table_environment(table.environment) != nullptr,
+                std::format("`{}` is not a table environment", table.environment));
+        require(paragraph_has_content({ir::TextInline{table.stable_name}}), "table stable name is empty");
+        if (!draft_label_spelling(table.stable_name))
+            out.push_back({Severity::Warning, context, bad_label_message("table stable name", table.stable_name)});
+        require(paragraph_has_content(table.caption), "table caption is empty");
+        require(!table.rows.empty(), "table requires at least one row");
+        // A cell may be empty: the draft leaves one so where a row goes on
+        // with the one above it, or has nothing to say in that column.
+        const auto check_row = [&](std::string_view what, std::size_t index, const ir::TableRow& row) -> Diagnostics {
+            if (row.cells.size() == columns)
+                return {};
+            return {{Severity::Error,
+                     context,
+                     std::format("table {} {} has {} cells, and the table {} columns",
+                                 what,
+                                 index + 1,
+                                 row.cells.size(),
+                                 columns)}};
+        };
+        const auto check_rows = [&](std::string_view what, const std::vector<ir::TableRow>& rows) {
+            return foundation::mconcat_map(
+                rows | std::views::enumerate,
+                [&](const auto& entry) {
+                    return check_row(what, static_cast<std::size_t>(std::get<0>(entry)), std::get<1>(entry));
+                },
+                diagnostics_monoid);
+        };
+        if (columns != 0) {
+            out.append_range(check_rows("heading row", table.header));
+            out.append_range(check_rows("row", table.rows));
+        } else {
+            require(false, "table column layout does not say how many columns there are");
+        }
+    }
+
     return out;
 }
 

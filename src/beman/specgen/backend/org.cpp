@@ -523,6 +523,27 @@ std::string render_flat_table(const ir::Table1D& table, std::span<const std::str
     return out;
 }
 
+// Any other table of the draft, a named and captioned org table of as many
+// columns, under one row of headings if it has any. The widths are left to
+// the exporter: the draft's layout is in LaTeX's own units.
+std::string render_general_table(const ir::Table& table, std::span<const std::string> new_roots) {
+    const auto row = [new_roots](const std::vector<ir::Paragraph>& cells) {
+        return std::format("| {} |\n",
+                           cells | std::views::transform([new_roots](const ir::Paragraph& cell) {
+                               return render_table_cell(cell, new_roots);
+                           }) | std::views::join_with(std::string_view{" | "}) |
+                               std::ranges::to<std::string>());
+    };
+    const std::vector<ir::Paragraph> headings = ir::table_headings(table);
+    return std::format("#+name: {}\n#+caption: {}\n{}{}",
+                       table.stable_name,
+                       render_paragraph(table.caption, new_roots),
+                       headings.empty() ? std::string{} : row(headings) + "|-\n",
+                       table.rows |
+                           std::views::transform([&](const ir::TableRow& body_row) { return row(body_row.cells); }) |
+                           std::views::join | std::ranges::to<std::string>());
+}
+
 // --- items --------------------------------------------------------------
 
 // One DescriptionElement's paragraphs, in emission order -- the counterpart of
@@ -564,6 +585,9 @@ struct LeafBodyRenderer {
                             html_escape(ir::portable_math(formula.tex))),
                 formula.opens_paragraph,
                 false};
+    }
+    RenderedBodyBlock operator()(const ir::Table& t) const {
+        return {render_general_table(t, new_roots), t.opens_paragraph, false};
     }
 };
 

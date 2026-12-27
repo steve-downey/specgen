@@ -749,6 +749,17 @@ struct Pairable {
         const auto& y = std::get<ir::Formula>(other);
         return x.label == y.label && x.tex == y.tex;
     }
+    // Cell by cell, so the two need the same rows and columns; a table that
+    // gained or lost any is removed and added.
+    bool operator()(const ir::Table& x) const {
+        const auto& y       = std::get<ir::Table>(other);
+        const auto  columns = [](const std::vector<ir::TableRow>& rows) {
+            return rows | std::views::transform([](const ir::TableRow& row) { return row.cells.size(); });
+        };
+        return x.environment == y.environment && x.stable_name == y.stable_name &&
+               std::ranges::equal(columns(x.header), columns(y.header)) &&
+               std::ranges::equal(columns(x.rows), columns(y.rows));
+    }
 };
 
 template <class Block>
@@ -840,6 +851,31 @@ struct BlockDiffer {
         out.change       = same ? ir::Change::Same : ir::Change::Added;
         return out;
     }
+    Block operator()(const ir::Table& x) const {
+        const auto& y    = std::get<ir::Table>(other);
+        const auto  rows = [this](const std::vector<ir::TableRow>& before, const std::vector<ir::TableRow>& after) {
+            return std::views::zip_transform(
+                       [this](const ir::TableRow& r, const ir::TableRow& s) {
+                           return ir::TableRow{std::views::zip_transform(
+                                                   [this](const ir::Paragraph& c, const ir::Paragraph& d) {
+                                                       return diff_paragraph(c, d, options);
+                                                   },
+                                                   r.cells,
+                                                   s.cells) |
+                                                   std::ranges::to<std::vector>(),
+                                               s.rule};
+                       },
+                       before,
+                       after) |
+                   std::ranges::to<std::vector>();
+        };
+        ir::Table out = y;
+        out.caption   = diff_paragraph(x.caption, y.caption, options);
+        out.header    = rows(x.header, y.header);
+        out.rows      = rows(x.rows, y.rows);
+        out.change    = ir::Change::Same;
+        return out;
+    }
 };
 
 // A block with its mark replaced, whichever kind it is.
@@ -866,7 +902,10 @@ std::vector<Block> diff_blocks(const std::vector<Block>& a, const std::vector<Bl
     // A lone block replaced by a lone block of its kind is that block edited,
     // however thorough the edit: the alternative strands an element's label
     // on a struck paragraph and leaves the new one unlabelled.
-    const bool lone_pair = a.size() == 1 && b.size() == 1 && a.front().index() == b.front().index();
+    // Not so a table whose rows or columns are not the other's, which has no
+    // cells to pair.
+    const bool lone_pair = a.size() == 1 && b.size() == 1 && a.front().index() == b.front().index() &&
+                           (!std::holds_alternative<ir::Table>(a.front()) || pairable(a.front(), b.front(), options));
     // In a description, a block that opens a numbered paragraph in one
     // revision and belongs to the paragraph before it in the other is not the
     // same block (issue #365): pairing it would mark nothing while every
@@ -1076,6 +1115,13 @@ struct BlockChanged {
     bool operator()(const ir::Note& b) const { return b.change != ir::Change::Same || blocks_changed(b.body); }
     bool operator()(const ir::Example& b) const { return b.change != ir::Change::Same || blocks_changed(b.body); }
     bool operator()(const ir::Formula& b) const { return b.change != ir::Change::Same; }
+    bool operator()(const ir::Table& b) const {
+        const auto row_changed = [](const ir::TableRow& row) {
+            return std::ranges::any_of(row.cells, paragraph_changed);
+        };
+        return b.change != ir::Change::Same || paragraph_changed(b.caption) ||
+               std::ranges::any_of(b.header, row_changed) || std::ranges::any_of(b.rows, row_changed);
+    }
 };
 
 template <class Block>

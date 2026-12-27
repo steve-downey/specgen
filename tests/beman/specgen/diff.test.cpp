@@ -965,3 +965,43 @@ TEST_CASE("diff - a formula that differs is the old one removed and the new one 
     CHECK(std::get<beman::specgen::ir::Formula>(edited[2]).change == Change::Added);
     CHECK(std::get<beman::specgen::ir::Formula>(edited[2]).tex == "S = 2");
 }
+
+TEST_CASE("diff - a table diffs cell by cell, and one of another shape is removed and added") {
+    using beman::specgen::ir::Table;
+    using Rows            = std::vector<std::vector<std::string>>;
+    const auto with_table = [](const Rows& rows, std::string environment = "libreqtab2a") {
+        Table table{.environment = std::move(environment), .stable_name = "x.t", .caption = text("The caption here")};
+        for (const auto& row : rows) {
+            table.rows.emplace_back();
+            for (const std::string& cell : row)
+                table.rows.back().cells.push_back(text(cell));
+        }
+        Document doc;
+        doc.nodes.push_back(
+            Section{"s", "S", {item("void f();", {"f"}, {element(ElementKind::Remarks, {std::move(table)})})}});
+        return doc;
+    };
+    const auto body_of = [](const Document& before, const Document& after) {
+        const Document doc = diff::compare(before, after, {.context = diff::Context::All});
+        return std::get<SpecItem>(std::get<Section>(doc.nodes.front()).children.front()).descr.elements.front().body;
+    };
+    const Document before = with_table({{"a", "one two three"}, {"b", "four"}});
+    CHECK_FALSE(diff::has_marks(diff::compare(before, before, {.context = diff::Context::All})));
+
+    const auto edited = body_of(before, with_table({{"a", "one two five"}, {"b", "four"}}));
+    REQUIRE(edited.size() == 1);
+    const auto& table = std::get<Table>(edited.front());
+    CHECK(table.change == Change::Same);
+    CHECK(std::ranges::any_of(table.rows.at(0).cells.at(1),
+                              [](const Inline& piece) { return std::holds_alternative<ChangedInline>(piece); }));
+    CHECK(table.rows.at(1).cells.at(1) == text("four"));
+
+    for (const Document& other : {with_table({{"a", "one two three"}}),
+                                  with_table({{"a", "one two three", ""}, {"b", "four", ""}}),
+                                  with_table({{"a", "one two three"}, {"b", "four"}}, "libreqtab2b")}) {
+        const auto replaced = body_of(before, other);
+        REQUIRE(replaced.size() == 2);
+        CHECK(std::get<Table>(replaced[0]).change == Change::Removed);
+        CHECK(std::get<Table>(replaced[1]).change == Change::Added);
+    }
+}

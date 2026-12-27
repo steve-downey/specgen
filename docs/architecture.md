@@ -666,6 +666,19 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   exactly *one* `\cell` entry (the `\row` tag's own trailing text is the
   row's first column) before `\endlibtab2`. It follows the same ordering and
   prose continuation rules as `\lib2dtab2`.
+- `\table{environment}[option]{caption}{label}{layout}` / `\endtable` is any
+  other table of the draft, `ir::Table`: an environment of tables.tex with any
+  number of columns, its arguments and rules kept as written. What each
+  environment takes and supplies is one table in the code
+  (`ir::table_environment`), which the importer, this grammar, the validator
+  and the backends all read. A row is a `\row` line and a `\cell` for each
+  column; `\topline`, `\rowsep`, `\capsep` and `\hline` are the draft's rules.
+  The importer reads a table whole or keeps it as raw LaTeX: one with a cell
+  across several columns, or a code block or a list in a cell, is still raw, as
+  is a table in a list item.
+  The wording diff pairs two of one environment, label and shape cell by cell,
+  and otherwise removes the one and adds the other; it does not look at the
+  layout or the rules.
 
 `\recommended` renders *Recommended practice*, after `\errors` in canonical
 order. It is accepted on a class description as well as an item description.
@@ -1112,10 +1125,10 @@ have no independent item description.
 - **Code nodes are `{text, span table}`.**
 - No typography, no paragraph numbers, no per-backend escapes.
 - Concretely (`include/beman/specgen/ir.hpp`): `SpanKind`/`Span`/`CodeText`;
-  `Inline`/`Paragraph` for prose; fifteen `ElementKind`s in canonical
+  `Inline`/`Paragraph` for prose; twenty-one `ElementKind`s in canonical
   [structure.specifications] order (the §4.1 tags), with `DescriptionElement` carrying
-  one ordered `DescriptionBody`: `BodyParagraph`, `Itemize`, `Table2D`, `Table1D`,
-  extracted `EquivalentTo`, authored `AuthoredCode`, `Note`, or `Example` blocks.
+  one ordered `DescriptionBody`: `BodyParagraph`, `Itemize`, `Table2D`, `Table1D`, `Table`,
+  extracted `EquivalentTo`, authored `AuthoredCode`, `Formula`, `Note`, or `Example` blocks.
   Informative bodies contain a nonrecursive sequence of prose, lists, tables,
   and authored code. A paragraph's continuation flag preserves
   the enclosing numbered paragraph after a list or table. A block that is not prose belongs to
@@ -1337,7 +1350,8 @@ There are exactly three backends, and **adding wording to one means adding it to
   `\ref`/`\iref`; `\tcode`, `\libconcept` (`\exposconcept` for an exposition-only concept),
   `\placeholder` (`\cv{}` for `cv`, `\cvqual` for another placeholder that stands for
   cv-qualifiers) and `\oldconcept` inlines; exact `lib2dtab2` tables, and a `Table2D` read from
-  a `floattable` written back as one, with its column specification (`floattable_columns`); a
+  a `floattable` written back as one, with its column specification (`floattable_columns`), and a
+  `Table` as the environment it was; a
   list item's blocks (`ir::ListItem::blocks`, a description body, so a nested list, a note
   and an example among them) directly after its
   `\item` line; all eight

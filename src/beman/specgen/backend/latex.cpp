@@ -37,6 +37,7 @@
 #include <beman/tree_algorithms/recursion_schemes.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <format>
 #include <optional>
 #include <ranges>
@@ -282,6 +283,84 @@ std::string render_flat_table(const ir::Table1D& table) {
     return out + "\\end{libtab2}\n";
 }
 
+// A rule of a table as the draft writes it, after `before`; nothing for none.
+std::string render_rule(std::string_view before, ir::TableRule rule) {
+    return rule == ir::TableRule::None ? std::string{} : std::format("{}\\{}", before, ir::table_rule_name(rule));
+}
+
+// A row of cells already LaTeX: an `&` ends each but the last, and the rule
+// after the row is on the last one's line.
+std::string render_row(const std::vector<std::string>& cells, std::string_view separator, ir::TableRule rule) {
+    std::string row =
+        cells |
+        std::views::transform([](const std::string& cell) { return cell.empty() ? std::string{} : cell + ' '; }) |
+        std::views::join_with("&" + std::string(separator)) | std::ranges::to<std::string>();
+    return row + "\\\\" + render_rule(" ", rule) + '\n';
+}
+
+// The rows of a table's own headings, each cell in the macro of its place.
+std::string render_heading_rows(const ir::Table& table) {
+    const bool plain = ir::table_plain_headings(table.environment, table.layout);
+    return table.header | std::views::transform([plain](const ir::TableRow& row) {
+               const auto last  = static_cast<std::ptrdiff_t>(row.cells.size()) - 1;
+               const auto cells = row.cells | std::views::enumerate | std::views::transform([&](const auto& entry) {
+                                      const auto& [column, cell] = entry;
+                                      if (cell.empty())
+                                          return std::string{};
+                                      const std::string_view macro = plain            ? "hdstyle"
+                                                                     : column == 0    ? "lhdr"
+                                                                     : column == last ? "rhdr"
+                                                                                      : "chdr";
+                                      return std::format("\\{}{{{}}}", macro, render_table_field(cell));
+                                  }) |
+                                  std::ranges::to<std::vector>();
+               return render_row(cells, " ", row.rule);
+           }) |
+           std::views::join | std::ranges::to<std::string>();
+}
+
+// Any other table: its environment, arguments and rules, as the draft has
+// them. One that breaks across pages has its headings twice, once for the
+// first page and once, under the caption again, for the rest.
+std::string render_general_table(const ir::Table& table) {
+    const ir::TableEnvironment* environment = ir::table_environment(table.environment);
+    const bool        in_arguments = environment != nullptr && environment->headings == ir::TableHeadings::Arguments;
+    const bool        breaks       = ir::table_breaks_pages(table.environment, table.option);
+    const std::string headings     = in_arguments ? std::string{} : render_heading_rows(table);
+    const std::string arguments = in_arguments
+                                      ? table.header | std::views::transform(&ir::TableRow::cells) | std::views::join |
+                                            std::views::transform([](const ir::Paragraph& cell) {
+                                                return '{' + render_table_field(cell) + '}';
+                                            }) |
+                                            std::views::join | std::ranges::to<std::string>()
+                                      : std::string{};
+    std::string       out       = std::format("\\begin{{{}}}{}{{{}}}{{{}}}\n",
+                                              table.environment,
+                                              table.option ? '[' + *table.option + ']' : std::string{},
+                                              render_table_field(table.caption),
+                                              table.stable_name);
+    if (table.layout)
+        out += std::format("{{{}}}{}\n", *table.layout, arguments);
+    if (breaks)
+        out += "\\\\" + render_rule(" ", table.top) + '\n';
+    else if (table.top != ir::TableRule::None)
+        out += render_rule("", table.top) + '\n';
+    out += headings;
+    if (breaks)
+        out += std::format("\\endfirsthead\n\\continuedcaption\\\\\n{}{}\\endhead\n",
+                           table.continued == ir::TableRule::None ? std::string{}
+                                                                  : render_rule("", table.continued) + '\n',
+                           headings);
+    out +=
+        table.rows | std::views::transform([](const ir::TableRow& row) {
+            return render_row(row.cells | std::views::transform(render_table_field) | std::ranges::to<std::vector>(),
+                              "\n  ",
+                              row.rule);
+        }) |
+        std::views::join | std::ranges::to<std::string>();
+    return out + std::format("\\end{{{}}}\n", table.environment);
+}
+
 // --- items --------------------------------------------------------------
 
 std::string render_index(const ir::IndexEntry& entry) {
@@ -330,6 +409,9 @@ struct LeafBodyRenderer {
         return {std::format("\\begin{{formula}}{{{}}}\n{}\n\\end{{formula}}\n", formula.label, formula.tex),
                 formula.opens_paragraph,
                 false};
+    }
+    RenderedBodyBlock operator()(const ir::Table& t) const {
+        return {render_general_table(t), t.opens_paragraph, false};
     }
 };
 
