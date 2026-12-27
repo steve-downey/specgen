@@ -65,7 +65,7 @@ std::optional<std::string> not_cxx(const ir::CodeText& synopsis, std::size_t beg
     if (span == synopsis.spans.end())
         return std::nullopt;
     const std::string_view text = std::string_view(synopsis.text).substr(span->begin, span->end - span->begin);
-    if (span->kind == ir::SpanKind::ExposId)
+    if (span->kind == ir::SpanKind::ExposId || span->kind == ir::SpanKind::ExposConcept)
         return std::format("names the exposition-only `{}` in the draft", text);
     if (span->kind == ir::SpanKind::SeeBelow || span->kind == ir::SpanKind::ImplDefined)
         return std::format("holds `{}` in the draft", text);

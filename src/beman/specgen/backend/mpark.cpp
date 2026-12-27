@@ -100,6 +100,7 @@ std::string escape_span(const ir::Span& span, std::string_view spelling) {
     return foundation::match(
         span.kind,
         foundation::when<ir::SpanKind::ExposId>([&] { return '$' + span.payload + '$'; }),
+        foundation::when<ir::SpanKind::ExposConcept>([&] { return '$' + span.payload + '$'; }),
         foundation::when<ir::SpanKind::SeeBelow>([&] { return "$see below$"; }),
         foundation::when<ir::SpanKind::ImplDefined>([&] { return "$implementation-defined$"; }),
         foundation::when<ir::SpanKind::Placeholder>([&] { return '$' + span.payload + '$'; }),
@@ -164,6 +165,7 @@ std::string escape_span_in_run(const ir::Span& span, std::string_view spelling) 
     return foundation::match(
         span.kind,
         foundation::when<ir::SpanKind::ExposId>([&] { return '*' + span.payload + '*'; }),
+        foundation::when<ir::SpanKind::ExposConcept>([&] { return '*' + span.payload + '*'; }),
         foundation::when<ir::SpanKind::SeeBelow>([&] { return "*see below*"; }),
         foundation::when<ir::SpanKind::ImplDefined>([&] { return "*implementation-defined*"; }),
         foundation::when<ir::SpanKind::Placeholder>([&] { return '*' + span.payload + '*'; }),

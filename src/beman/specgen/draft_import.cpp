@@ -402,6 +402,16 @@ std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeB
         return named(ir::SpanKind::ExposId, written(name == "exposidnc"));
     if (name == "libconcept")
         return named(ir::SpanKind::ConceptName);
+    if (name == "exposconcept" || name == "exposconceptnc")
+        return named(ir::SpanKind::ExposConcept, written(name == "exposconceptnc"));
+    if (name == "exposconceptx") {
+        // As it is set, with the draft's line-break hints, and then its name.
+        const auto set = read_braced(s, end);
+        if (!set)
+            return std::nullopt;
+        end = set->next;
+        return named(ir::SpanKind::ExposConcept);
+    }
     if (name == "deflibconcept")
         return named(ir::SpanKind::ConceptDefinition);
     if (name == "libmacro")

@@ -345,6 +345,17 @@ TEST_CASE("docblock_writer - a header reads back, less the index entry its macro
     CHECK(trip.same);
 }
 
+TEST_CASE("docblock_writer - an exposition-only concept in code is the draft's escape") {
+    ir::CodeInline use{
+        ir::CodeText{"different-from<P, pair>", {ir::Span{0, 14, ir::SpanKind::ExposConcept, "different-from"}}}};
+    const auto trip = round_trip(
+        described({element(ir::ElementKind::Constraints, {ir::BodyParagraph{{use, text(" is modeled.")}}})}));
+    CHECK(trip.written.text == "\\constraints `@\\exposconcept{different-from}@<P, pair>` is modeled.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}
+
 TEST_CASE("docblock_writer - a keyword named as one is its prose macro") {
     ir::CodeInline keyword{ir::CodeText{"explicit", {ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}}}};
     const auto     trip = round_trip(

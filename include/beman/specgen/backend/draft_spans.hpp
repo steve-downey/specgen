@@ -88,6 +88,8 @@ inline std::string draft_span_macro(const ir::Span& span, std::string_view spell
         span.kind,
         foundation::when<ir::SpanKind::ExposId>(
             [&] { return (nc ? "\\exposidnc{" : "\\exposid{") + span.payload + '}'; }),
+        foundation::when<ir::SpanKind::ExposConcept>(
+            [&] { return (nc ? "\\exposconceptnc{" : "\\exposconcept{") + span.payload + '}'; }),
         foundation::when<ir::SpanKind::SeeBelow>([&] { return std::string{nc ? "\\seebelownc" : "\\seebelow"}; }),
         foundation::when<ir::SpanKind::ImplDefined>([&] { return std::string{nc ? "\\impdefnc" : "\\impdef"}; }),
         // \cv{} is the one placeholder the draft gives its own macro, which the
