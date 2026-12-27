@@ -392,7 +392,14 @@ Rulings, 2026-12-27, fifth round, after the stack was merged and `main` brought 
   `@\impdefx{...}@` in it "holds `implementation-defined` in the draft, so it is not written", and is
   not tried in the class.
 - **`expand` and the hints for line breaks:** dropped without a report, as now (decided).
-- **Before `main`:** the base class across headers (done), `basic_mask`'s mixed item run, and
+- **`basic_mask` run** (2026-12-27): `header new --section simd.mask.class` first wrote nothing, for
+  a reason that is not the mixed item: `size_t` in a template head was found in the global
+  namespace, where a header of the C library's declares it, so it was not given `std::` and did not
+  parse once `std` was closed. A name the C library declares globally and `std` has is now `std`'s
+  here, with its header. The header is then written (115 lines), `generate --inherit-draft` has no
+  error over it, and the unary operators are one detached item of four declarations, `operator!`
+  declared in the class with no stub.
+- **Before `main`:** the base class across headers (done), `basic_mask`'s mixed item run (done), and
   `conform --reorder` across access specifiers. **The version:** minor, 0.70.0, when it lands.
   **Meanwhile:** the raw-LaTeX round trip.
 
