@@ -22,12 +22,21 @@ namespace smd::algorithms_check {
 // supplies the loop sites -- one per template, at the macro *use* for a loop
 // a macro produces -- and the raw source buffer supplies the marker.
 //
+// An unmarked loop that returns an error value from its own function, out of
+// its body, stops at its first error, and is reported with the advice for
+// that case: a fold that stops at the first error, not a named algorithm in
+// general.
+//
 // Options:
 //   Marker          the marker text; default `substrate generic algorithm`
 //   Kinds           the `;`-separated kinds a reason opens with; empty means
 //                   a marker needs no kind
 //   ImplementsKind  the kind that names what the loop implements; default
 //                   `implements`
+//   ErrorTypes      the `;`-separated class templates whose values are
+//                   errors; default `::std::unexpected`
+//   ShortCircuitSuggestion
+//                   the advice for a loop that stops at its first error
 class NoRawLoopsCheck : public clang::tidy::ClangTidyCheck {
   public:
     NoRawLoopsCheck(llvm::StringRef name, clang::tidy::ClangTidyContext* context);
@@ -41,6 +50,9 @@ class NoRawLoopsCheck : public clang::tidy::ClangTidyCheck {
     std::string                       d_kinds_option;
     llvm::SmallVector<std::string, 8> d_kinds;
     std::string                       d_implements_kind;
+    std::string                       d_error_types_option;
+    llvm::SmallVector<std::string, 8> d_error_types;
+    std::string                       d_short_circuit_suggestion;
 };
 
 } // namespace smd::algorithms_check

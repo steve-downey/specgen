@@ -128,6 +128,7 @@ class Inserter {
         : source_(source), drafts_(drafts), stubs_(stubs), fill_empty_(fill_empty) {}
 
     void insert(const ClassBody& body) {
+        // substrate generic algorithm: tree walk: inserts into the classes nested in this one first.
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { insert(inner); });
         const DraftSynopsis* draft = draft_of(drafts_, source_, body);
         if (draft == nullptr || body.functions.size() != body.function_ends.size())
@@ -143,6 +144,8 @@ class Inserter {
             stubs_ ? detached_members(*draft, members) : std::vector<std::size_t>{};
         // The class's member for each of the draft's, where it has one.
         std::vector<std::optional<std::size_t>> has(members.paired.synopsis.size());
+        // substrate generic algorithm: scatter: notes, at each member of the draft, the function of the class that is
+        // it.
         std::ranges::for_each(std::views::iota(std::size_t{0}, members.draft_of.size()), [&](std::size_t function) {
             if (const auto& of = members.draft_of[function])
                 has[*of] = function;
@@ -179,6 +182,8 @@ class Inserter {
                           std::format("{}    ", indent_of(body.end)),
                           std::nullopt};
         }
+        // substrate generic algorithm: effect walk: writes each member the class lacks after the one before it in the
+        // draft.
         std::ranges::for_each(std::views::iota(std::size_t{0}, theirs.size()), [&](std::size_t place) {
             const std::size_t          k     = theirs[place];
             const std::optional<Group> group = group_of(k);
@@ -241,6 +246,7 @@ class Inserter {
         std::ranges::stable_sort(edits_, {}, &Edit::begin);
         // One edit a place: what is written at one offset, in the order written.
         std::vector<Edit> merged;
+        // substrate generic algorithm: effect walk: joins the edits at one place into one.
         std::ranges::for_each(edits_, [&](Edit& edit) {
             if (!merged.empty() && merged.back().begin == edit.begin)
                 merged.back().text += edit.text;
@@ -290,6 +296,7 @@ Rewrite insert_members(std::string_view                  source,
                        bool                              stubs,
                        bool                              fill_empty) {
     Inserter inserter(source, drafts, stubs, fill_empty);
+    // substrate generic algorithm: effect walk: inserts into each class.
     std::ranges::for_each(classes, [&](const ClassBody& body) { inserter.insert(body); });
     return std::move(inserter).result();
 }
@@ -419,6 +426,7 @@ std::vector<Detached> verbatim_items(std::string_view                  source,
                             item.shown};
         });
     };
+    // substrate generic algorithm: effect walk: collects each class's items that are not C++.
     std::ranges::for_each(classes, of_class);
     return out;
 }
@@ -442,10 +450,7 @@ std::vector<std::size_t> detached_members(const DraftSynopsis& draft, const Draf
 Rewrite place_detached(std::string_view text, const std::vector<Detached>& items) {
     Rewrite plan;
     // Where each line of `text` begins.
-    const std::vector<std::size_t> lines =
-        std::views::iota(std::size_t{0}, text.size()) |
-        std::views::filter([&](std::size_t at) { return at == 0 || text[at - 1] == '\n'; }) |
-        std::ranges::to<std::vector>();
+    const std::vector<unsigned> lines = line_starts(text, 0, static_cast<unsigned>(text.size()));
     const auto opens = [&](std::size_t at, std::string_view with) { return text.substr(at).starts_with(with); };
     // Where the section of `stable` ends: at the next section's header, or
     // at what closes the namespace or the header's guard.
@@ -472,6 +477,8 @@ Rewrite place_detached(std::string_view text, const std::vector<Detached>& items
         const std::size_t stop = end == lines.end() ? text.size() : *end;
         return static_cast<unsigned>(stop > closed ? *std::prev(std::ranges::upper_bound(lines, closed)) : stop);
     };
+    // substrate generic algorithm: effect walk: places each item at the end of its section, or reports that it has
+    // none.
     std::ranges::for_each(items, [&](const Detached& item) {
         if (text.contains(item.block))
             return;

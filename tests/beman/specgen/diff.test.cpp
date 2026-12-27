@@ -335,6 +335,27 @@ TEST_CASE("diff - an added element, a removed section, and an added paragraph in
     CHECK(std::get<Section>(out.nodes[1]).stable_name == "gadget.mod");
 }
 
+TEST_CASE("diff - a list item with no partner is marked whole, its words in one run") {
+    const auto with_list = [](std::vector<ListItem> items) {
+        Document doc   = gadget();
+        auto&    reset = std::get<SpecItem>(std::get<Section>(doc.nodes[1]).children[1]);
+        reset.descr.elements[0].body.push_back(Itemize{.items = std::move(items)});
+        return doc;
+    };
+    const Document before = with_list({ListItem{text("Stops the motor.")}});
+    const Document after  = with_list({ListItem{text("Stops the motor.")}, ListItem{text("Clears the alarm.")}});
+
+    const Document out   = diff::compare(before, after);
+    const auto&    reset = std::get<SpecItem>(std::get<Section>(out.nodes[0]).children[1]);
+    const auto&    list  = std::get<Itemize>(reset.descr.elements[0].body[1]);
+    REQUIRE(list.items.size() == 2);
+    CHECK(list.items[0].text == text("Stops the motor."));
+    REQUIRE(list.items[1].text.size() == 1);
+    const auto& run = std::get<ChangedInline>(list.items[1].text[0]);
+    CHECK(run.change == Change::Added);
+    CHECK(strip_paragraph(list.items[1].text, Change::Added) == text("Clears the alarm."));
+}
+
 TEST_CASE("diff - the items context elides unchanged children of a changed section") {
     Document before                                   = gadget();
     Document after                                    = gadget();

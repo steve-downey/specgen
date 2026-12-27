@@ -9,7 +9,7 @@ project(
     beman.specgen
     DESCRIPTION "Standard-library description wording generator"
     LANGUAGES CXX
-    VERSION 0.69.3
+    VERSION 0.69.5
 )
 
 # The language floor is C++26, and the GCC that builds it is 16 (decision
@@ -444,12 +444,19 @@ algorithms_check_style_gates(
     CHECKS
         no-raw-loops=algorithms-no-raw-loops
         no-raw-switch=algorithms-no-raw-switch
+        no-raw-link-walk=algorithms-no-raw-link-walk
+        no-raw-for-each=algorithms-no-raw-for-each
+        no-index-only-iota=algorithms-no-index-only-iota
+        no-neighbour-read=algorithms-no-neighbour-read
+        no-type-dispatch=algorithms-no-type-dispatch
+        no-stream-formatting=algorithms-no-stream-formatting
         include-cleaner=misc-include-cleaner
     HEADER_FILTER "^${PROJECT_SOURCE_DIR}/(include|src|tools|examples)/"
     DEPENDS beman.specgen
     CENSUS_TARGET census
     CENSUS_OUT "${PROJECT_SOURCE_DIR}/docs/plans/loop-expression-census.md"
     CENSUS_SHAPES "${PROJECT_SOURCE_DIR}/docs/plans/loop-expression-shapes.tsv"
+    CENSUS_PREAMBLE "${PROJECT_SOURCE_DIR}/tools/tidy/census-preamble.txt"
     ${_specgen_style_tests}
 )
 unset(_specgen_style_tests)

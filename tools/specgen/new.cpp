@@ -292,6 +292,8 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
             std::string called;
         };
         std::vector<Written> written;
+        // substrate generic algorithm: effect walk: writes the shell of each class whose synopsis gives one, with its
+        // reports.
         std::ranges::for_each(drafts, [&](const split_inline::DraftSynopsis& synopsis) {
             split_inline::Shell shell = split_inline::class_shell(synopsis);
             std::ranges::move(shell.reports, std::back_inserter(out.reports));
@@ -331,6 +333,7 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
             });
             std::ranges::rotate(std::ranges::find(ordered, &one), std::ranges::find(ordered, &one) + 1, ordered.end());
         };
+        // substrate generic algorithm: tree walk: places each class after the classes it derives from.
         std::ranges::for_each(written, place);
         const auto specialized = [&](const Written& one) {
             return std::ranges::any_of(
@@ -338,19 +341,23 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
         };
         const auto  is_template = [](const Written& one) { return one.called == one.name; };
         std::string declarations;
-        std::ranges::for_each(written | std::views::filter(specialized) | std::views::filter(is_template),
-                              [&](const Written& one) { declarations += one.declared; });
-        std::ranges::for_each(written | std::views::filter(std::not_fn(is_template)),
-                              [&](const Written& one) { declarations += one.declared; });
+        declarations.append_range(written | std::views::filter(specialized) | std::views::filter(is_template) |
+                                  std::views::transform(&Written::declared) | std::views::join);
+        declarations.append_range(written | std::views::filter(std::not_fn(is_template)) |
+                                  std::views::transform(&Written::declared) | std::views::join);
         shells = declarations.empty() ? std::string() : declarations + "\n";
-        std::ranges::for_each(ordered, [&](const Written* one) { shells += std::format("{}\n", one->text); });
+        shells.append_range(ordered |
+                            std::views::transform([](const Written* one) { return std::format("{}\n", one->text); }) |
+                            std::views::join);
         if (!guard.empty())
             out.text += std::format("#ifndef {0}\n#define {0}\n\n", guard);
         std::vector<std::string> trial = split_inline::headers_naming(named);
         if (!std::ranges::contains(trial, std::string("<utility>")))
             trial.emplace_back("<utility>");
-        std::ranges::for_each(trial,
-                              [&](const std::string& header) { out.text += std::format("#include {}\n", header); });
+        out.text.append_range(trial | std::views::transform([](const std::string& header) {
+                                  return std::format("#include {}\n", header);
+                              }) |
+                              std::views::join);
         if (!foreign.empty())
             out.text += std::format("\nnamespace {0} {{\n{1}}} // namespace {0}\n", args.name_space, foreign);
         out.text += std::format(
@@ -392,6 +399,8 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
         // An error is on the declaration of some class's synopsis: which
         // class does not matter to what is left out, so each takes it.
         const std::size_t before = drafts.front().unparsed.size();
+        // substrate generic algorithm: effect walk: files each error on a line this command wrote as a member that
+        // does not parse.
         std::ranges::for_each(errors, [&](const std::pair<const unsigned, std::string>& error) {
             if (error.first == 0 || error.first > lines.size())
                 return;
@@ -400,6 +409,7 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
             if (!line.ends_with(';'))
                 return;
             line.remove_suffix(1);
+            // substrate generic algorithm: effect walk: notes the line in each class that does not have it yet.
             std::ranges::for_each(drafts, [&](split_inline::DraftSynopsis& synopsis) {
                 if (!std::ranges::contains(synopsis.unparsed, line, &split_inline::Unparsed::shown))
                     synopsis.unparsed.push_back({std::string(line), error.second});
@@ -414,6 +424,7 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
         }
         begun = start();
     }
+    // substrate generic algorithm: effect walk: reports each thing the shells left out, and counts it.
     std::ranges::for_each(begun.reports, [&](const std::string& report) {
         std::println(stderr, "{}: {}", kProgram, as_the_draft_says(report));
         ++found;
@@ -446,7 +457,9 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
     // it qualified, as it does not parse without.
     std::vector<std::string>           own;
     std::map<std::string, std::string> written; // a standard header, and a class of it written here
+    // substrate generic algorithm: effect walk: notes the standard headers that name each class written here.
     std::ranges::for_each(drafts, [&](const split_inline::DraftSynopsis& synopsis) {
+        // substrate generic algorithm: effect walk: notes the header, and the class of it written here.
         std::ranges::for_each(split_inline::headers_naming(synopsis.name), [&](const std::string& header) {
             own.push_back(header);
             written.try_emplace(header, synopsis.name);
@@ -454,6 +467,7 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
     });
     const split_inline::Qualified every = split_inline::qualify_std(*whole.ast);
     const split_inline::Qualified names = split_inline::qualify_std(*whole.ast, own);
+    // substrate generic algorithm: effect walk: reports each name no standard header is known for, and counts it.
     std::ranges::for_each(names.unknown, [&](const std::string& name) {
         std::println(stderr,
                      "{}: `{}` is used, and which standard header declares it is not known, so none is included "
@@ -462,6 +476,7 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
                      name);
         ++found;
     });
+    // substrate generic algorithm: effect walk: reports each name left without `std::`, and counts it.
     std::ranges::for_each(names.bare, [&](const split_inline::Bare& name) {
         std::println(stderr,
                      "{}: `{}` is declared by {}, which this header writes `{}` of, and is not written here, so "
@@ -510,21 +525,26 @@ std::vector<File> files_of(const std::vector<std::string>&                      
     std::vector<File>                  files(sections.size());
     std::vector<std::string>           claimed; // each synopsis a section before had
     std::map<std::string, std::size_t> home;    // a class's name, and the header it is in
+    // substrate generic algorithm: effect walk: gives the classes of each section, the narrowest first, to their
+    // headers.
     std::ranges::for_each(order, [&](std::size_t section) {
         const auto key = [](const split_inline::DraftSynopsis& one) {
             return std::format("{}\n{}", one.name, one.code.text);
         };
+        // substrate generic algorithm: effect walk: files each class no narrower section had under its header.
         std::ranges::for_each(classes[section], [&](const split_inline::DraftSynopsis& one) {
             if (!std::ranges::contains(claimed, key(one)))
                 files[home.try_emplace(one.name, section).first->second].drafts.push_back(one);
         });
         std::ranges::transform(classes[section], std::back_inserter(claimed), key);
     });
-    std::ranges::for_each(std::views::iota(std::size_t{0}, sections.size()), [&](std::size_t section) {
-        File& file = files[section];
+    // substrate generic algorithm: effect walk: names each header for the class its section ends in, or for its first
+    // class.
+    std::ranges::for_each(std::views::zip(files, sections), [&](auto&& header) {
+        auto&& [file, section] = header;
         if (file.drafts.empty())
             return;
-        const std::string_view stable = sections[section];
+        const std::string_view stable = section;
         const std::string_view last   = stable.substr(stable.rfind('.') + 1);
         file.name = std::format("{}.hpp",
                                 std::ranges::contains(file.drafts, last, &split_inline::DraftSynopsis::name)
@@ -557,8 +577,9 @@ bool names_class(std::string_view text, std::string_view name) {
             line.starts_with("namespace ") || line.starts_with('}'))
             return false;
         return std::ranges::any_of(std::views::iota(std::size_t{0}, line.size()), [&](std::size_t at) {
-            const std::string_view rest = line.substr(at);
-            return rest.starts_with(name) && (at == 0 || !in_name(line[at - 1])) &&
+            const std::string_view rest   = line.substr(at);
+            const std::string_view before = line.substr(0, at);
+            return rest.starts_with(name) && (before.empty() || !in_name(before.back())) &&
                    (rest.size() == name.size() || !in_name(rest[name.size()]));
         });
     });
@@ -592,6 +613,7 @@ int new_command(const std::vector<std::string>& argv) {
         return 1;
     }
     std::size_t found = draft.missing.size();
+    // substrate generic algorithm: effect walk: reports each name the draft lacks.
     std::ranges::for_each(draft.missing, [&](const std::string& name) {
         std::println(stderr, "{}: '{}' is not in the draft at {}", kProgram, name, args.draft);
     });
@@ -656,7 +678,9 @@ int new_command(const std::vector<std::string>& argv) {
         std::string declared;
     };
     std::vector<Other> others;
+    // substrate generic algorithm: effect walk: collects the declarations of each header's classes.
     std::ranges::for_each(std::views::iota(std::size_t{0}, per_section.size()), [&](std::size_t file) {
+        // substrate generic algorithm: effect walk: notes each class that can be declared, with its header.
         std::ranges::for_each(per_section[file].drafts, [&](const split_inline::DraftSynopsis& synopsis) {
             if (std::string declared = declaration_of(synopsis); !declared.empty())
                 others.push_back({synopsis.name, file, std::move(declared)});
@@ -664,11 +688,9 @@ int new_command(const std::vector<std::string>& argv) {
     });
     std::vector<Skeleton> written;
     const bool all = std::ranges::all_of(std::views::iota(std::size_t{0}, per_section.size()), [&](std::size_t file) {
-        std::string foreign;
-        std::ranges::for_each(others, [&](const Other& other) {
-            if (other.file != file)
-                foreign += other.declared;
-        });
+        const std::string foreign =
+            others | std::views::filter([&](const Other& other) { return other.file != file; }) |
+            std::views::transform(&Other::declared) | std::views::join | std::ranges::to<std::string>();
         const std::string       path_of = at(per_section[file]);
         std::optional<Skeleton> one     = skeleton(
             args, options, per_section[file].drafts, path_of, guard_of(args.name_space, path_of), foreign, found);
@@ -689,8 +711,11 @@ int new_command(const std::vector<std::string>& argv) {
     const auto reaches = [&](this const auto& self, std::size_t from, std::size_t to) -> bool {
         return from == to || std::ranges::any_of(includes[from], [&](std::size_t next) { return self(next, to); });
     };
+    // substrate generic algorithm: effect walk: gives each header its includes and the declarations it keeps.
     std::ranges::for_each(std::views::iota(std::size_t{0}, written.size()), [&](std::size_t file) {
         std::string declared;
+        // substrate generic algorithm: effect walk: includes the header of each class named, or declares the class
+        // where that would be a cycle.
         std::ranges::for_each(others, [&](const Other& other) {
             if (other.file == file || !names_class(written[file].text, other.name))
                 return;
@@ -720,10 +745,10 @@ int new_command(const std::vector<std::string>& argv) {
                 text,
                 {split_inline::Span{static_cast<unsigned>(space), static_cast<unsigned>(space + block.size())}});
         }
-        std::string lines;
-        std::ranges::for_each(includes[file], [&](std::size_t other) {
-            lines += std::format("#include \"{}\"\n", per_section[other].name);
-        });
+        const std::string lines = includes[file] | std::views::transform([&](std::size_t other) {
+                                      return std::format("#include \"{}\"\n", per_section[other].name);
+                                  }) |
+                                  std::views::join | std::ranges::to<std::string>();
         if (const std::size_t first = std::min(text.find("#include <"), text.find(open));
             !lines.empty() && first != std::string::npos)
             text.insert(first, lines + "\n");
@@ -742,13 +767,15 @@ int new_command(const std::vector<std::string>& argv) {
         return 1;
     // Each as it stands in the directory, with what it includes: one that
     // leaves a name bare does not parse, and has said so.
-    std::ranges::for_each(std::views::iota(std::size_t{0}, written.size()), [&](std::size_t file) {
-        if (written[file].bare)
+    // substrate generic algorithm: effect walk: parses each header that leaves no name bare, and reports one that
+    // does not parse.
+    std::ranges::for_each(std::views::zip(written, per_section), [&](const auto& header) {
+        const auto& [one, file] = header;
+        if (one.bare)
             return;
-        const frontend::ParsedHeader check =
-            split_inline::parse_rewritten(kProgram, at(per_section[file]), options, written[file].text);
+        const frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, at(file), options, one.text);
         if (check.ast == nullptr || check.had_error) {
-            std::println(stderr, "{}: {} does not parse as it is written", kProgram, per_section[file].name);
+            std::println(stderr, "{}: {} does not parse as it is written", kProgram, file.name);
             ++found;
         }
     });

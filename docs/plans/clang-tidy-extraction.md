@@ -3,7 +3,7 @@
 
 # Plan: the house clang-tidy checks as a project of their own
 
-**Status.** IN PROGRESS. Stages [1](#stage-1--stand-up), [2](#stage-2--package) and [3](#stage-3--specgen-consumes) are done (2026-12-13): [steve-downey/algorithms-check](https://github.com/steve-downey/algorithms-check) builds and tests the checks and is a package, and specgen runs its gates from it. The questions at the end are decided, except which further rules become checks beyond the three chosen in [more-rules](#more-rules).
+**Status.** DONE (2026-12-25). [steve-downey/algorithms-check](https://github.com/steve-downey/algorithms-check) builds and tests the checks, is a package, and gates its own sources, and specgen runs its gates from it. [Stage 4](#stage-4--new-checks) put all seven new checks in algorithms-check, and specgen turned them on through the `loop-checks` feature branch, merged as #594 (0.69.5). Every question at the end is decided. What the gates cost in CI is #605.
 
 ## Goal
 
@@ -124,12 +124,12 @@ Its gate names, ctest names and findings must come out the same: the check is th
 `docs/CODING_RULES.md`, `docs/building.md` and `AGENTS.md` follow.
 This ships nothing new. `vendor/algorithms-check` joins the paths `tools/release/check-version.sh` exempts ([version-exemption](#version-exemption)); the edit to the top-level `CMakeLists.txt` is not exempt, so the stage still takes a patch bump.
 
-**Status.** DONE (2026-12-13), pending merge.
+**Status.** DONE (2026-12-16), merged as specgen #563.
 specgen takes algorithms-check as a squashed subtree at `vendor/algorithms-check` and deletes its own copy in `tools/tidy/` and `tests/tidy/`; `tools/tidy/` keeps only the marker baseline.
 The gates cover the same 150 TUs with the same three checks, and every ctest case keeps its name except `style.tidy-plugin-loads`, now `style.plugin-loads`.
 A planted raw loop and raw switch gave the same messages as before; `.clang-tidy` sets the switch check's remedy to `foundation::table` or `foundation::match`.
 The baseline lost one `cursor scan` marker, the one in the deleted plugin source.
-The plugin's own sources are no longer under specgen's gates, and algorithms-check does not yet gate itself.
+The plugin's own sources left specgen's gates with it; algorithms-check now gates them itself ([self-gating](#self-gating)).
 
 ### Stage 4 — new-checks
 
@@ -143,12 +143,60 @@ The checks the loop-expression review ruled for, written in the new project with
 These replace specgen's [loop-expression-review](loop-expression-review.md) stage 4 for the three index and `for_each` checks, which are written here and not in specgen ([order](#order)); the marker-kind check and its baseline landed in specgen first and move in stage 3.
 Three more come from [more-rules](#more-rules): output discipline, visitation, and the stop-on-first-error loop.
 Which other rules in `docs/CODING_RULES.md` deserve a check is [more-rules](#more-rules).
+The stage opens with [self-gating](#self-gating), and the first new check is the link walk ([check-order](#check-order)).
+
+**Status.** DONE (2026-12-25), merged into specgen as #594.
+On 2026-12-18 algorithms-check began gating its own sources (algorithms-check #5), and its census report stopped describing specgen: it now opens with a line naming its target, or with a project's `CENSUS_PREAMBLE` (#6).
+`algorithms-no-raw-link-walk` landed the same day (#7).
+It reports a loop that tests a pointer against null and assigns it a node reached from itself, marked or not, unless the marker's kind is `implements`.
+Over specgen's 150 style TUs it finds nothing: the one chain loop is the body of `foundation::linked`, marked `implements linked`, and the check reports it once that marker is removed.
+specgen turns it on when it next pulls the subtree.
+That happened in specgen #577 (0.69.4).
+
+#### The rest of stage 4
+
+Six checks remain.
+The three that the loop-expression review asked for wait on rewrites in specgen; the three from [more-rules](#more-rules) probably do not.
+The census says how many candidate sites each loop check has in specgen: 14 `iota`, 59 neighbour reads, 85 `for_each`.
+
+| Order | Check | Candidates in specgen | What it waits on |
+| --- | --- | --- | --- |
+| 1 | stop-on-first-error, a second message from `algorithms-no-raw-loops` | none new: it only changes the text of a finding the loop check already makes | nothing |
+| 2 | output discipline | measured when written; the decision is already followed by review | any stray stream insertion |
+| 3 | visitation | measured when written | any `if constexpr` chain in a `std::visit` |
+| 4 | `iota` used only as a subscript | 14 | the position-as-element and prefix-walk rewrites left over from the exemplars |
+| 5 | neighbour reads | 59, of which 33 are inside marked hand scanners ([neighbour-in-marked-loop](#neighbour-in-marked-loop)) | the neighbour-read rewrites |
+| 6 | capturing `void` `for_each` | 85 | the effect-walk rewrites, the largest stage 5 shape of the loop-expression review |
+
+The checks that wait on nothing go first, so their gates are on while the rewrites for the others are written.
+After that the order is smallest first, as [loop-expression-review](loop-expression-review.md) stage 5 orders its rewrites.
+
+For each check, in this order:
+
+1. The check is written in algorithms-check with its probes, and gates algorithms-check's own sources. It goes to algorithms-check's `main` as one pull request: that project publishes nothing, and a check is true on its own.
+2. It is run over specgen's style TUs, and its findings are counted.
+3. In specgen, the rewrites that bring the count to zero, one pull request per file or per handful of files.
+4. In specgen, a pull request that pulls the subtree and turns the gate on.
+
+The specgen pull requests land on one feature branch, `loop-checks`, and not on `main` ([stage-4-landing](#stage-4-landing)).
+Each is based on the one before it, and is retargeted to `loop-checks` as the one below it lands.
+They are not grouped as a GitHub stack: its asynchronous merge lands a whole stack at once, and a stack based on a branch other than `main` has merged into that branch unnoticed before.
+The feature branch merges into `main` once, with one version bump, when the gates it turns on are all green; that is the only release the stage makes.
+If it lives longer than a week, `main` is merged into it.
+
+2026-12-25: all six are on algorithms-check's `main` (#9 to #14), each gating that project's own sources.
+Over specgen's style TUs the counts came out lower than the candidates above, because the checks report only what the rulings forbid: 0 stream insertions, 1 type dispatch, 0 `iota` used only to read, 2 neighbour reads, and 58 capturing `void` `for_each` calls.
+The first `for_each` count was 0, which was wrong: libstdc++'s `ranges::for_each` has a defaulted projection, and the matcher wanted an exact argument count; #12 and #14 fixed that.
+specgen cleared them in #583 (type dispatch and neighbour reads) and #584 (`for_each`: 16 rewritten, 42 marked), and turns the five new gates on in the pull request after those, with `.clang-tidy` naming `foundation::fold_left_short` and `foundation::overloaded` as the replacements.
 
 ### Stage 5 — second-consumer
 
 Turn the package on in one other project, to find what specgen's layout hid.
 The obvious candidates are the repositories derived from `steve-downey/example`, which share a layout, or `transpose`, which shares the doctrine's origins.
 A doctrine that one project follows is a style; this stage is what makes it portable.
+
+**Status.** DONE (2026-12-18), with algorithms-check itself as the second project ([second-consumer](#second-consumer)).
+Its own sources are in the `src/smd/` layout, not specgen's `include/beman/`, and its gates are the package's own function, called the way a project calls it.
 
 ## Questions
 
@@ -225,4 +273,52 @@ A doctrine that one project follows is a style; this stage is what makes it port
 **Status.** DECIDED.
 **Decision.** The marker-kind check and its baseline landed in specgen first (#560) and move with the rest in [stage 3](#stage-3--specgen-consumes). The three remaining loop checks, a capturing `void` `for_each`, an `iota` used only as a subscript, and a neighbour subscript, are written once, in the new project.
 **Why.** Nothing is written twice, and specgen's stage 5 rewrites can go ahead meanwhile, so each check meets a tree already at zero findings.
+**Decided by.** The user.
+
+### self-gating
+
+**Question.** What comes first in [stage 4](#stage-4--new-checks): the new checks, or algorithms-check holding its own sources to the checks it ships?
+**Status.** DECIDED.
+**Decision.** Self-gating first. When algorithms-check is the top-level project it calls its own style gates over the plugin's sources, with every check it ships and `misc-include-cleaner`; a project that takes the package leaves those sources out of its own scope.
+**Why.** Since [stage 3](#stage-3--specgen-consumes) nothing checked the plugin's sources, and every new check would otherwise land in a tree its own rules had never read.
+**Decided by.** The user.
+
+### check-order
+
+**Question.** Which of the [stage 4](#stage-4--new-checks) checks is written first?
+**Status.** DECIDED.
+**Decision.** The walk along a `next` link, `algorithms-no-raw-link-walk`.
+**Why.** specgen's exemplars had already rewritten its chain walks to `foundation::linked`, so the check could meet a tree at zero findings and be turned on at once; the index and `for_each` checks wait on rewrites.
+**Decided by.** The user.
+
+### stage-4-landing
+
+**Question.** Do the specgen pull requests of [stage 4](#stage-4--new-checks) and the loop-expression rewrites go straight to `main`, as [loop-expression-review](loop-expression-review.md) stage 5 planned, or through a feature branch?
+**Status.** DECIDED.
+**Decision.** Through one feature branch, `loop-checks`, as stacked pull requests, merged into `main` once.
+**Why.** Every push to `main` is a release, and every release is published to PyPI; a release per rewrite would publish a dozen versions that differ only inside.
+**Decided by.** The user, 2026-12-24.
+
+### neighbour-in-marked-loop
+
+**Question.** Is a neighbour read inside a loop that already carries the marker a finding of its own?
+**Status.** DECIDED.
+**Decision.** No. The loop's marker covers the reads in its body, as it covers the loop: a hand scanner reads at a cursor and its neighbours, and its kind, `cursor scan`, says so and is ratcheted.
+**Why.** 33 of the 59 candidate sites are in hand scanners that wait on the grammar work in #449; counting them would hold the check back until that work is done, and would ask for a second marker on lines the first already explains. A neighbour read in a lambda fed from `iota`, or in an unmarked loop, is still a finding.
+**Decided by.** The user, 2026-12-25.
+
+### stop-on-first-error-form
+
+**Question.** Is the stop-on-first-error loop a check of its own, or a second message from `algorithms-no-raw-loops`?
+**Status.** DECIDED.
+**Decision.** A second message: an unmarked loop whose body returns an error value, `std::unexpected` or a type the project names in an option, is reported with the short-circuiting suggestion (`foundation::fold_left_short` in specgen) in place of the general one.
+**Why.** The loop check already reports every such loop, so a separate check would report the same line twice. What [more-rules](#more-rules) asked for is the better advice.
+**Decided by.** The user, 2026-12-25.
+
+### second-consumer
+
+**Question.** Which project is the second to take the package in [stage 5](#stage-5--second-consumer)?
+**Status.** DECIDED.
+**Decision.** algorithms-check itself, through [self-gating](#self-gating).
+**Why.** It is the cheapest, and its layout differs from specgen's. It is also the weakest test, being the package's own repository, so a further project can still follow.
 **Decided by.** The user.

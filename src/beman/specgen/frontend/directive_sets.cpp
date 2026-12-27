@@ -427,6 +427,7 @@ SpecifiedNamespaces build_specified_namespace_set(const std::vector<clang::Decl*
 
     // The marker off a namespace: silently taking no effect is the failure
     // mode every misplaced marker here refuses.
+    // substrate generic algorithm: effect walk: reports each misplaced marker.
     std::ranges::for_each(
         decls | std::views::filter([&](const clang::Decl* decl) { return docblock_directives(decl, sm).specified; }),
         [&](const clang::Decl* decl) {

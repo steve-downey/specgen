@@ -47,12 +47,6 @@ std::string_view line_at(std::string_view source, unsigned at) {
     return trim(source.substr(at, next_line_start(source, at) - at));
 }
 
-// The offsets in [begin, end) at which a line starts; `begin` is one.
-auto line_starts(std::string_view source, unsigned begin, unsigned end) {
-    return std::views::iota(begin, std::max(begin, end)) |
-           std::views::filter([=](unsigned at) { return at == begin || source[at - 1] == '\n'; });
-}
-
 // A `// \rSec<n>[stable]{...}` line: its depth and its stable name.
 struct Header {
     int         depth = 0;
@@ -145,6 +139,7 @@ Region region_of(std::string_view                     source,
     Region         region;
     const unsigned after = next_line_start(source, body.end);
 
+    // substrate generic algorithm: effect walk: notes each group heading of the class, once.
     std::ranges::for_each(line_starts(source, next_line_start(source, body.begin), body.end), [&](unsigned at) {
         const auto heading = synopsis_order::group_heading(line_at(source, at));
         if (!heading || std::ranges::contains(region.groups, heading->stable))
@@ -156,6 +151,7 @@ Region region_of(std::string_view                     source,
                 static_cast<char>(std::toupper(static_cast<unsigned char>(region.titles.back().front())));
     });
 
+    // substrate generic algorithm: effect walk: notes each definition of the class's members that stands after it.
     std::ranges::for_each(definitions, [&](const MemberDefinition& d) {
         const Span block = definition_block(source, d);
         if (d.declared < body.begin || d.declared >= body.end || block.begin < after || block.end > limit)
@@ -170,6 +166,7 @@ Region region_of(std::string_view                     source,
     // Every header after the class, then only those from the first to the
     // last one a group names.
     std::vector<Section> headers;
+    // substrate generic algorithm: effect walk: notes each section header after the class.
     std::ranges::for_each(line_starts(source, after, limit), [&](unsigned at) {
         if (auto header = section_header(line_at(source, at)))
             headers.push_back({at, limit, std::move(header->stable), header->depth});
@@ -190,6 +187,7 @@ Region region_of(std::string_view                     source,
                           [](auto&& pair) { std::get<0>(pair).end = std::get<1>(pair).begin; });
     region.sections.back().end = last_end;
     // A block's blank line never reaches past its section.
+    // substrate generic algorithm: effect walk: stops each block's blank line at the end of its section.
     std::ranges::for_each(region.blocks, [&](Block& b) {
         if (const auto holding = region.section_holding(b.begin))
             b.past = std::min(b.past, region.sections[*holding].end);
@@ -254,6 +252,7 @@ Rewrite place_definitions(std::string_view                     source,
                 fresh.push_back(stable);
             return region.sections.size() + static_cast<std::size_t>(std::ranges::find(fresh, stable) - fresh.begin());
         };
+        // substrate generic algorithm: effect walk: plans the move of each block that is not in its group's section.
         std::ranges::for_each(region.blocks, [&](const Block& b) {
             const auto group = group_of(source, body, b.declared);
             const auto from  = region.section_holding(b.begin);
@@ -268,6 +267,7 @@ Rewrite place_definitions(std::string_view                     source,
         plan.moved += static_cast<unsigned>(moves.size());
 
         // The ones above the first section are taken out where they stand.
+        // substrate generic algorithm: effect walk: takes out each moved block that stands above the first section.
         std::ranges::for_each(moves, [&](const Move& m) {
             if (!m.from)
                 plan.edits.push_back({m.block.begin, m.block.past, ""});
@@ -297,6 +297,8 @@ Rewrite place_definitions(std::string_view                     source,
             std::vector<Move> leaving;
             std::ranges::copy_if(moves, std::back_inserter(leaving), [&](const Move& m) { return m.from == index; });
             std::ranges::sort(leaving, std::ranges::greater(), [](const Move& m) { return m.block.begin; });
+            // substrate generic algorithm: effect walk: erases what leaves the section, back to front so earlier
+            // offsets hold.
             std::ranges::for_each(
                 leaving, [&](const Move& m) { text.erase(m.block.begin - s.begin, m.block.past - m.block.begin); });
             return with_arrivals(text);
@@ -325,6 +327,8 @@ Rewrite order_sections(std::string_view                     source,
             std::size_t rank  = 0;
         };
         std::vector<Unit> units;
+        // substrate generic algorithm: effect walk: makes a unit of each ranked section, the unranked ones after it
+        // with it.
         std::ranges::for_each(region.sections, [&](const Section& s) {
             if (const auto rank = region.rank(s.stable))
                 units.push_back({s.begin, s.end, *rank});

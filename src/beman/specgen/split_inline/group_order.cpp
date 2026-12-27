@@ -94,6 +94,7 @@ class Orderer {
     // The edits for `body` and the classes nested in it.
     std::vector<Edit> order(const ClassBody& body) {
         std::vector<Edit> nested;
+        // substrate generic algorithm: tree walk: orders the classes nested in this one first.
         std::ranges::for_each(
             body.nested, [&](const ClassBody& inner) { std::ranges::copy(order(inner), std::back_inserter(nested)); });
         const std::size_t first_line = source_.find('\n', body.begin);
@@ -125,11 +126,12 @@ class Orderer {
 
         std::vector<Edit> edits;
         bool              refused = false;
-        std::ranges::for_each(std::views::iota(std::size_t{0}, bounds.size() - 1), [&](std::size_t i) {
+        // substrate generic algorithm: effect walk: orders each run between two bounds, until one is refused.
+        std::ranges::for_each(bounds | std::views::pairwise, [&](const auto& run) {
             if (refused)
                 return;
-            const std::optional<Edit> edit =
-                order_run(body, starts, own_line, line_at, bounds[i], bounds[i + 1], nested, refused);
+            const auto [from, to]          = run;
+            const std::optional<Edit> edit = order_run(body, starts, own_line, line_at, from, to, nested, refused);
             if (edit)
                 edits.push_back(*edit);
         });
@@ -235,6 +237,7 @@ class Bodies {
 
     std::vector<ClassBody> in(const clang::DeclContext* scope) const {
         std::vector<ClassBody> out;
+        // substrate generic algorithm: tree walk: collects the classes of the scope, and of the namespaces in it.
         std::ranges::for_each(scope->decls(), [&](const clang::Decl* decl) {
             if (decl->isImplicit() || sm_.getFileID(sm_.getFileLoc(decl->getLocation())) != sm_.getMainFileID())
                 return;
@@ -270,6 +273,7 @@ class Bodies {
                           std::back_inserter(body.fields));
         // The member functions as written: a template by its head, a friend
         // by its `friend`.
+        // substrate generic algorithm: effect walk: notes each member function of the class.
         std::ranges::for_each(record->decls(), [&](const clang::Decl* member) {
             const clang::Decl* declared = member;
             if (const auto* befriended = llvm::dyn_cast<clang::FriendDecl>(member))
@@ -295,9 +299,9 @@ std::vector<ClassBody> class_bodies(clang::ASTUnit& ast) {
 
 Rewrite order_groups(std::string_view source, const std::vector<ClassBody>& classes) {
     Orderer           orderer(source);
-    std::vector<Edit> edits;
-    std::ranges::for_each(
-        classes, [&](const ClassBody& body) { std::ranges::copy(orderer.order(body), std::back_inserter(edits)); });
+    std::vector<Edit> edits = classes |
+                              std::views::transform([&](const ClassBody& body) { return orderer.order(body); }) |
+                              std::views::join | std::ranges::to<std::vector>();
     std::ranges::sort(edits, {}, &Edit::begin);
     const unsigned moved = orderer.moved();
     return Rewrite{std::move(edits), std::move(orderer).refusals(), moved};

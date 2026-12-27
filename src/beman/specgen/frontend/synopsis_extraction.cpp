@@ -417,16 +417,18 @@ void ClassSynopsis::omit_empty_declarations() {
     const clang::SourceRange braces = record_->getBraceRange();
     if (braces.isInvalid())
         return;
-    const unsigned                             body_end = cc_.file_offset(braces.getEnd());
-    std::vector<std::pair<unsigned, unsigned>> owned;
-    std::ranges::for_each(record_->decls(), [&](const clang::Decl* member) {
-        if (member->isImplicit() || member->getBeginLoc().isInvalid() || member->getEndLoc().isInvalid())
-            return;
-        const unsigned end = llvm::isa<clang::AccessSpecDecl>(member)
-                                 ? cc_.token_end(cc_.sm.getFileLoc(member->getEndLoc()))
-                                 : member_declaration_end(member, cc_);
-        owned.emplace_back(cc_.file_offset(member->getBeginLoc()), end);
-    });
+    const unsigned                                   body_end = cc_.file_offset(braces.getEnd());
+    const std::vector<std::pair<unsigned, unsigned>> owned =
+        record_->decls() | std::views::filter([](const clang::Decl* member) {
+            return !member->isImplicit() && member->getBeginLoc().isValid() && member->getEndLoc().isValid();
+        }) |
+        std::views::transform([&](const clang::Decl* member) {
+            const unsigned end = llvm::isa<clang::AccessSpecDecl>(member)
+                                     ? cc_.token_end(cc_.sm.getFileLoc(member->getEndLoc()))
+                                     : member_declaration_end(member, cc_);
+            return std::pair{cc_.file_offset(member->getBeginLoc()), end};
+        }) |
+        std::ranges::to<std::vector>();
     const auto is_owned = [&](unsigned at) {
         return std::ranges::any_of(owned, [at](const auto& span) { return at >= span.first && at < span.second; });
     };

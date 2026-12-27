@@ -215,6 +215,7 @@ std::expected<SourceHarvest, BuildFailure> harvest_source_file(const SourceFile&
             fn, first, friend_keyword(first), cc, declarator_qualifier(first, ns_drop_set, specified_set));
         // A finding positioned in this parse's main file names no file, which
         // the driver reads as the header; name the source file instead.
+        // substrate generic algorithm: effect walk: names the source file in each finding that names none.
         std::ranges::for_each(attached.diagnostics, [&](db::Diagnostic& diagnostic) {
             if (diagnostic.file.empty())
                 diagnostic.file = source.path;
@@ -253,6 +254,7 @@ SourceMarkupMap match_source_markup(const std::vector<clang::Decl*>&            
             }
         }
     };
+    // substrate generic algorithm: effect walk: matches each defined record's members.
     std::ranges::for_each(decls | std::views::transform(as_record_decl) |
                               std::views::filter([](const clang::CXXRecordDecl* record) {
                                   return record != nullptr && record->isThisDeclarationADefinition();
@@ -260,6 +262,7 @@ SourceMarkupMap match_source_markup(const std::vector<clang::Decl*>&            
                           match_members);
     // A namespace-scope function declared in the document is matched by the
     // position of that declaration (issue #175).
+    // substrate generic algorithm: effect walk: matches each declared free function.
     std::ranges::for_each(decls | std::views::transform(declared_free_function) |
                               std::views::filter([](const clang::FunctionDecl* fn) { return fn != nullptr; }),
                           [&](const clang::FunctionDecl* fn) {

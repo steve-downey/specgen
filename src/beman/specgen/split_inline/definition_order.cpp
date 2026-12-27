@@ -149,6 +149,7 @@ class Definitions {
     explicit Definitions(const clang::SourceManager& sm) : sm_(sm) {}
 
     void in(const clang::DeclContext* scope, std::vector<MemberDefinition>& out) const {
+        // substrate generic algorithm: tree walk: visits each declaration of the scope, and of the namespaces in it.
         std::ranges::for_each(scope->decls(), [&](const clang::Decl* decl) {
             if (decl->isImplicit() || sm_.getFileID(sm_.getFileLoc(decl->getLocation())) != sm_.getMainFileID())
                 return;

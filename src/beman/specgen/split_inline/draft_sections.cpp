@@ -65,6 +65,7 @@ class Sections {
         : source_(source), definitions_(definitions), drafts_(drafts) {}
 
     void write(const ClassBody& body) {
+        // substrate generic algorithm: tree walk: writes the sections of the classes nested in this one first.
         std::ranges::for_each(body.nested, [&](const ClassBody& inner) { write(inner); });
         const DraftSynopsis* draft = draft_of(drafts_, source_, body);
         // A class that has any of its sections is the author's to section.
@@ -86,6 +87,7 @@ class Sections {
         };
         const DraftMembers  members = draft_members(source_, body, *draft);
         std::vector<Placed> placed;
+        // substrate generic algorithm: effect walk: places each definition of the class's members, with its group.
         std::ranges::for_each(definitions_, [&](const MemberDefinition& definition) {
             const std::optional<std::size_t> function = member_of(body, definition);
             if (!function)
@@ -104,6 +106,7 @@ class Sections {
             unsigned    at = 0;
         };
         std::vector<Start> starts;
+        // substrate generic algorithm: effect walk: notes where each run of a group's definitions starts.
         std::ranges::for_each(placed, [&](const Placed& p) {
             if (!p.group.empty() && (starts.empty() || starts.back().group != p.group))
                 starts.push_back({p.group, p.begin});
@@ -134,6 +137,7 @@ class Sections {
 
         // An empty section stands where the group before it in the draft ends.
         std::optional<std::pair<unsigned, bool>> before; // where the last group written ends
+        // substrate generic algorithm: effect walk: writes each section's header where its group's definitions start.
         std::ranges::for_each(draft->outline, [&](const DraftSection& section) {
             if (!section.group) {
                 // A subclause that encloses several classes' is headed once:
@@ -165,6 +169,7 @@ class Sections {
         // One edit a place. Before a definition a header has a blank line
         // after it; after the last one, a blank line before it.
         std::vector<Edit> edits;
+        // substrate generic algorithm: effect walk: joins the headers written at one place into one edit.
         std::ranges::for_each(headers_, [&](const Header& header) {
             const std::string text =
                 header.end ? std::format("\n{}\n", header.text) : std::format("{}\n\n", header.text);
@@ -195,6 +200,7 @@ Rewrite write_sections(std::string_view                     source,
                        const std::vector<MemberDefinition>& definitions,
                        const std::vector<DraftSynopsis>&    drafts) {
     Sections sections(source, definitions, drafts);
+    // substrate generic algorithm: effect walk: writes the sections of each class.
     std::ranges::for_each(classes, [&](const ClassBody& body) { sections.write(body); });
     return std::move(sections).result();
 }

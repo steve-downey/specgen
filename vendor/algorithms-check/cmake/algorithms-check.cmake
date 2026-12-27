@@ -39,10 +39,12 @@ function(_algorithms_check_env out)
     endif()
 endfunction()
 
-# The style gates as build edges. One custom command per check per
-# translation unit, each running a single clang-tidy process and touching a
+# The style gates as build edges. One custom command per translation unit,
+# each running a single clang-tidy process with every check and touching a
 # stamp, so the build tool schedules them exactly as it schedules the
-# compiler: under its own -j, never more than one process per job slot.
+# compiler: under its own -j, never more than one process per job slot. Each
+# check's target, <TARGET>.<check>, then reports that check's findings from
+# what the edges printed.
 # Nothing here fans out on its own. (An earlier form ran run-clang-tidy from
 # a ctest case; it starts one process per CPU, so every gate hid a machine's
 # worth of clang-tidy inside one ctest slot, and three gates under a parallel
@@ -66,7 +68,9 @@ endfunction()
 #                                and <TARGET>.plugin-loads
 #     [CENSUS_TARGET <name>      the report-only census, built by name:
 #      CENSUS_OUT <file>         the Markdown it writes
-#      CENSUS_SHAPES <file>])    the shapes a person has read
+#      CENSUS_SHAPES <file>      the shapes a person has read
+#      [CENSUS_PREAMBLE <file>]) Markdown the report opens with, in place
+#                                of a line naming CENSUS_TARGET
 #   )
 #
 # The scope is every compiled source of every target under ROOT, and for a
@@ -83,7 +87,7 @@ function(algorithms_check_style_gates)
         PARSE_ARGV 0
         arg
         "TESTS"
-        "TARGET;ROOT;HEADER_FILTER;CENSUS_TARGET;CENSUS_OUT;CENSUS_SHAPES"
+        "TARGET;ROOT;HEADER_FILTER;CENSUS_TARGET;CENSUS_OUT;CENSUS_SHAPES;CENSUS_PREAMBLE"
         "CHECKS;EXCLUDE;DEPENDS"
     )
     if(arg_UNPARSED_ARGUMENTS)
@@ -213,36 +217,72 @@ function(algorithms_check_style_gates)
         list(APPEND _extra "--extra-arg=-isystem${_implicit}")
     endforeach()
 
+    # One edge per TU runs every check in one clang-tidy process, so a TU is
+    # parsed once however many gates there are: the parse is nearly all of
+    # an edge's cost. The edge keeps what clang-tidy printed and fails only
+    # when clang-tidy cannot check the TU (tidy-run.cmake); each gate's
+    # target then reads the logs for its own check (tidy-scan.cmake).
+    list(JOIN _checks "," _check_list)
+    set(_stamps "")
+    set(_logs "")
+    foreach(_tu IN LISTS _tus)
+        string(MAKE_C_IDENTIFIER "${_tu}" _id)
+        set(_stamp "${_dir}/$<CONFIG>/tidy/${_id}.stamp")
+        set(_log "${_dir}/$<CONFIG>/tidy/${_id}.log")
+        set(_depfile "${_dir}/$<CONFIG>/tidy/${_id}.d")
+        cmake_path(
+            RELATIVE_PATH _tu
+            BASE_DIRECTORY "${arg_ROOT}"
+            OUTPUT_VARIABLE _shown
+        )
+        set(_command
+            ${_env}
+            "${_tidy}"
+            -p
+            "${_dir}"
+            --quiet
+            "--load=$<TARGET_FILE:algorithms_check>"
+            "--checks=-*,${_check_list}"
+            "--warnings-as-errors=${_check_list}"
+            "--header-filter=${arg_HEADER_FILTER}"
+            ${_extra}
+            "--extra-arg=-Wp,-MMD,${_depfile}"
+            "--extra-arg=-Wp,-MT,${_stamp}"
+            "${_tu}"
+        )
+        list(JOIN _command "$<SEMICOLON>" _command)
+        add_custom_command(
+            OUTPUT "${_stamp}"
+            BYPRODUCTS "${_log}"
+            COMMAND
+                ${CMAKE_COMMAND} "-DLOG=${_log}" "-DSTAMP=${_stamp}"
+                "-DCOMMAND=${_command}" -P "${_scripts}/tidy-run.cmake"
+            DEPENDS "${_tu}" "${_db}" "${_loads}" "${_scripts}/tidy-run.cmake"
+            DEPFILE "${_depfile}"
+            COMMENT "clang-tidy ${_shown}"
+            VERBATIM
+        )
+        list(APPEND _stamps "${_stamp}")
+        list(APPEND _logs "${_log}")
+    endforeach()
+    list(JOIN _logs "\n" _logs)
+    file(GENERATE OUTPUT "${_dir}/tidy-logs-$<CONFIG>.txt" CONTENT "${_logs}\n")
+    # One target owns the edges, so a generator that copies a custom command
+    # into every target depending on its output never runs one twice.
+    add_custom_target(${arg_TARGET}.clang-tidy DEPENDS ${_stamps})
+    _algorithms_check_order(${arg_TARGET}.clang-tidy ${arg_DEPENDS})
+
     foreach(_check IN LISTS _checks)
-        set(_stamps "")
-        foreach(_tu IN LISTS _tus)
-            string(MAKE_C_IDENTIFIER "${_tu}" _id)
-            set(_stamp "${_dir}/$<CONFIG>/${_check}/${_id}.stamp")
-            set(_depfile "${_dir}/$<CONFIG>/${_check}/${_id}.d")
-            cmake_path(
-                RELATIVE_PATH _tu
-                BASE_DIRECTORY "${arg_ROOT}"
-                OUTPUT_VARIABLE _shown
-            )
-            add_custom_command(
-                OUTPUT "${_stamp}"
-                COMMAND
-                    ${_env} "${_tidy}" -p "${_dir}" --quiet
-                    "--load=$<TARGET_FILE:algorithms_check>"
-                    "--checks=-*,${_check}" "--warnings-as-errors=${_check}"
-                    "--header-filter=${arg_HEADER_FILTER}" ${_extra}
-                    "--extra-arg=-Wp,-MMD,${_depfile}"
-                    "--extra-arg=-Wp,-MT,${_stamp}" "${_tu}"
-                COMMAND ${CMAKE_COMMAND} -E touch "${_stamp}"
-                DEPENDS "${_tu}" "${_db}" "${_loads}"
-                DEPFILE "${_depfile}"
-                COMMENT "clang-tidy ${_check} ${_shown}"
-                VERBATIM
-            )
-            list(APPEND _stamps "${_stamp}")
-        endforeach()
-        add_custom_target(${arg_TARGET}.${_check} DEPENDS ${_stamps})
-        _algorithms_check_order(${arg_TARGET}.${_check} ${arg_DEPENDS})
+        add_custom_target(
+            ${arg_TARGET}.${_check}
+            COMMAND
+                ${CMAKE_COMMAND} "-DCHECK=${_check}"
+                "-DLOGS=${_dir}/tidy-logs-$<CONFIG>.txt" -P
+                "${_scripts}/tidy-scan.cmake"
+            COMMENT "Gate ${_check}"
+            VERBATIM
+        )
+        add_dependencies(${arg_TARGET}.${_check} ${arg_TARGET}.clang-tidy)
         add_dependencies(${arg_TARGET} ${arg_TARGET}.${_check})
     endforeach()
 
@@ -283,6 +323,16 @@ function(algorithms_check_style_gates)
         )
     endif()
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(_preamble "")
+    set(_preamble_depends "")
+    if(arg_CENSUS_PREAMBLE)
+        cmake_path(
+            ABSOLUTE_PATH arg_CENSUS_PREAMBLE
+            BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        )
+        set(_preamble --preamble "${arg_CENSUS_PREAMBLE}")
+        set(_preamble_depends "${arg_CENSUS_PREAMBLE}")
+    endif()
 
     # The report-only census over the same TUs, as the same kind of edge,
     # each keeping what clang-tidy printed. Not a gate: the census target is
@@ -320,8 +370,9 @@ function(algorithms_check_style_gates)
         COMMAND
             Python3::Interpreter "${_home}/tools/census-report.py" --root
             "${arg_ROOT}" --reports "${_dir}/$<CONFIG>/algorithms-census"
-            --shapes "${arg_CENSUS_SHAPES}" --out "${arg_CENSUS_OUT}"
-        DEPENDS ${_reports}
+            --shapes "${arg_CENSUS_SHAPES}" --out "${arg_CENSUS_OUT}" --target
+            "${arg_CENSUS_TARGET}" ${_preamble}
+        DEPENDS ${_reports} ${_preamble_depends}
         COMMENT "Writing ${arg_CENSUS_OUT}"
         VERBATIM
     )
@@ -483,7 +534,10 @@ function(
     out
 )
     cmake_path(IS_PREFIX root "${path}" NORMALIZE _under_root)
-    cmake_path(IS_PREFIX skip "${path}" NORMALIZE _skipped)
+    set(_skipped FALSE)
+    if(skip)
+        cmake_path(IS_PREFIX skip "${path}" NORMALIZE _skipped)
+    endif()
     set(${out} FALSE PARENT_SCOPE)
     if(NOT _under_root OR _skipped OR path MATCHES "/_deps/")
         return()

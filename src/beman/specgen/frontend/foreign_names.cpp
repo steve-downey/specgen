@@ -443,6 +443,7 @@ collect_implementation_records(const std::vector<clang::Decl*>&                 
     };
     std::map<std::string, std::string> found;
     std::set<const clang::Decl*>       recorded;
+    // substrate generic algorithm: effect walk: records each declaration's flattened namespace once.
     std::ranges::for_each(decls, [&](const clang::Decl* decl) {
         const auto* named = llvm::dyn_cast<clang::NamedDecl>(decl);
         // getNameAsString, not getName: an operator's or a constructor's name

@@ -70,6 +70,7 @@ std::string_view indent_of(std::string_view source, unsigned at) {
 
 Rewrite expand_as_draft(std::string_view source, const std::vector<Expansion>& expansions) {
     Rewrite out;
+    // substrate generic algorithm: effect walk: plans the edit that expands each item, or reports why not.
     std::ranges::for_each(expansions, [&](const Expansion& expansion) {
         const auto refuse = [&](std::string_view why) {
             const auto line = static_cast<unsigned>(1 + std::ranges::count(source.substr(0, expansion.begin), '\n'));
