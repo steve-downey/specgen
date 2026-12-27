@@ -14,7 +14,8 @@ class box {
     box();
 
   private:
-    int  count_ = 0;
+    int count_ = 0;
+
     int  size() const;
     void grow();
 };
