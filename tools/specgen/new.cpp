@@ -61,6 +61,7 @@ struct Arguments {
     std::string                name_space;
     std::string                output;
     std::optional<std::string> include_prefix;
+    bool                       modules = false;
     std::string                compile_commands_dir;
     bool                       no_compile_commands = false;
     std::vector<std::string>   clang_args;
@@ -117,6 +118,16 @@ constexpr foundation::option<Arguments> kOptions[]{
          a.include_prefix = std::string(value);
          return {};
      }},
+    {"--modules",
+     "",
+     "",
+     "write a module unit for each header too, which\n"
+     "exports its classes, and one that exports them\n"
+     "all; -o names a directory",
+     [](Arguments& a, std::string_view) -> Set {
+         a.modules = true;
+         return {};
+     }},
     {"--compile-commands",
      "",
      "<dir>",
@@ -171,6 +182,11 @@ std::string usage_text() {
                        "reported. The header of a base class is always included. Under `-o -` all\n"
                        "the classes are one header.\n"
                        "\n"
+                       "With --modules each header has a module unit beside it,\n"
+                       "`beman.expected.unexpected.cppm`, which includes the header and exports its\n"
+                       "classes, and `beman.expected.cppm` exports them all. Headers that name each\n"
+                       "other's classes are one unit, which is reported.\n"
+                       "\n"
                        "Nothing is written unless the result parses.\n"
                        "\n"
                        "options:\n"
@@ -217,6 +233,8 @@ std::expected<Arguments, int> parse_arguments(const std::vector<std::string>& ar
         return usage_error("--namespace cannot be `std`: a header cannot define the library's own classes");
     if (args.output.empty())
         return usage_error("-o <file> is required");
+    if (args.modules && args.output == "-")
+        return usage_error("--modules writes a file for each module unit: -o names a directory");
     return args;
 }
 
@@ -669,7 +687,7 @@ int new_command(const std::vector<std::string>& argv) {
                              }) | std::ranges::to<std::vector>());
     const std::string path = to_stdout ? std::string("specgen-header-new.hpp") : args.output;
 
-    if (to_stdout || (per_section.size() < 2 && !std::filesystem::is_directory(args.output))) {
+    if (to_stdout || (per_section.size() < 2 && !args.modules && !std::filesystem::is_directory(args.output))) {
         const std::optional<Skeleton> one = skeleton(args,
                                                      options,
                                                      draft_synopses(draft.document),
@@ -711,6 +729,10 @@ int new_command(const std::vector<std::string>& argv) {
     const std::string prefix =
         args.include_prefix.value_or(args.name_space | std::views::split(std::string_view("::")) |
                                      std::views::join_with('/') | std::ranges::to<std::string>());
+    const auto include_of = [&](std::size_t file) {
+        return prefix.empty() ? std::format("#include \"{}\"\n", per_section[file].name)
+                              : std::format("#include <{}/{}>\n", prefix, per_section[file].name);
+    };
     // Each is first written with every other header's classes declared
     // above it, so that it parses alone.
     struct Other {
@@ -795,7 +817,9 @@ int new_command(const std::vector<std::string>& argv) {
     // in order, unless that one already reaches this one by its includes:
     // then the class stays declared, and the two are reported.
     std::vector<std::vector<std::size_t>> includes = base_files;
-    const auto reaches = [&](this const auto& self, std::size_t from, std::size_t to) -> bool {
+    // The module unit each header is of: its own, until two name each other.
+    std::vector<std::size_t> unit = std::views::iota(std::size_t{0}, written.size()) | std::ranges::to<std::vector>();
+    const auto               reaches = [&](this const auto& self, std::size_t from, std::size_t to) -> bool {
         return from == to || std::ranges::any_of(includes[from], [&](std::size_t next) { return self(next, to); });
     };
     // substrate generic algorithm: effect walk: gives each header its includes and the declarations it keeps.
@@ -812,6 +836,8 @@ int new_command(const std::vector<std::string>& argv) {
                 return;
             }
             declared += other.declared;
+            const std::size_t one = std::min(unit[file], unit[other.file]);
+            std::ranges::replace(unit, std::max(unit[file], unit[other.file]), one);
             std::println(stderr,
                          "{0}: {1} names `{2}`, and {3} includes {1}, so {1} declares `{2}` and does not include "
                          "{3}",
@@ -832,12 +858,8 @@ int new_command(const std::vector<std::string>& argv) {
                 text,
                 {split_inline::Span{static_cast<unsigned>(space), static_cast<unsigned>(space + block.size())}});
         }
-        const std::string lines = includes[file] | std::views::transform([&](std::size_t other) {
-                                      return prefix.empty()
-                                                 ? std::format("#include \"{}\"\n", per_section[other].name)
-                                                 : std::format("#include <{}/{}>\n", prefix, per_section[other].name);
-                                  }) |
-                                  std::views::join | std::ranges::to<std::string>();
+        const std::string lines =
+            includes[file] | std::views::transform(include_of) | std::views::join | std::ranges::to<std::string>();
         if (const std::size_t first = std::min(text.find("#include <"), text.find(open));
             !lines.empty() && first != std::string::npos)
             text.insert(first, lines + "\n");
@@ -891,6 +913,101 @@ int new_command(const std::vector<std::string>& argv) {
             ++found;
         }
     });
+    if (args.modules) {
+        // A module unit for each header, or for the headers that name each
+        // other: the headers in its global module fragment, and their
+        // classes exported from the namespace. And one that exports them all.
+        const std::string module = args.name_space | std::views::split(std::string_view("::")) |
+                                   std::views::join_with('.') | std::ranges::to<std::string>();
+        const auto        named  = [&](std::size_t file) {
+            return std::format("{}.{}", module, std::filesystem::path(per_section[file].name).stem().string());
+        };
+        const auto store = [&](const std::string& name, const std::string& text) {
+            const std::string path_of = (std::filesystem::path(args.output) / name).string();
+            std::ofstream     out(path_of, std::ios::binary | std::ios::trunc);
+            if (out.write(text.data(), static_cast<std::streamsize>(text.size())))
+                return true;
+            std::println(stderr, "{}: cannot write '{}'", kProgram, path_of);
+            return false;
+        };
+        const std::vector<std::size_t> units =
+            std::views::iota(std::size_t{0}, unit.size()) |
+            std::views::filter([&](std::size_t file) { return unit[file] == file; }) | std::ranges::to<std::vector>();
+        const bool        units_stored = std::ranges::all_of(units, [&](std::size_t of) {
+            const std::vector<std::size_t> members =
+                std::views::iota(std::size_t{0}, unit.size()) |
+                std::views::filter([&](std::size_t file) { return unit[file] == of; }) |
+                std::ranges::to<std::vector>();
+            if (members.size() > 1) {
+                std::println(stderr,
+                             "{}: {} name each other's classes, so they are the one module unit `{}`",
+                             kProgram,
+                             members |
+                                 std::views::transform([&](std::size_t file) { return per_section[file].name; }) |
+                                 std::views::join_with(std::string_view(" and ")) | std::ranges::to<std::string>(),
+                             named(of));
+                ++found;
+            }
+            const std::string included =
+                members | std::views::transform(include_of) | std::views::join | std::ranges::to<std::string>();
+            const std::set<std::size_t> imported =
+                members | std::views::transform([&](std::size_t file) -> const std::vector<std::size_t>& {
+                    return includes[file];
+                }) |
+                std::views::join | std::views::transform([&](std::size_t file) { return unit[file]; }) |
+                std::views::filter([&](std::size_t other) { return other != of; }) | std::ranges::to<std::set>();
+            const std::string imports =
+                imported |
+                std::views::transform([&](std::size_t other) { return std::format("import {};\n", named(other)); }) |
+                std::views::join | std::ranges::to<std::string>();
+            // Each class once, a specialization being its template's name.
+            const std::set<std::string> classes =
+                members |
+                std::views::transform([&](std::size_t file) -> const std::vector<split_inline::DraftSynopsis>& {
+                    return per_section[file].drafts;
+                }) |
+                std::views::join | std::views::filter([](const split_inline::DraftSynopsis& synopsis) {
+                    return !split_inline::class_shell(synopsis).text.empty();
+                }) |
+                std::views::transform(&split_inline::DraftSynopsis::name) | std::ranges::to<std::set>();
+            const std::string exported = classes | std::views::transform([&](const std::string& name) {
+                                             return std::format("using {}::{};\n", args.name_space, name);
+                                         }) |
+                                         std::views::join | std::ranges::to<std::string>();
+            const auto        text     = [&](std::string_view with) {
+                return std::format(
+                    "module;\n\n{}\nexport module {};\n\n{}export namespace {} {{\n{}}} // namespace {}\n",
+                    included,
+                    named(of),
+                    with,
+                    args.name_space,
+                    exported,
+                    args.name_space);
+            };
+            const std::string file_of = std::format("{}.cppm", named(of));
+            if (!store(file_of, text(imports.empty() ? std::string() : imports + "\n")))
+                return false;
+            // Without its imports, which need the other units built.
+            const std::string            path_of = (std::filesystem::path(args.output) / file_of).string();
+            const frontend::ParsedHeader check   = split_inline::parse_rewritten(
+                kProgram, path_of, with_arguments(options, path_of, found_from), text(std::string_view()));
+            if (check.ast == nullptr || check.had_error) {
+                std::println(stderr, "{}: {} does not parse as it is written", kProgram, file_of);
+                ++found;
+            }
+            return true;
+        });
+        const std::string all_of_them  = std::format("export module {};\n\n{}",
+                                                     module,
+                                                     units | std::views::transform([&](std::size_t of) {
+                                                        return std::format("export import {};\n", named(of));
+                                                     }) | std::views::join |
+                                                         std::ranges::to<std::string>());
+        if (!units_stored || !store(std::format("{}.cppm", module), all_of_them)) {
+            std::filesystem::remove_all(root, failed);
+            return 1;
+        }
+    }
     std::filesystem::remove_all(root, failed);
     return found == 0 ? 0 : 1;
 }

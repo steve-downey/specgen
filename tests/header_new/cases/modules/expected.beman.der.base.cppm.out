@@ -1,0 +1,9 @@
+module;
+
+#include <beman/der/base.hpp>
+
+export module beman.der.base;
+
+export namespace beman::der {
+using beman::der::base;
+} // namespace beman::der

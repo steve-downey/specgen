@@ -1,0 +1,20 @@
+#ifndef BEMAN_CYC_B_HPP
+#define BEMAN_CYC_B_HPP
+
+namespace beman::cyc {
+class a;
+} // namespace beman::cyc
+
+namespace beman::cyc {
+
+class b {
+  public:
+    b();
+    void take(const a& other);
+};
+
+// \rSec2[cyc.b]{Class \tcode{b}}
+
+} // namespace beman::cyc
+
+#endif // BEMAN_CYC_B_HPP

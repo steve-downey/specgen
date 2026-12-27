@@ -6,7 +6,8 @@
 # namespace, the header written and the report.
 
 # header_new_add_case(<case> SECTIONS <stable-name>... SLICES <file>...
-#                     NAMESPACE <name> [STATUS <n>] [FILES <file>...])
+#                     NAMESPACE <name> [STATUS <n>] [FILES <file>...]
+#                     [OPTIONS <option>...])
 #
 # Registers `header_new.<case>`: the classes of SECTIONS of the draft pieces
 # SLICES written in NAMESPACE; what the command writes under `-o -` compared
@@ -14,13 +15,14 @@
 # `cases/<case>/expected.stderr`. STATUS is the exit status required, 1 by
 # default: the draft seldom writes all of a class in C++. With FILES, the
 # command writes a header for each section into a directory, and each
-# `<file>` there is compared with `cases/<case>/expected.<file>.out`.
+# `<file>` there is compared with `cases/<case>/expected.<file>.out`. OPTIONS
+# are given to the command as well.
 function(header_new_add_case case)
     cmake_parse_arguments(
         ARG
         ""
         "STATUS;NAMESPACE"
-        "SECTIONS;SLICES;FILES"
+        "SECTIONS;SLICES;FILES;OPTIONS"
         ${ARGN}
     )
     if(NOT DEFINED ARG_STATUS)
@@ -36,7 +38,7 @@ function(header_new_add_case case)
             "-DSECTIONS=${ARG_SECTIONS}" "-DSLICES=${ARG_SLICES}"
             "-DEXPECTED_STATUS=${ARG_STATUS}"
             "-DSTDLIB_ARG=${BEMAN_SPECGEN_TEST_STDLIB_ARG}"
-            "-DFILES=${ARG_FILES}" -P
+            "-DFILES=${ARG_FILES}" "-DOPTIONS=${ARG_OPTIONS}" -P
             "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
     )
 endfunction()
@@ -112,4 +114,32 @@ header_new_add_case(
     SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/derived_class/der.slice"
     NAMESPACE beman::der
     FILES derived.hpp base.hpp
+)
+
+# The same with module units: one for each header, which includes it and
+# exports its class, the derived class's importing the base's; and one for
+# the namespace, which exports both.
+header_new_add_case(
+    modules
+    SECTIONS der.derived der.base
+    SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/derived_class/der.slice"
+    NAMESPACE beman::der
+    OPTIONS --modules
+    FILES
+        derived.hpp
+        base.hpp
+        beman.der.derived.cppm
+        beman.der.base.cppm
+        beman.der.cppm
+)
+
+# Two headers that name each other's classes are one module unit, named for
+# the first, which is reported.
+header_new_add_case(
+    modules_each_other
+    SECTIONS cyc.a cyc.b
+    SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/each_other/cyc.slice"
+    NAMESPACE beman::cyc
+    OPTIONS --modules
+    FILES a.hpp b.hpp beman.cyc.a.cppm beman.cyc.cppm
 )
