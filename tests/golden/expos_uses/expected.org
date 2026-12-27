@@ -73,7 +73,7 @@ void bump();
 
 #+begin_codeblock
 int exposed_limit = 2;
-if constexpr (@\exposid{enabled}@<int>)
+if constexpr (@\exposconcept{enabled}@<int>)
   @\exposid{value}@ = @\exposid{value}@ + @\exposid{limit}@ + exposed_limit;
 #+end_codeblock
 #+end_pnum
@@ -100,9 +100,9 @@ template<class F>
 
 #+begin_codeblock
 namespace std {
-  template<@\exposid{enabled}@ U,
+  template<@\exposconcept{enabled}@ U,
   class T = @\exposid{token}@>
-    requires @\exposid{enabled}@<T>
+    requires @\exposconcept{enabled}@<T>
   class gauge {
   public:
     // \ref{counter.gauge}, observers
