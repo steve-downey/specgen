@@ -1,0 +1,1 @@
+type_dispatch_options.hpp:22:13: warning: an 'if constexpr' chain over the type a visitor was handed; use overloaded, or mark it '// dispatch: <reason>' on its line or in the comment block directly above it [algorithms-no-type-dispatch]

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # The shapes a person has assigned to sites of the loop-expression census
-# (docs/plans/loop-expression-review.md), read by tools/tidy/census-report.py.
+# (docs/plans/loop-expression-review.md), read by vendor/algorithms-check/tools/census-report.py.
 # Tab-separated: kind, file, function, ordinal, shape, note. The ordinal is
 # the site's place among the sites of that kind in that function, in source
 # order; the census lists rows here that no longer name a site.
@@ -197,4 +197,3 @@ iota	tools/specgen/main.cpp	generate_command	1	position-as-element	two sequences
 loop	tools/specgen/main.cpp	dump_decls_command	1	text-cursor	the argument cursor; issue 450
 loop	tools/specgen/main.cpp	generate_command	5	position-as-element	a move in step with another sequence: zip
 loop	tools/specgen/main.cpp	resolve_inherited	2	effect-walk
-loop	tools/tidy/specgen_tidy_module.cpp	marked_at	1	text-cursor	an upward walk over comment lines

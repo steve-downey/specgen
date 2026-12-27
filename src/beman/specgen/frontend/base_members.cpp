@@ -49,7 +49,9 @@ std::vector<const clang::CXXRecordDecl*> base_candidates(clang::QualType type) {
         keep(tmpl->getTemplatedDecl());
         llvm::SmallVector<clang::ClassTemplatePartialSpecializationDecl*> partials;
         tmpl->getPartialSpecializations(partials);
+        // substrate generic algorithm: effect walk: keeps each partial specialization's members.
         std::ranges::for_each(partials, keep);
+        // substrate generic algorithm: effect walk: keeps each explicit specialization's members.
         std::ranges::for_each(tmpl->specializations(),
                               [&](const clang::ClassTemplateSpecializationDecl* explicit_spec) {
                                   if (explicit_spec->isExplicitSpecialization())

@@ -226,12 +226,15 @@ ir::CodeText expand_specifier_macros(ir::CodeText code, const std::map<std::stri
         return code;
     const std::vector<Edit> edits = edits_of(code, macros);
     // Last to first, so each edit's positions are those of the text it edits.
+    // substrate generic algorithm: effect walk: applies each edit, last first, to the text and its spans and hints.
     std::ranges::for_each(edits | std::views::reverse, [&](const Edit& edit) {
         code.text.replace(edit.begin, edit.end - edit.begin, edit.text);
+        // substrate generic algorithm: effect walk: moves each span past the edit.
         std::ranges::for_each(code.spans, [&](ir::Span& span) {
             span.begin = moved(span.begin, edit);
             span.end   = moved(span.end, edit);
         });
+        // substrate generic algorithm: effect walk: moves each hint past the edit.
         std::ranges::for_each(code.hints, [&](ir::LayoutHint& hint) { hint.at = moved(hint.at, edit); });
     });
     return code;
@@ -254,8 +257,10 @@ void expand_specifier_macros(ir::Document& document, const std::map<std::string,
                                    expand(*synopsis.declared);
                                else
                                    expand(synopsis.code);
+                               // substrate generic algorithm: effect walk: expands the macros in each declared base.
                                std::ranges::for_each(synopsis.declared_bases, expand);
                            },
+                           // substrate generic algorithm: effect walk: expands the macros in each signature.
                            [&](ir::SpecItem& item) { std::ranges::for_each(item.decl.signatures, expand); },
                            [](ir::FreeParagraph&) {},
                        },

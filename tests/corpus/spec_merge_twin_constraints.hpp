@@ -21,6 +21,9 @@
 //  - move assignment nests its distinguishing conjunct inside parentheses
 //    with another one, which is not a flat `&&` chain: nothing is cut there,
 //    anywhere, rather than the synopsis and the Constraints disagreeing.
+//  - `keeper`'s copy constructor ends with its distinguishing conjunct and
+//    keeps its clause in the itemdecl, so the cut takes the `&&` to its
+//    left, and the conjunct before it stays.
 //
 // Self-contained (no #includes): the traits are stub variable templates, and
 // nothing is instantiated, so the bodies need only parse.
@@ -127,6 +130,31 @@ constexpr holder<T>& holder<T>::operator=(holder&& other)
     value_ = other.value_;
     return *this;
 }
+
+template <class T>
+class keeper {
+  public:
+    // \ref{demo.keeper.cons}, construct/copy/destroy
+    constexpr keeper(const keeper& other)
+        requires copyable_v<T> && (!trivial_copy_v<T>);
+    //! \merge
+    constexpr keeper(const keeper&)
+        requires copyable_v<T> && trivial_copy_v<T>
+    = default;
+
+  private:
+    //! \expos
+    T value_;
+};
+
+// \rSec2[demo.keeper.cons]{Construct/copy/destroy}
+
+//! \constraints-in-decl
+//! \effects Copies the held value.
+template <class T>
+constexpr keeper<T>::keeper(const keeper& other)
+    requires copyable_v<T> && (!trivial_copy_v<T>)
+    : value_(other.value_) {}
 
 } // namespace demo
 

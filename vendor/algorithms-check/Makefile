@@ -38,8 +38,12 @@ configure: $(BUILD_DIR)/CMakeCache.txt ## Configure the build
 compile: $(BUILD_DIR)/CMakeCache.txt ## Build the plugin
 	$(CMAKE) --build $(BUILD_DIR)
 
+.PHONY: style
+style: $(BUILD_DIR)/CMakeCache.txt ## Run the checks over the plugin's own sources
+	$(CMAKE) --build $(BUILD_DIR) --target style
+
 .PHONY: test
-test: compile ## Build the plugin and run the probes
+test: compile style ## Build the plugin, check its sources, and run the tests
 	$(CTEST) --test-dir $(BUILD_DIR) --output-on-failure
 
 .PHONY: lint

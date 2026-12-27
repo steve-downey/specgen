@@ -97,11 +97,13 @@ std::vector<LetBinding> derive_let_bindings(const clang::FunctionDecl*          
     };
 
     AliasUses uses;
+    // substrate generic algorithm: effect walk: collects the aliases each assertion names.
     std::ranges::for_each(prologue.assertions, [&](const clang::DeclStmt* statement) {
         uses.TraverseStmt(const_cast<clang::DeclStmt*>(statement));
     });
     // An alias a named alias's type names is named too. An alias can name only
     // the ones before it, so one walk from the last to the first closes the set.
+    // substrate generic algorithm: effect walk: collects the aliases each named alias names, last first.
     std::ranges::for_each(prologue.aliases | std::views::reverse, [&](const clang::DeclStmt* statement) {
         const clang::TypeAliasDecl* alias = alias_of(statement);
         if (const clang::TypeSourceInfo* info = alias->getTypeSourceInfo();
