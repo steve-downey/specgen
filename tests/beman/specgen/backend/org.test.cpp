@@ -46,8 +46,14 @@ TEST_CASE("org - a term and a fixed phrase are the draft's macros, and italic wo
                                             TermInline{{TextInline{"valid "}, CodeInline{{"T", {}}}}},
                                             TextInline{" in the "},
                                             TermInline{{TextInline{"Effects"}}, TermRole::ElementName},
-                                            TextInline{"."}}}};
+                                            TextInline{" of "},
+                                            PhraseInline{Phrase::Cpp},
+                                            PhraseInline{Phrase::Citation, "blas1"},
+                                            TextInline{". "},
+                                            PhraseInline{Phrase::IsoC, "7.24.6"}}}};
     const std::string out = org::render_to_string(item);
+    CHECK(out.contains("@@latex:\\Cpp{}@@@@html:C++@@@@latex:\\supercite{blas1}@@@@html:[blas1]@@. "
+                       "@@latex:\\xrefc{7.24.6}@@@@html:See also: ISO C, 7.24.6@@"));
     CHECK(out.contains("An @@latex:\\impldef{what}@@@@html:implementation-defined@@ "));
     CHECK(out.contains("@@latex:\\ntbs{}@@@@html:NTBS@@"));
     CHECK(out.contains("@@latex:\\term{valid \\tcode{T}}@@@@html:<i>valid <code>T</code></i>@@"));

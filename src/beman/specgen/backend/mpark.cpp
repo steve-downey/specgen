@@ -295,7 +295,7 @@ struct PieceRenderer {
                 std::views::join | std::ranges::to<std::string>()) +
                '*';
     }
-    std::string operator()(const ir::PhraseInline& v) const { return std::string(ir::phrase_words(v.phrase)); }
+    std::string operator()(const ir::PhraseInline& v) const { return ir::phrase_text(v); }
 
     // A header is its name in the code font, and the reference the draft
     // prints after it for the forms that link to the header's synopsis.

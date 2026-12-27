@@ -482,11 +482,16 @@ struct TermInline {
 // A phrase the draft writes with a macro of its own (issue #355):
 // \impldef{index} prints "implementation-defined" and indexes `index`, which
 // is LaTeX for the index and never printed; \ntbs and \ntmbs print "NTBS" and
-// "NTMBS" in small capitals.
-enum class Phrase { ImplementationDefined, Ntbs, Ntmbs };
+// "NTMBS" in small capitals. \Cpp{} prints "C++". Two print their argument,
+// which is then wording and not an index entry (`phrase_prints_argument`):
+// \xrefc{7.24.6}, "See also: ISO C, 7.24.6", and \supercite{key}, the
+// bibliography's entry of that key, raised.
+enum class Phrase { ImplementationDefined, Ntbs, Ntmbs, Cpp, IsoC, Citation };
 struct PhraseInline {
-    Phrase      phrase = Phrase::ImplementationDefined;
-    std::string index  = {};
+    Phrase phrase = Phrase::ImplementationDefined;
+    // The macro's argument: what \impldef indexes, the subclause of ISO C,
+    // the key of the citation.
+    std::string index = {};
     // Typesetting, as `Span::no_correction` is: the draft wrote `\ntbs` with
     // no empty group, which it does before punctuation. Unset is `\ntbs{}`.
     bool bare = false;
@@ -526,6 +531,9 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::Phrase::ImplementationDefined,
     beman::specgen::ir::Phrase::Ntbs,
     beman::specgen::ir::Phrase::Ntmbs,
+    beman::specgen::ir::Phrase::Cpp,
+    beman::specgen::ir::Phrase::IsoC,
+    beman::specgen::ir::Phrase::Citation,
 };
 
 namespace beman::specgen::ir {
@@ -549,11 +557,21 @@ struct AdjectiveParts {
     std::vector<TermPiece> noun;
 };
 std::optional<AdjectiveParts> adjective_parts(const TermInline&);
-std::string_view              phrase_name(Phrase); // "implementation-defined", "ntbs", "ntmbs"
-std::optional<Phrase>         phrase_from_name(std::string_view);
+// "implementation-defined", "ntbs", "ntmbs", "cpp", "iso-c", "citation"
+std::string_view      phrase_name(Phrase);
+std::optional<Phrase> phrase_from_name(std::string_view);
 // The words a phrase prints, for a backend that does not write the draft's
-// macro: "implementation-defined", "NTBS", "NTMBS".
+// macro: "implementation-defined", "NTBS", "NTMBS", "C++"; of the two that
+// print their argument, what stands before it.
 std::string_view phrase_words(Phrase);
+// The draft's macro for a phrase, without its backslash: "impldef", "xrefc".
+std::string_view      phrase_macro(Phrase);
+std::optional<Phrase> phrase_from_macro(std::string_view);
+// Whether the phrase prints its argument, which is then wording.
+bool phrase_prints_argument(Phrase);
+// A phrase as words, its argument with them where it is printed:
+// "See also: ISO C, 7.24.6", "[blas1]".
+std::string phrase_text(const PhraseInline&);
 
 std::string_view         range_kind_name(RangeKind); // "half-open", "closed", "open-closed", "open", "counted"
 std::optional<RangeKind> range_kind_from_name(std::string_view);

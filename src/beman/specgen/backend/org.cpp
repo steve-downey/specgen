@@ -393,7 +393,7 @@ struct PieceRenderer {
         return "@@latex:" + backend::draft_term(v) + "@@@@html:<i>" + html + "</i>@@";
     }
     std::string operator()(const ir::PhraseInline& v) const {
-        return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + std::string(ir::phrase_words(v.phrase)) + "@@";
+        return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + ir::phrase_text(v) + "@@";
     }
 
     // A header is its name in the code font, and the reference the draft

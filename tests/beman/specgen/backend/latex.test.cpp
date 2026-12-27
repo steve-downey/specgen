@@ -68,9 +68,14 @@ TEST_CASE("latex - a term and a fixed phrase are the draft's macros") {
                                          TermInline{{TextInline{"valid "}, CodeInline{{"T", {}}}}},
                                          TextInline{" in the "},
                                          TermInline{{TextInline{"Effects"}}, TermRole::ElementName},
-                                         TextInline{"."}}}};
+                                         TextInline{" of "},
+                                         PhraseInline{Phrase::Cpp},
+                                         PhraseInline{Phrase::Citation, "blas1"},
+                                         TextInline{". "},
+                                         PhraseInline{Phrase::IsoC, "7.24.6"}}}};
     CHECK(latex::render_to_string(item).contains(
-        "An \\impldef{what} \\ntbs{} is a \\term{valid \\tcode{T}} in the \\Fundescx{Effects}.\n"));
+        "An \\impldef{what} \\ntbs{} is a \\term{valid \\tcode{T}} in the \\Fundescx{Effects} of "
+        "\\Cpp{}\\supercite{blas1}. \\xrefc{7.24.6}\n"));
 }
 
 TEST_CASE("latex - table cells escape code and prose ampersands once") {

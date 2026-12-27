@@ -118,12 +118,26 @@ inline constexpr auto kTermMacros =
 inline constexpr auto kPhraseNames =
     foundation::table<Phrase>(foundation::is<Phrase::ImplementationDefined>("implementation-defined"sv),
                               foundation::is<Phrase::Ntbs>("ntbs"sv),
-                              foundation::is<Phrase::Ntmbs>("ntmbs"sv));
+                              foundation::is<Phrase::Ntmbs>("ntmbs"sv),
+                              foundation::is<Phrase::Cpp>("cpp"sv),
+                              foundation::is<Phrase::IsoC>("iso-c"sv),
+                              foundation::is<Phrase::Citation>("citation"sv));
 
 inline constexpr auto kPhraseWords =
     foundation::table<Phrase>(foundation::is<Phrase::ImplementationDefined>("implementation-defined"sv),
                               foundation::is<Phrase::Ntbs>("NTBS"sv),
-                              foundation::is<Phrase::Ntmbs>("NTMBS"sv));
+                              foundation::is<Phrase::Ntmbs>("NTMBS"sv),
+                              foundation::is<Phrase::Cpp>("C++"sv),
+                              foundation::is<Phrase::IsoC>("See also: ISO C, "sv),
+                              foundation::is<Phrase::Citation>("["sv));
+
+inline constexpr auto kPhraseMacros =
+    foundation::table<Phrase>(foundation::is<Phrase::ImplementationDefined>("impldef"sv),
+                              foundation::is<Phrase::Ntbs>("ntbs"sv),
+                              foundation::is<Phrase::Ntmbs>("ntmbs"sv),
+                              foundation::is<Phrase::Cpp>("Cpp"sv),
+                              foundation::is<Phrase::IsoC>("xrefc"sv),
+                              foundation::is<Phrase::Citation>("supercite"sv));
 
 inline constexpr auto kRangeKindNames =
     foundation::table<RangeKind>(foundation::is<RangeKind::HalfOpen>("half-open"sv),
@@ -238,6 +252,14 @@ std::optional<AdjectiveParts> adjective_parts(const TermInline& term) {
 std::string_view      phrase_name(Phrase p) { return kPhraseNames[p]; }
 std::optional<Phrase> phrase_from_name(std::string_view s) { return enumerator_named(kPhraseNames, s); }
 std::string_view      phrase_words(Phrase p) { return kPhraseWords[p]; }
+std::string_view      phrase_macro(Phrase p) { return kPhraseMacros[p]; }
+std::optional<Phrase> phrase_from_macro(std::string_view s) { return enumerator_named(kPhraseMacros, s); }
+bool                  phrase_prints_argument(Phrase p) { return p == Phrase::IsoC || p == Phrase::Citation; }
+std::string           phrase_text(const PhraseInline& v) {
+    if (!phrase_prints_argument(v.phrase))
+        return std::string(phrase_words(v.phrase));
+    return std::format("{}{}{}", phrase_words(v.phrase), v.index, v.phrase == Phrase::Citation ? "]" : "");
+}
 
 std::string_view         range_kind_name(RangeKind k) { return kRangeKindNames[k]; }
 std::optional<RangeKind> range_kind_from_name(std::string_view s) { return enumerator_named(kRangeKindNames, s); }
@@ -739,9 +761,11 @@ struct TypesettingRemover {
         });
         return v;
     }
-    // An index entry is not wording (`is_wording`).
+    // An index entry is not wording (`is_wording`); an argument the phrase
+    // prints is.
     PlainInline operator()(PhraseInline v) const {
-        v.index.clear();
+        if (!phrase_prints_argument(v.phrase))
+            v.index.clear();
         v.bare = false;
         return v;
     }
@@ -834,7 +858,7 @@ struct LeafText {
     std::string operator()(const OldConceptRef& v) const { return v.name; }
     std::string operator()(const TableRef& v) const { return v.stable_name; }
     std::string operator()(const RawInline& v) const { return v.latex; }
-    std::string operator()(const PhraseInline& v) const { return std::string(phrase_words(v.phrase)); }
+    std::string operator()(const PhraseInline& v) const { return phrase_text(v); }
     std::string operator()(const MathInline& v) const { return v.tex; }
 };
 

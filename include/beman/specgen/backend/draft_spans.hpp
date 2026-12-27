@@ -513,7 +513,10 @@ inline std::string draft_phrase(const ir::PhraseInline& v) {
         v.phrase,
         foundation::when<ir::Phrase::ImplementationDefined>([&] { return "\\impldef{" + v.index + '}'; }),
         foundation::when<ir::Phrase::Ntbs>([&] { return std::string{v.bare ? "\\ntbs" : "\\ntbs{}"}; }),
-        foundation::when<ir::Phrase::Ntmbs>([&] { return std::string{v.bare ? "\\ntmbs" : "\\ntmbs{}"}; }));
+        foundation::when<ir::Phrase::Ntmbs>([&] { return std::string{v.bare ? "\\ntmbs" : "\\ntmbs{}"}; }),
+        foundation::when<ir::Phrase::Cpp>([&] { return std::string{v.bare ? "\\Cpp" : "\\Cpp{}"}; }),
+        foundation::when<ir::Phrase::IsoC>([&] { return "\\xrefc{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::Citation>([&] { return "\\supercite{" + v.index + '}'; }));
 }
 
 } // namespace beman::specgen::backend

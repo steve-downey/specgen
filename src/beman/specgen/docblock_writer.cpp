@@ -38,11 +38,6 @@ constexpr std::size_t kWidth = 96;
 // `\codeblock` under one, are read as its by being indented past it.
 constexpr std::size_t kStep = 2;
 
-inline constexpr auto kPhraseMacros =
-    foundation::table<ir::Phrase>(foundation::is<ir::Phrase::ImplementationDefined>("impldef"sv),
-                                  foundation::is<ir::Phrase::Ntbs>("ntbs"sv),
-                                  foundation::is<ir::Phrase::Ntmbs>("ntmbs"sv));
-
 constexpr std::string_view kExpositionName = "exposition-only name in inline code";
 
 // Where the markup goes, and what could not be said in it.
@@ -145,7 +140,7 @@ struct InlineWriter {
         return backend::draft_term_with(v, [this](const ir::TermPiece& piece) { return std::visit(*this, piece); });
     }
     std::string operator()(const ir::PhraseInline& v) const {
-        return std::format("\\{}{{{}}}", kPhraseMacros[v.phrase], v.index);
+        return std::format("\\{}{{{}}}", ir::phrase_macro(v.phrase), v.index);
     }
     std::string operator()(const ir::MathInline& v) const { return backend::draft_math(v); }
     // The draft's macro, which a docblock reads; which index entry it makes
