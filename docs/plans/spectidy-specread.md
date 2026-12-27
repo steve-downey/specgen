@@ -217,6 +217,7 @@ Since the census, by what was closed:
 | mathematics in an escape, `@$i$@` | 6,014 | 86.0% | 762 |
 | `\exposconcept` in code, an `ExposConcept` span kind | 6,061 | 86.7% | 707 |
 | `\Cpp{}`, `\xrefc` and `\supercite`, three more of `PhraseInline` | 6,136 | 87.8% | 605 |
+| `\ctype`, `\required`, `\default`, `\returntype`, `\implimits`, `\templalias`, element kinds | 6,186 | 88.5% | 552 |
 
 With the escapes, the exposition-only names are the markup's to carry and no longer the front end's: 5,818 of
 the 5,821 have none left to it, where 3,759 of 4,880 had. Of the 6,227 descriptions the importer keeps no raw
