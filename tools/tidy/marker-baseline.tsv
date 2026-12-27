@@ -8,7 +8,6 @@ include/beman/specgen/backend/code_spans.hpp	cursor scan	3
 include/beman/specgen/backend/draft_spans.hpp	cursor scan	3
 include/beman/specgen/backend/section_title.hpp	cursor scan	3
 include/beman/specgen/backend/tied_text.hpp	cursor scan	1
-include/beman/specgen/diff/sequence.hpp	awaiting rewrite	1
 include/beman/specgen/frontend/document_files.hpp	cursor scan	3
 include/beman/specgen/json/reader.hpp	cursor scan	6
 include/beman/specgen/json/writer.hpp	cursor scan	1
@@ -21,9 +20,7 @@ src/beman/specgen/diff.cpp	awaiting rewrite	6
 src/beman/specgen/docblock.cpp	cursor scan	7
 src/beman/specgen/document_build.cpp	cursor scan	2
 src/beman/specgen/draft_import.cpp	cursor scan	47
-src/beman/specgen/draft_import.cpp	awaiting rewrite	2
 src/beman/specgen/frontend/attach.cpp	cursor scan	5
-src/beman/specgen/frontend/attach.cpp	awaiting rewrite	1
 src/beman/specgen/frontend/build_document.cpp	cursor scan	4
 src/beman/specgen/frontend/classify.cpp	cursor scan	1
 src/beman/specgen/frontend/constraints.cpp	cursor scan	1
@@ -33,12 +30,10 @@ src/beman/specgen/frontend/docblock_lookup.cpp	cursor scan	1
 src/beman/specgen/frontend/document_files.cpp	cursor scan	1
 src/beman/specgen/frontend/draft_format.cpp	cursor scan	1
 src/beman/specgen/frontend/expos_spellings.cpp	cursor scan	4
-src/beman/specgen/frontend/file_views.cpp	awaiting rewrite	1
 src/beman/specgen/frontend/header_synopsis.cpp	cursor scan	3
 src/beman/specgen/frontend/macro_spellings.cpp	cursor scan	5
 src/beman/specgen/frontend/mandates.cpp	cursor scan	2
 src/beman/specgen/frontend/record_members.cpp	cursor scan	2
-src/beman/specgen/frontend/record_members.cpp	awaiting rewrite	1
 src/beman/specgen/frontend/synopsis_extraction.cpp	cursor scan	8
 src/beman/specgen/inherit.cpp	awaiting rewrite	4
 src/beman/specgen/lower.cpp	cursor scan	1
@@ -47,9 +42,7 @@ src/beman/specgen/section_markers.cpp	cursor scan	1
 src/beman/specgen/span_sentinels.cpp	cursor scan	1
 src/beman/specgen/split_inline/rewrite.cpp	cursor scan	8
 src/beman/specgen/synopsis_check.cpp	cursor scan	26
-src/beman/specgen/synopsis_check.cpp	awaiting rewrite	1
 src/beman/specgen/validate/validate.cpp	cursor scan	8
 src/beman/specgen/validate/validate.cpp	awaiting rewrite	1
 tools/specgen/main.cpp	cursor scan	4
-tools/specgen/main.cpp	awaiting rewrite	1
 tools/split_inline/main.cpp	cursor scan	1
