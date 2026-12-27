@@ -511,6 +511,34 @@ class is called with the library's.
 specgen header new: `unexpected` is declared by <expected>, which this header writes `expected` of, and is not written here, so it is left without `std::`; the header does not parse until it is declared
 ```
 
+Each `--section` is a header of its own. With more than one, `-o` names a
+directory, made if it is not there, and each header is written in it under
+its class's name: the class the section's stable name ends in
+(`unexpected.hpp` for [expected.unexpected], `expected.hpp` for [expected]),
+or else the first class it holds.
+
+```sh
+specgen header new --draft ~/draft/source --section expected.unexpected \
+    --section expected --namespace beman::expected -o include/beman/expected
+```
+
+A header holds the classes of its subclause that no narrower `--section`
+names, so `expected.hpp` above has `bad_expected_access` and both `expected`
+and not `unexpected`; and a specialization is in the header of its class
+template, whichever section names it. A header that names a class of another
+includes it, `#include "unexpected.hpp"`, in the order the sections are given.
+Two headers cannot include each other: where the second names a class of the
+first, which includes it, the class is declared there and the pair reported.
+
+```text
+specgen header new: b.hpp names `a`, and a.hpp includes b.hpp, so b.hpp declares `a` and does not include a.hpp
+```
+
+Each header is checked as it stands in the directory, with what it includes.
+A class named only in a plain comment is not a use. Under `-o -`, and with one
+section, all the classes are one header, as before; `-o` naming a file that is
+there, when the sections make several headers, is a usage error.
+
 What the draft does not write in C++ is not written as C++. A member with
 `see below` or a placeholder in it goes after the class as a detached
 `//! \asdraft` / `//! \verbatim-itemdecl` item when the draft describes it, and

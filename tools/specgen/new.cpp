@@ -44,6 +44,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -96,7 +97,9 @@ constexpr foundation::option<Arguments> kOptions[]{
     {"-o",
      "",
      "<file>",
-     "write the header to <file>; `-` is standard output",
+     "write the header to <file>; `-` is standard output.\n"
+     "With several --section, a directory: a header for\n"
+     "each is written in it, named for its class",
      [](Arguments& a, std::string_view value) -> Set {
          a.output = value;
          return {};
@@ -144,6 +147,14 @@ std::string usage_text() {
                        "the standard header of a class written here is the author's to declare:\n"
                        "it is left without `std::`, and reported. The library's tags (`nullopt`)\n"
                        "stay the library's.\n"
+                       "\n"
+                       "Each --section is a header of its own, named for its class: `unexpected.hpp`\n"
+                       "for [expected.unexpected]. A header holds the classes of its subclause that\n"
+                       "no narrower --section names, and a specialization goes with its class\n"
+                       "template. With more than one header, -o names the directory they are\n"
+                       "written in. A header includes the header of a class it names; where that\n"
+                       "would have two include each other, the class is declared and the pair\n"
+                       "reported. Under `-o -` all the classes are one header.\n"
                        "\n"
                        "Nothing is written unless the result parses.\n"
                        "\n"
@@ -236,36 +247,32 @@ std::string with_includes(std::string_view text, const std::vector<std::string>&
 
 } // namespace
 
-int new_command(const std::vector<std::string>& argv) {
-    const std::expected<Arguments, int> parsed = parse_arguments(argv);
-    if (!parsed)
-        return parsed.error();
-    const Arguments& args = *parsed;
+// A header of the command's: its text, and whether it leaves a name of the
+// library's bare, so that it does not parse until the author declares it.
+struct Skeleton {
+    std::string text;
+    bool        bare = false;
+};
 
-    const draft_import::TreeResult draft = draft_import::import_from_directory(args.draft, args.sections);
-    if (std::ranges::any_of(draft.diagnostics, [](const draft_import::Diagnostic& diagnostic) {
-            return diagnostic.severity == Severity::Error;
-        })) {
-        std::println(stderr, "{}: cannot read the draft at '{}'", kProgram, args.draft);
-        return 1;
-    }
-    std::size_t found = draft.missing.size();
-    std::ranges::for_each(draft.missing, [&](const std::string& name) {
-        std::println(stderr, "{}: '{}' is not in the draft at {}", kProgram, name, args.draft);
-    });
-
-    const frontend::ParseOptions options{.extra_args             = args.clang_args,
-                                         .compile_commands_dir   = args.compile_commands_dir,
-                                         .probe_compile_commands = !args.no_compile_commands};
-    const bool                   to_stdout = args.output == "-";
-    const std::string            path      = to_stdout ? std::string("specgen-header-new.hpp") : args.output;
-    const std::string            guard     = to_stdout ? std::string() : guard_of(args.name_space, path);
+// The header of the classes of `drafts`, as it is written at `path` with
+// the include guard `guard` (none when empty). `foreign` is declarations of
+// classes that other headers of the command's define, each ended by a
+// newline: they are written in a namespace block of their own, above the
+// one the classes are in, for `new_command` to make includes of. Nothing
+// when the header cannot be written, which is reported; `found` counts the
+// reports.
+std::optional<Skeleton> skeleton(const Arguments&                         args,
+                                 const frontend::ParseOptions&            options,
+                                 std::vector<split_inline::DraftSynopsis> drafts,
+                                 const std::string&                       path,
+                                 const std::string&                       guard,
+                                 const std::string&                       foreign,
+                                 std::size_t&                             found) {
 
     // The header as it is first parsed: each class with no member function
     // yet, every standard header that declares a name the synopses spell,
     // and `std` open in the namespace, so that what the draft names bare
     // resolves. The headers and the open `std` go at the end.
-    std::vector<split_inline::DraftSynopsis> drafts = draft_synopses(draft.document);
     struct Start {
         std::string              text;
         std::vector<std::string> reports;
@@ -344,6 +351,8 @@ int new_command(const std::vector<std::string>& argv) {
             trial.emplace_back("<utility>");
         std::ranges::for_each(trial,
                               [&](const std::string& header) { out.text += std::format("#include {}\n", header); });
+        if (!foreign.empty())
+            out.text += std::format("\nnamespace {0} {{\n{1}}} // namespace {0}\n", args.name_space, foreign);
         out.text += std::format(
             "\nnamespace {} {{{}\n\n{}}} // namespace {}\n", args.name_space, kUsing, shells, args.name_space);
         if (!guard.empty())
@@ -401,7 +410,7 @@ int new_command(const std::vector<std::string>& argv) {
             split_inline::parse_rewritten(kProgram, path, options, tried);
             std::println(
                 stderr, "{}: the classes as the draft writes them do not parse, so nothing was written", kProgram);
-            return 1;
+            return std::nullopt;
         }
         begun = start();
     }
@@ -411,7 +420,7 @@ int new_command(const std::vector<std::string>& argv) {
     });
     if (begun.text.empty() || empty.ast == nullptr) {
         std::println(stderr, "{}: the subclauses have no class to write, so nothing was written", kProgram);
-        return 1;
+        return std::nullopt;
     }
     const std::string&               text   = begun.text;
     const std::optional<std::string> filled = scaffold(kProgram,
@@ -423,13 +432,13 @@ int new_command(const std::vector<std::string>& argv) {
                                                        {.insert = true, .fill_empty = true, .located = false},
                                                        found);
     if (!filled)
-        return 1;
+        return std::nullopt;
 
     // Last, `std::` on what resolved into `std` only because it was open.
     const frontend::ParsedHeader whole = split_inline::parse_rewritten(kProgram, path, options, *filled);
     if (whole.ast == nullptr || whole.had_error) {
         std::println(stderr, "{}: the header does not parse with `std` open, so nothing was written", kProgram);
-        return 1;
+        return std::nullopt;
     }
     // A class of the library's written here stands in place of its standard
     // header, and what else that header declares is the author's to declare:
@@ -476,16 +485,273 @@ int new_command(const std::vector<std::string>& argv) {
     const frontend::ParsedHeader check = split_inline::parse_rewritten(kProgram, path, options, closed(every));
     if (check.ast == nullptr || check.had_error) {
         std::println(stderr, "{}: the header does not parse once `std` is closed, so nothing was written", kProgram);
+        return std::nullopt;
+    }
+    return Skeleton{closed(names), !names.bare.empty()};
+}
+
+// A header of the command's among several: its file's name, and the classes
+// it holds.
+struct File {
+    std::string                              name;
+    std::vector<split_inline::DraftSynopsis> drafts;
+};
+
+// The headers of `sections`, whose classes are `classes`, one list for each:
+// a header for each section, holding its classes that no narrower section
+// has, a specialization going where its class template is. A header is
+// named for the class its section's stable name ends in, or its first.
+std::vector<File> files_of(const std::vector<std::string>&                              sections,
+                           const std::vector<std::vector<split_inline::DraftSynopsis>>& classes) {
+    // The narrowest first: a class is of the first section that has it.
+    std::vector<std::size_t> order =
+        std::views::iota(std::size_t{0}, sections.size()) | std::ranges::to<std::vector>();
+    std::ranges::stable_sort(order, {}, [&](std::size_t section) { return classes[section].size(); });
+    std::vector<File>                  files(sections.size());
+    std::vector<std::string>           claimed; // each synopsis a section before had
+    std::map<std::string, std::size_t> home;    // a class's name, and the header it is in
+    std::ranges::for_each(order, [&](std::size_t section) {
+        const auto key = [](const split_inline::DraftSynopsis& one) {
+            return std::format("{}\n{}", one.name, one.code.text);
+        };
+        std::ranges::for_each(classes[section], [&](const split_inline::DraftSynopsis& one) {
+            if (!std::ranges::contains(claimed, key(one)))
+                files[home.try_emplace(one.name, section).first->second].drafts.push_back(one);
+        });
+        std::ranges::transform(classes[section], std::back_inserter(claimed), key);
+    });
+    std::ranges::for_each(std::views::iota(std::size_t{0}, sections.size()), [&](std::size_t section) {
+        File& file = files[section];
+        if (file.drafts.empty())
+            return;
+        const std::string_view stable = sections[section];
+        const std::string_view last   = stable.substr(stable.rfind('.') + 1);
+        file.name = std::format("{}.hpp",
+                                std::ranges::contains(file.drafts, last, &split_inline::DraftSynopsis::name)
+                                    ? last
+                                    : file.drafts.front().name);
+    });
+    std::erase_if(files, [](const File& file) { return file.drafts.empty(); });
+    return files;
+}
+
+// A class template or class of another header's as a declaration, ended by
+// a newline; nothing for a specialization, or a head that is not C++.
+std::string declaration_of(const split_inline::DraftSynopsis& synopsis) {
+    const split_inline::Shell shell = split_inline::class_shell(synopsis);
+    if (shell.text.empty() || !split_inline::class_arguments(shell.text, synopsis.name).empty())
+        return {};
+    const std::string_view head = std::string_view(shell.text).substr(0, shell.text.find(" {\n"));
+    return std::format("{};\n", head.substr(0, head.find(" : ")));
+}
+
+// Whether `text` names `name` in what it declares: on a line of code or of
+// a docblock, and not as part of a longer name. A plain comment, a
+// directive and a namespace's own lines name nothing.
+bool names_class(std::string_view text, std::string_view name) {
+    const auto in_name = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
+    return std::ranges::any_of(text | std::views::split('\n'), [&](auto&& part) {
+        std::string_view line(part.begin(), part.end());
+        line.remove_prefix(std::min(line.find_first_not_of(" \t"), line.size()));
+        if ((line.starts_with("//") && !line.starts_with("//!")) || line.starts_with('#') ||
+            line.starts_with("namespace ") || line.starts_with('}'))
+            return false;
+        return std::ranges::any_of(std::views::iota(std::size_t{0}, line.size()), [&](std::size_t at) {
+            const std::string_view rest = line.substr(at);
+            return rest.starts_with(name) && (at == 0 || !in_name(line[at - 1])) &&
+                   (rest.size() == name.size() || !in_name(rest[name.size()]));
+        });
+    });
+}
+
+// `text` without the first block of `name_space`, which holds the other
+// headers' declarations, and the blank line after it.
+std::string without_declarations(std::string_view text, std::string_view name_space) {
+    const std::string open  = std::format("namespace {} {{\n", name_space);
+    const std::string close = std::format("}} // namespace {}\n", name_space);
+    const std::size_t begin = text.find(open);
+    const std::size_t end   = begin == std::string_view::npos ? begin : text.find(close, begin);
+    if (end == std::string_view::npos)
+        return std::string(text);
+    const std::size_t after = end + close.size();
+    return std::format(
+        "{}{}", text.substr(0, begin), text.substr(after + (text.substr(after).starts_with('\n') ? 1 : 0)));
+}
+
+int new_command(const std::vector<std::string>& argv) {
+    const std::expected<Arguments, int> parsed = parse_arguments(argv);
+    if (!parsed)
+        return parsed.error();
+    const Arguments& args = *parsed;
+
+    const draft_import::TreeResult draft = draft_import::import_from_directory(args.draft, args.sections);
+    if (std::ranges::any_of(draft.diagnostics, [](const draft_import::Diagnostic& diagnostic) {
+            return diagnostic.severity == Severity::Error;
+        })) {
+        std::println(stderr, "{}: cannot read the draft at '{}'", kProgram, args.draft);
         return 1;
     }
-    const std::string result = closed(names);
-    if (to_stdout) {
-        std::print(stdout, "{}", result);
-    } else if (std::ofstream out(args.output, std::ios::binary | std::ios::trunc);
-               !(out.write(result.data(), static_cast<std::streamsize>(result.size())))) {
-        std::println(stderr, "{}: cannot write '{}'", kProgram, args.output);
+    std::size_t found = draft.missing.size();
+    std::ranges::for_each(draft.missing, [&](const std::string& name) {
+        std::println(stderr, "{}: '{}' is not in the draft at {}", kProgram, name, args.draft);
+    });
+
+    const frontend::ParseOptions options{.extra_args             = args.clang_args,
+                                         .compile_commands_dir   = args.compile_commands_dir,
+                                         .probe_compile_commands = !args.no_compile_commands};
+    const bool                   to_stdout = args.output == "-";
+    // The classes of each section alone, which say what header each is of.
+    const std::vector<File> per_section =
+        to_stdout ? std::vector<File>{}
+                  : files_of(args.sections,
+                             args.sections | std::views::transform([&](const std::string& section) {
+                                 return draft_synopses(draft_import::import_from_directory(
+                                                           args.draft, std::span<const std::string>(&section, 1))
+                                                           .document);
+                             }) | std::ranges::to<std::vector>());
+    const std::string path = to_stdout ? std::string("specgen-header-new.hpp") : args.output;
+
+    if (to_stdout || (per_section.size() < 2 && !std::filesystem::is_directory(args.output))) {
+        const std::optional<Skeleton> one = skeleton(args,
+                                                     options,
+                                                     draft_synopses(draft.document),
+                                                     path,
+                                                     to_stdout ? std::string() : guard_of(args.name_space, path),
+                                                     std::string(),
+                                                     found);
+        if (!one)
+            return 1;
+        if (to_stdout) {
+            std::print(stdout, "{}", one->text);
+        } else if (std::ofstream out(args.output, std::ios::binary | std::ios::trunc);
+                   !(out.write(one->text.data(), static_cast<std::streamsize>(one->text.size())))) {
+            std::println(stderr, "{}: cannot write '{}'", kProgram, args.output);
+            return 1;
+        }
+        return found == 0 ? 0 : 1;
+    }
+
+    // A header for each section, in the directory `-o` names.
+    if (std::filesystem::exists(args.output) && !std::filesystem::is_directory(args.output)) {
+        std::println(stderr,
+                     "{}: -o names the file '{}', and the sections given make {} headers: name a directory",
+                     kProgram,
+                     args.output,
+                     per_section.size());
+        return 2;
+    }
+    // The directory first: a header is parsed where it is to be written.
+    std::error_code failed;
+    std::filesystem::create_directories(args.output, failed);
+    if (failed) {
+        std::println(stderr, "{}: cannot make the directory '{}'", kProgram, args.output);
         return 1;
     }
+    const auto at = [&](const File& file) { return (std::filesystem::path(args.output) / file.name).string(); };
+    // Each is first written with every other header's classes declared
+    // above it, so that it parses alone.
+    struct Other {
+        std::string name;
+        std::size_t file = 0;
+        std::string declared;
+    };
+    std::vector<Other> others;
+    std::ranges::for_each(std::views::iota(std::size_t{0}, per_section.size()), [&](std::size_t file) {
+        std::ranges::for_each(per_section[file].drafts, [&](const split_inline::DraftSynopsis& synopsis) {
+            if (std::string declared = declaration_of(synopsis); !declared.empty())
+                others.push_back({synopsis.name, file, std::move(declared)});
+        });
+    });
+    std::vector<Skeleton> written;
+    const bool all = std::ranges::all_of(std::views::iota(std::size_t{0}, per_section.size()), [&](std::size_t file) {
+        std::string foreign;
+        std::ranges::for_each(others, [&](const Other& other) {
+            if (other.file != file)
+                foreign += other.declared;
+        });
+        const std::string       path_of = at(per_section[file]);
+        std::optional<Skeleton> one     = skeleton(
+            args, options, per_section[file].drafts, path_of, guard_of(args.name_space, path_of), foreign, found);
+        if (!one)
+            return false;
+        if (!foreign.empty())
+            one->text = without_declarations(one->text, args.name_space);
+        written.push_back(std::move(*one));
+        return true;
+    });
+    if (!all)
+        return 1;
+
+    // A header includes the header of a class it names, the headers taken
+    // in order, unless that one already reaches this one by its includes:
+    // then the class stays declared, and the two are reported.
+    std::vector<std::vector<std::size_t>> includes(written.size());
+    const auto reaches = [&](this const auto& self, std::size_t from, std::size_t to) -> bool {
+        return from == to || std::ranges::any_of(includes[from], [&](std::size_t next) { return self(next, to); });
+    };
+    std::ranges::for_each(std::views::iota(std::size_t{0}, written.size()), [&](std::size_t file) {
+        std::string declared;
+        std::ranges::for_each(others, [&](const Other& other) {
+            if (other.file == file || !names_class(written[file].text, other.name))
+                return;
+            if (!reaches(other.file, file)) {
+                if (!std::ranges::contains(includes[file], other.file))
+                    includes[file].push_back(other.file);
+                return;
+            }
+            declared += other.declared;
+            std::println(stderr,
+                         "{0}: {1} names `{2}`, and {3} includes {1}, so {1} declares `{2}` and does not include "
+                         "{3}",
+                         kProgram,
+                         per_section[file].name,
+                         other.name,
+                         per_section[other.file].name);
+            ++found;
+        });
+        std::string&      text  = written[file].text;
+        const std::string open  = std::format("namespace {} {{\n", args.name_space);
+        const std::size_t space = text.find(open);
+        if (!declared.empty() && space != std::string::npos) {
+            const std::string block = std::format("{}{}}} // namespace {}\n\n", open, declared, args.name_space);
+            text.insert(space, block);
+            text = split_inline::format_inserted(
+                at(per_section[file]),
+                text,
+                {split_inline::Span{static_cast<unsigned>(space), static_cast<unsigned>(space + block.size())}});
+        }
+        std::string lines;
+        std::ranges::for_each(includes[file], [&](std::size_t other) {
+            lines += std::format("#include \"{}\"\n", per_section[other].name);
+        });
+        if (const std::size_t first = std::min(text.find("#include <"), text.find(open));
+            !lines.empty() && first != std::string::npos)
+            text.insert(first, lines + "\n");
+    });
+
+    const bool stored = std::ranges::all_of(std::views::iota(std::size_t{0}, written.size()), [&](std::size_t file) {
+        const std::string  path_of = at(per_section[file]);
+        const std::string& text    = written[file].text;
+        std::ofstream      out(path_of, std::ios::binary | std::ios::trunc);
+        if (out.write(text.data(), static_cast<std::streamsize>(text.size())))
+            return true;
+        std::println(stderr, "{}: cannot write '{}'", kProgram, path_of);
+        return false;
+    });
+    if (!stored)
+        return 1;
+    // Each as it stands in the directory, with what it includes: one that
+    // leaves a name bare does not parse, and has said so.
+    std::ranges::for_each(std::views::iota(std::size_t{0}, written.size()), [&](std::size_t file) {
+        if (written[file].bare)
+            return;
+        const frontend::ParsedHeader check =
+            split_inline::parse_rewritten(kProgram, at(per_section[file]), options, written[file].text);
+        if (check.ast == nullptr || check.had_error) {
+            std::println(stderr, "{}: {} does not parse as it is written", kProgram, per_section[file].name);
+            ++found;
+        }
+    });
     return found == 0 ? 0 : 1;
 }
 

@@ -6,15 +6,23 @@
 # namespace, the header written and the report.
 
 # header_new_add_case(<case> SECTIONS <stable-name>... SLICES <file>...
-#                     NAMESPACE <name> [STATUS <n>])
+#                     NAMESPACE <name> [STATUS <n>] [FILES <file>...])
 #
 # Registers `header_new.<case>`: the classes of SECTIONS of the draft pieces
 # SLICES written in NAMESPACE; what the command writes under `-o -` compared
 # with `cases/<case>/expected.out`, and its standard error with
 # `cases/<case>/expected.stderr`. STATUS is the exit status required, 1 by
-# default: the draft seldom writes all of a class in C++.
+# default: the draft seldom writes all of a class in C++. With FILES, the
+# command writes a header for each section into a directory, and each
+# `<file>` there is compared with `cases/<case>/expected.<file>.out`.
 function(header_new_add_case case)
-    cmake_parse_arguments(ARG "" "STATUS;NAMESPACE" "SECTIONS;SLICES" ${ARGN})
+    cmake_parse_arguments(
+        ARG
+        ""
+        "STATUS;NAMESPACE"
+        "SECTIONS;SLICES;FILES"
+        ${ARGN}
+    )
     if(NOT DEFINED ARG_STATUS)
         set(ARG_STATUS 1)
     endif()
@@ -27,7 +35,8 @@ function(header_new_add_case case)
             "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/${case}"
             "-DSECTIONS=${ARG_SECTIONS}" "-DSLICES=${ARG_SLICES}"
             "-DEXPECTED_STATUS=${ARG_STATUS}"
-            "-DSTDLIB_ARG=${BEMAN_SPECGEN_TEST_STDLIB_ARG}" -P
+            "-DSTDLIB_ARG=${BEMAN_SPECGEN_TEST_STDLIB_ARG}"
+            "-DFILES=${ARG_FILES}" -P
             "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
     )
 endfunction()
@@ -68,4 +77,25 @@ header_new_add_case(
     SECTIONS func.wrap.ref
     SLICES "${slices}/func.wrap.ref.slice"
     NAMESPACE beman::function_ref
+)
+
+# A header for each section, in a directory: the two specializations of one
+# name in the one header, though each has a section of its own.
+header_new_add_case(
+    two_headers
+    SECTIONS expected.unexpected expected.bad expected.bad.void
+    SLICES "${slices}/expected.unexpected.slice" "${slices}/expected.bad.slice"
+    NAMESPACE beman::expected
+    FILES unexpected.hpp bad_expected_access.hpp
+)
+
+# Two classes that name each other, made up for the case: the first header
+# includes the second, and the second declares the first's class, with a
+# report, since two headers cannot include each other.
+header_new_add_case(
+    each_other
+    SECTIONS cyc.a cyc.b
+    SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/each_other/cyc.slice"
+    NAMESPACE beman::cyc
+    FILES a.hpp b.hpp
 )

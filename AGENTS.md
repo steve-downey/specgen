@@ -77,7 +77,8 @@ Gotchas that bite:
   writes the skeleton of a header from the draft's synopses: each class with
   the members the draft declares in C++, their stubs and sections as
   `conform --insert` writes them, and `std::` on the library's names by
-  Clang's lookup (plan `docs/plans/spectidy-specread.md`, part 5). Its cases
+  Clang's lookup (plan `docs/plans/spectidy-specread.md`, part 5); several
+  `--section` are a header each, in the directory `-o` names. Its cases
   are `tests/header_new/cases/`, `ctest -R header_new`, each `expected.out` the
   command's standard output under `-o -` from the case directory (not
   `.hpp`: the header has no prolog of this repository's).

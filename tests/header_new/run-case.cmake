@@ -6,6 +6,10 @@
 # output is compared with CASE_DIR/expected.out, its standard error with
 # CASE_DIR/expected.stderr and its exit status with EXPECTED_STATUS.
 #
+# With FILES, the headers the command writes for several sections: it runs
+# under `-o <directory>`, and each `<file>` of FILES there is compared with
+# CASE_DIR/expected.<file>.out; the directory holds nothing else.
+#
 # The slices are copied to SCRATCH under the names the importer looks for, and
 # the command runs from CASE_DIR, so that what it writes takes the style found
 # above the case, as tests/header_conform/run-case.cmake has it.
@@ -52,11 +56,15 @@ function(require_same what a b)
     endif()
 endfunction()
 
+set(output "-")
+if(FILES)
+    set(output "${SCRATCH}/out")
+endif()
 execute_process(
     COMMAND
         "${SPECGEN}" header new --draft "${SCRATCH}/draft" ${section_options}
-        --namespace "${NAMESPACE}" -o - --no-compile-commands -- -std=c++2c
-        ${STDLIB_ARG}
+        --namespace "${NAMESPACE}" -o "${output}" --no-compile-commands --
+        -std=c++2c ${STDLIB_ARG}
     WORKING_DIRECTORY "${CASE_DIR}"
     OUTPUT_FILE "${SCRATCH}/actual.hpp"
     ERROR_FILE "${SCRATCH}/actual.stderr"
@@ -70,4 +78,21 @@ if(NOT status EQUAL EXPECTED_STATUS)
     )
 endif()
 require_same("the report" "${CASE_DIR}/expected.stderr" "${SCRATCH}/actual.stderr")
-require_same("the header" "${CASE_DIR}/expected.out" "${SCRATCH}/actual.hpp")
+if(NOT FILES)
+    require_same("the header" "${CASE_DIR}/expected.out" "${SCRATCH}/actual.hpp")
+    return()
+endif()
+file(GLOB written RELATIVE "${SCRATCH}/out" "${SCRATCH}/out/*")
+list(SORT written)
+set(wanted ${FILES})
+list(SORT wanted)
+if(NOT written STREQUAL wanted)
+    message(FATAL_ERROR "the directory holds '${written}', not '${wanted}'")
+endif()
+foreach(file IN LISTS FILES)
+    require_same(
+        "${file}"
+        "${CASE_DIR}/expected.${file}.out"
+        "${SCRATCH}/out/${file}"
+    )
+endforeach()
