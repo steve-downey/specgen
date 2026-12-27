@@ -69,6 +69,14 @@ TEST_CASE("draft_format - item declarations use the approved template layout") {
           "template<class T>\n  class box;");
 }
 
+// A member template defined outside its class template has two heads, and
+// the declaration is indented under both.
+TEST_CASE("draft_format - an item declaration under two template heads is indented as one") {
+    CHECK(frontend::format_draft(
+              "template<class T> template<class U> void box<T>::put(U);", 0, frontend::DraftContext::ItemDecl) ==
+          "template<class T>\ntemplate<class U>\n  void box<T>::put(U);");
+}
+
 // The two-column indent under a template head is part of the width: the
 // declaration below is 101 columns on one line, 103 indented, and breaks so that
 // the indented line ends inside the limit (issue #446).
