@@ -16,7 +16,7 @@ src/beman/specgen/backend/draft_edit.cpp	cursor scan	15
 src/beman/specgen/backend/draft_edit.cpp	awaiting rewrite	3
 src/beman/specgen/backend/mpark.cpp	cursor scan	2
 src/beman/specgen/diff.cpp	cursor scan	12
-src/beman/specgen/diff.cpp	awaiting rewrite	6
+src/beman/specgen/diff.cpp	awaiting rewrite	4
 src/beman/specgen/docblock.cpp	cursor scan	7
 src/beman/specgen/document_build.cpp	cursor scan	2
 src/beman/specgen/draft_import.cpp	cursor scan	47
@@ -43,6 +43,5 @@ src/beman/specgen/span_sentinels.cpp	cursor scan	1
 src/beman/specgen/split_inline/rewrite.cpp	cursor scan	8
 src/beman/specgen/synopsis_check.cpp	cursor scan	26
 src/beman/specgen/validate/validate.cpp	cursor scan	8
-src/beman/specgen/validate/validate.cpp	awaiting rewrite	1
 tools/specgen/main.cpp	cursor scan	4
 tools/split_inline/main.cpp	cursor scan	1

@@ -638,26 +638,30 @@ ir::CodeText diff_code(const ir::CodeText& a, const ir::CodeText& b, const Optio
                 return;
             }
         }
+        // Each deleted line against the inserted line in its place: one line
+        // changed when the two read alike, and otherwise a line removed, whose
+        // replacement is added after the run. What is left over on either side
+        // is removed or added.
+        const auto removed = [&](std::size_t d) {
+            line_break();
+            out.append_line(la[d], ir::Change::Removed);
+        };
         std::vector<std::size_t> added_tail;
-        // substrate generic algorithm: awaiting rewrite: a walk over two index lists in step,
-        // whose outcome for a pair decides where the second index goes.
-        for (std::size_t k = 0; k < std::max(deleted.size(), inserted.size()); ++k) {
-            const bool has_d = k < deleted.size();
-            const bool has_i = k < inserted.size();
-            if (has_d && has_i &&
-                similarity(code_keys(code_tokens(la[deleted[k]])), code_keys(code_tokens(lb[inserted[k]]))) >=
-                    options.pairing_threshold) {
-                line_break();
-                append_merged_line(out, la[deleted[k]], lb[inserted[k]], options);
-                continue;
+        // substrate generic algorithm: effect walk: writes each pair in step, as one line or as a removal.
+        std::ranges::for_each(std::views::zip(deleted, inserted), [&](const auto& pair) {
+            const auto [d, i] = pair;
+            if (similarity(code_keys(code_tokens(la[d])), code_keys(code_tokens(lb[i]))) < options.pairing_threshold) {
+                removed(d);
+                added_tail.push_back(i);
+                return;
             }
-            if (has_d) {
-                line_break();
-                out.append_line(la[deleted[k]], ir::Change::Removed);
-            }
-            if (has_i)
-                added_tail.push_back(inserted[k]);
-        }
+            line_break();
+            append_merged_line(out, la[d], lb[i], options);
+        });
+        const std::size_t in_step = std::min(deleted.size(), inserted.size());
+        // substrate generic algorithm: effect walk: writes each deleted line past the pairs as removed.
+        std::ranges::for_each(deleted | std::views::drop(in_step), removed);
+        added_tail.append_range(inserted | std::views::drop(in_step));
         // substrate generic algorithm: effect walk: writes each added line to the code being built.
         std::ranges::for_each(added_tail, [&](std::size_t j) {
             line_break();
@@ -1286,15 +1290,16 @@ void read_escapes(ir::DescriptionBody& body) {
     // `Equivalent to:` and its code, typed as prose and a code block, is the
     // block the importer reads the draft's as, and the one `\effects-equiv`
     // extracts.
-    // substrate generic algorithm: awaiting rewrite: a pairwise rewrite that replaces two blocks with one.
-    for (std::size_t i = 0; i + 1 < body.size(); ++i) {
-        const auto* lead = std::get_if<ir::BodyParagraph>(&body[i]);
-        auto*       code = std::get_if<ir::AuthoredCode>(&body[i + 1]);
-        if (lead != nullptr && code != nullptr && lead->text == ir::Paragraph{ir::TextInline{"Equivalent to:"}}) {
-            body[i] = ir::EquivalentTo{std::move(code->code), code->change};
-            body.erase(body.begin() + static_cast<std::ptrdiff_t>(i) + 1);
-        }
-    }
+    const auto equivalent_to = [](ir::DescriptionBody blocks, ir::BodyBlock& block) {
+        const auto* lead = blocks.empty() ? nullptr : std::get_if<ir::BodyParagraph>(&blocks.back());
+        auto*       code = std::get_if<ir::AuthoredCode>(&block);
+        if (lead != nullptr && code != nullptr && lead->text == ir::Paragraph{ir::TextInline{"Equivalent to:"}})
+            blocks.back() = ir::EquivalentTo{std::move(code->code), code->change};
+        else
+            blocks.push_back(std::move(block));
+        return blocks;
+    };
+    body = std::ranges::fold_left(body, ir::DescriptionBody{}, equivalent_to);
     // substrate generic algorithm: effect walk: a visit that rewrites each block's code in place.
     for (ir::BodyBlock& block : body) {
         if (auto* b = std::get_if<ir::EquivalentTo>(&block))
