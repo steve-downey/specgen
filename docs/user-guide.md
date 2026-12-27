@@ -1384,6 +1384,9 @@ backticks too, and each backend writes them in its own form:
 | `\defnx{words}{index}` | a term defined here and indexed under `index` |
 | `\defnadj{adjective}{noun}` | a term defined here, "adjective noun", indexed under its noun |
 | `\impldef{index}`, `\ntbs{}`, `\ntmbs{}` | "implementation-defined", "NTBS", "NTMBS" |
+| `\Cpp{}` | "C++" |
+| `\xrefc{7.24.6}` | a reference to ISO C, "See also: ISO C, 7.24.6" |
+| `\supercite{key}` | a citation of the bibliography's entry `key` |
 
 These are the macros `specgen import` reads from the draft's own text (see
 [Reading the working draft's LaTeX](#reading-the-working-drafts-latex) for how
@@ -2234,6 +2237,9 @@ prose:
 | `\Fundescx{X}` | an element named in running text | `*X*` | italic |
 | `\impldef{index}` | "implementation-defined", indexed | the words | the words |
 | `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
+| `\Cpp{}` | "C++" | `C++` | `C++` |
+| `\xrefc{7.24.6}` | "See also: ISO C, 7.24.6" | the words | the words |
+| `\supercite{key}` | the entry's number, raised | `[key]` | `[key]` |
 | `$N \log N$` | mathematics | pandoc mathematics, `$N \log N$` | `\(N \log N\)` for MathJax; as written in its LaTeX export |
 | `\bigoh{x}` | the order of `x` | `$\mathcal{O}(x)$` | `\(\mathcal{O}(x)\)`; the macro in its LaTeX export |
 | `\libheader{x}` | a library header | `` `<x>` `` | `~<x>~` |
