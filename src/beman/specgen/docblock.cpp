@@ -706,7 +706,7 @@ void TableReader::rule(ir::TableRule rule, int line) {
                              : repeats                                          ? &table_.continued
                                                                                 : nullptr;
     if (place == nullptr || *place != ir::TableRule::None ||
-        headings_ != ir::TableHeadings::Own && table_.rows.empty())
+        (headings_ != ir::TableHeadings::Own && table_.rows.empty()))
         error(line, std::format("\\{} has no row before it to end", ir::table_rule_name(rule)));
     else
         *place = rule;
