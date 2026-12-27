@@ -11,6 +11,7 @@
 #include <beman/specgen/parse/parser.hpp>
 
 #include <algorithm>
+#include <format>
 #include <concepts>
 #include <cstddef>
 #include <array>
