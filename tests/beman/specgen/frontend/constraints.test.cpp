@@ -198,7 +198,8 @@ TEST_CASE("build_document - spec_constraints.hpp derives Constraints from a trai
     const auto& derived_code = std::get<ir::CodeInline>(authored_constraints.conjuncts[0][0]).code;
     CHECK_FALSE(contains(derived_code.text, "detail::"));
     REQUIRE(derived_code.spans.size() == 1);
-    CHECK(derived_code.spans[0].kind == ir::SpanKind::ExposId);
+    // A use of an exposition-only concept is one, as the draft writes it.
+    CHECK(derived_code.spans[0].kind == ir::SpanKind::ExposConcept);
     CHECK(derived_code.spans[0].payload == "is-compatible");
 
     const auto& variable_code = std::get<ir::CodeInline>(authored_constraints.conjuncts[1][0]).code;
