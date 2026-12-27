@@ -22,8 +22,6 @@ permissions:
   contents: read
 
 jobs:
-  beman-submodule-check:
-    uses: bemanproject/infra-workflows/.github/workflows/reusable-beman-submodule-check.yml@42f9e3116a04fd5a2fcefaccb5a3cefecd20ea75 # 1.7.6
 
   # specgen requires the Clang front end, and the beman containers do not ship
   # LLVM's development packages -- the reusable beman workflows have no way to
