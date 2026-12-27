@@ -19,7 +19,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -178,11 +177,6 @@ int main(int argc, char** argv) {
                 clean_named += raw ? 0 : 1;
                 continue;
             }
-            if (raw && std::getenv("CENSUS_RAW") != nullptr)
-                // substrate generic algorithm: effect walk: each raw piece of one description, for a look.
-                for (const auto& finding : trip.written.findings)
-                    if (finding.construct == "raw LaTeX" && finding.detail.starts_with(std::getenv("CENSUS_RAW")))
-                        std::println(stderr, "[{}] {}", one.section, finding.detail);
             if (raw)
                 ++raw_sets[trip.written.findings |
                            std::views::filter([](const auto& finding) { return finding.construct == "raw LaTeX"; }) |

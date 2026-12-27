@@ -21,6 +21,8 @@ std::string bracket_escape(const Span& span, std::string_view spelling) {
     switch (span.kind) {
     case SpanKind::ExposId:
         return "[expos:" + span.payload + ']';
+    case SpanKind::ExposConcept:
+        return "[expos-concept:" + span.payload + ']';
     case SpanKind::SeeBelow:
         return "[seebelow]";
     case SpanKind::ImplDefined:

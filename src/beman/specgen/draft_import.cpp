@@ -915,7 +915,8 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             // A concept name the draft wrapped in \tcode (issue #407) is the
             // concept name, as it prints: the wrapper is typesetting, recorded so
             // the LaTeX backend writes it back.
-            if (arg->inner.starts_with("\\libconcept{") || arg->inner.starts_with("\\exposconcept")) {
+            if (arg->inner.starts_with("\\libconcept{") || arg->inner.starts_with("\\exposconcept{") ||
+                arg->inner.starts_with("\\exposconceptnc{")) {
                 ir::Paragraph wrapped = parse_prose(arg->inner);
                 if (wrapped.size() == 1 && std::holds_alternative<ir::ConceptRef>(wrapped.front())) {
                     std::get<ir::ConceptRef>(wrapped.front()).in_tcode = true;
