@@ -112,7 +112,8 @@ inline constexpr auto kTermRoleNames =
                                 foundation::is<TermRole::ElementName>("element-name"sv),
                                 foundation::is<TermRole::Grammar>("grammar"sv),
                                 foundation::is<TermRole::FormatGrammar>("format-grammar"sv),
-                                foundation::is<TermRole::AdjectiveDefinition>("adjective-definition"sv));
+                                foundation::is<TermRole::AdjectiveDefinition>("adjective-definition"sv),
+                                foundation::is<TermRole::Italic>("italic"sv));
 
 inline constexpr auto kTermMacros =
     foundation::table<TermRole>(foundation::is<TermRole::Term>("term"sv),
@@ -120,7 +121,8 @@ inline constexpr auto kTermMacros =
                                 foundation::is<TermRole::ElementName>("Fundescx"sv),
                                 foundation::is<TermRole::Grammar>("grammarterm"sv),
                                 foundation::is<TermRole::FormatGrammar>("fmtgrammarterm"sv),
-                                foundation::is<TermRole::AdjectiveDefinition>("defnadj"sv));
+                                foundation::is<TermRole::AdjectiveDefinition>("defnadj"sv),
+                                foundation::is<TermRole::Italic>("textit"sv));
 
 inline constexpr auto kPhraseNames =
     foundation::table<Phrase>(foundation::is<Phrase::ImplementationDefined>("implementation-defined"sv),

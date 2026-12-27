@@ -126,6 +126,8 @@ TEST_CASE("docblock_writer - the prose macros the grammar reads are written as i
         ir::PhraseInline{ir::Phrase::ImplementationDefined, "type of x"},
         text(", and a "),
         ir::TermInline{{ir::TextInline{"target object of "}, ir::CodeInline{{"f", {}}}}, ir::TermRole::Definition},
+        text(" with "),
+        ir::TermInline{{ir::TextInline{"p"}}, ir::TermRole::Italic},
         text(" of "),
         ir::PhraseInline{ir::Phrase::Cpp},
         ir::PhraseInline{ir::Phrase::Citation, "blas1"},
@@ -138,7 +140,7 @@ TEST_CASE("docblock_writer - the prose macros the grammar reads are written as i
     CHECK(one_line == "\\remarks See \\iref{optional.ctor} and \\ref{res.on.arguments}, \\tref{tab:x}, "
                       "\\libconcept{copyable}, \\exposconcept{boolean-testable}, \\oldconcept{Cpp17Destructible}, "
                       "\\cv{} \\placeholder{T}, \\cvqual{cv1}, an \\ntbs{}, \\impldef{type of x}, and a "
-                      "\\defn{target object of `f`} of \\Cpp{}\\supercite{blas1}. \\xrefc{7.24.6}");
+                      "\\defn{target object of `f`} with \\textit{p} of \\Cpp{}\\supercite{blas1}. \\xrefc{7.24.6}");
     CHECK(trip.written.findings.empty());
     CHECK(trip.diagnostics.empty());
     CHECK(trip.same);

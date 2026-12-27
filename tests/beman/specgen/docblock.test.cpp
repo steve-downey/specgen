@@ -628,6 +628,11 @@ TEST_CASE("docblock - a term and a fixed phrase are inline kinds, as the importe
     CHECK(std::get<InlinePhrase>(cited.at(5)).phrase == beman::specgen::ir::Phrase::IsoC);
     CHECK(std::get<InlinePhrase>(cited.at(5)).index == "7.24.6");
 
+    auto italic = parse_docblock("//! \\remarks The property \\textit{p}.\n");
+    CHECK(italic.ok());
+    CHECK(std::get<InlineTerm>(paragraph(italic.block.elements.front()).at(1)).role ==
+          beman::specgen::ir::TermRole::Italic);
+
     const auto argued = parse_docblock("//! \\remarks An \\ntbs{x}.\n");
     REQUIRE(argued.diags.size() == 1);
     CHECK(argued.diags.front().message == "\\ntbs takes no argument");

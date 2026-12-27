@@ -638,6 +638,22 @@ An \impldef{return value of \tcode{what}} \ntbs{}, a \term{valid value type for 
                             "\\term{a \\placeholder{p}}."));
 }
 
+TEST_CASE("draft_import - words the draft only sets in italics are a term of that role") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+Has the property \textit{p}, or \textit{algorithm\tcode{_copy}}.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    const auto& p    = std::get<ir::TermInline>(para.at(1));
+    CHECK(p.role == ir::TermRole::Italic);
+    CHECK(std::get<ir::TextInline>(p.content.front()).text == "p");
+    CHECK(std::get<ir::TermInline>(para.at(3)).content.size() == 2);
+    CHECK(backend::latex::render_to_string(r.document)
+              .contains("Has the property \\textit{p}, or \\textit{algorithm\\tcode{_copy}}."));
+}
+
 TEST_CASE("draft_import - the elements [structure.specifications] does not list are elements") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \begin{itemdecl}
