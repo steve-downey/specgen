@@ -451,6 +451,22 @@ not decided; the branch is prepared as if to land, and is not landed until the u
 commands. **Order:** the files, the section header once, `split_inline` removed, then the proposal for
 `main`.
 
+Rulings, 2026-12-27, seventh round.
+
+- **Tables:** one general table block in the IR: the environment name, the caption, the label and the column
+  spec, kept as written, a header row, and rows of cells. Every table environment reads into it, the clause
+  summary tables (`libsumtab`) included.
+- **Table rows in a docblock:** the existing `\column`, `\row` and `\cell` tags, extended to any number of
+  columns. `\table{environment}{caption}{label}` opens the table and `\endtable` closes it.
+- **Element order:** the order of [structure.specifications] is left as it is. The six other labels follow
+  *Recommended practice*, in the order *Type*, *Alias template*, *Implementation limits*, *Required behavior*,
+  *Return type*, *Default behavior*.
+- **A citation:** `\supercite{key}` prints as `[key]` in Markdown and in org's HTML, as built.
+- **A formula in a docblock:** `\formula{label}`, the TeX on the following lines, then `\endformula`, as
+  built.
+- **Working method:** the cycle of edit, test and confirm is dispatched to an agent on a smaller model.
+  Planning stays in the main session.
+
 ### 6. `specgen header expand`
 
 `specgen header expand <header> --draft <dir> <stable-or-name>...` replaces an `\asdraft` with the description

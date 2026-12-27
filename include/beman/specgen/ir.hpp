@@ -720,46 +720,46 @@ PlainInline without_typesetting(PlainInline piece);
 // Declaration order IS canonical [structure.specifications] order.
 // (Verify against the current working draft when bumping the target.)
 enum class ElementKind {
-    // The six [structure.specifications] does not list are where the draft
-    // most often writes them among the others.
-    Type,       // \\ctype: the type a trait or a typedef names
-    TemplAlias, // Alias template
+    // The six that [structure.specifications] does not list follow the ones
+    // it does, in that order.
     Constraints,
     Mandates,
     ConstantWhen, // Constant When
     Expects,      // Preconditions
     HardExpects,  // Hardened preconditions
     Effects,
-    ImplLimits, // Implementation limits
-    Required,   // Required behavior
-    Sync,       // Synchronization
-    Ensures,    // Postconditions
+    Sync,    // Synchronization
+    Ensures, // Postconditions
     Result,
-    ReturnType, // Return type
     Returns,
     Throws,
     Complexity,
-    Default, // Default behavior
     Remarks,
     Errors,      // Error conditions
     Recommended, // Recommended practice
+    Type,        // \\ctype: the type a trait or a typedef names
+    TemplAlias,  // Alias template
+    ImplLimits,  // Implementation limits
+    Required,    // Required behavior
+    ReturnType,  // Return type
+    Default,     // Default behavior
 };
 
 } // namespace beman::specgen::ir
 
 template <>
 inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::ElementKind> = std::array{
-    beman::specgen::ir::ElementKind::Type,         beman::specgen::ir::ElementKind::TemplAlias,
     beman::specgen::ir::ElementKind::Constraints,  beman::specgen::ir::ElementKind::Mandates,
     beman::specgen::ir::ElementKind::ConstantWhen, beman::specgen::ir::ElementKind::Expects,
     beman::specgen::ir::ElementKind::HardExpects,  beman::specgen::ir::ElementKind::Effects,
-    beman::specgen::ir::ElementKind::ImplLimits,   beman::specgen::ir::ElementKind::Required,
     beman::specgen::ir::ElementKind::Sync,         beman::specgen::ir::ElementKind::Ensures,
-    beman::specgen::ir::ElementKind::Result,       beman::specgen::ir::ElementKind::ReturnType,
-    beman::specgen::ir::ElementKind::Returns,      beman::specgen::ir::ElementKind::Throws,
-    beman::specgen::ir::ElementKind::Complexity,   beman::specgen::ir::ElementKind::Default,
+    beman::specgen::ir::ElementKind::Result,       beman::specgen::ir::ElementKind::Returns,
+    beman::specgen::ir::ElementKind::Throws,       beman::specgen::ir::ElementKind::Complexity,
     beman::specgen::ir::ElementKind::Remarks,      beman::specgen::ir::ElementKind::Errors,
-    beman::specgen::ir::ElementKind::Recommended,
+    beman::specgen::ir::ElementKind::Recommended,  beman::specgen::ir::ElementKind::Type,
+    beman::specgen::ir::ElementKind::TemplAlias,   beman::specgen::ir::ElementKind::ImplLimits,
+    beman::specgen::ir::ElementKind::Required,     beman::specgen::ir::ElementKind::ReturnType,
+    beman::specgen::ir::ElementKind::Default,
 };
 
 namespace beman::specgen::ir {
