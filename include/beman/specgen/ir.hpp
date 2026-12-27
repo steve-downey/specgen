@@ -53,30 +53,24 @@ enum class SpanKind {
     ConceptDefinition, // payload = the name of a concept its own definition declares (the draft's \deflibconcept)
     Macro,             // payload = the name of a library macro its `#define` declares (the draft's \libmacro)
     Keyword,           // payload = a keyword of the language, named as one (the draft's \keyword)
+    ExposConcept,      // payload = kebab-case name of an exposition-only concept a use of it writes (the draft's
+                       // \exposconcept in code)
 };
 
 } // namespace beman::specgen::ir
 
 template <>
 inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::SpanKind> = std::array{
-    beman::specgen::ir::SpanKind::ExposId,
-    beman::specgen::ir::SpanKind::SeeBelow,
-    beman::specgen::ir::SpanKind::ImplDefined,
-    beman::specgen::ir::SpanKind::Placeholder,
-    beman::specgen::ir::SpanKind::Ref,
-    beman::specgen::ir::SpanKind::LibraryIndex,
-    beman::specgen::ir::SpanKind::CvQualifier,
-    beman::specgen::ir::SpanKind::Optional,
-    beman::specgen::ir::SpanKind::MathVariable,
-    beman::specgen::ir::SpanKind::Subscript,
-    beman::specgen::ir::SpanKind::Ellipsis,
-    beman::specgen::ir::SpanKind::CodeSubscript,
-    beman::specgen::ir::SpanKind::Math,
-    beman::specgen::ir::SpanKind::Ordinal,
-    beman::specgen::ir::SpanKind::ConceptName,
-    beman::specgen::ir::SpanKind::ConceptDefinition,
-    beman::specgen::ir::SpanKind::Macro,
-    beman::specgen::ir::SpanKind::Keyword,
+    beman::specgen::ir::SpanKind::ExposId,      beman::specgen::ir::SpanKind::SeeBelow,
+    beman::specgen::ir::SpanKind::ImplDefined,  beman::specgen::ir::SpanKind::Placeholder,
+    beman::specgen::ir::SpanKind::Ref,          beman::specgen::ir::SpanKind::LibraryIndex,
+    beman::specgen::ir::SpanKind::CvQualifier,  beman::specgen::ir::SpanKind::Optional,
+    beman::specgen::ir::SpanKind::MathVariable, beman::specgen::ir::SpanKind::Subscript,
+    beman::specgen::ir::SpanKind::Ellipsis,     beman::specgen::ir::SpanKind::CodeSubscript,
+    beman::specgen::ir::SpanKind::Math,         beman::specgen::ir::SpanKind::Ordinal,
+    beman::specgen::ir::SpanKind::ConceptName,  beman::specgen::ir::SpanKind::ConceptDefinition,
+    beman::specgen::ir::SpanKind::Macro,        beman::specgen::ir::SpanKind::Keyword,
+    beman::specgen::ir::SpanKind::ExposConcept,
 };
 
 namespace beman::specgen::ir {

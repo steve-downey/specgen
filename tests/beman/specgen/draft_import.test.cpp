@@ -337,6 +337,34 @@ The expression inside \keyword{explicit} is \keyword{true}.
     CHECK(std::get<ir::CodeInline>(text[3]).code.spans.at(0).kind == ir::SpanKind::Keyword);
 }
 
+TEST_CASE("draft_import - an exposition-only concept in code is a span of its own kind") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\begin{itemdecl}
+template<@\exposconcept{simd-integral}@ I> void f(I);
+\end{itemdecl}
+\begin{itemdescr}
+\pnum
+\constraints
+\tcode{\exposconcept{different-from}<P, pair>} is \tcode{true}, and
+\tcode{\exposconceptx{explicitly-convert\-ible-to}{explicitly-convertible-to}<T>} is modeled.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& item = item_at(only_section(r), 0);
+    const auto& decl = item.decl.signatures.at(0);
+    CHECK(decl.text == "template<simd-integral I> void f(I);");
+    CHECK(decl.spans == std::vector{ir::Span{9, 22, ir::SpanKind::ExposConcept, "simd-integral"}});
+    const auto& text = std::get<ir::BodyParagraph>(item.descr.elements.at(0).body.at(0)).text;
+    const auto& code = std::get<ir::CodeInline>(text.at(0)).code;
+    CHECK(code.text == "different-from<P, pair>");
+    CHECK(code.spans == std::vector{ir::Span{0, 14, ir::SpanKind::ExposConcept, "different-from"}});
+    // The name is the second argument; the first is how it is set.
+    const auto& set = std::get<ir::CodeInline>(text.at(4)).code;
+    CHECK(set.text == "explicitly-convertible-to<T>");
+    CHECK(set.spans == std::vector{ir::Span{0, 25, ir::SpanKind::ExposConcept, "explicitly-convertible-to"}});
+}
+
 TEST_CASE("draft_import - escapes in a listing become spans, and an unknown escape stays the author's") {
     constexpr std::string_view tex  = R"(\rSec3[x]{X}
 \begin{itemdecl}

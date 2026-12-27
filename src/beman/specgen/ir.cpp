@@ -88,6 +88,7 @@ inline constexpr auto kSpanKindNames =
                                 foundation::is<SpanKind::ConceptDefinition>("concept-definition"sv),
                                 foundation::is<SpanKind::Macro>("macro"sv),
                                 foundation::is<SpanKind::Keyword>("keyword"sv),
+                                foundation::is<SpanKind::ExposConcept>("expos-concept"sv),
                                 foundation::is<SpanKind::Ellipsis>("ellipsis"sv));
 
 inline constexpr auto kLayoutHintNames =

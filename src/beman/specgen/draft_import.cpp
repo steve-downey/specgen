@@ -402,6 +402,16 @@ std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeB
         return named(ir::SpanKind::ExposId, written(name == "exposidnc"));
     if (name == "libconcept")
         return named(ir::SpanKind::ConceptName);
+    if (name == "exposconcept" || name == "exposconceptnc")
+        return named(ir::SpanKind::ExposConcept, written(name == "exposconceptnc"));
+    if (name == "exposconceptx") {
+        // As it is set, with the draft's line-break hints, and then its name.
+        const auto set = read_braced(s, end);
+        if (!set)
+            return std::nullopt;
+        end = set->next;
+        return named(ir::SpanKind::ExposConcept);
+    }
     if (name == "deflibconcept")
         return named(ir::SpanKind::ConceptDefinition);
     if (name == "libmacro")
@@ -905,7 +915,8 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             // A concept name the draft wrapped in \tcode (issue #407) is the
             // concept name, as it prints: the wrapper is typesetting, recorded so
             // the LaTeX backend writes it back.
-            if (arg->inner.starts_with("\\libconcept{") || arg->inner.starts_with("\\exposconcept")) {
+            if (arg->inner.starts_with("\\libconcept{") || arg->inner.starts_with("\\exposconcept{") ||
+                arg->inner.starts_with("\\exposconceptnc{")) {
                 ir::Paragraph wrapped = parse_prose(arg->inner);
                 if (wrapped.size() == 1 && std::holds_alternative<ir::ConceptRef>(wrapped.front())) {
                     std::get<ir::ConceptRef>(wrapped.front()).in_tcode = true;

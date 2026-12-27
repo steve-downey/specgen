@@ -217,6 +217,7 @@ std::string html_span(const ir::Span& span, std::string_view spelling) {
     return foundation::match(
         span.kind,
         foundation::when<ir::SpanKind::ExposId>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }),
+        foundation::when<ir::SpanKind::ExposConcept>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }),
         foundation::when<ir::SpanKind::SeeBelow>([&] { return "<var>see below</var>"; }),
         foundation::when<ir::SpanKind::ImplDefined>([&] { return "<var>implementation-defined</var>"; }),
         foundation::when<ir::SpanKind::Placeholder>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }),

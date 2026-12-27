@@ -95,7 +95,10 @@ std::string signature(const specgen::docblock_writer::RoundTrip& trip) {
 // ones together: the macro a piece of raw LaTeX opens with, the kind of a span,
 // and otherwise the start of the detail.
 std::string detail_key(const specgen::docblock_writer::Finding& finding) {
-    const std::string_view detail = finding.detail;
+    const std::string_view     detail = finding.detail;
+    constexpr std::string_view begin  = "\\begin{";
+    if (detail.starts_with(begin)) // an environment, by its name
+        return std::string(detail.substr(0, std::min(detail.size(), detail.find('}') + 1)));
     if (detail.starts_with('\\')) {
         const auto end = std::ranges::find_if_not(
             detail.substr(1), [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); });
@@ -140,6 +143,7 @@ int main(int argc, char** argv) {
     std::map<std::string, Tally> failures;
     std::map<std::string, std::pair<std::size_t, std::size_t>> constructs;  // in a description that survived, and not
     std::map<std::string, std::map<std::string, std::size_t>>  occurrences; // of each construct, by what it was
+    std::map<std::string, std::size_t> raw_sets; // descriptions that did not survive, by the raw LaTeX in each
     // substrate generic algorithm: effect walk: one draft source file at a time, into the tallies.
     for (const std::string& file : files) {
         std::ifstream     in(file, std::ios::binary);
@@ -173,6 +177,11 @@ int main(int argc, char** argv) {
                 clean_named += raw ? 0 : 1;
                 continue;
             }
+            if (raw)
+                ++raw_sets[trip.written.findings |
+                           std::views::filter([](const auto& finding) { return finding.construct == "raw LaTeX"; }) |
+                           std::views::transform(detail_key) | std::ranges::to<std::set>() |
+                           std::views::join_with(std::string_view(" ")) | std::ranges::to<std::string>()];
             Tally& tally = failures[signature(trip)];
             ++tally.count;
             if (tally.examples.size() < examples)
@@ -216,6 +225,15 @@ int main(int argc, char** argv) {
             for (const auto& [what, count] : by_count | std::views::take(40))
                 std::println("    {:>5}  {}", count, what);
         }
+    }
+
+    if (details) {
+        std::vector<std::pair<std::string, std::size_t>> by_count(raw_sets.begin(), raw_sets.end());
+        std::ranges::sort(by_count, std::greater{}, [](const auto& entry) { return entry.second; });
+        std::println("\nDescriptions with raw LaTeX that did not read back the same, by all the raw LaTeX in each:");
+        // substrate generic algorithm: effect walk: the commonest sixty sets.
+        for (const auto& [what, count] : by_count | std::views::take(60))
+            std::println("  {:>5}  {}", count, what);
     }
 
     std::vector<std::pair<std::string, Tally>> ranked(failures.begin(), failures.end());

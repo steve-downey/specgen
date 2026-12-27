@@ -215,6 +215,7 @@ Since the census, by what was closed:
 | `\libheader` and its kin, a `HeaderInline` | 5,618 | 80.4% | 762 |
 | the `@...@` escapes in a code inline | 5,821 | 83.3% | 762 |
 | mathematics in an escape, `@$i$@` | 6,014 | 86.0% | 762 |
+| `\exposconcept` in code, an `ExposConcept` span kind | 6,061 | 86.7% | 707 |
 
 With the escapes, the exposition-only names are the markup's to carry and no longer the front end's: 5,818 of
 the 5,821 have none left to it, where 3,759 of 4,880 had. Of the 6,227 descriptions the importer keeps no raw
@@ -224,6 +225,17 @@ as the draft's listings do, `@$i$@`, and the listing reader took only macros in 
 mathematics there now, as the spans it is in a `\tcode`, which is also how `specgen import` now reads the
 draft's own listings that have it. With that, 6,014 read back the same, 96.6% of those with no raw LaTeX, and a
 span in a code inline fails in 5.
+
+The raw-LaTeX round trip (fifth round, 2026-12-27). `docblock_census --details` now also tallies the
+descriptions that do not read back by all the raw LaTeX in each, which is what says what closing one form
+recovers. The largest was a `\tcode` holding `\exposconcept`, which the importer read in prose and not in
+code: it is an `ExposConcept` span now, in a `\tcode` and in a listing's escape, written back `\exposconcept`
+by the draft backend and as an `exposid` by the others. The front end still marks an exposition-only concept
+it finds in a header as an `exposid`, so the two differ in a `--baseline-draft` diff where both name one; to
+be ruled. What is left, by descriptions that hold only that: a table's rows (`\rowsep`, 89), `\begin{formula}`
+with `\eqref` (43), `\xrefc` (39), a `\tcode` with a line break, `\reflexpr` or a character escape (39),
+`\supercite` (33), `\Cpp{}` (27), `\ctype` (18), `\textit` (16). Each but the escapes needs an inline kind
+and a docblock spelling, which are to be ruled before they are built.
 
 Two things the census does not measure. It compares as the wording diff does, which reads mathematics and code
 of one spelling as the same words, so a lost `$N$` shows as a finding and not as a difference. And it reads
