@@ -13,10 +13,8 @@ include/beman/specgen/json/reader.hpp	cursor scan	6
 include/beman/specgen/json/writer.hpp	cursor scan	1
 include/beman/specgen/parse/parser.hpp	cursor scan	1
 src/beman/specgen/backend/draft_edit.cpp	cursor scan	15
-src/beman/specgen/backend/draft_edit.cpp	awaiting rewrite	3
 src/beman/specgen/backend/mpark.cpp	cursor scan	2
 src/beman/specgen/diff.cpp	cursor scan	12
-src/beman/specgen/diff.cpp	awaiting rewrite	4
 src/beman/specgen/docblock.cpp	cursor scan	7
 src/beman/specgen/document_build.cpp	cursor scan	2
 src/beman/specgen/draft_import.cpp	cursor scan	47
@@ -35,7 +33,6 @@ src/beman/specgen/frontend/macro_spellings.cpp	cursor scan	5
 src/beman/specgen/frontend/mandates.cpp	cursor scan	2
 src/beman/specgen/frontend/record_members.cpp	cursor scan	2
 src/beman/specgen/frontend/synopsis_extraction.cpp	cursor scan	8
-src/beman/specgen/inherit.cpp	awaiting rewrite	4
 src/beman/specgen/lower.cpp	cursor scan	1
 src/beman/specgen/rsec.cpp	cursor scan	4
 src/beman/specgen/section_markers.cpp	cursor scan	1

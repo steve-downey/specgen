@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) is done: all four checks are in `style` (0.69.5). [Stage 5](#stage-5--rewrites) lands on the `loop-rewrites` feature branch ([stage-5-landing](#stage-5-landing)). The questions at the end are ruled on; [prior-art-for-positions](#prior-art-for-positions) is to be answered with notes in this plan.
+**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) is done: all four checks are in `style` (0.69.5). [Stage 5](#stage-5--rewrites) has rewritten all 29 `awaiting rewrite` markers on the `loop-rewrites` feature branch ([stage-5-landing](#stage-5-landing)), the pairing loops by one pairing the differ, inheritance and the draft edit share ([pairing-component](#pairing-component)). The questions at the end are ruled on; [prior-art-for-positions](#prior-art-for-positions) is to be answered with notes in this plan.
 
 ## Question
 
@@ -386,6 +386,24 @@ All decided by the user on 2026-12-06, in an interview against this plan's recom
 **Decision.** No. They are left to the grammar work in #449; the marker baseline already holds their number, and it can only fall.
 **Why.** Rewriting a hand scanner as a parser is design work, not cleanup, and done one at a time it would be done twice.
 **Decided by.** The user, 2026-12-26.
+
+### pairing-component
+
+**Question.** Of the 29 `awaiting rewrite` markers, 13 are the pairing loops #452 asks about: the differ pairs best first over every candidate, while inheritance and the draft edit take nodes in document order, each claiming its best remaining match, with the threshold written three times. Does stage 5 answer #452, rewrite each site in place, or leave them to #452?
+**Status.** DECIDED.
+**Decision.** Answer it: one function, `diff::pair_nodes`, from two node lists to the pairs, best first stage by stage, with the threshold in `diff::Options` alone. The differ, inheritance and the draft edit all call it.
+**Why.** Three pairings could disagree about what pairs with what for one ambiguous overload set, so the marks a paper shows, the description it inherits and the edit it makes to the draft could each name a different baseline node.
+**Decided by.** The user, 2026-12-27.
+
+**Log.**
+2026-12-27: the stages are the differ's, which #452 found the best factored, with what the other two knew and it did not: a synopsis pairs by the class it is of, a description with no declaration pairs only with another, and an item that names nothing pairs only by reading alike. No golden moved. Inheritance pairs what asks to inherit first, then what only takes its typesetting, from what is left, as it did.
+
+### inherit-claim-tables
+
+**Question.** Inheritance had four more loops that write a claim table as they go: spans taking their typesetting form, the paragraphs gathered after a declaration, the synopsis of a class, and the walk over the nodes. Rewrite them, or relabel their markers?
+**Status.** DECIDED.
+**Decision.** Rewrite where it reads better, and mark what is left by its kind. The spans are `best_first_matching`, the synopsis is `pair_nodes`, the gather is `take_while` over the nodes after the declaration, and the walk is an effect walk.
+**Decided by.** The user, 2026-12-27.
 
 ### text-cursor-scope
 

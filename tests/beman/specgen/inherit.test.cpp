@@ -404,6 +404,24 @@ TEST_CASE("inherit - a namespace-scope expos description takes the paragraphs af
     CHECK(leading_words(resolved) == std::vector<std::string>{"First.", "Second."});
 }
 
+// The paragraphs after the declaration stop at one another item has taken: a
+// description with no declaration that asks to inherit pairs with the first
+// such paragraph, before the walk reaches the description beside the synopsis.
+TEST_CASE("inherit - a namespace-scope expos description does not take a paragraph another item took") {
+    SpecItem declared_only;
+    declared_only.decl.signatures.push_back({"template<class T> concept thing-like = true;", {}});
+    const Document baseline = in_section("s", {declared_only, prose("First."), prose("Second.")});
+
+    SpecItem asks;
+    asks.as_draft     = true;
+    Document current  = beside_synopsis("template<class T> concept thing-like = true;");
+    auto&    children = std::get<Section>(current.nodes.front()).children;
+    children.insert(children.begin(), asks);
+    CHECK_FALSE(inherit::resolve(current, baseline).empty());
+    CHECK(leading_words(item_at(current, 0)) == std::vector<std::string>{"First."});
+    CHECK(item_at(current, 2).as_draft);
+}
+
 TEST_CASE("inherit - a namespace-scope expos description takes the draft's item's own description") {
     SpecItem drafted = item(
         "template<class T> constexpr bool is-thing = see below;", {}, {element(ElementKind::Remarks, "Drafted.")});

@@ -5,6 +5,7 @@
 
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/diff.hpp>
+#include <beman/specgen/diff/matching.hpp>
 #include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/foundation/overloaded.hpp>
 #include <beman/specgen/ir.hpp>
@@ -32,36 +33,6 @@ std::string first_signature(const ir::SpecItem& item) {
                                         : item.decl.signatures.front().text;
 }
 
-std::vector<std::string> sorted_entities(const ir::SpecItem& item) {
-    // Distinct: an `\also` group names its entity once per signature, and the
-    // draft's index names it once.
-    std::vector<std::string> names = item.decl.entities;
-    std::ranges::sort(names);
-    names.erase(std::ranges::unique(names).begin(), names.end());
-    return names;
-}
-
-// How alike two items' declarations read: the best match over their signatures,
-// so an overload set pairs with the one that reads most like it.
-// A signature typed in a header keeps its escapes as written; the draft's,
-// imported, have them as spans, so the typed one is read the way the importer
-// reads a listing (draft_import::read_typed_listing).
-
-double declared_alike(const ir::SpecItem& a, const ir::SpecItem& b) {
-    // A description with no declaration -- a class's own wording, or a
-    // section's detached prose -- pairs with one, in order.
-    if (a.decl.signatures.empty() || b.decl.signatures.empty())
-        return a.decl.signatures.empty() && b.decl.signatures.empty() ? 1.0 : 0.0;
-    const auto scores = std::views::cartesian_product(a.decl.signatures, b.decl.signatures) |
-                        std::views::transform([](const auto& pair) {
-                            const auto& [x, y] = pair;
-                            return x == y ? 1.0
-                                          : diff::declaration_similarity(draft_import::read_typed_listing(x),
-                                                                         draft_import::read_typed_listing(y));
-                        });
-    return std::ranges::fold_left(scores, 0.0, [](double best, double score) { return std::max(best, score); });
-}
-
 const ir::Section* find_section(const std::vector<ir::Node>& nodes, const std::string& stable_name) {
     const auto found = std::ranges::find_if(nodes, [&](const ir::Node& node) {
         const auto* section = std::get_if<ir::Section>(&node);
@@ -70,80 +41,24 @@ const ir::Section* find_section(const std::vector<ir::Node>& nodes, const std::s
     return found == nodes.end() ? nullptr : std::get_if<ir::Section>(&*found);
 }
 
-// How alike two declarations must read to pair when one side gives no names
-// to pair by: the differ's own measure and threshold for a pair.
-constexpr double kReadingThreshold = 0.5;
-
-// The unclaimed baseline item among the eligible ones whose signature reads
-// most like `item`'s, the first of equals, reading at least `minimum` alike.
-template <class Eligible>
-std::optional<std::size_t> best_reading(const ir::SpecItem&          item,
-                                        const std::vector<ir::Node>& baseline,
-                                        const std::vector<bool>&     claimed,
-                                        double                       minimum,
-                                        Eligible                     eligible) {
-    const auto scored = std::views::iota(std::size_t{0}, baseline.size()) | std::views::filter([&](std::size_t i) {
-                            const auto* candidate = std::get_if<ir::SpecItem>(&baseline[i]);
-                            return candidate != nullptr && !claimed[i] && eligible(*candidate);
-                        }) |
-                        std::views::transform([&](std::size_t i) {
-                            return std::pair{i, declared_alike(item, std::get<ir::SpecItem>(baseline[i]))};
-                        }) |
-                        std::views::filter([&](const auto& entry) { return entry.second >= minimum; }) |
-                        std::ranges::to<std::vector>();
-    const auto best =
-        std::ranges::max_element(scored, std::ranges::less{}, [](const auto& entry) { return entry.second; });
-    return best == scored.end() || best->second <= 0.0 ? std::nullopt : std::optional(best->first);
-}
-
-// The baseline item `item` takes its description from: among the unclaimed
-// items declaring the same names, the one whose signature reads most like its
-// own. Nothing reading alike at all is no pair.
-//
-// Failing that, the pair is made by how the declarations read, as the differ
-// makes it, when one side gives no names to pair by. An item typed as a
-// `\verbatim-itemdecl` names nothing the front end knows of. And the draft's
-// index says nothing of an exposition-only member, so its item for
-// `is-callable-from` has no names where the header's has `is_callable_from`
-// (issue #328).
-const ir::SpecItem*
-pair_item(const ir::SpecItem& item, const std::vector<ir::Node>& baseline, std::vector<bool>& claimed) {
-    const std::vector<std::string> names    = sorted_entities(item);
-    const bool                     declares = !item.decl.signatures.empty();
-    std::optional<std::size_t>     best;
-    if (!names.empty() || !declares)
-        best = best_reading(item, baseline, claimed, 0.0, [&](const ir::SpecItem& candidate) {
-            return sorted_entities(candidate) == names;
-        });
-    if (!best && declares)
-        best = best_reading(item, baseline, claimed, kReadingThreshold, [&](const ir::SpecItem& candidate) {
-            return !candidate.decl.signatures.empty() && (names.empty() || candidate.decl.entities.empty());
-        });
-    if (!best)
-        return nullptr;
-    claimed[*best] = true;
-    return std::get_if<ir::SpecItem>(&baseline[*best]);
-}
+// How alike two declarations must read to pair: the differ's own threshold.
+constexpr double kReadingThreshold = diff::Options{}.pairing_threshold;
 
 // Which of its macro's two forms each span of `code` is written in, taken from
 // the span of `from` that says the same thing: the same kind and payload, the
 // first with the first. Only a span the document left to its context's default
 // takes one, so a form set by hand stays.
 void take_form(ir::CodeText& code, const ir::CodeText& from) {
-    std::vector<bool> taken(from.spans.size(), false);
-    // substrate generic algorithm: awaiting rewrite: each span claims the first unclaimed span of
-    // the baseline that says the same, which writes the claim table.
-    for (ir::Span& span : code.spans) {
-        const auto indices = std::views::iota(std::size_t{0}, from.spans.size());
-        const auto found   = std::ranges::find_if(indices, [&](std::size_t i) {
-            return !taken[i] && from.spans[i].kind == span.kind && from.spans[i].payload == span.payload;
+    const diff::Matching matching =
+        diff::best_first_matching(code.spans, from.spans, [](const ir::Span& span, const ir::Span& other) {
+            return span.kind == other.kind && span.payload == other.payload ? std::optional(1.0) : std::nullopt;
         });
-        if (found == indices.end())
-            continue;
-        taken[*found] = true;
+    // substrate generic algorithm: effect walk: each paired span takes its form from its pair.
+    std::ranges::for_each(matching.pairs, [&](const std::pair<std::size_t, std::size_t>& pair) {
+        ir::Span& span = code.spans[pair.first];
         if (!span.no_correction)
-            span.no_correction = from.spans[*found].no_correction;
-    }
+            span.no_correction = from.spans[pair.second].no_correction;
+    });
 }
 
 // A declaration that pairs with a baseline declaration is typeset as the
@@ -216,22 +131,29 @@ std::optional<ir::SpecItem> describe_by_declaration(const ir::Synopsis&         
     if (const auto* item = std::get_if<ir::SpecItem>(&baseline[*best]);
         item != nullptr && ir::has_description(item->descr))
         return *item;
+    // The nodes after the declaration, up to the first that declares something
+    // or is claimed already, are its description.
+    const auto describes = [](const auto& entry) {
+        const auto& [node, taken] = entry;
+        const auto* item          = std::get_if<ir::SpecItem>(&node);
+        return !taken &&
+               (std::holds_alternative<ir::FreeParagraph>(node) || (item != nullptr && item->decl.signatures.empty()));
+    };
     ir::SpecItem from;
-    // substrate generic algorithm: awaiting rewrite: a scan forward from the paired declaration
-    // that stops at the first node declaring something, gathering the
-    // paragraphs before it and claiming each.
-    for (std::size_t j = *best + 1; j < baseline.size() && !claimed[j]; ++j) {
-        if (const auto* prose = std::get_if<ir::FreeParagraph>(&baseline[j])) {
-            from.descr.leading.push_back(ir::BodyParagraph{prose->text});
-        } else if (const auto* item = std::get_if<ir::SpecItem>(&baseline[j]);
-                   item != nullptr && item->decl.signatures.empty()) {
-            from.descr.leading.append_range(item->descr.leading);
-            from.descr.elements.append_range(item->descr.elements);
-        } else {
-            break;
-        }
-        claimed[j] = true;
-    }
+    // substrate generic algorithm: effect walk: gathers each describing node into the description and claims it.
+    std::ranges::for_each(std::views::zip(baseline, claimed) | std::views::drop(*best + 1) |
+                              std::views::take_while(describes),
+                          [&](auto&& entry) {
+                              auto&& [node, taken] = entry;
+                              if (const auto* prose = std::get_if<ir::FreeParagraph>(&node)) {
+                                  from.descr.leading.push_back(ir::BodyParagraph{prose->text});
+                              } else {
+                                  const auto& item = std::get<ir::SpecItem>(node);
+                                  from.descr.leading.append_range(item.descr.leading);
+                                  from.descr.elements.append_range(item.descr.elements);
+                              }
+                              taken = true;
+                          });
     return from;
 }
 
@@ -280,20 +202,6 @@ void inherit_description(ir::SpecItem& item, const ir::SpecItem& from, std::vect
     item.covers.clear();
 }
 
-// The baseline's synopsis of the same class that nothing has claimed.
-const ir::Synopsis*
-pair_synopsis(const ir::Synopsis& synopsis, const std::vector<ir::Node>& baseline, std::vector<bool>& claimed) {
-    // substrate generic algorithm: awaiting rewrite: a search that writes the claim table at the hit.
-    for (std::size_t i = 0; i < baseline.size(); ++i) {
-        const auto* candidate = std::get_if<ir::Synopsis>(&baseline[i]);
-        if (candidate != nullptr && !claimed[i] && candidate->name == synopsis.name) {
-            claimed[i] = true;
-            return candidate;
-        }
-    }
-    return nullptr;
-}
-
 // What cannot be patched is not reported here: `--validate` compares the
 // result with the class's own declarations and says so once, with the same
 // words it uses for an authored synopsis.
@@ -326,12 +234,28 @@ void resolve_nodes(std::vector<ir::Node>&                     current,
             return (item != nullptr && item->as_draft) || (synopsis != nullptr && synopsis->as_draft);
         }) |
         std::ranges::to<std::vector>();
+    // What asks to inherit pairs first, so that nothing else takes its pair; a
+    // description beside a synopsis pairs by that synopsis's declaration in the
+    // walk below instead.
+    const std::vector<bool> pairs_now = std::views::zip(current, asked) | std::views::transform([](const auto& entry) {
+                                            const auto& [node, ask] = entry;
+                                            const auto* item        = std::get_if<ir::SpecItem>(&node);
+                                            return ask && (item == nullptr || !item->describes_synopsis);
+                                        }) |
+                                        std::ranges::to<std::vector>();
+    const std::vector<std::optional<std::size_t>> inherited = diff::pair_nodes(baseline, current, {}, pairs_now);
+    const auto                                    claim     = [&](const std::optional<std::size_t>& pair) {
+        if (pair)
+            claimed[*pair] = true;
+    };
+    // substrate generic algorithm: effect walk: marks each paired baseline node claimed.
+    std::ranges::for_each(inherited, claim);
     // The synopsis just before the node being resolved, which a description
     // beside it pairs by (`ir::SpecItem::describes_synopsis`).
     const ir::Synopsis* beside = nullptr;
-    // substrate generic algorithm: awaiting rewrite: nodes of different kinds resolve differently,
-    // and an item's claim on a baseline item is state shared across the siblings.
-    for (ir::Node& node : current) {
+    // substrate generic algorithm: effect walk: nodes of different kinds resolve differently, and a
+    // description beside a synopsis claims baseline nodes as the walk reaches it.
+    for (auto&& [node, pair] : std::views::zip(current, inherited)) {
         std::visit(
             overloaded{
                 [&](ir::Section& section) {
@@ -363,7 +287,7 @@ void resolve_nodes(std::vector<ir::Node>&                     current,
                         item.describes_synopsis = false;
                         return;
                     }
-                    const ir::SpecItem* from = pair_item(item, baseline, claimed);
+                    const ir::SpecItem* from = pair ? std::get_if<ir::SpecItem>(&baseline[*pair]) : nullptr;
                     if (from == nullptr) {
                         out.push_back({Severity::Error,
                                        first_signature(item),
@@ -378,7 +302,7 @@ void resolve_nodes(std::vector<ir::Node>&                     current,
                 [&](ir::Synopsis& synopsis) {
                     if (!synopsis.as_draft)
                         return;
-                    const ir::Synopsis* from = pair_synopsis(synopsis, baseline, claimed);
+                    const ir::Synopsis* from = pair ? std::get_if<ir::Synopsis>(&baseline[*pair]) : nullptr;
                     if (from == nullptr) {
                         out.push_back({Severity::Error,
                                        synopsis.name + "/synopsis",
@@ -395,28 +319,32 @@ void resolve_nodes(std::vector<ir::Node>&                     current,
             node);
         beside = std::get_if<ir::Synopsis>(&node);
     }
-    // What is left of the baseline's items pairs with the items that inherit
-    // nothing, for the typesetting of their declarations alone. After the walk
-    // above, so that no `\asdraft` item loses its pair to one of these.
-    std::ranges::for_each(std::views::zip(current, asked), [&](auto&& entry) {
-        auto* item = std::get_if<ir::SpecItem>(&std::get<0>(entry));
-        if (item == nullptr || std::get<1>(entry) || item->decl.signatures.empty())
+    // What is left of the baseline pairs with the items and synopses that
+    // inherit nothing, for the typesetting of their declarations alone. After
+    // the walk above, so that no `\asdraft` node loses its pair to one of
+    // these. A synopsis takes the forms of its exposition-only names (issue
+    // #341): the n-th span naming a member takes the form of the baseline's
+    // n-th span naming it, which is the same member where the two list the
+    // members in one order. An inherited synopsis is the baseline's already,
+    // and an authored one keeps its escapes as typed.
+    const std::vector<bool> typeset = std::views::zip(current, asked) | std::views::transform([](const auto& entry) {
+                                          const auto& [node, ask] = entry;
+                                          const auto* item        = std::get_if<ir::SpecItem>(&node);
+                                          const auto* synopsis    = std::get_if<ir::Synopsis>(&node);
+                                          return !ask && ((item != nullptr && !item->decl.signatures.empty()) ||
+                                                          (synopsis != nullptr && !synopsis->code.spans.empty()));
+                                      }) |
+                                      std::ranges::to<std::vector>();
+    const std::vector<std::optional<std::size_t>> formed = diff::pair_nodes(baseline, current, {}, typeset, claimed);
+    // substrate generic algorithm: effect walk: each paired node takes its typesetting from its pair.
+    std::ranges::for_each(std::views::zip(current, formed), [&](auto&& entry) {
+        auto&& [node, pair] = entry;
+        if (!pair)
             return;
-        if (const ir::SpecItem* from = pair_item(*item, baseline, claimed))
-            take_declaration_form(*item, *from);
-    });
-    // And an extracted synopsis with the baseline's synopsis of its class, for
-    // the forms of its exposition-only names (issue #341): the n-th span naming
-    // a member takes the form of the baseline's n-th span naming it, which is
-    // the same member where the two list the members in one order. An
-    // inherited synopsis is the baseline's already, and an authored one keeps
-    // its escapes as typed.
-    std::ranges::for_each(std::views::zip(current, asked), [&](auto&& entry) {
-        auto* synopsis = std::get_if<ir::Synopsis>(&std::get<0>(entry));
-        if (synopsis == nullptr || std::get<1>(entry) || synopsis->code.spans.empty())
-            return;
-        if (const ir::Synopsis* from = pair_synopsis(*synopsis, baseline, claimed))
-            take_form(synopsis->code, from->code);
+        if (auto* item = std::get_if<ir::SpecItem>(&node))
+            take_declaration_form(*item, std::get<ir::SpecItem>(baseline[*pair]));
+        else if (auto* synopsis = std::get_if<ir::Synopsis>(&node))
+            take_form(synopsis->code, std::get<ir::Synopsis>(baseline[*pair]).code);
     });
     enclosing.pop_back();
 }
