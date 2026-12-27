@@ -601,6 +601,26 @@ Each is a PR that ends green. A command's first ship is a minor version.
      move the rest; `conform --insert` writes nothing into the corpus header, which declares its own
      stand-ins inside `std`; `expand` has nothing to expand in a header with no `\asdraft`.
 
+   **Run again as acceptance, 2026-12-27**, after the fourth round's work (the executable removed, the
+   enclosing section headed once, mixed items detached whole, a header for each section):
+
+   - `header new` for [optional.optional], the whole of [expected] and [string.view.template], then
+     `generate --inherit-draft`, `tidy` and `generate --inherit-draft` once more: no error in any of the
+     six generations. `tidy` changes the skeleton of `optional` and leaves the other two as they are.
+   - `--section expected.unexpected --section expected -o <dir>` writes `unexpected.hpp` and
+     `expected.hpp`, the second including the first; each generates with no error.
+   - `split`, `tidy` and `conform` over the corpus's `spec_optional.hpp` and over beman.optional's
+     `optional.hpp` report what they reported before: 44 lines of `conform` for the corpus header, 26 for
+     beman.optional, 28 with `-o`, and the one definition of the partial specialization refused.
+   - `expand --all` over the skeleton of `optional` reports nothing, and the header generates with no
+     error. Its wording differs from the inherited wording in four lines, each a hint to the typesetter
+     about where a line may break (`\-` in `op\-erator*()`, `\brk{}` in `std::forward<Args>(args\brk{})...`),
+     which a docblock does not say and `expand` drops without a report. Not fixed: whether such a hint is
+     a loss to report is the owner's to say.
+   - Seen and not fixed: a report of `header new` for `basic_string_view` quotes the draft's markup,
+     `` `using const_iterator = @\impdefx{type of \tcode{basic_string_view::const_iterator}}@` ``, where the
+     others say `implementation-defined`.
+
 Issues [#566](https://github.com/steve-downey/specgen/issues/566) (*Constant When*) and
 [#565](https://github.com/steve-downey/specgen/issues/565) (the editors' checks) are independent of these steps.
 The first should land before step 1's census, which would otherwise count its seven descriptions as failures.
