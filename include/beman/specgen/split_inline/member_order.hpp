@@ -6,9 +6,12 @@
 // (docs/plans/spectidy-specread.md, part 4), members within a group
 // included, which `header tidy`'s table of groups cannot give.
 //
-// A first cut, with these limits. The members between two access specifiers
-// are ordered among themselves: none changes its access, and none crosses
-// one. What moves is a member the draft's synopsis has, with the comment
+// A member the draft gives another access than the part of the class it
+// stands in goes first to the end of the first part of that access
+// (`move_to_access`), with its comment and without what stands under it;
+// one whose access the class has no part of is reported and stays. Then the
+// members between two access specifiers are ordered among themselves
+// (`order_members`). What moves there is a member the draft's synopsis has, with the comment
 // lines above it and whatever stands under it up to the next such member: a
 // member the draft lacks travels with the one above it, and what stands above
 // the first stays. A `// \ref{stable}, title` heading of a group goes above
@@ -33,6 +36,15 @@
 #include <vector>
 
 namespace beman::specgen::split_inline {
+
+// The edits that move each member function of `classes` in `source` that the
+// draft's synopsis gives another access into the first part of the class
+// with that access, one report (`Rewrite::refusals`) for each that has none
+// to go to, and in `moved` how many moved. `order_members` is for the text
+// with these applied.
+Rewrite move_to_access(std::string_view                  source,
+                       const std::vector<ClassBody>&     classes,
+                       const std::vector<DraftSynopsis>& drafts);
 
 // The edits that order the members of `classes` in `source`, one report
 // (`Rewrite::refusals`) for each run left as written, and in `moved` how many

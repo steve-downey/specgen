@@ -400,7 +400,10 @@ Rulings, 2026-12-27, fifth round, after the stack was merged and `main` brought 
   error over it, and the unary operators are one detached item of four declarations, `operator!`
   declared in the class with no stub.
 - **Before `main`:** the base class across headers (done), `basic_mask`'s mixed item run (done), and
-  `conform --reorder` across access specifiers. **The version:** minor, 0.70.0, when it lands.
+  `conform --reorder` across access specifiers (done: `move_to_access` runs before the ordering, and
+  takes a member to the end of the first part of the class with the draft's access; no part is
+  written for it, so a member whose access the class has no part of is reported and stays; that
+  line's wording is to be signed off). **The version:** minor, 0.70.0, when it lands.
   **Meanwhile:** the raw-LaTeX round trip.
 
 **Other rulings of the round.** A specialization is named with its template arguments in every line of
@@ -564,7 +567,8 @@ Each is a PR that ends green. A command's first ship is a minor version.
 
    Done, as a first cut: `--reorder` (`split_inline/member_order`). The member functions between two access
    specifiers into the draft synopsis's order, each with its comment; the class's own members with the one
-   above; headings above the first of each group. Not yet: a member across an access specifier. A use put
+   above; headings above the first of each group. A member across an access specifier came later
+   (fifth round). A use put
    ahead of its declaration is caught only by the result not parsing, which writes nothing.
 
    Done: the detached items. A described declaration that is not C++ (`cv T*`, `noexcept(noex)`) is

@@ -1,0 +1,22 @@
+% Not of the working draft: a class made up for this case, with a private
+% member function, which no slice under tests/corpus/standard-slices has.
+\rSec1[acc]{Access}
+
+\rSec2[acc.box]{Class \tcode{box}}
+
+\begin{codeblock}
+namespace std {
+  class box {
+  public:
+    box();
+    int size() const;
+    void clear();
+
+  protected:
+    void grow();
+
+  private:
+    void check() const;         // \expos
+  };
+}
+\end{codeblock}

@@ -585,6 +585,19 @@ std::optional<std::string> scaffold(std::string_view                            
         // Last, the members of each class into the draft's order, over the
         // text as it now is.
         if (how.reorder && check.ast != nullptr && !check.had_error) {
+            // First to the access the draft gives it, which the order within
+            // a part of the class then takes in.
+            const split_inline::Rewrite across =
+                split_inline::move_to_access(text, split_inline::class_bodies(*check.ast), drafts);
+            // substrate generic algorithm: effect walk: reports each refusal.
+            std::ranges::for_each(across.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
+            found += across.refusals.size();
+            if (!across.edits.empty()) {
+                text  = split_inline::apply_edits(text, across.edits);
+                check = split_inline::parse_rewritten(program, path, options, text);
+            }
+        }
+        if (how.reorder && check.ast != nullptr && !check.had_error) {
             const split_inline::Rewrite ordered =
                 split_inline::order_members(text, split_inline::class_bodies(*check.ast), drafts);
             // substrate generic algorithm: effect walk: reports each refusal.
