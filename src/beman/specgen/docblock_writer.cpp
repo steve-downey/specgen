@@ -8,7 +8,6 @@
 #include <beman/specgen/diff.hpp>
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/draft_import.hpp>
-#include <beman/specgen/foundation/enumeration.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/lower.hpp>
 
