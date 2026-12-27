@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) is done: all four checks are in `style` (0.69.5). [Stage 5](#stage-5--rewrites) has rewritten all 29 `awaiting rewrite` markers on the `loop-rewrites` feature branch ([stage-5-landing](#stage-5-landing)), the pairing loops by one pairing the differ, inheritance and the draft edit share ([pairing-component](#pairing-component)). The questions at the end are ruled on; [prior-art-for-positions](#prior-art-for-positions) is to be answered with notes in this plan.
+**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) is done: all four checks are in `style` (0.69.5). [Stage 5](#stage-5--rewrites) has rewritten all 29 `awaiting rewrite` markers on the `loop-rewrites` feature branch ([stage-5-landing](#stage-5-landing)), the pairing loops by one pairing the differ, inheritance and the draft edit share ([pairing-component](#pairing-component)). The questions at the end are ruled on; [prior-art-for-positions](#prior-art-for-positions) has its notes and waits on the user's reading.
 
 ## Question
 
@@ -359,17 +359,36 @@ All decided by the user on 2026-12-06, in an interview against this plan's recom
 ### prior-art-for-positions
 
 **Question.** How do other traditions express a neighbour read and an indexed write, and is any of it better than what the exemplars use?
-**Status.** OPEN. Nothing waits on it.
+**Status.** NOTES WRITTEN (2026-12-27); the leads below wait on the user's reading. Nothing waits on it.
 **Form.** Notes in this section: what each tradition does for neighbours, scans and positions, and which of it suggests a substrate primitive. Ruled by the user, 2026-12-26.
-**Leads.** Unread as yet, so places to look and not findings:
+**Sources.** Written from what these traditions are known to offer, not from a fresh survey; each claim is one a reader can check against the language's reference.
 
-- `zip(xs, xs | drop(1))`, the user's first reading of a neighbour read. It has problems of its own: the last element has no partner and drops out, and all three sites in `diff.cpp` have to write that element too.
-- APL, J and their relatives, where the problem is ordinary: windowed reduction, the stencil operator, J's infix adverb, scans, partition and key.
-- GPU programming, where random access is what costs: stencils, gather and scatter, prefix sums, segmented scans and their head flags.
-- Lenses, for the target of a write.
+**Neighbours.**
+
+- APL's n-wise reduction (`2 -/ xs`, the differences of neighbours) and J's infix adverb (`2 f\ xs`, `f` applied to each window of two; a negative width gives windows that do not overlap) are `views::adjacent<N>`, `views::slide(n)` and `views::chunk(n)`. The tree already uses `adjacent<3>` for a stated type relation ([stage 5](#stage-5--rewrites)).
+- Dyalog's stencil operator (`⌺`) hands the function each neighbourhood padded at the edges, with the amount of padding as an argument. The edge is something the function is told, not an element that drops out. That is the answer to the problem with `zip(xs, xs | drop(1))`, where the last element has no partner.
+- GPU stencils do the same with halo cells and an explicit boundary condition.
+- The three neighbour reads in `diff.cpp` turned out not to need it: the stage 5 rewrites pair what is in step with `zip` and write what is left over past it with `drop`. A neighbourhood view with explicit edges, yielding the previous and next element as optional, is a lead for the next site that has to treat its ends specially, and not a primitive to write now.
+
+**Scans.**
+
+- APL's scan (`f\ xs`) and J's prefix adverb are running folds. The standard library has `partial_sum` and no lazy scan view; one has been proposed as `views::scan`.
+- On a GPU the prefix sum is the workhorse: an exclusive scan of a predicate gives each kept element its output position, which is how a filter is done in parallel. A segmented scan, restarted at each segment's head flag, is a scan per run.
+- Here, the bracket-depth scanners that wait on #449 are scans whose state is the depth, and `chunk_by` already gives the runs a segmented scan would restart on.
+- This is the strongest lead: a lazy `scan` view, in `foundation` until the standard has one, is the primitive the cursor scans want, and it belongs with the grammar work in #449 ([cursor-scans-in-stage-5](#cursor-scans-in-stage-5)).
+
+**Positions and indexed writes.**
+
+- In APL a position is an ordinary value. Iota (`⍳`) makes them, where (`⍸`) gives the positions at which a mask is true, and indexing is a function of an array and positions. An indexed write is Dyalog's at operator (`new@positions ⊢ xs`), which returns a new array. A write is a function, not a statement.
+- On a GPU, gather (a read at computed positions) parallelizes freely; scatter (a write at computed positions) needs a rule for two writes to one place, by atomics or by sorting first.
+- The claim tables here were scatters whose rule is "the first claim wins". `best_first_matching` is the sort-then-scatter form, and since [pairing-component](#pairing-component) every pairing in the tree goes through it. That covers the ruling in [random-access-clause](#random-access-clause) that an index is fine as a result: the matching's pairs are positions as values, as APL treats them.
+- Lenses make the target of a write a value: a getter and a setter together. In C++ a `transform` whose function returns a reference is a writable projection, which is enough for the one place that wanted it: `main.cpp` now puts the resolved documents back with `ranges::move` into such a view. No lens type is needed.
+
+**What this suggests.** One primitive, a lazy `scan`, when #449 rewrites the cursor scans. A neighbourhood view with explicit edges waits for a site that needs it. Positions as values, best-first scatter, and writable projections are already how the tree does it.
 
 **Log.**
 2026-12-08: asked for by the user, when ruling on [random-access-clause](#random-access-clause).
+2026-12-27: notes written, after the stage 5 rewrites, so they could be read against what the rewrites found.
 
 ### stage-5-landing
 
