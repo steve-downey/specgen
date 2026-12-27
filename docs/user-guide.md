@@ -389,9 +389,17 @@ neither a stub nor a marker, since the item after the class describes them.
 
 `--reorder`, with `-o` or `--in-place`, puts the member functions of each class
 into the order of the draft's synopsis, members within a group included, which
-`header tidy`'s table of groups cannot give. It orders the members between two
-access specifiers among themselves, so none changes its access. A member moves
-with the comment lines above it; a member the draft lacks goes with the one
+`header tidy`'s table of groups cannot give. A member the draft has under
+another access than the header goes first to the end of the first part of the
+class with that access, with its comment, and so changes its access; where the
+class has no such part it stays, and is reported:
+
+```text
+specgen header conform: input.hpp:9: box: `void grow()` is protected in the draft, and the class has no `protected:` part, so it stays private
+```
+
+The members between two access specifiers are then ordered among themselves.
+A member moves with the comment lines above it; a member the draft lacks goes with the one
 above it; the heading of a group goes above the first of its members, and a
 blank line stands between groups and nowhere else among what moved, as in the
 draft's synopses. A run in which a non-static data member or a

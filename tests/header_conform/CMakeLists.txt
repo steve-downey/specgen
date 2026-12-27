@@ -102,3 +102,13 @@ header_conform_add_case(
     SECTIONS func.wrap.ref
     SLICES "${slices}/func.wrap.ref.slice"
 )
+# `--reorder` across access specifiers, over a class made up for the case: a
+# member the draft has in another part of the class goes there, with its
+# comment, and is then ordered with that part's; one the draft makes
+# protected is reported, as the class has no such part.
+header_conform_add_case(
+    access_reorder
+    REORDER
+    SECTIONS acc.box
+    SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/access_reorder/acc.slice"
+)

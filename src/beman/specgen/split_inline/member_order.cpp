@@ -37,6 +37,38 @@ bool is_access_specifier(std::string_view line) {
     return t == "public:" || t == "protected:" || t == "private:";
 }
 
+// The access a `public:`, `protected:` or `private:` line gives what follows
+// it; empty for any other line.
+std::string_view access_named(std::string_view line) {
+    constexpr std::string_view kAccess[]{"public", "protected", "private"};
+    const std::string_view     t     = trimmed(line);
+    const auto                 named = std::ranges::find_if(kAccess, [&](std::string_view access) {
+        return t.starts_with(access) && trimmed(t.substr(access.size())).starts_with(':') &&
+               !trimmed(t.substr(access.size())).starts_with("::");
+    });
+    return named == std::end(kAccess) ? std::string_view() : *named;
+}
+
+// The access of the members of a class with no specifier above them, by the
+// key in `head`, the text before its opening brace.
+std::string_view default_access(std::string_view head) {
+    const std::size_t as_class  = head.rfind("class");
+    const std::size_t as_struct = head.rfind("struct");
+    const bool        is_struct =
+        as_struct != std::string_view::npos && (as_class == std::string_view::npos || as_struct > as_class);
+    return is_struct ? "public" : "private";
+}
+
+// The access the draft's synopsis gives the member that begins at `at`: of
+// the last access specifier above it, or of the class's key.
+std::string_view draft_access(std::string_view synopsis, std::size_t at) {
+    const std::vector<std::string_view> named =
+        synopsis.substr(0, at) | std::views::split('\n') |
+        std::views::transform([](auto&& part) { return access_named(std::string_view(part.begin(), part.end())); }) |
+        std::views::filter([](std::string_view access) { return !access.empty(); }) | std::ranges::to<std::vector>();
+    return named.empty() ? default_access(synopsis.substr(0, synopsis.find('{'))) : named.back();
+}
+
 // The stable name a `// \ref{stable}, title` heading line names, or nothing.
 std::optional<std::string_view> heading_of(std::string_view line) {
     constexpr std::string_view kOpen = "// \\ref{";
@@ -87,6 +119,88 @@ class Orderer {
             const unsigned begin = from == first ? from : std::min(to, next_line(from));
             order_run(body, *draft, members, begin, to);
         });
+    }
+
+    // The members the draft gives another access than the part of the class
+    // they stand in: each to the end of the first part of that access.
+    void move(const ClassBody& body) {
+        // substrate generic algorithm: tree walk: moves the members of the classes nested in this one first.
+        std::ranges::for_each(body.nested, [&](const ClassBody& inner) { move(inner); });
+        const DraftSynopsis* draft = draft_of(drafts_, source_, body);
+        if (draft == nullptr || body.functions.size() != body.function_ends.size())
+            return;
+        const DraftMembers members = draft_members(source_, body, *draft);
+        const auto         nested  = [&](unsigned at) {
+            return std::ranges::any_of(body.nested,
+                                       [&](const ClassBody& inner) { return at > inner.begin && at <= inner.end; });
+        };
+        const std::size_t opened = source_.find('\n', body.begin);
+        const unsigned    first  = static_cast<unsigned>(opened == std::string_view::npos ? body.end : opened + 1);
+        const unsigned    last   = line_start(body.end);
+        if (first >= last)
+            return;
+        // The parts of the class: from its opening, and from each access
+        // specifier, to the next.
+        struct Part {
+            unsigned         begin = 0;
+            unsigned         end   = 0;
+            std::string_view access;
+        };
+        // A class that opens with a specifier has no part before it.
+        std::vector<unsigned> bounds;
+        if (access_named(line_at(first)).empty())
+            bounds.push_back(first);
+        bounds.append_range(line_starts(source_, first, last) | std::views::filter([&](unsigned at) {
+                                return !nested(at) && !access_named(line_at(at)).empty();
+                            }));
+        bounds.push_back(last);
+        const std::string_view  unnamed = default_access(source_.substr(0, body.begin));
+        const std::vector<Part> parts =
+            bounds | std::views::adjacent<2> | std::views::transform([&](const auto& run) {
+                const auto [from, to]         = run;
+                const std::string_view access = access_named(line_at(from));
+                return access.empty() ? Part{from, to, unnamed} : Part{std::min(to, next_line(from)), to, access};
+            }) |
+            std::ranges::to<std::vector>();
+        // substrate generic algorithm: effect walk: moves each member whose access is not the draft's, or reports
+        // that the class has no part of that access.
+        std::ranges::for_each(
+            std::views::zip(body.functions, body.function_ends, members.draft_of, members.shown),
+            [&](const auto& member) {
+                const auto& [at, ends, of, shown] = member;
+                const auto in =
+                    std::ranges::find_if(parts, [&](const Part& p) { return at >= p.begin && at < p.end; });
+                if (!of || in == parts.end())
+                    return;
+                const std::string_view access = draft_access(draft->code.text, members.paired.synopsis[*of].begin);
+                if (access == in->access)
+                    return;
+                const auto to = std::ranges::find(parts, access, &Part::access);
+                if (to == parts.end()) {
+                    refusals_.push_back(
+                        {body.line,
+                         std::format("{}: `{}` is {} in the draft, and the class has no `{}:` part, so "
+                                     "it stays {}",
+                                     body.name,
+                                     shown,
+                                     access,
+                                     access,
+                                     in->access)});
+                    return;
+                }
+                // With its comment; the heading of its group stays where it is.
+                const unsigned above = member_block_begin(source_, at, in->begin);
+                const unsigned begin = heading_of(line_at(above)) ? next_line(above) : above;
+                const unsigned end   = next_line(ends);
+                edits_.push_back({begin, end, ""});
+                // Under the last line of the part that is not blank.
+                const std::string_view part  = source_.substr(to->begin, to->end - to->begin);
+                const std::size_t      solid = part.find_last_not_of(kBlank);
+                const unsigned         under =
+                    solid == std::string_view::npos ? to->begin : next_line(to->begin + static_cast<unsigned>(solid));
+                edits_.push_back({under, under, std::string(source_.substr(begin, end - begin))});
+                ++moved_;
+            });
     }
 
     Rewrite result() && { return Rewrite{std::move(edits_), std::move(refusals_), moved_}; }
@@ -243,6 +357,17 @@ class Orderer {
 };
 
 } // namespace
+
+Rewrite move_to_access(std::string_view                  source,
+                       const std::vector<ClassBody>&     classes,
+                       const std::vector<DraftSynopsis>& drafts) {
+    Orderer orderer(source, drafts);
+    // substrate generic algorithm: effect walk: moves the members of each class.
+    std::ranges::for_each(classes, [&](const ClassBody& body) { orderer.move(body); });
+    Rewrite plan = std::move(orderer).result();
+    std::ranges::stable_sort(plan.edits, {}, &Edit::begin);
+    return plan;
+}
 
 Rewrite order_members(std::string_view                  source,
                       const std::vector<ClassBody>&     classes,

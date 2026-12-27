@@ -62,7 +62,7 @@ Gotchas that bite:
   `\rSec` sections after them, and `//! \asdraft` on the definitions the draft
   describes; `--insert`
   also writes the draft's public members a class lacks into it (an `INSERT` case),
-  and `--reorder` puts a class's member functions into the draft's order (a `REORDER` case)
+  and `--reorder` puts a class's member functions into the draft's order and access (a `REORDER` case)
   (plan `docs/plans/spectidy-specread.md`, part 4). Its cases are
   `tests/header_conform/cases/`, `ctest -R header_conform`; the report is the
   command's standard error and a `SCAFFOLD` case's `expected.hpp` its standard
