@@ -919,8 +919,16 @@ int new_command(const std::vector<std::string>& argv) {
         // classes exported from the namespace. And one that exports them all.
         const std::string module = args.name_space | std::views::split(std::string_view("::")) |
                                    std::views::join_with('.') | std::ranges::to<std::string>();
-        const auto        named  = [&](std::size_t file) {
-            return std::format("{}.{}", module, std::filesystem::path(per_section[file].name).stem().string());
+        // A unit is named for its header, or for each of the headers it is of.
+        const auto named = [&](std::size_t of) {
+            return std::format("{}.{}",
+                               module,
+                               std::views::iota(std::size_t{0}, unit.size()) |
+                                   std::views::filter([&](std::size_t file) { return unit[file] == of; }) |
+                                   std::views::transform([&](std::size_t file) {
+                                       return std::filesystem::path(per_section[file].name).stem().string();
+                                   }) |
+                                   std::views::join_with('_') | std::ranges::to<std::string>());
         };
         const auto store = [&](const std::string& name, const std::string& text) {
             const std::string path_of = (std::filesystem::path(args.output) / name).string();

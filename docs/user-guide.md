@@ -391,12 +391,10 @@ neither a stub nor a marker, since the item after the class describes them.
 into the order of the draft's synopsis, members within a group included, which
 `header tidy`'s table of groups cannot give. A member the draft has under
 another access than the header goes first to the end of the first part of the
-class with that access, with its comment, and so changes its access; where the
-class has no such part it stays, and is reported:
-
-```text
-specgen header conform: input.hpp:9: box: `void grow()` is protected in the draft, and the class has no `protected:` part, so it stays private
-```
+class with that access, with its comment, and so changes its access. Where the
+class has no such part one is written where the draft has it: under the part
+of the access before it in the draft's synopsis, or above them all, where
+members with no specifier over them get the one that says what they were.
 
 The members between two access specifiers are then ordered among themselves.
 A member moves with the comment lines above it; a member the draft lacks goes with the one
@@ -552,10 +550,10 @@ fragment and the header's classes exported from the namespace by
 using-declarations, so the header is still one to include. A unit imports the
 units of the headers its header includes, and `beman.expected.cppm` exports
 them all. Module imports cannot go round, so headers that name each other's
-classes are one unit, named for the first, which is reported:
+classes are one unit, named for each of them, which is reported:
 
 ```text
-specgen header new: a.hpp and b.hpp name each other's classes, so they are the one module unit `beman.cyc.a`
+specgen header new: a.hpp and b.hpp name each other's classes, so they are the one module unit `beman.cyc.a_b`
 ```
 
 A unit is parsed as it is written without its imports, which need the other

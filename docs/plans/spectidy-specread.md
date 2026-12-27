@@ -391,7 +391,7 @@ Rulings, 2026-12-27, fifth round, after the stack was merged and `main` brought 
   units of the headers its header includes, and exports each class by a using-declaration in an
   exported namespace block. Clang parses each without its imports; the units of a made-up pair, and
   a file that imports the namespace's module, were compiled with GCC 16 (`-fmodules`) once, by hand.
-  To be signed off: the file names, and the line reported for headers that are one unit.
+  Signed off in the sixth round, but for the name of a unit of several headers.
 - **How a sibling is included:** by its path under the namespace's names,
   `<beman/expected/unexpected.hpp>`, an option overriding it. Built: `--include-prefix <dir>`, and an
   empty one for the quoted file name. The files stay in the one directory, so the last parse of each
@@ -414,9 +414,25 @@ Rulings, 2026-12-27, fifth round, after the stack was merged and `main` brought 
 - **Before `main`:** the base class across headers (done), `basic_mask`'s mixed item run (done), and
   `conform --reorder` across access specifiers (done: `move_to_access` runs before the ordering, and
   takes a member to the end of the first part of the class with the draft's access; no part is
-  written for it, so a member whose access the class has no part of is reported and stays; that
-  line's wording is to be signed off). **The version:** minor, 0.70.0, when it lands.
+  written for it, so a member whose access the class has no part of is reported and stays; the
+  sixth round has the part written). **The version:** minor, 0.70.0, when it lands.
   **Meanwhile:** the raw-LaTeX round trip.
+
+Rulings, 2026-12-27, sixth round, with the landing proposed (#635, a draft) and not to be merged until
+the commands have been tried.
+
+- **A part the class lacks is written** (against what was built, which reported the member and left
+  it): `conform --reorder` writes the `protected:` or other part where the draft's synopsis has it,
+  under the first part of the nearest access before it there that the class has, or above them all;
+  members with no specifier over them then get the one that says what they were. Built.
+- **Module units:** the file names stand, `<module>.cppm`. A unit of headers that name each other's
+  classes is named for each of them, `beman.cyc.a_b` (against what was built, the first's name); the
+  line that reports it stands. Built.
+- **An exposition-only concept:** the front end marks a use of one in a header as the importer now
+  does, an `ExposConcept` span, so that the draft backend writes `\exposconcept`.
+- **Raw LaTeX, all of it, a docblock writing each as the draft's own macro:** `\xrefc`, `\supercite`
+  and `\Cpp{}`; `\textit` and `\ctype`; formulas; tables.
+- **The landing waits** for the commands to be tried; work goes on on `header-commands`.
 
 **Other rulings of the round.** A specialization is named with its template arguments in every line of
 `conform`'s report (`function_ref<R(ArgTypes...)>:`; decided as built). An enclosing section's header is

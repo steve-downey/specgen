@@ -104,11 +104,19 @@ header_conform_add_case(
 )
 # `--reorder` across access specifiers, over a class made up for the case: a
 # member the draft has in another part of the class goes there, with its
-# comment, and is then ordered with that part's; one the draft makes
-# protected is reported, as the class has no such part.
+# comment, and is then ordered with that part's; for one the draft makes
+# protected a `protected:` part is written, where the draft has it.
 header_conform_add_case(
     access_reorder
     REORDER
     SECTIONS acc.box
     SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/access_reorder/acc.slice"
+)
+# A part written above members with no specifier over them, which keep their
+# access by one written for them.
+header_conform_add_case(
+    access_written
+    REORDER
+    SECTIONS acc.pod
+    SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/access_written/acc.slice"
 )

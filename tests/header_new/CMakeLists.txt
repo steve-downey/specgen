@@ -136,12 +136,12 @@ header_new_add_case(
 )
 
 # Two headers that name each other's classes are one module unit, named for
-# the first, which is reported.
+# both, which is reported.
 header_new_add_case(
     modules_each_other
     SECTIONS cyc.a cyc.b
     SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/each_other/cyc.slice"
     NAMESPACE beman::cyc
     OPTIONS --modules
-    FILES a.hpp b.hpp beman.cyc.a.cppm beman.cyc.cppm
+    FILES a.hpp b.hpp beman.cyc.a_b.cppm beman.cyc.cppm
 )

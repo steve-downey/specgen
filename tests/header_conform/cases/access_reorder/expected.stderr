@@ -1,3 +1,2 @@
 specgen header conform: input.hpp: box: `int size() const`: the draft declares this, and the header does not
 specgen header conform: input.hpp: box: `void grow()`: the draft declares this, and the header does not
-specgen header conform: input.hpp:9: box: `void grow()` is protected in the draft, and the class has no `protected:` part, so it stays private

@@ -1,0 +1,17 @@
+% Not of the working draft: a class made up for this case.
+\rSec1[acc]{Access}
+
+\rSec2[acc.pod]{Class \tcode{pod}}
+
+\begin{codeblock}
+namespace std {
+  class pod {
+  public:
+    pod();
+    int size() const;
+
+  private:
+    void check() const;         // \expos
+  };
+}
+\end{codeblock}
