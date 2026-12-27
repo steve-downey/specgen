@@ -448,6 +448,21 @@ TEST_CASE("diff - a reference in an authored listing's comment is the draft's re
     CHECK(!diff::has_marks(diff::compare(before, after, {.context = diff::Context::All})));
 }
 
+// `Equivalent to:` typed as a paragraph and its code typed as a code block is
+// the block the draft's import reads, and is the same wording.
+TEST_CASE("diff - an Equivalent to paragraph and its code block are the draft's equivalent block") {
+    const CodeText code{"return x;", {}};
+    Document       before;
+    before.nodes.push_back(
+        item("int f(int x);", {"f"}, {element(ElementKind::Effects, {EquivalentTo{code, Change::Same}})}));
+    Document after;
+    after.nodes.push_back(
+        item("int f(int x);",
+             {"f"},
+             {element(ElementKind::Effects, {BodyParagraph{text("Equivalent to:")}, AuthoredCode{.code = code}})}));
+    CHECK(!diff::has_marks(diff::compare(before, after, {.context = diff::Context::All})));
+}
+
 // Which of a macro's two forms the draft wrote is typesetting (issue #306). A
 // baseline that spells an exposition-only name `\exposid` and a revision that
 // spells it `\exposidnc` say the same thing.
