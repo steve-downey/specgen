@@ -689,18 +689,18 @@ bool place_added(
 // Where the `%` comment lines directly above `begin` start: the comment the
 // draft wrote over a node, with no blank line between, belongs to it.
 std::size_t attached_comment(std::string_view text, std::size_t begin) {
-    // substrate generic algorithm: awaiting rewrite: a search back, one line at a time, over the
-    // comment lines directly above.
-    while (begin > 0 && text[begin - 1] == '\n') {
-        const std::size_t previous = begin >= 2 ? text.rfind('\n', begin - 2) : std::string_view::npos;
-        const std::size_t start    = previous == std::string_view::npos ? 0 : previous + 1;
-        const auto        line     = text.substr(start, begin - 1 - start);
-        const auto        first    = line.find_first_not_of(" \t");
-        if (first == std::string_view::npos || line[first] != '%')
-            break;
-        begin = start;
-    }
-    return begin;
+    if (begin == 0 || text[begin - 1] != '\n')
+        return begin;
+    const auto is_comment = [](std::string_view line) {
+        const auto first = line.find_first_not_of(" \t");
+        return first != std::string_view::npos && line[first] == '%';
+    };
+    const std::vector<std::string_view> above =
+        text.substr(0, begin - 1) | std::views::split('\n') |
+        std::views::transform([](auto line) { return std::string_view(line); }) | std::ranges::to<std::vector>();
+    // The last line above that is not a comment; the comment starts on the line after it.
+    const auto first = std::ranges::find_if_not(above | std::views::reverse, is_comment).base();
+    return first == above.end() ? begin : static_cast<std::size_t>(first->data() - text.data());
 }
 
 // The edit that takes a node the paper removes out of the draft's source,
@@ -1004,15 +1004,13 @@ void place_nodes(const std::vector<ir::Node>& draft,
     // Where a node the paper adds goes: after the draft's node the paper's
     // node before it pairs with, or, for one ahead of every pair, before the
     // first paired node.
+    const auto paired     = [](const std::optional<std::size_t>& pair) { return pair.has_value(); };
     const auto anchor_for = [&](std::size_t p) -> std::pair<ir::NodeOrigin, bool> {
-        // substrate generic algorithm: awaiting rewrite: a search back for the nearest pair.
-        for (std::size_t q = p; q-- > 0;)
-            if (pairs[q])
-                return {origin_of(draft[*pairs[q]]), false};
-        // substrate generic algorithm: awaiting rewrite: a search forward for the nearest pair.
-        for (std::size_t q = p + 1; q < paper.size(); ++q)
-            if (pairs[q])
-                return {origin_of(draft[*pairs[q]]), true};
+        if (const auto before = std::ranges::find_last_if(pairs | std::views::take(p), paired); !before.empty())
+            return {origin_of(draft[*before.front()]), false};
+        const auto later = pairs | std::views::drop(p + 1);
+        if (const auto after = std::ranges::find_if(later, paired); after != later.end())
+            return {origin_of(draft[**after]), true};
         return {};
     };
     // substrate generic algorithm: effect walk: each paper node, placed against its pair.
