@@ -999,3 +999,19 @@ TEST_CASE("diff - a list item's blocks diff as a body does, and an unpaired item
     REQUIRE(gone.items.size() == 2);
     CHECK(std::get<AuthoredCode>(gone.items[0].blocks.at(0)).change == Change::Removed);
 }
+
+// The pairing the differ, inheritance and the draft edit share (issue #452).
+TEST_CASE("diff - two items that name nothing pair only when their declarations read alike") {
+    const std::vector<Node> baseline = {item("void f(int);", {}, {})};
+    CHECK(diff::pair_nodes(baseline, {item("struct zzz { };", {}, {})}).front() == std::nullopt);
+    CHECK(diff::pair_nodes(baseline, {item("void f(long);", {}, {})}).front() == 0);
+}
+
+TEST_CASE("diff - a typed synopsis with no name pairs with the synopsis of the class it declares") {
+    const std::vector<Node> baseline = {
+        Synopsis{.name = "other", .code = {"namespace std {\n  class other;\n}", {}}, .roster = {}},
+        Synopsis{.name = "thing", .code = {"namespace std {\n  class thing;\n}", {}}, .roster = {}}};
+    const std::vector<Node> current = {
+        Synopsis{.name = "", .code = {"namespace std {\n  class thing;\n}", {}}, .roster = {}}};
+    CHECK(diff::pair_nodes(baseline, current).front() == 1);
+}
