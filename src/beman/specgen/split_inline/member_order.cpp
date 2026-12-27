@@ -10,6 +10,7 @@
 #include <beman/specgen/synopsis_order.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <format>
 #include <optional>
@@ -162,8 +163,28 @@ class Orderer {
                 return access.empty() ? Part{from, to, unnamed} : Part{std::min(to, next_line(from)), to, access};
             }) |
             std::ranges::to<std::vector>();
-        // substrate generic algorithm: effect walk: moves each member whose access is not the draft's, or reports
-        // that the class has no part of that access.
+        // The accesses of the draft's synopsis, in its order, and the lines
+        // that go to a part the class has not got, by its access.
+        constexpr std::array<std::string_view, 3> kAccesses{"public", "protected", "private"};
+        std::vector<std::string_view>             order;
+        // substrate generic algorithm: scatter: each access once, where the synopsis first has a member of it.
+        std::ranges::for_each(members.paired.synopsis, [&](const auto& declared) {
+            const std::string_view access = draft_access(draft->code.text, declared.begin);
+            if (!std::ranges::contains(order, access))
+                order.push_back(access);
+        });
+        std::array<std::string, 3> fresh;
+        const auto                 slot = [&](std::string_view access) -> std::string& {
+            return fresh[static_cast<std::size_t>(std::ranges::find(kAccesses, access) - kAccesses.begin())];
+        };
+        // Under the last line of a part that is not blank.
+        const auto under_of = [&](const Part& part) {
+            const std::string_view text  = source_.substr(part.begin, part.end - part.begin);
+            const std::size_t      solid = text.find_last_not_of(kBlank);
+            return solid == std::string_view::npos ? part.begin : next_line(part.begin + static_cast<unsigned>(solid));
+        };
+        // substrate generic algorithm: effect walk: moves each member whose access is not the draft's, to the part
+        // of that access or to the lines of one to be written.
         std::ranges::for_each(
             std::views::zip(body.functions, body.function_ends, members.draft_of, members.shown),
             [&](const auto& member) {
@@ -176,31 +197,54 @@ class Orderer {
                 if (access == in->access)
                     return;
                 const auto to = std::ranges::find(parts, access, &Part::access);
-                if (to == parts.end()) {
-                    refusals_.push_back(
-                        {body.line,
-                         std::format("{}: `{}` is {} in the draft, and the class has no `{}:` part, so "
-                                     "it stays {}",
-                                     body.name,
-                                     shown,
-                                     access,
-                                     access,
-                                     in->access)});
-                    return;
-                }
                 // With its comment; the heading of its group stays where it is.
                 const unsigned above = member_block_begin(source_, at, in->begin);
                 const unsigned begin = heading_of(line_at(above)) ? next_line(above) : above;
                 const unsigned end   = next_line(ends);
                 edits_.push_back({begin, end, ""});
-                // Under the last line of the part that is not blank.
-                const std::string_view part  = source_.substr(to->begin, to->end - to->begin);
-                const std::size_t      solid = part.find_last_not_of(kBlank);
-                const unsigned         under =
-                    solid == std::string_view::npos ? to->begin : next_line(to->begin + static_cast<unsigned>(solid));
-                edits_.push_back({under, under, std::string(source_.substr(begin, end - begin))});
+                if (to == parts.end())
+                    slot(access) += source_.substr(begin, end - begin);
+                else
+                    edits_.push_back({under_of(*to), under_of(*to), std::string(source_.substr(begin, end - begin))});
                 ++moved_;
             });
+        // A part the class has not got is written where the draft has it:
+        // under the first part of the nearest access before it there that the
+        // class has, or above them all. A specifier is indented as the
+        // class's own are.
+        const std::vector<unsigned> starts    = line_starts(source_, first, last);
+        const auto                  specifier = std::ranges::find_if(
+            starts, [&](unsigned at) { return !nested(at) && !access_named(line_at(at)).empty(); });
+        const std::string indent =
+            specifier == starts.end()
+                ? std::string("  ")
+                : std::string(line_at(*specifier).substr(0, line_at(*specifier).find_first_not_of(" \t")));
+        // substrate generic algorithm: effect walk: writes each such part, in the draft's order.
+        std::ranges::for_each(order, [&](std::string_view access) {
+            if (slot(access).empty())
+                return;
+            const auto before = std::ranges::find_last_if(
+                order.begin(), std::ranges::find(order, access), [&](std::string_view earlier) {
+                    return std::ranges::contains(parts, earlier, &Part::access);
+                });
+            if (!before.empty()) {
+                const Part&    after = *std::ranges::find(parts, before.front(), &Part::access);
+                const unsigned under = under_of(after);
+                edits_.push_back({under, under, std::format("\n{}{}:\n{}", indent, access, slot(access))});
+                return;
+            }
+            // Above the members with no specifier over them, which keep
+            // their access by one written for them.
+            const bool bare = !parts.empty() && parts.front().begin == first && access_named(line_at(first)).empty() &&
+                              !trimmed(source_.substr(first, parts.front().end - first)).empty();
+            edits_.push_back({first,
+                              first,
+                              std::format("{}{}:\n{}\n{}",
+                                          indent,
+                                          access,
+                                          slot(access),
+                                          bare ? std::format("{}{}:\n", indent, unnamed) : std::string())});
+        });
     }
 
     Rewrite result() && { return Rewrite{std::move(edits_), std::move(refusals_), moved_}; }

@@ -1,0 +1,3 @@
+specgen header conform: input.hpp: pod: `pod()`: the draft declares this, and the header does not
+specgen header conform: input.hpp: pod: `void clear()`: the draft declares this, and the header does not
+specgen header conform: input.hpp: pod: `void check() const`: the draft declares this, and the header does not

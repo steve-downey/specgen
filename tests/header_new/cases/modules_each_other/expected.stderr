@@ -1,2 +1,2 @@
 specgen header new: b.hpp names `a`, and a.hpp includes b.hpp, so b.hpp declares `a` and does not include a.hpp
-specgen header new: a.hpp and b.hpp name each other's classes, so they are the one module unit `beman.cyc.a`
+specgen header new: a.hpp and b.hpp name each other's classes, so they are the one module unit `beman.cyc.a_b`

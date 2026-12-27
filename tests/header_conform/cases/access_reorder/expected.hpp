@@ -12,9 +12,12 @@ class box {
     int  size() const;
     void clear();
 
-  private:
-    int  count_ = 0;
+  protected:
     void grow();
+
+  private:
+    int count_ = 0;
+
     // Checks the invariant.
     void check() const;
 };

@@ -1,3 +1,3 @@
 export module beman.cyc;
 
-export import beman.cyc.a;
+export import beman.cyc.a_b;

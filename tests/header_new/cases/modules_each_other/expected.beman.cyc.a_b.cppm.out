@@ -3,7 +3,7 @@ module;
 #include <beman/cyc/a.hpp>
 #include <beman/cyc/b.hpp>
 
-export module beman.cyc.a;
+export module beman.cyc.a_b;
 
 export namespace beman::cyc {
 using beman::cyc::a;
