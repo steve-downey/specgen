@@ -540,8 +540,8 @@ std::vector<File> files_of(const std::vector<std::string>&                      
     });
     // substrate generic algorithm: effect walk: names each header for the class its section ends in, or for its first
     // class.
-    std::ranges::for_each(std::views::zip(files, sections), [&](const auto& header) {
-        const auto& [file, section] = header;
+    std::ranges::for_each(std::views::zip(files, sections), [&](auto&& header) {
+        auto&& [file, section] = header;
         if (file.drafts.empty())
             return;
         const std::string_view stable = section;
