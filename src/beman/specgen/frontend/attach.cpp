@@ -532,14 +532,17 @@ with_parameter_renames(const clang::FunctionDecl*                       def,
     std::map<const clang::Decl*, std::string> out = expos_set;
     if (def == decl_form)
         return out;
-    // substrate generic algorithm: awaiting rewrite: a pairwise walk that inserts into a map
-    // keyed by the definition's parameter, not a transform of either range.
-    for (const auto& [definition_param, declared_param] :
-         std::views::zip(def->parameters(), decl_form->parameters())) {
-        const std::string declared = declared_param->getNameAsString();
-        if (!declared.empty() && declared != definition_param->getNameAsString())
-            out.emplace(definition_param, declared);
-    }
+    const auto renamed = [](const auto& params) {
+        const auto& [definition_param, declared_param] = params;
+        const std::string declared                     = declared_param->getNameAsString();
+        return !declared.empty() && declared != definition_param->getNameAsString();
+    };
+    const auto rename = [](const auto& params) {
+        const auto& [definition_param, declared_param] = params;
+        return std::pair<const clang::Decl* const, std::string>{definition_param, declared_param->getNameAsString()};
+    };
+    out.insert_range(std::views::zip(def->parameters(), decl_form->parameters()) | std::views::filter(renamed) |
+                     std::views::transform(rename));
     return out;
 }
 
