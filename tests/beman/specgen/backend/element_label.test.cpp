@@ -22,6 +22,12 @@ TEST_CASE("element_label - element_label spells the labels that differ from the 
     CHECK(backend::element_label(ElementKind::Sync) == "Synchronization");
     CHECK(backend::element_label(ElementKind::Errors) == "Error conditions");
     CHECK(backend::element_label(ElementKind::Recommended) == "Recommended practice");
+    CHECK(backend::element_label(ElementKind::Type) == "Type");
+    CHECK(backend::element_label(ElementKind::TemplAlias) == "Alias template");
+    CHECK(backend::element_label(ElementKind::ImplLimits) == "Implementation limits");
+    CHECK(backend::element_label(ElementKind::Required) == "Required behavior");
+    CHECK(backend::element_label(ElementKind::ReturnType) == "Return type");
+    CHECK(backend::element_label(ElementKind::Default) == "Default behavior");
 }
 
 TEST_CASE("element_label - every element kind has a label") {
