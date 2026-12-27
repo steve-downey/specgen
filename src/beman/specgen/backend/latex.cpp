@@ -117,9 +117,9 @@ struct PieceRenderer {
     std::string operator()(const ir::CodeInline& v) const { return backend::draft_code_inline(v); }
 
     // A cross-reference to another stable name: \iref, or \ref for the bare
-    // number a sentence reads as a noun.
+    // number a sentence reads as a noun; \eqref to a formula.
     std::string operator()(const ir::RefInline& v) const {
-        return (v.bare ? "\\ref{" : "\\iref{") + v.stable_name + '}';
+        return (v.equation ? "\\eqref{" : v.bare ? "\\ref{" : "\\iref{") + v.stable_name + '}';
     }
 
     // A library concept name, rendered with \libconcept rather than \tcode;
@@ -325,6 +325,12 @@ struct LeafBodyRenderer {
     // Extraction retains its semantic introduction and its own paragraph.
     RenderedBodyBlock operator()(const ir::EquivalentTo& e) const;
     RenderedBodyBlock operator()(const ir::AuthoredCode& code) const;
+    // A formula, as the draft's environment of that name.
+    RenderedBodyBlock operator()(const ir::Formula& formula) const {
+        return {std::format("\\begin{{formula}}{{{}}}\n{}\n\\end{{formula}}\n", formula.label, formula.tex),
+                formula.opens_paragraph,
+                false};
+    }
 };
 
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::BodyParagraph& p) const {

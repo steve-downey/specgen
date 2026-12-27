@@ -315,9 +315,13 @@ struct CodeInline {
 // that annotates what precedes it ("the requirements (22.10.17)"), and
 // \ref{x} is the number alone, which the sentence around it reads as a noun
 // ("Within subclause 22.10.17, ..."). `bare` is the second.
+//
+// A third form names a formula: \eqref{x}, its number in parentheses.
+// `equation` is that one, and `bare` is then unset.
 struct RefInline {
     std::string stable_name;
-    bool        bare = false;
+    bool        bare     = false;
+    bool        equation = false;
 
     friend bool operator==(const RefInline&, const RefInline&) = default;
 };
@@ -879,9 +883,23 @@ struct AuthoredCode {
     friend bool operator==(const AuthoredCode&, const AuthoredCode&) = default;
 };
 
+// A displayed formula: the draft's `\begin{formula}{label}...\end{formula}`,
+// which stands after a sentence as a code block does. `tex` is the
+// mathematics as the draft wrote it, and `label` what an `\eqref` names.
+struct Formula {
+    std::string label;
+    std::string tex;
+    Change      change = Change::Same;
+    // Whether the block opens a numbered paragraph of its own (`opens_paragraph`
+    // below). Unset, it belongs to the paragraph before it.
+    bool opens_paragraph = false;
+
+    friend bool operator==(const Formula&, const Formula&) = default;
+};
+
 // Informative bodies have no recursive informative position: notes and
 // examples contain prose, code, lists, and tables, but cannot nest each other.
-using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode>;
+using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula>;
 using InformativeBody  = std::vector<InformativeBlock>;
 
 struct Note {
@@ -911,7 +929,8 @@ struct Example {
     friend bool operator==(const Example&, const Example&) = default;
 };
 
-using BodyBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, EquivalentTo, AuthoredCode, Note, Example>;
+using BodyBlock =
+    std::variant<BodyParagraph, Itemize, Table2D, Table1D, EquivalentTo, AuthoredCode, Note, Example, Formula>;
 using DescriptionBody = std::vector<BodyBlock>;
 
 // A list item's blocks, after its paragraph: prose, a code block, a list, a

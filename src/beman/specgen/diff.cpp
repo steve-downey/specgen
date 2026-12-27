@@ -744,6 +744,11 @@ struct Pairable {
     bool operator()(const ir::AuthoredCode&) const { return true; }
     bool operator()(const ir::Note&) const { return true; }
     bool operator()(const ir::Example&) const { return true; }
+    // A formula is one piece: another is the same formula or a different one.
+    bool operator()(const ir::Formula& x) const {
+        const auto& y = std::get<ir::Formula>(other);
+        return x.label == y.label && x.tex == y.tex;
+    }
 };
 
 template <class Block>
@@ -825,6 +830,15 @@ struct BlockDiffer {
     Block operator()(const ir::Example& x) const {
         const auto& y = std::get<ir::Example>(other);
         return ir::Example{diff_blocks(x.body, y.body, options), ir::Change::Same, y.opens_paragraph};
+    }
+    // Paired though it differs only as a lone block replacing a lone block:
+    // the new formula, marked added, since a formula is not edited in part.
+    Block operator()(const ir::Formula& x) const {
+        const auto& y    = std::get<ir::Formula>(other);
+        const bool  same = x.label == y.label && x.tex == y.tex;
+        ir::Formula out  = y;
+        out.change       = same ? ir::Change::Same : ir::Change::Added;
+        return out;
     }
 };
 
@@ -1061,6 +1075,7 @@ struct BlockChanged {
     bool operator()(const ir::AuthoredCode& b) const { return b.change != ir::Change::Same || code_changed(b.code); }
     bool operator()(const ir::Note& b) const { return b.change != ir::Change::Same || blocks_changed(b.body); }
     bool operator()(const ir::Example& b) const { return b.change != ir::Change::Same || blocks_changed(b.body); }
+    bool operator()(const ir::Formula& b) const { return b.change != ir::Change::Same; }
 };
 
 template <class Block>

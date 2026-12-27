@@ -1331,3 +1331,46 @@ TEST_CASE("docblock - an item indented past the item before it opens a list insi
     CHECK(std::get<Itemize>(inner.items[1].blocks[0]).items.size() == 1);
     CHECK(list.items[1].blocks.empty());
 }
+
+TEST_CASE("docblock - a formula is a block between its tags, and \\eqref refers to one") {
+    const auto parsed = parse_docblock("//! \\remarks The sum is\n"
+                                       "//! \\formula{x.sum}\n"
+                                       "//! S = \\sum_{i=0}^{k-1} g_i\n"
+                                       "//!   \\cdot R^i\n"
+                                       "//! \\endformula\n"
+                                       "//! as \\eqref{x.sum} says.\n"
+                                       "//! \\item An item:\n"
+                                       "//!   \\formula{x.item}\n"
+                                       "//!   T = 1\n"
+                                       "//!   \\endformula\n");
+    REQUIRE(parsed.diags.empty());
+    const auto& body = parsed.block.elements.front().body;
+    REQUIRE(body.size() == 4);
+    const auto& formula = std::get<Formula>(body[1]);
+    CHECK(formula.label == "x.sum");
+    CHECK(formula.tex == "S = \\sum_{i=0}^{k-1} g_i\n  \\cdot R^i");
+    CHECK_FALSE(formula.opens_paragraph);
+    const auto& after = std::get<BodyParagraph>(body[2]);
+    CHECK(after.continuation);
+    const auto& ref = std::get<InlineRef>(after.text.at(1));
+    CHECK(ref.stable_name == "x.sum");
+    CHECK(ref.equation);
+    const auto& in_item = std::get<Formula>(std::get<Itemize>(body[3]).items.front().blocks.at(0));
+    CHECK(in_item.label == "x.item");
+    CHECK(in_item.tex == "T = 1");
+
+    const auto numbered =
+        parse_docblock("//! \\remarks Prose.\n//!\n//!\n//! \\formula{x}\n//! T\n//! \\endformula\n");
+    REQUIRE(numbered.diags.empty());
+    CHECK(std::get<Formula>(numbered.block.elements.front().body.at(1)).opens_paragraph);
+
+    const auto open = parse_docblock("//! \\remarks Prose.\n//! \\formula{x}\n//! T\n");
+    REQUIRE(open.diags.size() == 1);
+    CHECK(open.diags.front().message == "missing \\endformula");
+    const auto stray = parse_docblock("//! \\remarks Prose.\n//! \\endformula\n");
+    REQUIRE(stray.diags.size() == 1);
+    CHECK(stray.diags.front().message == "\\endformula appears outside its block");
+    const auto unlabelled = parse_docblock("//! \\remarks Prose.\n//! \\formula\n//! T\n//! \\endformula\n");
+    REQUIRE(unlabelled.diags.size() == 1);
+    CHECK(unlabelled.diags.front().message == "\\formula requires a label: \\formula{label}");
+}

@@ -1043,3 +1043,12 @@ TEST_CASE("latex - a header is the draft's macro for it") {
                                          TextInline{"."}}}};
     CHECK(latex::render_to_string(item).contains("The header \\libheaderref{vector} and \\libheaderdef{new}.\n"));
 }
+
+TEST_CASE("latex - a formula is the draft's environment, and its reference \\eqref") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
+                          Formula{"x.sum", "S = \\sum_i \\tcode{g.min()}\n  \\cdot R^i"}};
+    const auto out     = latex::render_to_string(item);
+    CHECK(out.contains("As \\eqref{x.sum}\n"));
+    CHECK(out.contains("\\begin{formula}{x.sum}\nS = \\sum_i \\tcode{g.min()}\n  \\cdot R^i\n\\end{formula}\n"));
+}

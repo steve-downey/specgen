@@ -1706,3 +1706,41 @@ See \IsoC{}, 7.1.4.
     CHECK(latex.contains("Throws \\tcode{length_error}.\\begin{footnote}\\tcode{reserve()} uses "
                          "\\tcode{allocate()}\\iref{x}.\\end{footnote} And more."));
 }
+
+TEST_CASE("draft_import - a formula is a block, and \\eqref a reference to one") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+The sum is
+\begin{formula}{x.sum}
+S = \sum_{i=0}^{k-1} (g_i - \tcode{g.min()})
+  \cdot R^i
+\end{formula}
+as \eqref{x.sum} says.
+
+\pnum
+\begin{formula}{x.own}
+T = 1
+\end{formula}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 4);
+    const auto& formula = std::get<ir::Formula>(leading.at(1));
+    CHECK(formula.label == "x.sum");
+    CHECK(formula.tex == "S = \\sum_{i=0}^{k-1} (g_i - \\tcode{g.min()})\n  \\cdot R^i");
+    CHECK_FALSE(formula.opens_paragraph);
+    const auto& after = std::get<ir::BodyParagraph>(leading.at(2));
+    CHECK(after.continuation);
+    const auto& ref = std::get<ir::RefInline>(after.text.at(1));
+    CHECK(ref.stable_name == "x.sum");
+    CHECK(ref.equation);
+    CHECK_FALSE(ref.bare);
+    CHECK(std::get<ir::Formula>(leading.at(3)).opens_paragraph);
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("\\begin{formula}{x.sum}\nS = \\sum_{i=0}^{k-1} (g_i - \\tcode{g.min()})\n  \\cdot R^i\n"
+                         "\\end{formula}\n"));
+    CHECK(latex.contains("as \\eqref{x.sum} says."));
+    CHECK(latex.contains("\\pnum\n\\begin{formula}{x.own}\nT = 1\n\\end{formula}\n"));
+}

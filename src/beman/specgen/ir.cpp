@@ -488,6 +488,7 @@ struct BlockChange {
     Change operator()(const AuthoredCode& b) const { return b.change; }
     Change operator()(const Note& b) const { return b.change; }
     Change operator()(const Example& b) const { return b.change; }
+    Change operator()(const Formula& b) const { return b.change; }
 };
 
 } // namespace
@@ -507,6 +508,7 @@ struct OpensParagraph {
     bool operator()(const AuthoredCode& b) const { return b.opens_paragraph; }
     bool operator()(const Note& b) const { return b.opens_paragraph; }
     bool operator()(const Example& b) const { return b.opens_paragraph; }
+    bool operator()(const Formula& b) const { return b.opens_paragraph; }
 };
 
 } // namespace
@@ -549,6 +551,7 @@ struct LeafParagraphs {
     std::vector<const Paragraph*> operator()(const Table2D& t) const;
     std::vector<const Paragraph*> operator()(const Table1D& t) const;
     std::vector<const Paragraph*> operator()(const AuthoredCode&) const;
+    std::vector<const Paragraph*> operator()(const Formula&) const { return {}; }
     // A list item's blocks are a description body's (issue #389).
     std::vector<const Paragraph*> operator()(const EquivalentTo&) const { return {}; }
     std::vector<const Paragraph*> operator()(const Note& note) const { return body_leaves(note.body); }
@@ -609,6 +612,7 @@ struct LeafCode {
     std::vector<const CodeText*> operator()(const Table2D&) const;
     std::vector<const CodeText*> operator()(const Table1D&) const;
     std::vector<const CodeText*> operator()(const AuthoredCode& code) const;
+    std::vector<const CodeText*> operator()(const Formula&) const { return {}; }
     // A list item's blocks are a description body's (issue #389).
     std::vector<const CodeText*> operator()(const EquivalentTo& code) const { return {&code.code}; }
     std::vector<const CodeText*> operator()(const Note& note) const { return informative_code(note.body); }

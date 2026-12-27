@@ -261,6 +261,16 @@ struct json_descriptor<ir::AuthoredCode> {
 };
 
 template <>
+struct json_descriptor<ir::Formula> {
+    static constexpr auto members = std::tuple{
+        field("label", &ir::Formula::label),
+        field("tex", &ir::Formula::tex),
+        defaulted_field("opens_paragraph", &ir::Formula::opens_paragraph),
+        defaulted_enum_field("change", &ir::Formula::change, Change::Same, change_name, change_from_name, "change"),
+    };
+};
+
+template <>
 struct json_descriptor<ir::InformativeBlock> {
     static constexpr auto alts = alternatives("block",
                                               "informative block",
@@ -268,7 +278,8 @@ struct json_descriptor<ir::InformativeBlock> {
                                               alt<Itemize>("itemize"),
                                               alt<Table2D>("table"),
                                               alt<Table1D>("flat-table"),
-                                              alt<ir::AuthoredCode>("code"));
+                                              alt<ir::AuthoredCode>("code"),
+                                              alt<ir::Formula>("formula"));
 };
 
 void json_descriptor<ir::ListItem>::emit(const ir::ListItem& item, std::string& out) {
@@ -317,7 +328,8 @@ struct json_descriptor<ir::BodyBlock> {
                                               alt<EquivalentTo>("equivalent"),
                                               alt<ir::AuthoredCode>("code"),
                                               alt<ir::Note>("note"),
-                                              alt<ir::Example>("example"));
+                                              alt<ir::Example>("example"),
+                                              alt<ir::Formula>("formula"));
 };
 
 // Temporary migration carrier, never a second representation in semantic IR.
@@ -423,8 +435,9 @@ struct json_descriptor<CodeInline> {
 
 template <>
 struct json_descriptor<RefInline> {
-    static constexpr auto members =
-        std::tuple{field("stable", &RefInline::stable_name), defaulted_field("bare", &RefInline::bare)};
+    static constexpr auto members = std::tuple{field("stable", &RefInline::stable_name),
+                                               defaulted_field("bare", &RefInline::bare),
+                                               defaulted_field("equation", &RefInline::equation)};
 };
 
 template <>

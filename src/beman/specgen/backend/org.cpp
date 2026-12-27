@@ -342,7 +342,7 @@ struct PieceRenderer {
             (under_new_root(v.stable_name, new_roots) ? "#" : "https://eel.is/c++draft/") + v.stable_name;
         const std::string link =
             "[[" + target + "][@@html:[" + v.stable_name + "]@@@@latex:{[}" + v.stable_name + "{]}@@]]";
-        return v.bare ? link : '(' + link + ')';
+        return v.bare || v.equation ? link : '(' + link + ')';
     }
 
     // A library concept name. The draft's \libconcept sets the code font and
@@ -554,6 +554,17 @@ struct LeafBodyRenderer {
     // Extraction retains its semantic introduction and its own paragraph.
     RenderedBodyBlock operator()(const ir::EquivalentTo& e) const;
     RenderedBodyBlock operator()(const ir::AuthoredCode& code) const;
+    // A formula: the draft's environment in the LaTeX export, and MathJax's
+    // display mathematics, the draft's own macros rewritten, in the HTML one.
+    RenderedBodyBlock operator()(const ir::Formula& formula) const {
+        return {std::format("#+begin_export latex\n\\begin{{formula}}{{{}}}\n{}\n\\end{{formula}}\n#+end_export\n"
+                            "#+begin_export html\n\\[{}\\]\n#+end_export\n",
+                            formula.label,
+                            formula.tex,
+                            html_escape(ir::portable_math(formula.tex))),
+                formula.opens_paragraph,
+                false};
+    }
 };
 
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::BodyParagraph& p) const {

@@ -701,6 +701,13 @@ Authored code is distinct from AST-extracted `EquivalentTo` code and receives
 no semantic introduction. Its explicit backend escapes remain source-authored,
 as in the verbatim item declaration contract.
 
+`\formula{label}` / `\endformula` is the draft's `formula` environment, read
+as a code block is and lowered to `ir::Formula`: a leaf block of both body
+vocabularies holding the label and the mathematics as written. It is one
+piece to the wording diff, which shows a formula that differs as the old one
+removed and the new one added. `\eqref{label}` is an `ir::RefInline` whose
+`equation` is set.
+
 ### 4.2 Extraction elements
 
 - `\effects-equiv` — *Effects: Equivalent to:* with the definition body extracted

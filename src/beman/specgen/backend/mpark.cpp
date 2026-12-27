@@ -257,7 +257,7 @@ struct PieceRenderer {
     // the parentheses: "Within subclause [x], ...".
     std::string operator()(const ir::RefInline& v) const {
         const std::string link = sref_link(v.stable_name);
-        return v.bare ? link : '(' + link + ')';
+        return v.bare || v.equation ? link : '(' + link + ')';
     }
 
     // A library concept name. The draft's \libconcept sets the code font and
@@ -405,6 +405,11 @@ struct LeafBodyRenderer {
     // Extraction retains its semantic introduction and its own paragraph.
     RenderedBodyBlock operator()(const ir::EquivalentTo& e) const;
     RenderedBodyBlock operator()(const ir::AuthoredCode& code) const;
+    // A formula is pandoc's display mathematics, the draft's own macros
+    // rewritten as they are in a sentence.
+    RenderedBodyBlock operator()(const ir::Formula& formula) const {
+        return {std::format("$${}$$\n", ir::portable_math(formula.tex)), formula.opens_paragraph, false};
+    }
 };
 
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::BodyParagraph& p) const {

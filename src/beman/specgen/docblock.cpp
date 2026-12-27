@@ -204,7 +204,7 @@ constexpr std::string_view macro_prefixes[]{"\\placeholder{",   "\\cv{",
                                             "\\libheaderref{",  "\\libdeprheaderref{",
                                             "\\libheaderrefx{", "\\Cpp{",
                                             "\\textit{",        "\\xrefc{",
-                                            "\\supercite{"};
+                                            "\\supercite{",     "\\eqref{"};
 
 // The macros that take a second argument, directly after the first.
 bool takes_two_arguments(std::string_view macro) {
@@ -446,6 +446,8 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                         para.push_back(InlineConcept{std::move(m.body), m.macro == "exposconcept"});
                     } else if (m.macro == "ref") {
                         para.push_back(InlineRef{std::move(m.body), true});
+                    } else if (m.macro == "eqref") {
+                        para.push_back(InlineRef{.stable_name = std::move(m.body), .equation = true});
                     } else if (const auto role = ir::term_from_macro(m.macro)) {
                         if (takes_two_arguments(m.macro) && !m.second)
                             diags.push_back({Severity::Error, line, "\\" + m.macro + " takes two arguments"});
@@ -488,6 +490,8 @@ bool is_docblock_tag(std::string_view name) {
                                             "endexample",
                                             "codeblock",
                                             "endcodeblock",
+                                            "formula",
+                                            "endformula",
                                             "returns-equiv"};
     return ir::element_from_name(name).has_value() || find_marker(name) != nullptr ||
            std::ranges::contains(block_tags, name);
@@ -654,6 +658,9 @@ ParseResult parse_docblock(std::string_view raw) {
     // which is the docblock's layout, not the code's.
     std::size_t              code_indent = 0;
     std::vector<std::string> code_lines;
+    // The label of the `\formula` being read, which is read as a code block
+    // is: its lines, to its closing tag, less the tag's indentation.
+    std::optional<std::string> formula_label;
 
     auto current_body = [&]() -> DescriptionBody& {
         return current_element() == nullptr ? block.leading : current_element()->body;
@@ -705,15 +712,27 @@ ParseResult parse_docblock(std::string_view raw) {
                                                                                : code_line.find_first_not_of(' '));
             return code_line.substr(blanks);
         };
+        std::string text =
+            code_lines | std::views::transform(dedent) | std::views::join_with('\n') | std::ranges::to<std::string>();
+        code_lines.clear();
+        in_code = false;
+        if (const auto label = std::exchange(formula_label, std::nullopt)) {
+            Formula formula{*label, std::move(text), std::exchange(code_opens, false)};
+            if (std::exchange(code_in_item, false)) {
+                formula.opens_paragraph = false;
+                list_at(code_depth)->items.back().blocks.emplace_back(std::move(formula));
+                return;
+            }
+            append_block(std::move(formula));
+            continuation_next = true;
+            return;
+        }
         // An escape the draft's listings use, `@\exposid{val}@`, is read as the
         // span it stands for, as `specgen import` reads the draft's own, so
         // every backend writes the name in its form (issue #406). An escape
         // the importer has no kind for stays as written.
-        ir::CodeText code = draft_import::parse_listing(code_lines | std::views::transform(dedent) |
-                                                        std::views::join_with('\n') | std::ranges::to<std::string>());
+        ir::CodeText code = draft_import::parse_listing(text);
         code.origin       = {};
-        code_lines.clear();
-        in_code = false;
         if (std::exchange(code_in_item, false)) {
             // The list goes on: a following `\item` is the next of its items.
             list_at(code_depth)->items.back().blocks.emplace_back(std::move(code));
@@ -920,7 +939,7 @@ ParseResult parse_docblock(std::string_view raw) {
         const int lineno = static_cast<int>(i) + 1;
 
         if (in_code) {
-            if (trim(line) == "\\endcodeblock")
+            if (trim(line) == (formula_label ? "\\endformula" : "\\endcodeblock"))
                 finish_code();
             else
                 code_lines.emplace_back(line);
@@ -1151,7 +1170,7 @@ ParseResult parse_docblock(std::string_view raw) {
                 continuation_next = true;
                 continue;
             }
-            if (name == "codeblock") {
+            if (name == "codeblock" || name == "formula") {
                 flush_item();
                 flush_paragraph();
                 // Indented past the `\item` before it, the code block is that
@@ -1174,12 +1193,24 @@ ParseResult parse_docblock(std::string_view raw) {
                 code_line   = lineno;
                 code_opens  = opens_here;
                 code_indent = indent;
-                if (!trim(after).empty())
+                if (name == "formula") {
+                    // `{label}`, and nothing after it.
+                    const std::string_view head  = trim(after);
+                    const std::size_t      close = head.find('}');
+                    const bool good = head.starts_with('{') && close != std::string_view::npos && close > 1;
+                    if (!good)
+                        diags.push_back({Severity::Error, lineno, "\\formula requires a label: \\formula{label}"});
+                    else if (!trim(head.substr(close + 1)).empty())
+                        diags.push_back({Severity::Warning, lineno, "trailing text after \\formula{label} ignored"});
+                    formula_label = good ? std::string{head.substr(1, close - 1)} : std::string{};
+                } else if (!trim(after).empty()) {
                     diags.push_back({Severity::Warning, lineno, "trailing text after \\codeblock ignored"});
+                }
                 continue;
             }
-            if (name == "endcodeblock") {
-                diags.push_back({Severity::Error, lineno, "\\endcodeblock appears outside its block"});
+            if (name == "endcodeblock" || name == "endformula") {
+                diags.push_back(
+                    {Severity::Error, lineno, std::format("\\{} appears outside its block", std::string_view{name})});
                 continue;
             }
             if (auto kind = ir::element_from_name(name)) {
@@ -1338,7 +1369,8 @@ ParseResult parse_docblock(std::string_view raw) {
         para_lines.emplace_back(stripped);
     }
     if (in_code) {
-        diags.push_back({Severity::Error, code_line, "missing \\endcodeblock"});
+        diags.push_back(
+            {Severity::Error, code_line, formula_label ? "missing \\endformula" : "missing \\endcodeblock"});
         finish_code();
     }
     if (informative != nullptr)

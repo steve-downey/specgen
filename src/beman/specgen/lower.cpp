@@ -59,7 +59,8 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                            return ir::CodeInline{std::move(read)};
                        },
                        [](const grammar::InlineRef& ref) -> ir::Inline {
-                           return ir::RefInline{.stable_name = ref.stable_name, .bare = ref.bare};
+                           return ir::RefInline{
+                               .stable_name = ref.stable_name, .bare = ref.bare, .equation = ref.equation};
                        },
                        [](const grammar::InlinePlaceholder& p) -> ir::Inline {
                            return ir::PlaceholderInline{.text = p.text, .cv_qualifier = p.cv_qualifier};
@@ -102,6 +103,9 @@ struct LeafBodyLowerer {
     Block operator()(const grammar::Table2D&) const;
     Block operator()(const grammar::Table1D&) const;
     Block operator()(const grammar::AuthoredCode&) const;
+    Block operator()(const grammar::Formula& formula) const {
+        return ir::Formula{formula.label, formula.tex, ir::Change::Same, formula.opens_paragraph};
+    }
 };
 
 template <class Block>
@@ -118,6 +122,9 @@ Block LeafBodyLowerer<Block>::operator()(const grammar::Itemize& list) const {
                     return std::visit(
                         foundation::overloaded{
                             [](const ir::CodeText& code) { return ir::BodyBlock{ir::AuthoredCode{code}}; },
+                            [](const grammar::Formula& formula) {
+                                return ir::BodyBlock{ir::Formula{formula.label, formula.tex}};
+                            },
                             [](const grammar::Itemize& nested) { return LeafBodyLowerer<ir::BodyBlock>{}(nested); }},
                         block);
                 }) | std::ranges::to<std::vector>()};
