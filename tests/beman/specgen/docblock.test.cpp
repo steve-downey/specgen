@@ -319,26 +319,25 @@ TEST_CASE("docblock - recommended follows errors and reports ordering and duplic
     CHECK(has_diag(unordered, Severity::Warning, "duplicate"));
 }
 
-TEST_CASE("docblock - the elements [structure.specifications] does not list are read, where the draft writes them") {
-    // \ctype alone; \required and \default as [new.delete] has them;
-    // \returntype before \returns.
+TEST_CASE("docblock - the elements [structure.specifications] does not list are read, after the ones it lists") {
+    // \ctype alone; \required, \returntype and \default follow \remarks.
     const auto type = parse_docblock("//! \\ctype `Ptr`.\n");
     REQUIRE(type.ok());
     CHECK(type.diags.empty());
     CHECK(type.block.elements.front().kind == ir::ElementKind::Type);
 
     const auto handler = parse_docblock("//! \\effects Allocates.\n"
+                                        "//! \\returns The pointer.\n"
+                                        "//! \\remarks None.\n"
                                         "//! \\required Return a non-null pointer.\n"
                                         "//! \\returntype `void*`.\n"
-                                        "//! \\returns The pointer.\n"
-                                        "//! \\default Loops.\n"
-                                        "//! \\remarks None.\n");
+                                        "//! \\default Loops.\n");
     REQUIRE(handler.ok());
     CHECK(handler.diags.empty());
     REQUIRE(handler.block.elements.size() == 6);
-    CHECK(handler.block.elements.at(1).kind == ir::ElementKind::Required);
-    CHECK(handler.block.elements.at(2).kind == ir::ElementKind::ReturnType);
-    CHECK(handler.block.elements.at(4).kind == ir::ElementKind::Default);
+    CHECK(handler.block.elements.at(3).kind == ir::ElementKind::Required);
+    CHECK(handler.block.elements.at(4).kind == ir::ElementKind::ReturnType);
+    CHECK(handler.block.elements.at(5).kind == ir::ElementKind::Default);
 }
 
 TEST_CASE("docblock - expos with explicit name") {

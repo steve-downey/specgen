@@ -432,7 +432,7 @@ TEST_CASE("latex - a partially-spanned code inline keeps its tcode wrapper") {
 }
 
 TEST_CASE("latex - every element kind renders as the draft macro of that name") {
-    for (int i = 0; i <= static_cast<int>(ElementKind::Recommended); ++i) {
+    for (int i = 0; i <= static_cast<int>(ElementKind::Default); ++i) {
         const auto kind = static_cast<ElementKind>(i);
         SpecItem   item;
         item.decl.signatures.push_back({"int f();", {}});

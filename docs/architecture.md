@@ -579,7 +579,7 @@ inline references and participates in reference and leakage validation.
 
 Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expects`,
 `\hardexpects`, `\effects`, `\sync`, `\ensures`, `\result`, `\returns`, `\throws`, `\complexity`,
-`\errors`, `\remarks`, `\recommended`.
+`\remarks`, `\errors`, `\recommended`.
 
 - `\constantwhen` is the draft's *Constant When*: the conditions under which a call is a
   constant subexpression. It is serialized as `constantwhen`, sits between *Mandates* and
@@ -672,10 +672,9 @@ order. It is accepted on a class description as well as an item description.
 
 Six elements the draft writes are not in [structure.specifications]' list:
 `\ctype`, `\templalias`, `\implimits`, `\required`, `\returntype` and
-`\default`. Each is an `ElementKind`, ranked where the draft most often
-writes it: `\ctype` and `\templalias` first, `\implimits` and `\required`
-after `\effects`, `\returntype` before `\returns`, `\default` before
-`\remarks`. The draft itself does not keep one order for them.
+`\default`. Each is an `ElementKind`, ranked after `\recommended`, in the
+order given here; the order of the elements [structure.specifications] lists
+is left as it is.
 
 All three backends render authored itemizations, prose references, and tables.
 

@@ -25,7 +25,7 @@ TEST_CASE("ir - HeaderIsIdempotent") {
 }
 
 TEST_CASE("ir - element names round-trip") {
-    for (int i = 0; i <= static_cast<int>(ElementKind::Recommended); ++i) {
+    for (int i = 0; i <= static_cast<int>(ElementKind::Default); ++i) {
         auto kind = static_cast<ElementKind>(i);
         auto name = element_name(kind);
         CHECK(name != "?");
