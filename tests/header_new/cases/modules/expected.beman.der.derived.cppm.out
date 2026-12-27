@@ -1,0 +1,11 @@
+module;
+
+#include <beman/der/derived.hpp>
+
+export module beman.der.derived;
+
+import beman.der.base;
+
+export namespace beman::der {
+using beman::der::derived;
+} // namespace beman::der

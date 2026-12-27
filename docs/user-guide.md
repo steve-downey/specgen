@@ -537,6 +537,22 @@ of the first, which includes it, the class is declared there and the pair
 reported. A base class cannot be only declared, so the header of a class's
 base class is written first and always included.
 
+`--modules` writes a module unit for each header beside it, named for its
+module: `beman.expected.unexpected.cppm` is `export module
+beman.expected.unexpected;`, with the header included in its global module
+fragment and the header's classes exported from the namespace by
+using-declarations, so the header is still one to include. A unit imports the
+units of the headers its header includes, and `beman.expected.cppm` exports
+them all. Module imports cannot go round, so headers that name each other's
+classes are one unit, named for the first, which is reported:
+
+```text
+specgen header new: a.hpp and b.hpp name each other's classes, so they are the one module unit `beman.cyc.a`
+```
+
+A unit is parsed as it is written without its imports, which need the other
+units built.
+
 ```text
 specgen header new: b.hpp names `a`, and a.hpp includes b.hpp, so b.hpp declares `a` and does not include a.hpp
 ```

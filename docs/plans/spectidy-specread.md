@@ -373,8 +373,13 @@ Rulings, 2026-12-27, fifth round, after the stack was merged and `main` brought 
 - **The headers are a DAG, and modules now:** separate modules, re-exported (`export module
   beman.expected.unexpected;`, and `beman.expected` with `export import` of each); a unit wraps its
   header, included in the global module fragment, with `export using` of what it declares; written
-  with `--modules` only; two headers that would include each other are one unit, reported. Not built
-  yet.
+  with `--modules` only; two headers that would include each other are one unit, reported. Built:
+  a unit is the file `<module>.cppm` in the directory, `beman.expected.unexpected.cppm`, so that the
+  one for the namespace, `beman.expected.cppm`, cannot have a header's unit's name; it imports the
+  units of the headers its header includes, and exports each class by a using-declaration in an
+  exported namespace block. Clang parses each without its imports; the units of a made-up pair, and
+  a file that imports the namespace's module, were compiled with GCC 16 (`-fmodules`) once, by hand.
+  To be signed off: the file names, and the line reported for headers that are one unit.
 - **How a sibling is included:** by its path under the namespace's names,
   `<beman/expected/unexpected.hpp>`, an option overriding it. Built: `--include-prefix <dir>`, and an
   empty one for the quoted file name. The files stay in the one directory, so the last parse of each
