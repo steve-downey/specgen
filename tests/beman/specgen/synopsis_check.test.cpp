@@ -200,6 +200,9 @@ TEST_CASE("synopsis_check - the nearest level that declares a name is the one th
 
     CHECK(check::patch(draft, declared, levels).code.text ==
           "class f {\n  constexpr R call(Args...) const;\n  void other() noexcept;\n};");
+    // What paired at the nearer level is not compared with the further one.
+    CHECK(
+        check::compare_elsewhere(code("class f {\n  constexpr R call(Args...) const;\n};"), declared, levels).empty());
 }
 
 TEST_CASE("synopsis_check - an item's specifier typed as an escape is not written into the synopsis") {
