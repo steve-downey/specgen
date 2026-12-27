@@ -390,24 +390,22 @@ void EventFold::boundary_diagnostic(const RawItem& opener, std::string message) 
 // there is none: the first structural conflict, or no fence at all.
 std::expected<EventFold::RegionEnd, std::string> EventFold::region_end(std::size_t          open,
                                                                        const SectionHeader& header) const {
-    // substrate generic algorithm: awaiting rewrite: bounded lookahead for the first
-    // structural conflict or exact matching END fence.
-    for (std::size_t j = open + 1; j < raw_items_.size(); ++j) {
-        const RawItem& candidate = raw_items_[j];
-        if (candidate.decl != nullptr)
-            continue;
-        if (const auto nested = parse_rsec(candidate.comment_text); nested)
-            return std::unexpected(std::format(
-                "header synopsis [{}] is not closed before section [{}]", header.stable, nested->value.stable));
-        const auto end = section_end_fence(candidate.comment_text);
-        if (!end)
-            continue;
-        if (end->stable != header.stable)
-            return std::unexpected(
-                std::format("header synopsis [{}] has mismatched END [{}]", header.stable, end->stable));
-        return RegionEnd{j, *end};
-    }
-    return std::unexpected(std::format("header synopsis [{}] has no matching END", header.stable));
+    // The first comment after the opener that opens a section or closes one.
+    const auto bounds = [](const RawItem& candidate) {
+        return candidate.decl == nullptr &&
+               (parse_rsec(candidate.comment_text) || section_end_fence(candidate.comment_text));
+    };
+    const auto found = std::ranges::find_if(raw_items_.subspan(open + 1), bounds);
+    if (found == raw_items_.end())
+        return std::unexpected(std::format("header synopsis [{}] has no matching END", header.stable));
+    if (const auto nested = parse_rsec(found->comment_text); nested)
+        return std::unexpected(std::format(
+            "header synopsis [{}] is not closed before section [{}]", header.stable, nested->value.stable));
+    const auto end = section_end_fence(found->comment_text);
+    if (end->stable != header.stable)
+        return std::unexpected(
+            std::format("header synopsis [{}] has mismatched END [{}]", header.stable, end->stable));
+    return RegionEnd{static_cast<std::size_t>(found - raw_items_.begin()), *end};
 }
 
 std::vector<db::DocEvent> EventFold::run() && {

@@ -219,17 +219,17 @@ std::string indent_template_declaration(std::string text);
 std::string indent_template_declaration(std::string text) {
     if (!text.starts_with("template<"))
         return text;
-    std::size_t pos = text.find('\n');
-    // substrate generic algorithm: awaiting rewrite: find the declaration's first unindented formatted line.
-    while (pos != std::string::npos && pos + 1 < text.size()) {
-        ++pos;
-        if (text[pos] != ' ' && text[pos] != '\t' && text[pos] != '\n' &&
-            !std::string_view(text).substr(pos).starts_with("template<"))
-            break;
-        pos = text.find('\n', pos);
-    }
-    if (pos == std::string::npos || pos >= text.size())
+    // The declaration starts on the first line after the head that is not
+    // indented, not blank, and not the head of another template.
+    const auto starts_declaration = [](std::string_view line) {
+        return !line.empty() && line.front() != ' ' && line.front() != '\t' && !line.starts_with("template<");
+    };
+    auto       lines       = std::string_view(text) | std::views::split('\n') | std::views::drop(1) |
+                             std::views::transform([](auto line) { return std::string_view(line); });
+    const auto declaration = std::ranges::find_if(lines, starts_declaration);
+    if (declaration == lines.end())
         return text;
+    const auto        pos  = static_cast<std::size_t>((*declaration).data() - text.data());
     const std::string tail = std::string_view(text).substr(pos) | std::views::split('\n') |
                              std::views::transform([](auto line) {
                                  return std::format("  {}", std::string_view(line.begin(), line.end()));
