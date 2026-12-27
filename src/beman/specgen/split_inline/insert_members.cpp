@@ -57,6 +57,11 @@ std::optional<std::string> not_cxx(const ir::CodeText& synopsis, std::size_t beg
     const auto span = std::ranges::find_if(synopsis.spans, [&](const ir::Span& s) {
         return s.begin < end && s.end > begin && !std::ranges::contains(kPlain, s.kind);
     });
+    // What the draft leaves to the implementation and says what of, which
+    // the code keeps as the draft's source has it.
+    if (span == synopsis.spans.end() &&
+        std::string_view(synopsis.text).substr(begin, end - begin).contains("@\\impdefx{"))
+        return "holds `implementation-defined` in the draft";
     if (span == synopsis.spans.end())
         return std::nullopt;
     const std::string_view text = std::string_view(synopsis.text).substr(span->begin, span->end - span->begin);

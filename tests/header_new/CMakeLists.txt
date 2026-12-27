@@ -99,3 +99,17 @@ header_new_add_case(
     NAMESPACE beman::cyc
     FILES a.hpp b.hpp
 )
+
+# A class derived from a class of another header's, made up for the case: a
+# declaration is not enough to derive from, so the base class's header is
+# written first and included. The base leaves a type to the implementation,
+# which is reported in the draft's words and not written. The section of the
+# derived class is given first: the order is the base classes', not the
+# sections'.
+header_new_add_case(
+    derived_class
+    SECTIONS der.derived der.base
+    SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/derived_class/der.slice"
+    NAMESPACE beman::der
+    FILES derived.hpp base.hpp
+)

@@ -1,7 +1,7 @@
 #ifndef BEMAN_CYC_A_HPP
 #define BEMAN_CYC_A_HPP
 
-#include "b.hpp"
+#include <beman/cyc/b.hpp>
 
 namespace beman::cyc {
 

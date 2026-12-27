@@ -417,10 +417,24 @@ std::string in_these_words(std::string message) {
 
 } // namespace
 
+namespace {
+
+// `text` with each `@\impdefx{...}@` of the draft's source as the draft
+// prints it.
+std::string without_impdefx(std::string text) {
+    const std::size_t open  = text.find("@\\impdefx{");
+    const std::size_t close = open == std::string::npos ? open : text.find("}@", open);
+    if (close == std::string::npos)
+        return text;
+    return without_impdefx(text.replace(open, close + 2 - open, "implementation-defined"));
+}
+
+} // namespace
+
 std::string as_the_draft_says(std::string_view report) {
     static constexpr std::string_view kStandIn = "SEEBELOW";
-    return report | std::views::split(kStandIn) | std::views::join_with(std::string_view("see below")) |
-           std::ranges::to<std::string>();
+    return without_impdefx(report | std::views::split(kStandIn) |
+                           std::views::join_with(std::string_view("see below")) | std::ranges::to<std::string>());
 }
 
 std::vector<split_inline::DraftSynopsis> draft_synopses(const ir::Document& draft) {

@@ -526,9 +526,16 @@ A header holds the classes of its subclause that no narrower `--section`
 names, so `expected.hpp` above has `bad_expected_access` and both `expected`
 and not `unexpected`; and a specialization is in the header of its class
 template, whichever section names it. A header that names a class of another
-includes it, `#include "unexpected.hpp"`, in the order the sections are given.
-Two headers cannot include each other: where the second names a class of the
-first, which includes it, the class is declared there and the pair reported.
+includes it, in the order the sections are given, by its path under the
+namespace's names: `#include <beman/expected/unexpected.hpp>` in the namespace
+`beman::expected`. `--include-prefix <dir>` gives another directory, and an
+empty one the file's name alone, `#include "unexpected.hpp"`. The headers are
+written in the one directory whatever the path; to read one that includes
+another, give the front end the directory that path is found from (`-- -I
+<dir>`). Two headers cannot include each other: where the second names a class
+of the first, which includes it, the class is declared there and the pair
+reported. A base class cannot be only declared, so the header of a class's
+base class is written first and always included.
 
 ```text
 specgen header new: b.hpp names `a`, and a.hpp includes b.hpp, so b.hpp declares `a` and does not include a.hpp

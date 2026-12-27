@@ -363,8 +363,33 @@ with the other headers' class templates declared above it, so that it parses alo
 becomes an `#include` of the sibling where the header names the class, in the order given, unless the
 sibling already reaches this header, when the declaration stays and the pair is reported. The headers
 are parsed once more as they stand in the directory. Both headers of [expected] generate the draft's
-wording with no error. Not built: a class derived from a class of another header, which does not parse
-with a declaration alone; an include prefix (`<beman/expected/unexpected.hpp>`); modules.
+wording with no error. Not built then: a class derived from a class of another header, which does not
+parse with a declaration alone; an include prefix (`<beman/expected/unexpected.hpp>`); modules. The
+first two are built since, by the fifth round's rulings below.
+
+Rulings, 2026-12-27, fifth round, after the stack was merged and `main` brought in.
+
+- **Which header a class is in:** the narrowest section's, as built (decided).
+- **The headers are a DAG, and modules now:** separate modules, re-exported (`export module
+  beman.expected.unexpected;`, and `beman.expected` with `export import` of each); a unit wraps its
+  header, included in the global module fragment, with `export using` of what it declares; written
+  with `--modules` only; two headers that would include each other are one unit, reported. Not built
+  yet.
+- **How a sibling is included:** by its path under the namespace's names,
+  `<beman/expected/unexpected.hpp>`, an option overriding it. Built: `--include-prefix <dir>`, and an
+  empty one for the quoted file name. The files stay in the one directory, so the last parse of each
+  finds the others through a directory made for it and removed, which holds the output directory
+  under that path.
+- **A base class in another header:** its header is always included, never the class declared. Built:
+  the headers are written base classes' first, and one derived from another's class is parsed with
+  that header included (`-include`), as a declaration is not enough to derive from.
+- **`\impdefx` in a report:** said as the draft prints it. Built: a declaration with
+  `@\impdefx{...}@` in it "holds `implementation-defined` in the draft, so it is not written", and is
+  not tried in the class.
+- **`expand` and the hints for line breaks:** dropped without a report, as now (decided).
+- **Before `main`:** the base class across headers (done), `basic_mask`'s mixed item run, and
+  `conform --reorder` across access specifiers. **The version:** minor, 0.70.0, when it lands.
+  **Meanwhile:** the raw-LaTeX round trip.
 
 **Other rulings of the round.** A specialization is named with its template arguments in every line of
 `conform`'s report (`function_ref<R(ArgTypes...)>:`; decided as built). An enclosing section's header is
