@@ -1138,10 +1138,10 @@ have no independent item description.
   `concept-definition` span, rendered `\deflibconcept`, which is the concept's
   index entry, so that item has no `\indexlibraryglobal` (issue #539). The
   draft's build fails on a concept name in code without one. An
-  exposition-only concept the front end marks stays an `exposid` span. One
-  the draft writes `\exposconcept` in code is imported as an `expos-concept`
-  span, which the draft backend renders `\exposconcept` and the others as
-  they render an `exposid`; a docblock writes it as the draft's listings do,
+  exposition-only concept named in code is an `expos-concept` span, from a
+  header and from the draft's `\exposconcept` alike, which the draft backend
+  renders `\exposconcept` and the others as they render an `exposid`; its
+  own name in its definition stays an `exposid`; a docblock writes it as the draft's listings do,
   `` `@\exposconcept{different-from}@<P, pair>` ``.
 - A macro a header synopsis specifies, a `#define` with a `//! \specified`
   docblock directly above it, is a `macro` span on its name, which the draft

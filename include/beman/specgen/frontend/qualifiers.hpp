@@ -51,9 +51,10 @@ struct MarkedUse {
     // A parameter use renamed to the first declaration's spelling (issue
     // #160): the name is replaced by `display` as plain text, not an exposid.
     bool plain = false;
-    // What the name becomes: an exposid, or a concept's name as written,
-    // which the draft marks in code too (issue #539) and whose qualifier
-    // range is empty, since nothing about it is respelled.
+    // What the name becomes: an exposid; an exposition-only concept's name,
+    // where it is a use of one; or a concept's name as written, which the
+    // draft marks in code too (issue #539) and whose qualifier range is
+    // empty, since nothing about it is respelled.
     beman::specgen::ir::SpanKind kind = beman::specgen::ir::SpanKind::ExposId;
 };
 

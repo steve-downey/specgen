@@ -387,8 +387,17 @@ class MarkedUseFinder : public clang::RecursiveASTVisitor<MarkedUseFinder> {
         }
         if (keyword.isValid() && sm_.getDecomposedLoc(keyword).second < qual_begin)
             qual_begin = sm_.getDecomposedLoc(keyword).second;
-        out_.push_back(MarkedUse{
-            name_begin, name_end, qual_begin, qual_end, found->second, llvm::isa<clang::ParmVarDecl>(marked_decl)});
+        // A use of an exposition-only concept is one, as the draft writes it
+        // (`\exposconcept`), and not only an exposition-only name.
+        out_.push_back(MarkedUse{.name_begin      = name_begin,
+                                 .name_end        = name_end,
+                                 .qualifier_begin = qual_begin,
+                                 .qualifier_end   = qual_end,
+                                 .display         = found->second,
+                                 .plain           = llvm::isa<clang::ParmVarDecl>(marked_decl),
+                                 .kind            = llvm::isa<clang::ConceptDecl>(marked_decl)
+                                                        ? beman::specgen::ir::SpanKind::ExposConcept
+                                                        : beman::specgen::ir::SpanKind::ExposId});
     }
 
     const std::map<const clang::Decl*, std::string>& expos_;
