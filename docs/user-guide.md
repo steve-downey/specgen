@@ -1391,6 +1391,7 @@ backticks too, and each backend writes them in its own form:
 | `\grammarterm{x}`, `\fmtgrammarterm{x}` | a nonterminal of the grammar, or of a format string's |
 | `\defnx{words}{index}` | a term defined here and indexed under `index` |
 | `\defnadj{adjective}{noun}` | a term defined here, "adjective noun", indexed under its noun |
+| `\textit{words}` | words only set in italics: a variable of the prose, or a word stressed |
 | `\impldef{index}`, `\ntbs{}`, `\ntmbs{}` | "implementation-defined", "NTBS", "NTMBS" |
 | `\Cpp{}` | "C++" |
 | `\xrefc{7.24.6}` | a reference to ISO C, "See also: ISO C, 7.24.6" |
