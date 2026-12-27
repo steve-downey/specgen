@@ -756,121 +756,10 @@ std::string describe(const ir::Node& node) {
     return std::string("a paragraph");
 }
 
-std::vector<std::string> names_of(const ir::SpecItem& item) {
-    std::vector<std::string> names = item.decl.entities;
-    std::ranges::sort(names);
-    names.erase(std::ranges::unique(names).begin(), names.end());
-    return names;
-}
-
 double alike(const ir::CodeText& a, const ir::CodeText& b) {
     const ir::CodeText x = draft_import::read_typed_listing(a);
     const ir::CodeText y = draft_import::read_typed_listing(b);
     return ir::without_typesetting(x) == ir::without_typesetting(y) ? 1.0 : diff::declaration_similarity(x, y);
-}
-
-double items_alike(const ir::SpecItem& a, const ir::SpecItem& b) {
-    const auto scores =
-        std::views::cartesian_product(a.decl.signatures, b.decl.signatures) |
-        std::views::transform([](const auto& pair) { return alike(std::get<0>(pair), std::get<1>(pair)); });
-    return std::ranges::fold_left(scores, 0.0, [](double best, double s) { return std::max(best, s); });
-}
-
-// The class a synopsis is of: its name, or, for a typed synopsis that has
-// none, the class its code declares, as the differ names one.
-std::string class_of(const ir::Synopsis& synopsis) {
-    return synopsis.name.empty()
-               ? draft_import::declared_class_name(draft_import::read_typed_listing(synopsis.code).text)
-               : synopsis.name;
-}
-
-// How alike two declarations must read to pair when one side names nothing:
-// the differ's threshold, as inheritance uses it.
-constexpr double kReadingThreshold = 0.5;
-
-// The draft node each paper node pairs with, by index, or nothing.
-std::vector<std::optional<std::size_t>> pair_nodes(const std::vector<ir::Node>& draft,
-                                                   const std::vector<ir::Node>& paper) {
-    std::vector<std::optional<std::size_t>> out(paper.size());
-    std::vector<bool>                       claimed(draft.size(), false);
-    const auto                              claim_best = [&](std::size_t p, auto&& score, double minimum) {
-        std::optional<std::size_t> best;
-        double                     best_score = 0.0;
-        // substrate generic algorithm: awaiting rewrite: an argmax over the unclaimed draft
-        // nodes, the first of equals, which writes the claim table.
-        for (std::size_t d = 0; d < draft.size(); ++d) {
-            if (claimed[d])
-                continue;
-            const std::optional<double> s = score(draft[d]);
-            if (s && *s >= minimum && (!best || *s > best_score)) {
-                best       = d;
-                best_score = *s;
-            }
-        }
-        if (best) {
-            claimed[*best] = true;
-            out[p]         = best;
-        }
-    };
-    // substrate generic algorithm: awaiting rewrite: each paper node claims its draft node, in
-    // two passes so that a pairing by name is never lost to one by reading.
-    for (int pass = 0; pass < 2; ++pass) {
-        // substrate generic algorithm: awaiting rewrite: the paper nodes still unpaired, in order.
-        for (std::size_t p = 0; p < paper.size(); ++p) {
-            if (out[p])
-                continue;
-            const ir::Node& node = paper[p];
-            if (const auto* section = std::get_if<ir::Section>(&node)) {
-                claim_best(
-                    p,
-                    [&](const ir::Node& d) -> std::optional<double> {
-                        const auto* s = std::get_if<ir::Section>(&d);
-                        return s != nullptr && s->stable_name == section->stable_name ? std::optional<double>{1.0}
-                                                                                      : std::nullopt;
-                    },
-                    0.0);
-            } else if (const auto* synopsis = std::get_if<ir::Synopsis>(&node)) {
-                const std::string name = class_of(*synopsis);
-                claim_best(
-                    p,
-                    [&](const ir::Node& d) -> std::optional<double> {
-                        const auto* s = std::get_if<ir::Synopsis>(&d);
-                        if (s == nullptr || class_of(*s) != name)
-                            return std::nullopt;
-                        return pass == 0 ? alike(s->code, synopsis->code) : 0.0;
-                    },
-                    0.0);
-            } else if (const auto* item = std::get_if<ir::SpecItem>(&node)) {
-                const std::vector<std::string> names = names_of(*item);
-                claim_best(
-                    p,
-                    [&](const ir::Node& d) -> std::optional<double> {
-                        const auto* other = std::get_if<ir::SpecItem>(&d);
-                        if (other == nullptr || item->decl.signatures.empty() != other->decl.signatures.empty())
-                            return std::nullopt;
-                        // A description with no declaration pairs with one, in order.
-                        if (item->decl.signatures.empty())
-                            return 1.0;
-                        const std::vector<std::string> theirs = names_of(*other);
-                        if (pass == 0)
-                            return !names.empty() && theirs == names ? std::optional(items_alike(*item, *other))
-                                                                     : std::nullopt;
-                        return names.empty() || theirs.empty() ? std::optional(items_alike(*item, *other))
-                                                               : std::nullopt;
-                    },
-                    pass == 0 ? 0.0 : kReadingThreshold);
-            } else if (pass == 0) {
-                claim_best(
-                    p,
-                    [](const ir::Node& d) -> std::optional<double> {
-                        return std::holds_alternative<ir::FreeParagraph>(d) ? std::optional<double>{1.0}
-                                                                            : std::nullopt;
-                    },
-                    0.0);
-            }
-        }
-    }
-    return out;
 }
 
 // Whether two nodes say different things, by the differ's measure, with what
@@ -992,7 +881,7 @@ void place_nodes(const std::vector<ir::Node>& draft,
                  const std::string&           where,
                  const ir::NodeOrigin&        parent,
                  Collector&                   out) {
-    const std::vector<std::optional<std::size_t>> pairs = pair_nodes(draft, paper);
+    const std::vector<std::optional<std::size_t>> pairs = diff::pair_nodes(draft, paper);
     std::vector<bool>                             used(draft.size(), false);
     // The level a subclause the paper adds here takes: a subclause beside it's,
     // or one below the subclause these nodes are in.
