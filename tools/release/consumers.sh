@@ -4,7 +4,7 @@
 #
 # usage: consumers.sh <staged dir> [<clang argument>...]
 #
-# Do the staged specgen and split_inline survive the headers specgen's
+# Do the staged specgen's `generate` and `header split` survive the headers specgen's
 # consumers really write (issue #534)? The release's own corpus covers kinds
 # of declaration; this covers real combinations of them. A consumer upgrading
 # found #480, which crashed every release for three days.
@@ -12,8 +12,8 @@
 # Each directory under consumers/ is a snapshot of one consumer: its headers'
 # include closure, and a consumer.txt naming the commit it was taken from, the
 # Clang arguments, and the headers to run. Each header goes through
-# `specgen generate` and `split_inline`, from a copy of the snapshot, since
-# split_inline writes its scratch file beside the header.
+# `specgen generate` and `specgen header split`, from a copy of the snapshot, since
+# `header split` writes its scratch file beside the header.
 #
 # Only a signal fails the run. A finding, or exit 1, is the consumer's business
 # and is reported, not judged: a snapshot written against an older specgen may
@@ -60,7 +60,7 @@ for manifest in "$here"/consumers/*/consumer.txt; do
         # shellcheck disable=SC2086
         (cd "$work/$consumer" &&
             run "$consumer/$header generate" "$stage/bin/specgen" generate "$header" --no-compile-commands -- $args "$@" &&
-            run "$consumer/$header split_inline" "$stage/bin/split_inline" "$header" --no-compile-commands -- $args "$@" &&
+            run "$consumer/$header header split" "$stage/bin/specgen" header split "$header" --no-compile-commands -- $args "$@" &&
             exit "$status") || status=1
     done
 done

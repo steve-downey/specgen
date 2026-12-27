@@ -56,6 +56,7 @@ execute_process(
     COMMAND
         "${SPECGEN}" header new --draft "${SCRATCH}/draft" ${section_options}
         --namespace "${NAMESPACE}" -o - --no-compile-commands -- -std=c++2c
+        ${STDLIB_ARG}
     WORKING_DIRECTORY "${CASE_DIR}"
     OUTPUT_FILE "${SCRATCH}/actual.hpp"
     ERROR_FILE "${SCRATCH}/actual.stderr"

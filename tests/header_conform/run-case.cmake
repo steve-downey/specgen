@@ -68,6 +68,7 @@ execute_process(
     COMMAND
         "${SPECGEN}" header conform "${input_name}" --draft "${SCRATCH}/draft"
         ${section_options} ${output_options} --no-compile-commands -- -std=c++2c
+        ${STDLIB_ARG}
     WORKING_DIRECTORY "${input_dir}"
     OUTPUT_FILE "${SCRATCH}/actual.hpp"
     ERROR_FILE "${SCRATCH}/actual.stderr"
@@ -94,7 +95,7 @@ if(DEFINED EXPECTED_HEADER)
         COMMAND
             "${SPECGEN}" header conform "${expected_name}" --draft
             "${SCRATCH}/draft" ${section_options} ${output_options}
-            --no-compile-commands -- -std=c++2c
+            --no-compile-commands -- -std=c++2c ${STDLIB_ARG}
         WORKING_DIRECTORY "${expected_dir}"
         OUTPUT_FILE "${SCRATCH}/again.hpp"
         ERROR_QUIET

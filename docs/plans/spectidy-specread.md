@@ -334,6 +334,38 @@ that does not compile for them:** written, with status 1 (recommended and decide
 headers:** the corpus's `optional`, beman.optional, and a round trip of `header new`; not `expected`,
 which is unfinished.
 
+Rulings, 2026-12-26, fourth round, after the acid test's first pass.
+
+**One header for one item of the draft's.** The ruling "one header per item per draft item" was first read
+as one docblock item of the header's for one item of the draft's, and built as that (step 8, `join_items`);
+the user kept that. What was meant is files: `header new` writes one header file for each class template,
+with its specializations and the tag types of the same synopsis in that file. For [expected] that is a
+file for `unexpected` and one for `expected`; for [optional], one file.
+
+- **How the files are given:** with more than one class, `-o` names a directory and each file is
+  `<class>.hpp`; with one class `-o <file>` is as before; `-o -` stays one stream.
+- **A class that is not one asked for** (`bad_expected_access` and its specialization in [expected]): a
+  file for each class a `--section` names, and everything else the subclauses hold in the first file.
+- **A class of another file's:** the headers form a directed acyclic graph (the user, in a message of his
+  own: "The headers should form a DAG, potentially each being a module exported through a larger
+  module"). Read with the answer given just before it, which was a forward declaration and a report: a
+  file includes the file of a class it uses where that makes no cycle, and where it would, the class is
+  declared forward and the cycle reported. This reading is to be confirmed; a module for each header is
+  not built.
+
+**Other rulings of the round.** A specialization is named with its template arguments in every line of
+`conform`'s report (`function_ref<R(ArgTypes...)>:`; decided as built). An enclosing section's header is
+written once and not before each class's sections (decided against what was built; it changes `conform`
+on a header of several classes too). `split_inline`, the executable, is removed on `header-commands`
+and not a release later (this replaces the ruling under *executables*). The report words of `header new`
+(a class head with a placeholder), `header expand` (one line an item) and `header conform` ("is in no
+group of the draft") are signed off as printed. An item of the draft's with one declaration in C++ and
+another not is one detached item: all its declarations in one `\verbatim-itemdecl`, the ones in C++
+still declared in the class and given no stub (recommended and decided). **The version, and `main`:**
+not decided; the branch is prepared as if to land, and is not landed until the user has tried the
+commands. **Order:** the files, the section header once, `split_inline` removed, then the proposal for
+`main`.
+
 ### 6. `specgen header expand`
 
 `specgen header expand <header> --draft <dir> <stable-or-name>...` replaces an `\asdraft` with the description

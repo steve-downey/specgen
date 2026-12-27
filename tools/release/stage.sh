@@ -62,8 +62,8 @@ cmake --install "$build" --component specgen_Runtime --prefix "$stage"
 cp "$source_dir/LICENSE" "$stage/"
 cp "$source_dir/packaging/release/README.md" "$stage/"
 
-# Every executable the component installs: specgen, and split_inline beside it.
-# Each one's debug information is its own asset, named for it.
+# Every executable the component installs, which is specgen. Each one's
+# debug information is its own asset, named for it.
 for exe in "$stage"/bin/*; do
     debug=$out/$(basename "$exe").debug
     objcopy --only-keep-debug "$exe" "$debug"

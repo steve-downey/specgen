@@ -26,7 +26,7 @@ with credit to the reporter unless they ask otherwise.
 
 ## What is in scope
 
-- `specgen` and `split_inline`, as built from this repository.
+- `specgen`, as built from this repository.
 - The release archive and the `beman-specgen` wheel, and the workflows that
   build and publish them.
 

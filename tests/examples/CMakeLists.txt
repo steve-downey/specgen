@@ -74,18 +74,12 @@ function(specgen_add_example_rerun section)
     if(NOT TARGET specgen)
         return()
     endif()
-    # The converter rides along where it is built, so 85-split-inline finds it
-    # in this build tree rather than beside the driver.
-    set(split_inline_arg "")
-    if(TARGET split_inline)
-        set(split_inline_arg "-DSPLIT_INLINE=$<TARGET_FILE:split_inline>")
-    endif()
     add_test(
         NAME examples.rerun.${section}
         COMMAND
             "${CMAKE_COMMAND}" -DMODE=rerun "-DSPECGEN=$<TARGET_FILE:specgen>"
-            ${split_inline_arg} "-DSCRIPT=${EXAMPLES_CLI}/${section}.sh"
-            "-DSECTION=${section}" "-DCAPTURED=${EXAMPLES_OUT}/${section}"
+            "-DSCRIPT=${EXAMPLES_CLI}/${section}.sh" "-DSECTION=${section}"
+            "-DCAPTURED=${EXAMPLES_OUT}/${section}"
             "-DSCRATCH=${CMAKE_CURRENT_BINARY_DIR}/scratch/${section}" -P
             "${CMAKE_CURRENT_SOURCE_DIR}/run-example.cmake"
     )

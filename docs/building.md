@@ -285,7 +285,7 @@ the image's own `cc`/`c++`. Scripts in `tools/release/` do the rest, and the
 workflow runs them the same way a local build does:
 
 - `stage.sh <build> <out>` installs the `specgen_Runtime` component (the
-  driver and `split_inline`), adds `LICENSE` and the archive's README
+  driver), adds `LICENSE` and the archive's README
   (`packaging/release/README.md`), splits out and compresses each
   executable's debug information, strips the executables, and writes the
   archives and their checksums. Every file in an archive carries the
@@ -300,7 +300,7 @@ workflow runs them the same way a local build does:
   (which includes the host's `<cstddef>` and `<optional>`), and the
   `--emit-ir` / `render --from-ir` round trip.
 - `consumers.sh <staged dir> [<clang argument>...]` runs `specgen generate` and
-  `split_inline` over the headers specgen's consumers write, snapshotted under
+  `specgen header split` over the headers specgen's consumers write, snapshotted under
   `tools/release/consumers/<consumer>/` with a `consumer.txt` naming the commit,
   the Clang arguments and the headers (issue #534). Only a signal fails it; a
   finding or an exit of 1 is reported and is the consumer's business. It runs
@@ -360,8 +360,7 @@ returns 404. Production publication remains pending, tracked by
 
 The [cutover checklist](plans/pypi-cutover.md) ties publication to the tested,
 merged fixes and verification of the trusted publisher. Once published,
-`uv tool install beman-specgen` will install the `specgen` and `split_inline`
-commands.
+`uv tool install beman-specgen` will install the `specgen` command.
 
 The release workflow builds and checks the wheel on every run and uploads it
 as the `beman-specgen-wheel` artifact. It publishes only when the repository

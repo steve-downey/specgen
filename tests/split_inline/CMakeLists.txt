@@ -87,15 +87,15 @@ function(
             "-DACTUAL=${scratch}/again.hpp" -P
             "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
     )
-    if(SPLIT_INLINE_CLANG AND NOT prefix STREQUAL "header_split")
+    if(SPLIT_INLINE_CLANG)
         add_test(
-            NAME split_inline.${case}.compiles
+            NAME ${prefix}.${case}.compiles
             COMMAND
                 "${SPLIT_INLINE_CLANG}" -std=c++2c -fsyntax-only -Wall
                 "${expected}"
         )
     endif()
-    if(ARG_SAME_WORDING AND prefix STREQUAL "split_inline")
+    if(ARG_SAME_WORDING)
         add_test(
             NAME ${prefix}.${case}.same_wording
             COMMAND
@@ -106,19 +106,8 @@ function(
     endif()
 endfunction()
 
-# Every case runs twice: against the converter's own executable, and against
-# the same command as `specgen header split`, which is one function reached
-# two ways (split_inline/command.hpp). The `.compiles` and `.same_wording`
-# siblings are about the expected file, not the tool, and run once.
+# Every case runs `specgen header split` (split_inline/command.hpp).
 function(split_inline_add_case case)
-    split_inline_add_case_for(
-        split_inline
-        "$<TARGET_FILE:split_inline>"
-        ""
-        "split_inline"
-        ${case}
-        ${ARGN}
-    )
     split_inline_add_case_for(
         header_split
         "$<TARGET_FILE:specgen>"

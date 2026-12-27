@@ -28,12 +28,9 @@ if(NOT DEFINED EXPECTED_STATUS)
     set(EXPECTED_STATUS 0)
 endif()
 # TOOL_COMMAND is what comes between TOOL and its arguments (`header split`
-# for the driver, nothing for the converter's own executable), and PROGRAM the
+# for the driver), and PROGRAM the
 # name the command's diagnostics open with.
 separate_arguments(tool_command UNIX_COMMAND "${TOOL_COMMAND}")
-if(NOT DEFINED PROGRAM)
-    set(PROGRAM "split_inline")
-endif()
 
 get_filename_component(input_dir "${INPUT}" DIRECTORY)
 get_filename_component(input_name "${INPUT}" NAME)
@@ -69,22 +66,12 @@ if(MODE STREQUAL "convert")
         file(READ "${ACTUAL}.stderr" stderr)
         message(
             FATAL_ERROR
-            "split_inline exited ${status}, not ${EXPECTED_STATUS}:\n${stderr}"
+            "the command exited ${status}, not ${EXPECTED_STATUS}:\n${stderr}"
         )
     endif()
     require_same("the converted header" "${EXPECTED}" "${ACTUAL}")
     if(DEFINED EXPECTED_STDERR)
-        # The expected diagnostics are written under the converter's own name;
-        # the command reached another way opens each with PROGRAM instead.
-        file(READ "${EXPECTED_STDERR}" expected_stderr)
-        string(
-            REPLACE "split_inline: "
-            "${PROGRAM}: "
-            expected_stderr
-            "${expected_stderr}"
-        )
-        file(WRITE "${ACTUAL}.expected.stderr" "${expected_stderr}")
-        require_same("the diagnostics" "${ACTUAL}.expected.stderr" "${ACTUAL}.stderr")
+        require_same("the diagnostics" "${EXPECTED_STDERR}" "${ACTUAL}.stderr")
     endif()
 elseif(MODE STREQUAL "fixed_point")
     get_filename_component(expected_dir "${EXPECTED}" DIRECTORY)
