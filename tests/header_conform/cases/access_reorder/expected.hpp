@@ -16,7 +16,7 @@ class box {
     void grow();
 
   private:
-    int  count_ = 0;
+    int count_ = 0;
     // Checks the invariant.
     void check() const;
 };

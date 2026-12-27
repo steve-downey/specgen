@@ -9,7 +9,7 @@ namespace std {
 class pod {
   public:
     pod();
-    int  size() const;
+    int size() const;
 
   private:
     void check() const;
