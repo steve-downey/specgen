@@ -11,6 +11,7 @@ namespace std {
     using size_type = @\impdefx{type of \tcode{base::size_type}}@;
     base();
     int count() const;
+    size_t size() const;
   };
 }
 \end{codeblock}

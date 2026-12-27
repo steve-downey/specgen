@@ -106,6 +106,18 @@ class StdNames : public clang::RecursiveASTVisitor<StdNames> {
 
   private:
     bool note(const clang::NamedDecl* decl, clang::NestedNameSpecifierLoc qualifier, clang::SourceLocation name) {
+        // What the C library declares in the global namespace and the draft
+        // names as `std`'s, `size_t`: found there, and gone with the header
+        // that happened to declare it, so it is `std`'s here too.
+        if (decl != nullptr && !qualifier && in_main(name) && decl->getIdentifier() != nullptr &&
+            decl->getDeclContext()->isTranslationUnit() && sm_.isInSystemHeader(decl->getLocation())) {
+            if (const auto symbol = stdlib::Symbol::named("std::", decl->getName())) {
+                if (const auto header = symbol->header())
+                    headers.insert(header->name().str());
+                at.insert(sm_.getFileOffset(name));
+            }
+            return true;
+        }
         if (decl == nullptr || !in_std(decl->getDeclContext()) || !in_main(name))
             return true;
         if (const auto symbol = recognizer_(decl)) {

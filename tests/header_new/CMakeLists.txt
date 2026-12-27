@@ -105,7 +105,9 @@ header_new_add_case(
 # A class derived from a class of another header's, made up for the case: a
 # declaration is not enough to derive from, so the base class's header is
 # written first and included. The base leaves a type to the implementation,
-# which is reported in the draft's words and not written. The section of the
+# which is reported in the draft's words and not written, and names `size_t`,
+# which the C library declares outside `std`: it is `std::size_t` here, with
+# its header. The section of the
 # derived class is given first: the order is the base classes', not the
 # sections'.
 header_new_add_case(
