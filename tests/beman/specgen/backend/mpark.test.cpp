@@ -90,8 +90,13 @@ TEST_CASE("mpark - a term is italic and a fixed phrase is its words") {
                                          TermInline{{TextInline{"valid "}, CodeInline{{"T", {}}}}},
                                          TextInline{" in the "},
                                          TermInline{{TextInline{"Effects"}}, TermRole::ElementName},
-                                         TextInline{"."}}}};
-    CHECK(mpark::render_to_string(item).contains("An implementation-defined NTBS is a *valid `T`* in the *Effects*."));
+                                         TextInline{" of "},
+                                         PhraseInline{Phrase::Cpp},
+                                         PhraseInline{Phrase::Citation, "blas1"},
+                                         TextInline{". "},
+                                         PhraseInline{Phrase::IsoC, "7.24.6"}}}};
+    CHECK(mpark::render_to_string(item).contains("An implementation-defined NTBS is a *valid `T`* in the *Effects* of "
+                                                 "C++[blas1]. See also: ISO C, 7.24.6"));
 }
 
 TEST_CASE("mpark - spans use the framework's embedded-Markdown convention") {

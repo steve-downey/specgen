@@ -638,6 +638,27 @@ An \impldef{return value of \tcode{what}} \ntbs{}, a \term{valid value type for 
                             "\\term{a \\placeholder{p}}."));
 }
 
+TEST_CASE("draft_import - the C++ name, a reference to ISO C and a citation are fixed phrases") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+A \Cpp{} program, as \Cpp, cites\supercite{blas1}.
+\xrefc{7.24.6}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    CHECK(std::get<ir::PhraseInline>(para.at(1)) == ir::PhraseInline{ir::Phrase::Cpp});
+    CHECK(std::get<ir::PhraseInline>(para.at(3)) == ir::PhraseInline{ir::Phrase::Cpp, {}, true});
+    CHECK(std::get<ir::PhraseInline>(para.at(5)) == ir::PhraseInline{ir::Phrase::Citation, "blas1"});
+    CHECK(std::get<ir::PhraseInline>(para.at(7)) == ir::PhraseInline{ir::Phrase::IsoC, "7.24.6"});
+    // The argument such a phrase prints is wording.
+    CHECK(std::get<ir::PhraseInline>(ir::without_typesetting(ir::PlainInline{std::get<ir::PhraseInline>(para.at(7))}))
+              .index == "7.24.6");
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains("A \\Cpp{} program, as \\Cpp, cites\\supercite{blas1}."));
+    CHECK(rendered.contains("\\xrefc{7.24.6}"));
+}
+
 TEST_CASE("draft_import - the corpus slices round-trip through the LaTeX backend") {
     for (const auto& [file, section] : {std::pair{"func.wrap.move.slice", "func.wrap.move"},
                                         std::pair{"func.wrap.ref.slice", "func.wrap.ref"},

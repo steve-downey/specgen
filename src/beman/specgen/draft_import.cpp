@@ -1055,13 +1055,18 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             flush();
             out.push_back(ir::PhraseInline{ir::Phrase::ImplementationDefined, arg->inner});
             i = arg->next;
-        } else if (name == "ntbs" || name == "ntmbs") {
+        } else if ((name == "xrefc" || name == "supercite") && arg) {
+            // A reference to ISO C and a citation of the bibliography, each
+            // printing its argument.
+            flush();
+            out.push_back(ir::PhraseInline{*ir::phrase_from_macro(name), arg->inner});
+            i = arg->next;
+        } else if (name == "ntbs" || name == "ntmbs" || name == "Cpp") {
             flush();
             // `\ntbs{}`: the empty group is the draft's spelling before a
             // space, and a bare `\ntbs` its spelling before punctuation.
             const bool braced = arg && arg->inner.empty();
-            out.push_back(ir::PhraseInline{
-                .phrase = name == "ntbs" ? ir::Phrase::Ntbs : ir::Phrase::Ntmbs, .index = {}, .bare = !braced});
+            out.push_back(ir::PhraseInline{.phrase = *ir::phrase_from_macro(name), .index = {}, .bare = !braced});
             i = braced ? arg->next : end;
         } else if ((name == "iref" || name == "ref") && arg) {
             flush();

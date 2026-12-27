@@ -596,6 +596,16 @@ TEST_CASE("docblock - a term and a fixed phrase are inline kinds, as the importe
     CHECK(std::get<InlinePhrase>(para.at(9)).phrase == beman::specgen::ir::Phrase::Ntbs);
     CHECK(std::get<InlinePhrase>(para.at(11)).phrase == beman::specgen::ir::Phrase::Ntmbs);
 
+    auto more = parse_docblock("//! \\remarks A \\Cpp{} program\\supercite{blas1}. \\xrefc{7.24.6}\n");
+    CHECK(more.ok());
+    const ProseParagraph& cited = paragraph(more.block.elements.front());
+    REQUIRE(cited.size() == 6);
+    CHECK(std::get<InlinePhrase>(cited.at(1)).phrase == beman::specgen::ir::Phrase::Cpp);
+    CHECK(std::get<InlinePhrase>(cited.at(3)).phrase == beman::specgen::ir::Phrase::Citation);
+    CHECK(std::get<InlinePhrase>(cited.at(3)).index == "blas1");
+    CHECK(std::get<InlinePhrase>(cited.at(5)).phrase == beman::specgen::ir::Phrase::IsoC);
+    CHECK(std::get<InlinePhrase>(cited.at(5)).index == "7.24.6");
+
     const auto argued = parse_docblock("//! \\remarks An \\ntbs{x}.\n");
     REQUIRE(argued.diags.size() == 1);
     CHECK(argued.diags.front().message == "\\ntbs takes no argument");

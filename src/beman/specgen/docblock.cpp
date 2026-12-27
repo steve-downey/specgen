@@ -187,22 +187,23 @@ using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro, RawMath>;
 // has a parser of its own. They are the ones the draft importer reads, so a
 // sentence typed in a docblock and the same sentence inherited from the draft
 // are the same IR (issue #316). A macro that is not here stays text.
-constexpr std::string_view macro_prefixes[]{"\\placeholder{",  "\\cv{",
-                                            "\\cvqual{",       "\\oldconcept{",
-                                            "\\libconcept{",   "\\exposconcept{",
-                                            "\\ref{",          "\\tref{",
-                                            "\\term{",         "\\defn{",
-                                            "\\Fundescx{",     "\\impldef{",
-                                            "\\ntbs{",         "\\ntmbs{",
-                                            "\\keyword{",      "\\range{",
-                                            "\\crange{",       "\\brange{",
-                                            "\\orange{",       "\\countedrange{",
-                                            "\\grammarterm{",  "\\fmtgrammarterm{",
-                                            "\\defnx{",        "\\defnadj{",
-                                            "\\bigoh{",        "\\libheader{",
-                                            "\\libheaderdef{", "\\libnoheader{",
-                                            "\\libheaderref{", "\\libdeprheaderref{",
-                                            "\\libheaderrefx{"};
+constexpr std::string_view macro_prefixes[]{"\\placeholder{",   "\\cv{",
+                                            "\\cvqual{",        "\\oldconcept{",
+                                            "\\libconcept{",    "\\exposconcept{",
+                                            "\\ref{",           "\\tref{",
+                                            "\\term{",          "\\defn{",
+                                            "\\Fundescx{",      "\\impldef{",
+                                            "\\ntbs{",          "\\ntmbs{",
+                                            "\\keyword{",       "\\range{",
+                                            "\\crange{",        "\\brange{",
+                                            "\\orange{",        "\\countedrange{",
+                                            "\\grammarterm{",   "\\fmtgrammarterm{",
+                                            "\\defnx{",         "\\defnadj{",
+                                            "\\bigoh{",         "\\libheader{",
+                                            "\\libheaderdef{",  "\\libnoheader{",
+                                            "\\libheaderref{",  "\\libdeprheaderref{",
+                                            "\\libheaderrefx{", "\\Cpp{",
+                                            "\\xrefc{",         "\\supercite{"};
 
 // The macros that take a second argument, directly after the first.
 bool takes_two_arguments(std::string_view macro) {
@@ -401,10 +402,10 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                         if (!m.body.empty())
                             diags.push_back({Severity::Error, line, "\\cv takes no argument"});
                         para.push_back(InlinePlaceholder{"cv"});
-                    } else if (m.macro == "ntbs" || m.macro == "ntmbs") {
+                    } else if (m.macro == "ntbs" || m.macro == "ntmbs" || m.macro == "Cpp") {
                         if (!m.body.empty())
                             diags.push_back({Severity::Error, line, "\\" + m.macro + " takes no argument"});
-                        para.push_back(InlinePhrase{m.macro == "ntbs" ? ir::Phrase::Ntbs : ir::Phrase::Ntmbs});
+                        para.push_back(InlinePhrase{*ir::phrase_from_macro(m.macro)});
                     } else if (m.body.empty()) {
                         diags.push_back({Severity::Error, line, "\\" + m.macro + " requires an argument"});
                     } else if (m.macro == "bigoh") {
@@ -451,8 +452,8 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                             diags.push_back({Severity::Error, line, "\\defnadj's adjective is plain words"});
                         else
                             para.push_back(InlineTerm{std::move(m.body), *role, m.second.value_or({})});
-                    } else if (m.macro == "impldef") {
-                        para.push_back(InlinePhrase{ir::Phrase::ImplementationDefined, std::move(m.body)});
+                    } else if (m.macro == "impldef" || m.macro == "xrefc" || m.macro == "supercite") {
+                        para.push_back(InlinePhrase{*ir::phrase_from_macro(m.macro), std::move(m.body)});
                     } else {
                         para.push_back(InlineTableRef{std::move(m.body)});
                     }
