@@ -462,7 +462,10 @@ struct RangeInline {
 // grammar and of a format string's; and \defnadj{adjective}{noun}, a term
 // defined where it stands and indexed under its noun, which prints
 // "adjective noun".
-enum class TermRole { Term, Definition, ElementName, Grammar, FormatGrammar, AdjectiveDefinition };
+//
+// And \textit{x}: words the draft only sets in italics, a variable of the
+// prose ("the property \textit{p}") or a word it stresses.
+enum class TermRole { Term, Definition, ElementName, Grammar, FormatGrammar, AdjectiveDefinition, Italic };
 using TermPiece = std::variant<TextInline, CodeInline>;
 struct TermInline {
     std::vector<TermPiece> content;
@@ -509,6 +512,7 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::TermRole::Grammar,
     beman::specgen::ir::TermRole::FormatGrammar,
     beman::specgen::ir::TermRole::AdjectiveDefinition,
+    beman::specgen::ir::TermRole::Italic,
 };
 
 template <>

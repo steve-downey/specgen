@@ -203,7 +203,8 @@ constexpr std::string_view macro_prefixes[]{"\\placeholder{",   "\\cv{",
                                             "\\libheaderdef{",  "\\libnoheader{",
                                             "\\libheaderref{",  "\\libdeprheaderref{",
                                             "\\libheaderrefx{", "\\Cpp{",
-                                            "\\xrefc{",         "\\supercite{"};
+                                            "\\textit{",        "\\xrefc{",
+                                            "\\supercite{"};
 
 // The macros that take a second argument, directly after the first.
 bool takes_two_arguments(std::string_view macro) {
