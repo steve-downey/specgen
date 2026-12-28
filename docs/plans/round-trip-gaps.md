@@ -381,6 +381,26 @@ mutex requirements' are neither written nor reported. `header new --section
 <s>` writes every such description in the sections asked for, as an
 `\itemdescr` item under its `\rSec`, class or not.
 
+### D12. Formulas are numbered
+
+Step B1 prints a formula's label as the text of a reference to it,
+`(x.sum)`. The draft's PDF prints a number. Markdown and org count the
+formulas of the rendered document, print `(1)`, `(2)` beside each, and
+print that number in each reference. The numbers are the document's own:
+they differ from the Standard's wherever the document is part of a clause.
+
+### D13. A dry run of `conform` reports as if written
+
+Step B3 reports the header as given when nothing is written. Without `-o`
+or `--in-place`, `--reorder` and `--insert` report what would remain after
+the rewrite, so that a dry run tells the real run's report and exit status.
+
+### D14. An index line comes back as the draft laid it out
+
+Step C1 writes every kept index line with a `%` and on a line of its own.
+Whether it had the `%`, and whether it stood in the middle of a line, are
+recorded, so that LaTeX written from an import is the draft's there.
+
 ## Rulings: ninth round, 2026-12-28
 
 - The marker for a detached description with no declaration: `//! \itemdescr`,
@@ -425,6 +445,15 @@ access.
 
 Changed: D9 (*an empty one is an error*), D10 (*also place
 `\verbatim-itemdecl` in order*), D11 (*write them*).
+
+## Rulings: thirteenth round, 2026-12-28
+
+Signed off as built: the typeset grammar of step C3 (a pandoc line block,
+nonterminals italic, terminals code, `opt` an italic subscript, lines ended
+only by `\br` or a blank line).
+
+Changed: D12 (*number the formulas*), D13 (*dry run reports as if
+written*), D14 (*exact LaTeX layout*).
 
 ## Not work: awaiting the owner
 
