@@ -2603,6 +2603,22 @@ std::vector<ir::Node> Importer::parse_region(Lines lines) {
                 i = next;
                 continue;
             }
+            // A description that no declaration stands before is an item with
+            // an empty declaration.
+            if (*name == "itemdescr") {
+                flush_loose();
+                const std::size_t end   = std::min(environment_end(lines, i, *name), lines.size());
+                const std::size_t first = pending.empty() ? i : pending_begin;
+                ir::SpecItem      item{.decl = {}, .descr = parse_description(lines.subspan(i + 1, end - i - 1))};
+                item.bare_itemdescr = true;
+                item.decl.index     = std::exchange(pending, {});
+                item.decl.entities  = declared_entities(item.decl.index);
+                item.descr_origin   = node_origin(lines, i + 1, end);
+                item.origin         = node_origin(lines, first, std::min(end + 1, lines.size()));
+                nodes.push_back(std::move(item));
+                i = end + 1;
+                continue;
+            }
             if (*name == "codeblock" && !has_content()) {
                 const std::size_t end  = environment_end(lines, i, *name);
                 const Lines       body = lines.subspan(i + 1, std::min(end, lines.size()) - i - 1);

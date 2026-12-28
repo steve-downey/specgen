@@ -1385,6 +1385,11 @@ struct SpecItem {
     // baseline's declaration (inherit.hpp, issue #332). Set only with
     // `as_draft`, and cleared with it when resolved.
     bool describes_synopsis = false;
+    // A description that stands in an `itemdescr` of its own, with no
+    // `itemdecl`: "The expression `m.lock()` ... has the following
+    // semantics:". `decl.signatures` is empty, as it is for running prose,
+    // which stands in no `itemdescr`.
+    bool bare_itemdescr = false;
     // Where the draft importer read the item, its index entries to the end of
     // its description, and where it read the description's paragraphs, inside
     // the `itemdescr` (`NodeOrigin`).

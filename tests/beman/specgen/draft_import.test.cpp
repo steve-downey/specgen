@@ -2400,3 +2400,57 @@ After.
     CHECK_FALSE(latex.contains("\\pnum\n\\recommended"));
     CHECK(import_sections(latex, Options{{"demo.nop"}}).document == r.document);
 }
+
+TEST_CASE("draft_import - a description with no declaration is an item with an empty one") {
+    constexpr std::string_view tex = R"(\rSec2[demo.mutex]{Mutexes}
+
+\pnum
+The mutex types follow.
+
+\indextext{lock}%
+\indexlibraryglobal{lock}%
+\begin{itemdescr}
+\pnum
+The expression \tcode{m.lock()} is well-formed and has the following semantics:
+
+\pnum
+\effects
+Blocks.
+\end{itemdescr}
+
+\begin{itemdescr}
+\pnum
+\returns
+Nothing.
+\end{itemdescr}
+
+\begin{codeblock}
+void g();
+\end{codeblock}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.mutex"}});
+    CHECK(r.diagnostics.empty());
+    const auto& s = only_section(r);
+    REQUIRE(s.children.size() == 5);
+    CHECK_FALSE(item_at(s, 0).bare_itemdescr);
+    const auto& lock = item_at(s, 1);
+    CHECK(lock.bare_itemdescr);
+    CHECK(lock.decl.signatures.empty());
+    REQUIRE(lock.decl.index.size() == 1);
+    CHECK(lock.descr.leading.size() == 1);
+    REQUIRE(lock.descr.elements.size() == 1);
+    CHECK(item_at(s, 2).bare_itemdescr);
+    CHECK(std::holds_alternative<ir::Synopsis>(s.children.at(3)));
+    CHECK(item_at(s, 4).bare_itemdescr);
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 2});
+    CHECK_FALSE(latex.contains("itemdecl"));
+    CHECK(latex.contains("\\indexlibraryglobal{lock}%\n\n\\begin{itemdescr}\n\\pnum\nThe expression"));
+    CHECK(import_sections(latex, Options{{"demo.mutex"}}).document == r.document);
+}

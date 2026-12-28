@@ -602,12 +602,13 @@ std::string render_item(const ir::SpecItem& item) {
                         // `\covers` leaves (issue #386), writes nothing, and no separator either.
                         std::views::filter([](const std::string& group) { return !group.empty(); }));
 
+    const bool described = !item.decl.signatures.empty() || item.bare_itemdescr;
     if (!out.empty())
         out += '\n';
-    if (!item.decl.signatures.empty())
+    if (described)
         out += "\\begin{itemdescr}\n";
     out += groups | std::views::join_with('\n') | std::ranges::to<std::string>();
-    if (!item.decl.signatures.empty())
+    if (described)
         out += "\\end{itemdescr}\n";
     return wrap_block(item.change, std::move(out));
 }

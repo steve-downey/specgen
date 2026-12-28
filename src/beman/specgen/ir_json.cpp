@@ -677,6 +677,7 @@ struct json_descriptor<SpecItem> {
         defaulted_field("as_draft", &SpecItem::as_draft),
         defaulted_field("covers", &SpecItem::covers),
         defaulted_field("describes_synopsis", &SpecItem::describes_synopsis),
+        defaulted_field("bare_itemdescr", &SpecItem::bare_itemdescr),
     };
 };
 

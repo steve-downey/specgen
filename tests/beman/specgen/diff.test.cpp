@@ -1140,3 +1140,12 @@ TEST_CASE("diff - the blocks in a table's cell are diffed as a body is") {
     CHECK(std::ranges::any_of(std::get<beman::specgen::ir::BodyParagraph>(blocks[0]).text,
                               [](const Inline& piece) { return std::holds_alternative<ChangedInline>(piece); }));
 }
+
+TEST_CASE("diff - running prose does not pair with a description in an itemdescr of its own") {
+    beman::specgen::ir::SpecItem prose;
+    prose.descr.leading = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Same words."}}}};
+    beman::specgen::ir::SpecItem bare = prose;
+    bare.bare_itemdescr               = true;
+    CHECK_FALSE(beman::specgen::diff::pair_nodes({bare}, {prose}, {}).front().has_value());
+    CHECK(beman::specgen::diff::pair_nodes({bare}, {bare}, {}).front() == std::optional<std::size_t>{0});
+}

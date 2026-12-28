@@ -1931,7 +1931,10 @@ The build assembles the tool from these components, each following the shared CM
   IR has a kind for; anything else is a `RawInline` and a Warning naming the macro and the
   subclause, so no LaTeX reaches the mpark and org backends unreported. Each imported item
   carries `entities` taken from its `\indexlibrary` entries, which is the key the differ pairs
-  items by. `import_from_directory` finds a document's top-level sections by stable name among
+  items by. An `itemdescr` with no `itemdecl` before it ("The expression `m.lock()` ... has
+  the following semantics:") is an item with no declarations and `bare_itemdescr` set, which
+  tells it from running prose: LaTeX writes its `itemdescr` alone, and the differ does not
+  pair it with prose. `import_from_directory` finds a document's top-level sections by stable name among
   a source directory's `*.tex` files, for `generate --baseline-draft`.
 - **Baseline tree** — `include/beman/specgen/baseline_tree.hpp`,
   `src/beman/specgen/baseline_tree.cpp`, Tier A. `--baseline-rev`'s git revision checked out

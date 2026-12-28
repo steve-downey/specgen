@@ -2432,7 +2432,8 @@ file.
 The importer reads what the LaTeX backend writes, so a subclause the backend
 wrote comes back as the same wording: `\rSecN`, `\pnum`, the element tags,
 `itemdecl` and `itemdescr` (with one item per `itemdecl`, its declarations split
-at the `;`), `codeblock`, `itemize`, `note` and `example`, and the inline
+at the `;`; an `itemdescr` with no `itemdecl` before it is an item with no
+declaration, and is written back so), `codeblock`, `itemize`, `note` and `example`, and the inline
 macros the IR has a kind for. The exceptions are layout only: line breaks inside
 a paragraph, `\index...` entries other than the `\indexlibrary...` ones of an
 item, any index entry inside running text, `\vspace` and an empty `\mbox{}`
