@@ -261,17 +261,20 @@ Before writing one, name which algorithm it actually is:
   - `effect walk`: an effect per element, and no result;
   - `tree walk`: a recursion over a structure that is not a chain;
   - `cursor scan`: a hand scanner over text, where the position is the
-    state. These wait on the grammar work in #449;
-  - `awaiting rewrite`: a loop that is one of the shapes above, a search, a
-    pairing or a neighbour read, and that has not been rewritten yet.
+    state. These wait on the grammar work in #449.
+
+  A sixth kind, `awaiting rewrite`, marked the loops the loop review had
+  still to rewrite. Stage 5 rewrote all of them, and `.clang-tidy` no longer
+  accepts it: a loop that is a search, a pairing or a neighbour read is
+  written as one.
 
   The marker reads `// substrate generic algorithm: <kind> <reason>`, the
   kind straight after the colon and on the marker's line. What follows the
   kind says why this loop is that kind. "The position is the loop's state"
   describes every loop, and is not a reason.
 
-  The number of `cursor scan` and of `awaiting rewrite` markers in each file
-  may fall and may not rise. `tools/tidy/marker-baseline.tsv` records them,
+  The number of `cursor scan` markers in each file may fall and may not
+  rise. `tools/tidy/marker-baseline.tsv` records them,
   `style.marker-baseline` checks it, and a change to either count changes
   that file in the same pull request: building the
   `style.marker-baseline.update` target rewrites it.

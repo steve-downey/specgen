@@ -4,6 +4,10 @@
 # Options for the algorithms-check style gates (vendor/algorithms-check):
 # where a check suggests a replacement, it names specgen's own.
 CheckOptions:
+  # `awaiting rewrite` is retired: stage 5 of the loop review rewrote every
+  # loop that carried it (docs/plans/loop-expression-review.md).
+  algorithms-no-raw-loops.Kinds: 'implements;scatter;effect walk;tree walk;cursor scan'
+  algorithms-no-raw-for-each.Kinds: 'implements;scatter;effect walk;tree walk;cursor scan'
   algorithms-no-raw-loops.ShortCircuitSuggestion: 'fold over the sequence with foundation::fold_left_short, which stops at the first error'
   algorithms-no-type-dispatch.Suggestion: 'build the visitor with foundation::overloaded, one case per alternative, so that a missing alternative is a compile error'
   algorithms-no-raw-link-walk.Suggestion: 'walk foundation::linked(first, next) with a named algorithm'
