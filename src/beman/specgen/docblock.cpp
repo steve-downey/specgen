@@ -693,9 +693,10 @@ bool is_tag_char(char c) { return static_cast<bool>(std::isalnum(static_cast<uns
 // follow the same prose path wherever an author wraps the line (issue #253).
 bool is_docblock_tag(std::string_view name) {
     constexpr std::string_view block_tags[]{
-        "item",    "lib2dtab2",  "libtab2",   "endlib2dtab2", "endlibtab2", "column",     "row",  "cell",
-        "table",   "endtable",   "topline",   "rowsep",       "capsep",     "hline",      "note", "endnote",
-        "example", "endexample", "codeblock", "endcodeblock", "formula",    "endformula", "par",  "returns-equiv"};
+        "item",       "lib2dtab2", "libtab2",       "endlib2dtab2", "endlibtab2", "column",       "row",
+        "cell",       "table",     "endtable",      "topline",      "rowsep",     "capsep",       "hline",
+        "note",       "endnote",   "example",       "endexample",   "codeblock",  "endcodeblock", "formula",
+        "endformula", "par",       "returns-equiv", "bnf",          "endbnf",     "outputblock",  "endoutputblock"};
     return ir::element_from_name(name).has_value() || find_marker(name) != nullptr ||
            std::ranges::contains(block_tags, name);
 }
@@ -733,7 +734,7 @@ auto paren_arg() {
 // its own, as the draft's `\item` followed directly by a code block has none.
 bool block_under(const auto& lines, std::size_t at) {
     constexpr std::string_view blocks[]{
-        "codeblock", "formula", "table", "lib2dtab2", "libtab2", "note", "example", "item"};
+        "codeblock", "formula", "bnf", "outputblock", "table", "lib2dtab2", "libtab2", "note", "example", "item"};
     const auto indent = [](std::string_view line) { return line.find_first_not_of(' '); };
     auto       after  = lines | std::views::drop(at + 1) |
                         std::views::drop_while([](std::string_view line) { return trim(line).empty(); });
@@ -1113,6 +1114,10 @@ ParseResult parse_docblock(std::string_view raw) {
     // The label of the `\formula` being read, which is read as a code block
     // is: its lines, to its closing tag, less the tag's indentation.
     std::optional<std::string> formula_label;
+    // The environment of the `\bnf` or `\outputblock` being read, read so
+    // too, and the tag that ends the block being read.
+    std::optional<std::string> environment;
+    std::string_view           end_tag = "\\endcodeblock";
     // The `\table` being read.
     std::optional<TableReader> general_table;
 
@@ -1187,6 +1192,10 @@ ParseResult parse_docblock(std::string_view raw) {
             continuation_next = true;
         if (const auto label = std::exchange(formula_label, std::nullopt)) {
             place(owner, Formula{*label, std::move(text), opens});
+            return;
+        }
+        if (const auto name = std::exchange(environment, std::nullopt)) {
+            place(owner, EnvironmentBlock{*name, std::move(text), opens});
             return;
         }
         // An escape the draft's listings use, `@\exposid{val}@`, is read as the
@@ -1402,7 +1411,7 @@ ParseResult parse_docblock(std::string_view raw) {
         const int lineno = static_cast<int>(i) + 1;
 
         if (in_code) {
-            if (trim(line) == (formula_label ? "\\endformula" : "\\endcodeblock"))
+            if (trim(line) == end_tag)
                 finish_code();
             else
                 code_lines.emplace_back(line);
@@ -1699,7 +1708,7 @@ ParseResult parse_docblock(std::string_view raw) {
                 }
                 continue;
             }
-            if (name == "codeblock" || name == "formula") {
+            if (name == "codeblock" || name == "formula" || name == "bnf" || name == "outputblock") {
                 flush_item();
                 flush_paragraph();
                 code_owner        = owner_of(line);
@@ -1709,6 +1718,10 @@ ParseResult parse_docblock(std::string_view raw) {
                 code_line   = lineno;
                 code_opens  = opens_here;
                 code_indent = indent;
+                end_tag     = name == "formula"       ? "\\endformula"
+                              : name == "bnf"         ? "\\endbnf"
+                              : name == "outputblock" ? "\\endoutputblock"
+                                                      : "\\endcodeblock";
                 if (name == "formula") {
                     // `{label}`, and nothing after it.
                     const std::string_view head  = trim(after);
@@ -1719,12 +1732,29 @@ ParseResult parse_docblock(std::string_view raw) {
                     else if (!trim(head.substr(close + 1)).empty())
                         diags.push_back({Severity::Warning, lineno, "trailing text after \\formula{label} ignored"});
                     formula_label = good ? std::string{head.substr(1, close - 1)} : std::string{};
-                } else if (!trim(after).empty()) {
-                    diags.push_back({Severity::Warning, lineno, "trailing text after \\codeblock ignored"});
+                } else if (name == "bnf") {
+                    // `{environment}`, and nothing after it.
+                    const std::string_view head  = trim(after);
+                    const std::size_t      close = head.find('}');
+                    const bool             good  = head.starts_with('{') && close != std::string_view::npos &&
+                                                   ir::is_grammar_environment(head.substr(1, close - 1));
+                    if (!good)
+                        diags.push_back(
+                            {Severity::Error, lineno, "\\bnf requires a grammar environment: \\bnf{ncbnf}"});
+                    else if (!trim(head.substr(close + 1)).empty())
+                        diags.push_back({Severity::Warning, lineno, "trailing text after \\bnf{name} ignored"});
+                    environment = good ? std::string{head.substr(1, close - 1)} : std::string{"ncbnf"};
+                } else {
+                    if (name == "outputblock")
+                        environment = "outputblock";
+                    if (!trim(after).empty())
+                        diags.push_back({Severity::Warning,
+                                         lineno,
+                                         std::format("trailing text after \\{} ignored", std::string_view{name})});
                 }
                 continue;
             }
-            if (name == "endcodeblock" || name == "endformula") {
+            if (name == "endcodeblock" || name == "endformula" || name == "endbnf" || name == "endoutputblock") {
                 diags.push_back(
                     {Severity::Error, lineno, std::format("\\{} appears outside its block", std::string_view{name})});
                 continue;
@@ -1898,8 +1928,7 @@ ParseResult parse_docblock(std::string_view raw) {
         para_lines.emplace_back(stripped);
     }
     if (in_code) {
-        diags.push_back(
-            {Severity::Error, code_line, formula_label ? "missing \\endformula" : "missing \\endcodeblock"});
+        diags.push_back({Severity::Error, code_line, std::format("missing {}", end_tag)});
         finish_code();
     }
     if (informative != nullptr)

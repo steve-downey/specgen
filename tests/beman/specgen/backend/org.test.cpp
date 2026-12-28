@@ -1107,3 +1107,13 @@ TEST_CASE("org - italic words in code are a variable in HTML") {
     const std::string out = org::render_to_string(item);
     CHECK(out.contains("<code>f(<var>args</var>)</code>"));
 }
+
+TEST_CASE("org - a grammar and an output block are example blocks") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading = {EnvironmentBlock{"ncbnf", "\\nontermdef{x}\\br\n    \\opt{y}"},
+                          EnvironmentBlock{"outputblock", "* not a headline\n#+not a keyword\n  as is"}};
+    const auto out     = org::render_to_string(item);
+    CHECK(out.contains("#+begin_example\nx:\n    y_opt\n#+end_example\n"));
+    CHECK(out.contains("#+begin_example\n,* not a headline\n,#+not a keyword\n  as is\n#+end_example\n"));
+}

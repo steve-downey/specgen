@@ -309,6 +309,8 @@ struct ProseLeafRewriter {
     Block operator()(ir::AuthoredCode) const;
     // A formula is mathematics, which names no exposition-only entity.
     Block operator()(ir::Formula formula) const { return formula; }
+    // Nor does a grammar or a program's output.
+    Block operator()(ir::EnvironmentBlock block) const { return block; }
     Block operator()(ir::Table) const;
 };
 

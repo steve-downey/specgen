@@ -814,3 +814,39 @@ TEST_CASE("docblock_writer - each span a \\tcode holds is read back") {
     CHECK(trip.diagnostics.empty());
     CHECK(trip.same);
 }
+
+TEST_CASE("docblock_writer - a grammar and an output block are read back, at top level and under an item") {
+    const ir::EnvironmentBlock grammar{"ncbnf", "\\fmtnontermdef{x}\\br\n    \\opt{y}"};
+    const ir::EnvironmentBlock output{"outputblock", "/dir1\n  file1\n\nfile2"};
+    const auto                 trip = round_trip(
+        described({element(ir::ElementKind::Remarks,
+                           {ir::BodyParagraph{{text("The form is")}},
+                            grammar,
+                            output,
+                            ir::Itemize{{ir::ListItem{{text("An item:")}, ir::DescriptionBody{grammar, output}}}}})}));
+    CHECK(trip.written.text.contains("\\bnf{ncbnf}\n\\fmtnontermdef{x}\\br\n    \\opt{y}\n\\endbnf\n"));
+    CHECK(trip.written.text.contains("\\outputblock\n/dir1\n  file1\n\nfile2\n\\endoutputblock\n"));
+    CHECK(trip.written.text.contains("  \\bnf{ncbnf}\n  \\fmtnontermdef{x}\\br\n      \\opt{y}\n  \\endbnf"));
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}
+
+TEST_CASE("docblock_writer - a block holding its own end tag is left out whole and said") {
+    const auto lost = [](ir::BodyBlock block) {
+        const auto trip = round_trip(
+            described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{{text("Before.")}}, std::move(block)})}));
+        CHECK(trip.diagnostics.empty());
+        CHECK_FALSE(trip.written.text.contains("\\end"));
+        REQUIRE(trip.written.findings.size() == 1);
+        CHECK(trip.written.findings.front().construct == "block holds its own end tag");
+        return trip.written.findings.front().detail;
+    };
+    CHECK(lost(ir::EnvironmentBlock{"ncbnf", "a\n  \\endbnf"}) == "\\endbnf");
+    CHECK(lost(ir::EnvironmentBlock{"outputblock", "\\endoutputblock \nb"}) == "\\endoutputblock");
+    CHECK(lost(ir::Formula{"x", "\\endformula"}) == "\\endformula");
+
+    // The element keeps its tag where the block was all it held.
+    const auto alone = round_trip(described({element(ir::ElementKind::Remarks, {ir::Formula{"x", "\\endformula"}})}));
+    CHECK(alone.written.text.contains("\\remarks"));
+}

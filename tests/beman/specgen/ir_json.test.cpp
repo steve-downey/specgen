@@ -993,3 +993,19 @@ TEST_CASE("ir_json - a table of any number of columns round-trips") {
     REQUIRE(parsed.has_value());
     CHECK(*parsed == doc);
 }
+
+TEST_CASE("ir_json - a grammar and an output block round-trip") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading     = {EnvironmentBlock{"ncbnf", "\\opt{x}", Change::Same, true},
+                              Note{{EnvironmentBlock{"outputblock", "a"}}}};
+    const std::string json = emit_json(item);
+    CHECK(json.find(R"({"block":"environment","environment":"ncbnf","text":"\\opt{x}","opens_paragraph":true})") !=
+          std::string::npos);
+    CHECK(json.find(R"({"block":"environment","environment":"outputblock","text":"a"})") != std::string::npos);
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const auto parsed = parse_document(emit_json(doc));
+    REQUIRE(parsed.has_value());
+    CHECK(emit_json(*parsed) == emit_json(doc));
+}

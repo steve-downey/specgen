@@ -1612,3 +1612,49 @@ TEST_CASE("docblock - \\tcode is code read with the draft's macros, and one with
     CHECK(std::ranges::none_of(para | std::views::drop(1),
                                [](const ProseInline& piece) { return std::holds_alternative<InlineTcode>(piece); }));
 }
+
+TEST_CASE("docblock - a grammar and an output block are blocks between their tags") {
+    const auto parsed = parse_docblock("//! \\remarks The form is\n"
+                                       "//! \\bnf{ncrebnf}\n"
+                                       "//! \\renontermdef{x}\\br\n"
+                                       "//!   y\n"
+                                       "//! \\endbnf\n"
+                                       "//! and the output\n"
+                                       "//! \\outputblock\n"
+                                       "//! /dir1\n"
+                                       "//!   file1\n"
+                                       "//! \\endoutputblock\n"
+                                       "//! \\item An item:\n"
+                                       "//!   \\bnf{ncbnf}\n"
+                                       "//!   T\n"
+                                       "//!   \\endbnf\n");
+    REQUIRE(parsed.diags.empty());
+    const auto& body = parsed.block.elements.front().body;
+    REQUIRE(body.size() == 5);
+    const auto& grammar = std::get<EnvironmentBlock>(body[1]);
+    CHECK(grammar.environment == "ncrebnf");
+    CHECK(grammar.text == "\\renontermdef{x}\\br\n  y");
+    CHECK_FALSE(grammar.opens_paragraph);
+    const auto& output = std::get<EnvironmentBlock>(body[3]);
+    CHECK(output.environment == "outputblock");
+    CHECK(output.text == "/dir1\n  file1");
+    const auto& in_item = std::get<EnvironmentBlock>(std::get<Itemize>(body[4]).items.front().blocks.at(0));
+    CHECK(in_item.text == "T");
+
+    const auto numbered = parse_docblock("//! \\remarks Prose.\n//!\n//!\n//! \\outputblock\n//! T\n"
+                                         "//! \\endoutputblock\n");
+    REQUIRE(numbered.diags.empty());
+    CHECK(std::get<EnvironmentBlock>(numbered.block.elements.front().body.at(1)).opens_paragraph);
+
+    const auto message = [](std::string_view docblock) {
+        const auto read = parse_docblock(docblock);
+        REQUIRE(read.diags.size() == 1);
+        return read.diags.front().message;
+    };
+    CHECK(message("//! \\remarks Prose.\n//! \\bnf{ncbnf}\n//! T\n") == "missing \\endbnf");
+    CHECK(message("//! \\remarks Prose.\n//! \\outputblock\n//! T\n") == "missing \\endoutputblock");
+    CHECK(message("//! \\remarks Prose.\n//! \\endbnf\n") == "\\endbnf appears outside its block");
+    CHECK(message("//! \\remarks Prose.\n//! \\endoutputblock\n") == "\\endoutputblock appears outside its block");
+    CHECK(message("//! \\remarks Prose.\n//! \\bnf\n//! T\n//! \\endbnf\n") ==
+          "\\bnf requires a grammar environment: \\bnf{ncbnf}");
+}

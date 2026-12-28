@@ -169,6 +169,10 @@ a target (`<<...>>`) and an internal link.
   block) whose text holds a line reading as its own end tag: report it as a
   finding and leave the block raw.
 
+A7 did both, for formulas too: a lone formula or environment block replaced by
+a different one is removed and added, and the writer leaves out a block holding
+its own end tag and reports it.
+
 ### B3. `conform --reorder`
 
 Its report is of the header as given, so private members that `--reorder`
@@ -206,6 +210,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | A4 quotation marks and macros left in prose | 6,540 | 6,866 | 95.3% | 324 |
 | A5 small inline forms | 6,604 | 6,821 | 96.8% | 216 |
 | A6 inline code | 6,624 | 6,821 | 97.1% | 194 |
+| A7 grammar and output blocks | 6,638 | 6,821 | 97.3% | 180 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.
@@ -231,3 +236,7 @@ a `\tcode`, and writes code an `@...@` escape cannot hold as `\tcode{...}`. Raw
 spacing (2), a `\\` line break (2), and one each of `\libconceptx`,
 `\defexposconcept`, `\textit{\impldef{...}}`, `\range`, `\opt` of a grammar
 term, `\supercite` and `\textmu`.
+
+A7 keeps `bnf`, `ncbnf`, `ncrebnf`, `ncsimplebnf` and `outputblock` as
+`ir::EnvironmentBlock`: none is left raw in the 17 clauses. `codeblocktu`, which
+takes a title and holds code, is not one of them.

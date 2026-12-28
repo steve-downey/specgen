@@ -1083,3 +1083,34 @@ TEST_CASE("diff - a typed synopsis with no name pairs with the synopsis of the c
         Synopsis{.name = "", .code = {"namespace std {\n  class thing;\n}", {}}, .roster = {}}};
     CHECK(diff::pair_nodes(baseline, current).front() == 1);
 }
+
+TEST_CASE("diff - a lone block that is not edited in part is removed and added") {
+    using beman::specgen::ir::EnvironmentBlock;
+    using beman::specgen::ir::Formula;
+    const auto with = [](BodyBlock block) {
+        Document doc;
+        doc.nodes.push_back(
+            Section{"s", "S", {item("void f();", {"f"}, {element(ElementKind::Effects, {std::move(block)})})}});
+        return doc;
+    };
+    const auto body = [&](BodyBlock before, BodyBlock after) {
+        const Document out =
+            diff::compare(with(std::move(before)), with(std::move(after)), {.context = diff::Context::All});
+        return std::get<SpecItem>(std::get<Section>(out.nodes.front()).children.front()).descr.elements.front().body;
+    };
+    const auto formula = body(Formula{"x", "S = 1"}, Formula{"x", "S = 2"});
+    REQUIRE(formula.size() == 2);
+    CHECK(std::get<Formula>(formula[0]).change == Change::Removed);
+    CHECK(std::get<Formula>(formula[0]).tex == "S = 1");
+    CHECK(std::get<Formula>(formula[1]).change == Change::Added);
+    CHECK(std::get<Formula>(formula[1]).tex == "S = 2");
+
+    const auto grammar = body(EnvironmentBlock{"ncbnf", "a"}, EnvironmentBlock{"ncbnf", "b"});
+    REQUIRE(grammar.size() == 2);
+    CHECK(std::get<EnvironmentBlock>(grammar[0]).change == Change::Removed);
+    CHECK(std::get<EnvironmentBlock>(grammar[1]).change == Change::Added);
+
+    const auto same = body(EnvironmentBlock{"outputblock", "a"}, EnvironmentBlock{"outputblock", "a"});
+    REQUIRE(same.size() == 1);
+    CHECK(std::get<EnvironmentBlock>(same[0]).change == Change::Same);
+}

@@ -290,18 +290,46 @@ void write_code_block(Sink& sink, const ir::CodeText& code, std::size_t indent) 
     sink.line(pad + "\\endcodeblock");
 }
 
-// A formula: its label on the opening tag, and the mathematics as it is, each
-// line under the tag's indentation.
-void write_formula(Sink& sink, const ir::Formula& formula, std::size_t indent) {
+// A block whose lines are written as they are, each under the tag's
+// indentation, between its two tags. The reader ends it at the closing tag, so
+// one holding a line that reads as that tag cannot be written: it is left out,
+// whole, and said.
+void write_verbatim_block(
+    Sink& sink, std::string_view open, std::string_view close, std::string_view text, std::size_t indent) {
     const std::string pad(indent, ' ');
     sink.flush_head(indent);
-    sink.line(std::format("{}\\formula{{{}}}", pad, formula.label));
-    std::ranges::copy(formula.tex | std::views::split('\n') | std::views::transform([&](auto&& part) {
-                          const std::string_view text(part.begin(), part.end());
-                          return text.empty() ? std::string{} : pad + std::string(text);
+    auto lines = text | std::views::split('\n') |
+                 std::views::transform([](auto&& part) { return std::string_view(part.begin(), part.end()); });
+    if (std::ranges::any_of(lines, [&](std::string_view line) {
+            const std::size_t first = line.find_first_not_of(" \t");
+            return first != std::string_view::npos &&
+                   line.substr(first, line.find_last_not_of(" \t") + 1 - first) == close;
+        })) {
+        sink.finding("block holds its own end tag", close);
+        return;
+    }
+    sink.line(pad + std::string(open));
+    std::ranges::copy(lines | std::views::transform([&](std::string_view line) {
+                          return line.empty() ? std::string{} : pad + std::string(line);
                       }),
                       std::back_inserter(sink.lines));
-    sink.line(pad + "\\endformula");
+    sink.line(pad + std::string(close));
+}
+
+// A formula: its label on the opening tag, and the mathematics as it is.
+void write_formula(Sink& sink, const ir::Formula& formula, std::size_t indent) {
+    write_verbatim_block(sink, std::format("\\formula{{{}}}", formula.label), "\\endformula", formula.tex, indent);
+}
+
+// A grammar, between `\bnf{ncbnf}` and `\endbnf`, or a program's output,
+// between `\outputblock` and `\endoutputblock`.
+void write_environment(Sink& sink, const ir::EnvironmentBlock& block, std::size_t indent) {
+    if (ir::is_grammar_environment(block.environment))
+        write_verbatim_block(sink, std::format("\\bnf{{{}}}", block.environment), "\\endbnf", block.text, indent);
+    else if (block.environment == "outputblock")
+        write_verbatim_block(sink, "\\outputblock", "\\endoutputblock", block.text, indent);
+    else
+        sink.finding("environment a docblock cannot say", block.environment);
 }
 
 // --- lists and tables --------------------------------------------------------
@@ -426,6 +454,7 @@ struct BlockWriter {
     void operator()(const ir::Table& v) const { write_table(sink, v, indent); }
     void operator()(const ir::AuthoredCode& v) const { write_code_block(sink, v.code, indent); }
     void operator()(const ir::Formula& v) const { write_formula(sink, v, indent); }
+    void operator()(const ir::EnvironmentBlock& v) const { write_environment(sink, v, indent); }
     // `Equivalent to:` and its code, which is the pair of blocks the reader
     // of wording takes for this one.
     void operator()(const ir::EquivalentTo& v) const {
@@ -467,6 +496,7 @@ struct StartsParagraph {
     bool operator()(const ir::Example& v) const { return v.opens_paragraph; }
     bool operator()(const ir::Formula& v) const { return v.opens_paragraph; }
     bool operator()(const ir::Table& v) const { return v.opens_paragraph; }
+    bool operator()(const ir::EnvironmentBlock& v) const { return v.opens_paragraph; }
 };
 template <class Block>
 bool starts_paragraph(const Block& block) {

@@ -545,6 +545,125 @@ std::string portable_math(std::string_view tex) {
            std::string(rewrite.closing) + portable_math(argument->rest.remaining());
 }
 
+namespace {
+
+constexpr std::string_view kGrammarEnvironments[]{"bnf", "ncbnf", "ncrebnf", "ncsimplebnf"};
+
+// A macro of a grammar, and what its argument prints between: `before`, the
+// argument (rewritten in its turn), `after`.
+struct GrammarRewrite {
+    std::string_view macro;
+    std::string_view before;
+    std::string_view after;
+};
+constexpr GrammarRewrite kGrammarRewrites[]{{"nontermdef", "", ":"},
+                                            {"fmtnontermdef", "", ":"},
+                                            {"locnontermdef", "", ":"},
+                                            {"renontermdef", "", "::"},
+                                            {"opt", "", "_opt"},
+                                            {"terminal", "", ""},
+                                            {"textnormal", "", ""},
+                                            {"textbf", "", ""},
+                                            {"textit", "", ""},
+                                            {"descr", "", ""},
+                                            {"tcode", "", ""},
+                                            {"keyword", "", ""},
+                                            {"placeholder", "", ""},
+                                            {"exposid", "", ""},
+                                            {"grammarterm", "", ""},
+                                            {"regrammarterm", "", ""},
+                                            {"fmtgrammarterm", "", ""},
+                                            {"locgrammarterm", "", ""},
+                                            {"mname", "__", "__"}};
+
+// A macro of a grammar that takes no argument, and what it prints.
+struct GrammarSymbol {
+    std::string_view macro;
+    std::string_view text;
+};
+constexpr GrammarSymbol kGrammarSymbols[]{// iostreams.tex defines it as an `\impldef`, which prints this.
+                                          {"impldefrootname", "implementation-defined"},
+                                          {"caret", "^"},
+                                          {"ldots", "..."}};
+
+std::string rewrite_grammar(std::string_view tex);
+
+// What `rest`, which follows a backslash, opens: the text it prints and what
+// is left of `rest` after it. A macro with no rewrite stays as written.
+struct Printed {
+    std::string      text;
+    std::string_view rest;
+};
+
+Printed print_grammar_macro(std::string_view rest) {
+    const auto letters = static_cast<std::size_t>(std::ranges::find_if_not(rest, is_math_letter) - rest.begin());
+    // A control symbol, `\{` or `\%`, is the character.
+    if (letters == 0) {
+        constexpr std::string_view kEscaped = "{}%#&_$";
+        if (!rest.empty() && kEscaped.contains(rest.front()))
+            return {std::string(rest.substr(0, 1)), rest.substr(1)};
+        return {"\\", rest};
+    }
+    const std::string_view word  = rest.substr(0, letters);
+    std::string_view       after = rest.substr(letters);
+    // `\br` ends a line; one the source ends there needs no second break.
+    if (word == "br")
+        return {after.empty() || after.starts_with('\n') ? "" : "\n", after};
+    if (const auto symbol = std::ranges::find(kGrammarSymbols, word, &GrammarSymbol::macro);
+        symbol != std::end(kGrammarSymbols))
+        return {std::string(symbol->text), after.starts_with("{}") ? after.substr(2) : after};
+    const auto argument = parse::braced()(parse::cursor{after});
+    if (!argument)
+        return {"\\" + std::string(word), after};
+    after = argument->rest.remaining();
+    // `\ucode{4dc0}` and `\unicode{1f921}{clown face}`, as the draft prints
+    // them.
+    const auto upper = [](std::string_view text) {
+        return text | std::views::transform([](char c) {
+                   return static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+               }) |
+               std::ranges::to<std::string>();
+    };
+    if (word == "ucode")
+        return {"U+" + upper(argument->value), after};
+    if (word == "unicode") {
+        const auto name = parse::braced()(parse::cursor{after});
+        if (name)
+            return {"U+" + upper(argument->value) + ' ' + upper(name->value), name->rest.remaining()};
+    }
+    const auto rewrite = std::ranges::find(kGrammarRewrites, word, &GrammarRewrite::macro);
+    if (rewrite == std::end(kGrammarRewrites))
+        return {"\\" + std::string(word) + '{' + rewrite_grammar(argument->value) + '}', after};
+    // `\grammarterm{x}{s}`, the plural, runs its second argument on.
+    std::string suffix;
+    if (word.ends_with("grammarterm")) {
+        if (const auto plural = parse::braced()(parse::cursor{after})) {
+            suffix = plural->value;
+            after  = plural->rest.remaining();
+        }
+    }
+    return {std::string(rewrite->before) + rewrite_grammar(argument->value) + std::string(rewrite->after) + suffix,
+            after};
+}
+
+std::string rewrite_grammar(std::string_view tex) {
+    const std::size_t at = tex.find('\\');
+    if (at == std::string_view::npos)
+        return std::string(tex);
+    const Printed printed = print_grammar_macro(tex.substr(at + 1));
+    return std::string(tex.substr(0, at)) + printed.text + rewrite_grammar(printed.rest);
+}
+
+} // namespace
+
+bool is_grammar_environment(std::string_view name) { return std::ranges::contains(kGrammarEnvironments, name); }
+
+bool is_environment_block(std::string_view name) { return name == "outputblock" || is_grammar_environment(name); }
+
+std::string preformatted_text(const EnvironmentBlock& block) {
+    return is_grammar_environment(block.environment) ? rewrite_grammar(block.text) : block.text;
+}
+
 CodeText range_code(const RangeInline& range) {
     const RangeFrame frame = range_frame(range.kind);
     CodeText         code{std::string(frame.opening), {}};
@@ -719,6 +838,7 @@ struct BlockChange {
     Change operator()(const Note& b) const { return b.change; }
     Change operator()(const Example& b) const { return b.change; }
     Change operator()(const Formula& b) const { return b.change; }
+    Change operator()(const EnvironmentBlock& b) const { return b.change; }
     Change operator()(const Table& b) const { return b.change; }
 };
 
@@ -740,6 +860,7 @@ struct OpensParagraph {
     bool operator()(const Note& b) const { return b.opens_paragraph; }
     bool operator()(const Example& b) const { return b.opens_paragraph; }
     bool operator()(const Formula& b) const { return b.opens_paragraph; }
+    bool operator()(const EnvironmentBlock& b) const { return b.opens_paragraph; }
     bool operator()(const Table& b) const { return b.opens_paragraph; }
 };
 
@@ -784,6 +905,7 @@ struct LeafParagraphs {
     std::vector<const Paragraph*> operator()(const Table1D& t) const;
     std::vector<const Paragraph*> operator()(const AuthoredCode&) const;
     std::vector<const Paragraph*> operator()(const Formula&) const { return {}; }
+    std::vector<const Paragraph*> operator()(const EnvironmentBlock&) const { return {}; }
     std::vector<const Paragraph*> operator()(const Table& t) const;
     // A list item's blocks are a description body's (issue #389).
     std::vector<const Paragraph*> operator()(const EquivalentTo&) const { return {}; }
@@ -856,6 +978,7 @@ struct LeafCode {
     std::vector<const CodeText*> operator()(const Table1D&) const;
     std::vector<const CodeText*> operator()(const AuthoredCode& code) const;
     std::vector<const CodeText*> operator()(const Formula&) const { return {}; }
+    std::vector<const CodeText*> operator()(const EnvironmentBlock&) const { return {}; }
     std::vector<const CodeText*> operator()(const Table&) const { return {}; }
     // A list item's blocks are a description body's (issue #389).
     std::vector<const CodeText*> operator()(const EquivalentTo& code) const { return {&code.code}; }

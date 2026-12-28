@@ -1115,10 +1115,36 @@ struct Formula {
     friend bool operator==(const Formula&, const Formula&) = default;
 };
 
+// A block whose text is LaTeX of its own small kind, kept as written: the
+// draft's grammar environments (`ncbnf`, `ncrebnf` and their siblings) and
+// `outputblock`, a program's output. `environment` is its name and `text` the
+// lines between its `\begin` and `\end`.
+struct EnvironmentBlock {
+    std::string environment;
+    std::string text;
+    Change      change = Change::Same;
+    // Whether the block opens a numbered paragraph of its own (`opens_paragraph`
+    // below). Unset, it belongs to the paragraph before it.
+    bool opens_paragraph = false;
+
+    friend bool operator==(const EnvironmentBlock&, const EnvironmentBlock&) = default;
+};
+
+// Whether `name` is one of the draft's grammar environments (macros.tex).
+bool is_grammar_environment(std::string_view name);
+// Whether an `EnvironmentBlock` can be of that environment: a grammar
+// environment or `outputblock`.
+bool is_environment_block(std::string_view name);
+// The block's text for a preformatted block, outside the draft's LaTeX: a
+// grammar's macros rewritten to what they print, and a program's output as it
+// is.
+std::string preformatted_text(const EnvironmentBlock& block);
+
 // Informative bodies have no recursive informative position: notes and
 // examples contain prose, code, lists, and tables, but cannot nest each other.
-using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula, Table>;
-using InformativeBody  = std::vector<InformativeBlock>;
+using InformativeBlock =
+    std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula, Table, EnvironmentBlock>;
+using InformativeBody = std::vector<InformativeBlock>;
 
 struct Note {
     InformativeBody body;
@@ -1147,8 +1173,17 @@ struct Example {
     friend bool operator==(const Example&, const Example&) = default;
 };
 
-using BodyBlock =
-    std::variant<BodyParagraph, Itemize, Table2D, Table1D, EquivalentTo, AuthoredCode, Note, Example, Formula, Table>;
+using BodyBlock       = std::variant<BodyParagraph,
+                                     Itemize,
+                                     Table2D,
+                                     Table1D,
+                                     EquivalentTo,
+                                     AuthoredCode,
+                                     Note,
+                                     Example,
+                                     Formula,
+                                     Table,
+                                     EnvironmentBlock>;
 using DescriptionBody = std::vector<BodyBlock>;
 
 // A list item's blocks, after its paragraph: prose, a code block, a list, a
