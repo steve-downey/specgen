@@ -629,6 +629,15 @@ is declared and gets no stub. A header written to a file gets an include guard
 made of the namespace and the file's name, `BEMAN_EXPECTED_UNEXPECTED_HPP`; one
 written to standard output has none.
 
+A section with a description that has no declaration is written whether or not
+a class's synopsis names it, as the mutex requirements of
+[thread.mutex.requirements.mutex.general] are: its `\rSec` header, and under it
+its running prose and descriptions as detached docblocks, in the draft's order.
+A section above such a one and with none of its own is written as its header
+alone. A section with neither a class nor such a description is not written.
+Of several `--section`, one that has no class is a header too when it has such
+a description, named for the last part of its stable name.
+
 Exit status is 0 when the header was written and nothing reported, 1 when
 anything is reported or nothing could be written, 2 for a usage error.
 

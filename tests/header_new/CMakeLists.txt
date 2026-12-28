@@ -169,3 +169,14 @@ header_new_add_case(
     NAMESPACE beman::wid
     STATUS 0
 )
+
+# A subclause with no class and two descriptions that no declaration stands
+# before, with prose around them, made up for the case: its section is written
+# with them; the sibling that has prose alone is not.
+header_new_add_case(
+    bare_requirements
+    SECTIONS req
+    SLICES "${slices}/bare.requirements.slice"
+    NAMESPACE beman::req
+    STATUS 0
+)

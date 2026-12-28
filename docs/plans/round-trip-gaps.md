@@ -493,6 +493,15 @@ mutex requirements' are neither written nor reported. `header new --section
 <s>` writes every such description in the sections asked for, as an
 `\itemdescr` item under its `\rSec`, class or not.
 
+Built: `split_inline::place_sections`, run by `header new` after the classes are
+written. On [thread.mutex.requirements.mutex] the three descriptions of the
+general subclause and the sentence introducing each reach the LaTeX in order.
+Left: `header conform --insert` writes none of these sections (it still writes
+only into sections the header has); a section with running prose and no
+description, and no class, is not written; a class is written where `header new`
+writes it, so its synopsis renders under whatever section the header has open
+there, as before.
+
 ### D12. Formulas are numbered
 
 Step B1 prints a formula's label as the text of a reference to it,

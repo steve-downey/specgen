@@ -413,6 +413,34 @@ void collect_enclosing(const std::vector<ir::Node>&                   nodes,
     });
 }
 
+// The subclauses in `nodes`, at `depth`, with what of each has no
+// declaration.
+void collect_described(const std::vector<ir::Node>&                 nodes,
+                       int                                          depth,
+                       const std::vector<std::string>&              excluded,
+                       std::vector<split_inline::DescribedSection>& out) {
+    // substrate generic algorithm: tree walk: notes each subclause, and then those under it.
+    std::ranges::for_each(nodes, [&](const ir::Node& node) {
+        const auto* section = std::get_if<ir::Section>(&node);
+        if (section == nullptr || std::ranges::contains(excluded, section->stable_name))
+            return;
+        split_inline::DescribedSection one{section->stable_name, section->title, depth, {}, false};
+        // substrate generic algorithm: effect walk: notes each description of the subclause's own.
+        std::ranges::for_each(section->children, [&](const ir::Node& child) {
+            const auto* item = std::get_if<ir::SpecItem>(&child);
+            if (item != nullptr && item->decl.signatures.empty()) {
+                one.prose.push_back(!item->bare_itemdescr);
+                one.describes = one.describes || item->bare_itemdescr;
+            }
+        });
+        const std::size_t at = out.size();
+        out.push_back(std::move(one));
+        collect_described(section->children, depth + 1, excluded, out);
+        if (std::ranges::any_of(out | std::views::drop(at + 1), &split_inline::DescribedSection::describes))
+            out[at].describes = true;
+    });
+}
+
 // The draft's class synopses in `nodes`, each with the items that describe
 // its members: those of the subclauses its group headings name, or, for a
 // synopsis with no groups, those of the subclause it is in.
@@ -581,6 +609,17 @@ std::string as_the_draft_says(std::string_view report) {
                            std::views::join_with(std::string_view("see below")) | std::ranges::to<std::string>());
 }
 
+std::vector<split_inline::DescribedSection> described_sections(const ir::Document&             draft,
+                                                               const std::vector<std::string>& excluded) {
+    std::vector<split_inline::DescribedSection> out;
+    // substrate generic algorithm: effect walk: each top-level subclause at the depth the draft's source gives it.
+    std::ranges::for_each(draft.nodes, [&](const ir::Node& top) {
+        if (const auto* section = std::get_if<ir::Section>(&top))
+            collect_described(std::vector<ir::Node>{top}, depth_of(*section), excluded, out);
+    });
+    return out;
+}
+
 std::vector<split_inline::DraftSynopsis> draft_synopses(const ir::Document& draft) {
     std::vector<split_inline::DraftSynopsis> drafts;
     collect_drafts(draft.nodes, draft, std::string(), drafts);
@@ -726,7 +765,8 @@ std::optional<std::string> scaffold(std::string_view                            
                                                split_inline::class_bodies(*check.ast),
                                                split_inline::member_definitions(*check.ast),
                                                drafts,
-                                               split_inline::verbatim_items(source, classes, drafts));
+                                               split_inline::verbatim_items(source, classes, drafts),
+                                               how.sections_follow);
             // substrate generic algorithm: effect walk: reports each refusal.
             std::ranges::for_each(bare.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
             found += bare.refusals.size();

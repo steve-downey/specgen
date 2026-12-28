@@ -16,3 +16,6 @@ description with no declaration.
 
 `see.below.order.slice` is another: a class made up for the case of the order
 of the items that are not C++ among the definitions.
+
+`bare.requirements.slice` is another: requirements made up for the case of a
+subclause with descriptions that no declaration stands before and no class.

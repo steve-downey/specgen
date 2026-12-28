@@ -78,7 +78,8 @@ Gotchas that bite:
 - `specgen header new --draft <dir> --section <stable>... --namespace <name> -o <file>`
   writes the skeleton of a header from the draft's synopses: each class with
   the members the draft declares in C++, their stubs and sections as
-  `conform --insert` writes them, and `std::` on the library's names by
+  `conform --insert` writes them (and each section with a description that
+  has no declaration, class or not), and `std::` on the library's names by
   Clang's lookup (plan `docs/plans/spectidy-specread.md`, part 5); several
   `--section` are a header each, in the directory `-o` names, including each
   other as `<beman/expected/unexpected.hpp>` by the namespace. Its cases

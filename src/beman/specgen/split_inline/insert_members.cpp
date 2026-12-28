@@ -598,7 +598,8 @@ Rewrite place_undeclared(std::string_view                     source,
                          const std::vector<ClassBody>&        classes,
                          const std::vector<MemberDefinition>& definitions,
                          const std::vector<DraftSynopsis>&    drafts,
-                         const std::vector<Detached>&         items) {
+                         const std::vector<Detached>&         items,
+                         bool                                 sections_follow) {
     Rewrite                plan;
     std::vector<Placement> placements;
     const Sections         sections(source);
@@ -733,7 +734,8 @@ Rewrite place_undeclared(std::string_view                     source,
         const std::optional<unsigned> header = sections.header(entry.stable);
         const std::optional<unsigned> end    = sections.end(entry.stable);
         if (!header || !end) {
-            refuse(body, entry);
+            if (entry.verbatim || !sections_follow)
+                refuse(body, entry);
             return;
         }
         const std::size_t below = source.find('\n', *header);
@@ -781,6 +783,58 @@ Rewrite place_undeclared(std::string_view                     source,
     // substrate generic algorithm: effect walk: places what each class's draft has.
     std::ranges::for_each(classes, of_class);
     plan.edits = written_at(source, std::move(placements));
+    return plan;
+}
+
+Rewrite place_sections(std::string_view text, const std::vector<DescribedSection>& all) {
+    Rewrite                  plan;
+    const Sections           sections(text);
+    std::vector<Placement>   placements;
+    std::vector<std::string> seen;
+    const auto has       = [&](const DescribedSection& one) { return sections.header(one.stable).has_value(); };
+    const auto blocks_of = [](const DescribedSection& one) {
+        return one.prose | std::views::transform([](bool prose) {
+                   return docblock_writer::decorate(prose ? "\\asdraft" : "\\itemdescr\n\\asdraft");
+               }) |
+               std::views::join_with('\n') | std::ranges::to<std::string>();
+    };
+    // Where a section the text lacks goes: ahead of the first after it that
+    // the text has, else where the last before it that the text has ends, else
+    // ahead of what closes the namespace.
+    const auto place_of = [&](std::size_t index) -> unsigned {
+        const auto later = std::ranges::find_if(all | std::views::drop(index + 1), has);
+        if (later != all.end())
+            return *sections.header(later->stable);
+        auto       earlier = all | std::views::take(index) | std::views::reverse;
+        const auto before  = std::ranges::find_if(earlier, has);
+        if (before != earlier.end())
+            return *sections.end(before->stable);
+        const std::size_t closed = text.rfind("\n} // namespace");
+        return static_cast<unsigned>(closed == std::string_view::npos ? text.size() : closed + 1);
+    };
+    const auto place = [&](std::size_t index) {
+        const DescribedSection& one = all[index];
+        if (!one.describes || std::ranges::contains(seen, one.stable))
+            return;
+        seen.push_back(one.stable);
+        const bool                    own    = std::ranges::contains(one.prose, false);
+        const std::optional<unsigned> header = sections.header(one.stable);
+        if (!header) {
+            const std::string heading = std::format("// \\rSec{}[{}]{{{}}}\n", one.depth, one.stable, one.title);
+            placements.push_back({place_of(index), own ? std::format("{}\n{}", heading, blocks_of(one)) : heading});
+            ++plan.moved;
+            return;
+        }
+        const std::size_t below = text.find('\n', *header);
+        if (!own || below == std::string_view::npos ||
+            !undeclared_in(text, *header, *sections.end(one.stable)).empty())
+            return;
+        placements.push_back({static_cast<unsigned>(below + 1), blocks_of(one)});
+        ++plan.moved;
+    };
+    // substrate generic algorithm: effect walk: writes each section the text has nothing of.
+    std::ranges::for_each(std::views::iota(std::size_t{0}, all.size()), place);
+    plan.edits = written_at(text, std::move(placements));
     return plan;
 }
 
