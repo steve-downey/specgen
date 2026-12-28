@@ -371,8 +371,13 @@ implemented. `#include <utility>` is added where the header lacks it. A member
 the draft declares and does not describe is written as a declaration only.
 
 A member the draft describes and does not write in C++ cannot be declared in
-the class. It is written after the class instead, at the end of the section of
-its group, as a detached item with the declaration as the draft's item has it:
+the class. It is written after the class instead, in the section of its group,
+as a detached item with the declaration as the draft's item has it. It goes
+where the draft has it: under the section's `\rSec` header where the draft has
+nothing before it there, and otherwise above the first of the definitions of
+the items the draft has after it, or at the end of the section. `generate`
+keeps a detached item where it is written, ahead of what follows it in the
+header.
 
 ```cpp
 //! \asdraft
@@ -402,10 +407,15 @@ It goes under the section's `\rSec` header where the draft has no item before
 it there, and otherwise above the first of the definitions of the items the
 draft has after it, or at the end of the section. A section that already has as
 many `\itemdescr` docblocks as the draft has such descriptions up to this one
-has it. One whose section the header lacks is reported and not written. The
-draft's running prose before such a description ("The following element applies
-to all functions in ...") is prose of its own, which the header takes with a
-detached `//! \asdraft` that the command does not write.
+has it. One whose section the header lacks is reported and not written.
+
+The running prose of those sections, and of the subclauses that enclose them
+("The following element applies to all functions in ..."), is written the same
+way, a detached `//! \asdraft` for each run of it, in the draft's order among
+the section's `\itemdescr` items and definitions. A section has a run already
+when it has that many detached prose docblocks, `//! \asdraft` or paragraphs of
+the header's own with no element and no marker. Prose of a section the header
+lacks is reported, once a section, and not written.
 
 `--reorder`, with `-o` or `--in-place`, puts the member functions of each class
 into the order of the draft's synopsis, members within a group included, which
@@ -427,8 +437,11 @@ re-aligned: run `clang-format` over the header afterwards. The out-of-line
 definitions are not moved: `header tidy` puts them in declaration order.
 
 With `--insert` or `--reorder` the report leaves out what writing the header
-resolved, so a member they write or put where the draft has it is not listed.
-Otherwise, and when nothing can be written, it is of the header as given.
+resolves, so a member they write or put where the draft has it is not listed,
+and the exit status follows the report. Without `-o` and `--in-place` the run
+is the same and writes nothing: it says what would remain. Without `--insert`
+and `--reorder`, and when nothing can be written, the report is of the header
+as given.
 
 ```text
 specgen header conform: function_ref.hpp: function_ref<R(ArgTypes...)>: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not
@@ -498,7 +511,9 @@ given, which is required and is never `std`, with what `header conform
 in C++ under the draft's `// \ref` group headings, a definition after the class
 for each one a group's subclause describes, with `//! \asdraft` above it and
 the body `{ std::unreachable(); }`, and the draft's `// \rSecN` section
-headers. The class's alias declarations are written too. `generate
+headers. The running prose of those sections and each description of the
+draft's with no declaration are written there too, as `header conform
+--insert` writes them. The class's alias declarations are written too. `generate
 --inherit-draft` on the result gives the draft's wording for the members it
 describes.
 
@@ -616,6 +631,15 @@ group heading of the synopsis are paired with the draft's items, as for
 is declared and gets no stub. A header written to a file gets an include guard
 made of the namespace and the file's name, `BEMAN_EXPECTED_UNEXPECTED_HPP`; one
 written to standard output has none.
+
+A section with a description that has no declaration is written whether or not
+a class's synopsis names it, as the mutex requirements of
+[thread.mutex.requirements.mutex.general] are: its `\rSec` header, and under it
+its running prose and descriptions as detached docblocks, in the draft's order.
+A section above such a one and with none of its own is written as its header
+alone. A section with neither a class nor such a description is not written.
+Of several `--section`, one that has no class is a header too when it has such
+a description, named for the last part of its stable name.
 
 Exit status is 0 when the header was written and nothing reported, 1 when
 anything is reported or nothing could be written, 2 for a usage error.
@@ -1404,11 +1428,19 @@ declaration block. A blank line under the docblock makes it its own: Clang
 would otherwise give a lone comment to the declaration below it, and an
 `\itemdescr` directly above a declaration is an error. `\itemdescr` anywhere
 but on the first line is an error, and so is any marker beside it but
-`\asdraft`. One outside every section is the error that detached prose is.
+`\asdraft`, and so is an `\itemdescr` with neither `\asdraft` nor a
+description after it. One outside every section is the error that detached prose is.
 
 `\itemdescr` with `\asdraft` takes the draft's description with no declaration
 of the same section by order: the first of the header's section is the draft's
 first, the second its second, whether or not the header words the first itself.
+A header's section that inherits anything and has fewer `\itemdescr` docblocks
+than the draft's has descriptions with no declaration is a warning, since the
+draft's last ones are in neither:
+
+```text
+specgen: spec_itemdescr_short.hpp: warning: section gad.ctor: the baseline has 2 descriptions with no declaration and the header 1; the last one is not inherited
+```
 
 Text after a tag begins the element's first paragraph. A blank decorated line
 separates paragraphs, and the next tag ends the current element. Backticks mark

@@ -7,7 +7,8 @@
 # the command writes nothing, so its standard output must be empty. With one,
 # the run passes `-o -` and its standard output is compared with that file,
 # and a second run over that file must write it again unchanged: the scaffold
-# is a fixed point. EXTRA_OPTIONS are more options for such a run, `--insert`.
+# is a fixed point. EXTRA_OPTIONS are more options for such a run, `--insert`;
+# with DRY they are given and `-o -` is not.
 #
 # The draft importer reads the `*.tex` files of a directory, and the corpus
 # keeps its pieces of the draft as `.slice` files (tests/corpus/standard-slices),
@@ -45,6 +46,8 @@ endforeach()
 set(output_options "")
 if(DEFINED EXPECTED_HEADER)
     set(output_options -o - ${EXTRA_OPTIONS})
+elseif(DRY)
+    set(output_options ${EXTRA_OPTIONS})
 endif()
 
 function(require_same what a b)

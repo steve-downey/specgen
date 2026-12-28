@@ -295,6 +295,10 @@ struct ItemDecl {
     std::optional<std::string>   group_id      = {};
     std::optional<std::string>   also_target   = {};
     unsigned                     grouping_line = 0;
+    // A detached `\verbatim-itemdecl` item: it has no declaration to be
+    // placed by, and stands where it was written among the frame's items, as
+    // prose does.
+    bool detached = false;
 };
 
 // A raw item that classify() determined carries no structure of its own:
@@ -328,7 +332,8 @@ struct SectionProse {
     bool as_draft = false;
     // A detached `\itemdescr` docblock: the whole item, a description with no
     // declaration, which stands among the section's items as prose does.
-    // `body` and `as_draft` are unused beside it.
+    // `body` and `as_draft` are unused beside it. A detached `\asdraft`'s
+    // item says only where it stands (`ir::SpecItem::descr_origin`).
     std::optional<beman::specgen::ir::SpecItem> item = std::nullopt;
 };
 
@@ -359,6 +364,8 @@ struct GroupCandidate {
     // build_tree moves to stand where it was written among the items
     // (issue #383).
     bool prose = false;
+    // A detached item (`ItemDecl::detached`), placed as prose is.
+    bool detached = false;
 };
 
 // build_tree()'s return: the document,

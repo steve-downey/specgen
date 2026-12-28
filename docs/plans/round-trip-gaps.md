@@ -458,10 +458,22 @@ already say it, with a detached `//! \asdraft` in the section. By the
 eleventh round's ruling the two commands write one for each run of running
 prose in a section they write, at its place in the draft's order.
 
+Built: both write them, in the sections of the class's groups and in those that
+enclose them, at their places among the `\itemdescr` items and definitions. A
+section has a run when it has that many detached prose docblocks, `\asdraft`
+or the header's own words. `--insert` reports, once a section, prose whose
+section the header lacks. Left: prose of a subsection of a group's subclause
+that the commands write no section for is not written and not reported.
+
 ### D9. An `\itemdescr` with nothing after it is an error
 
 Step D1 accepts it and renders an empty description. It says nothing and is
 a mistake; the message is a first cut for the owner.
+
+Built: an Error, `\itemdescr with nothing after it describes nothing; follow it
+with \asdraft or the description`. Left: the docblock writer still writes a lone
+`\itemdescr` for an item whose description is empty, which now reads back as this
+error.
 
 ### D10. A detached `\verbatim-itemdecl` item goes at its place in the draft's order
 
@@ -469,12 +481,26 @@ a mistake; the message is a first cut for the owner.
 `\itemdescr` item already goes where the draft has it. The same rule for
 both.
 
+Built: one pass places both (`split_inline::place_undeclared`). `generate` also
+keeps a detached `\verbatim-itemdecl` item where it is written: before, one with
+in-class order around it came after every member, so the header's new order did
+not reach the wording.
+
 ### D11. `header new` writes a description with no declaration whatever names its section
 
 Step D1 writes one only in a section a class's synopsis leads to, so the
 mutex requirements' are neither written nor reported. `header new --section
 <s>` writes every such description in the sections asked for, as an
 `\itemdescr` item under its `\rSec`, class or not.
+
+Built: `split_inline::place_sections`, run by `header new` after the classes are
+written. On [thread.mutex.requirements.mutex] the three descriptions of the
+general subclause and the sentence introducing each reach the LaTeX in order.
+Left: `header conform --insert` writes none of these sections (it still writes
+only into sections the header has); a section with running prose and no
+description, and no class, is not written; a class is written where `header new`
+writes it, so its synopsis renders under whatever section the header has open
+there, as before.
 
 ### D12. Formulas are numbered
 
@@ -489,6 +515,9 @@ they differ from the Standard's wherever the document is part of a clause.
 Step B3 reports the header as given when nothing is written. Without `-o`
 or `--in-place`, `--reorder` and `--insert` report what would remain after
 the rewrite, so that a dry run tells the real run's report and exit status.
+
+Built: the two "give -o <file> or --in-place" usage errors are gone; without an
+output the rewrite is computed and reported, and not written. Left: nothing.
 
 ### D14. An index line comes back as the draft laid it out
 
@@ -514,6 +543,10 @@ Under `generate --inherit-draft` a section with more of them than the draft
 has a diagnostic and one with fewer has none. A Warning names the section
 and how many of the draft's the header lacks; its wording is a first cut
 for the owner.
+
+Built: a Warning for a section the header inherits something of, naming it and
+how many are left. Left: it carries no file or line, as no finding of
+inheritance does; a section of which nothing asks to inherit is not looked at.
 
 ## Rulings: ninth round, 2026-12-28
 
@@ -614,6 +647,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | B4 output through pandoc | 6,761 | 6,842 | 98.8% | 78 |
 | D1 a header's `\itemdescr` | 6,761 | 6,842 | 98.8% | 78 |
 | D2, D3 and D5 to D7 | 6,761 | 6,842 | 98.8% | 78 |
+| D8 to D11, D13 and D17 | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.

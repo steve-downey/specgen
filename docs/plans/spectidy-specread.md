@@ -625,8 +625,8 @@ Each is a PR that ends green. A command's first ship is a minor version.
    ahead of its declaration is caught only by the result not parsing, which writes nothing.
 
    Done: the detached items. A described declaration that is not C++ (`cv T*`, `noexcept(noex)`) is
-   written at the end of its group's section as `//! \asdraft` over `//! \verbatim-itemdecl` and the
-   declaration of the draft's item (`verbatim_items`, `place_detached`), and no longer reported; one whose
+   written in its group's section, at its place in the draft's order, as `//! \asdraft` over `//! \verbatim-itemdecl` and the
+   declaration of the draft's item (`verbatim_items`, `place_undeclared`), and no longer reported; one whose
    group has no section is. Left: `--reorder`.
 
    Done: the stubs. `--insert` writes a described member into the class as a definition with the stub's

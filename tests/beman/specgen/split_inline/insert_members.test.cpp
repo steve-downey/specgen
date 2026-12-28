@@ -178,42 +178,61 @@ TEST_CASE("insert_members - a described declaration that is not C++ is a detache
     CHECK(items[0].shown == "c: `c(cv int*)` holds the placeholder `cv` in the draft");
 }
 
-TEST_CASE("insert_members - a detached item goes at the end of its group's section, once") {
+TEST_CASE("insert_members - a detached item goes at its place in its group's section, once") {
+    // The second and third items of [c.ctor], the draft having one before them.
     const std::vector<split_inline::Detached> items{
-        {"c.ctor", "//! \\asdraft\n//! \\verbatim-itemdecl\n//! c(cv int* p);\n", 1, "c: `c(cv int*)` holds `cv`"},
+        {"c.ctor",
+         "//! \\asdraft\n//! \\verbatim-itemdecl\n//! c(cv int* p);\n",
+         1,
+         "c: `c(cv int*)` holds `cv`",
+         0,
+         1,
+         0},
         {"c.none",
          "//! \\asdraft\n//! \\verbatim-itemdecl\n//! void f(see below);\n",
          1,
-         "c: `void f(see below)` holds `see below` in the draft"},
+         "c: `void f(see below)` holds `see below` in the draft",
+         0,
+         2,
+         2},
     };
-    constexpr std::string_view  text = "namespace n {\n"
-                                       "\n"
-                                       "// \\rSec3[c.ctor]{Constructors}\n"
-                                       "\n"
-                                       "inline c::c() {\n"
-                                       "}\n"
-                                       "\n"
-                                       "} // namespace n\n";
-    const split_inline::Rewrite plan = split_inline::place_detached(text, items);
+    constexpr std::string_view                 text = "class c {\n"
+                                                      "};\n"
+                                                      "\n"
+                                                      "namespace n {\n"
+                                                      "\n"
+                                                      "// \\rSec3[c.ctor]{Constructors}\n"
+                                                      "\n"
+                                                      "inline c::c() {\n"
+                                                      "}\n"
+                                                      "\n"
+                                                      "} // namespace n\n";
+    const std::vector<split_inline::ClassBody> classes{whole(text.substr(0, text.find("namespace")), {})};
+    const split_inline::Rewrite plan = split_inline::place_undeclared(text, classes, {}, {kDraft}, items);
     CHECK(plan.moved == 1);
     REQUIRE(plan.refusals.size() == 1);
     CHECK(plan.refusals[0].reason == "c: `void f(see below)` holds `see below` in the draft, and the header has no "
                                      "section [c.none] to write it in, so it is not written");
     const std::string written = split_inline::apply_edits(text, plan.edits);
-    CHECK(written == "namespace n {\n"
-                     "\n"
-                     "// \\rSec3[c.ctor]{Constructors}\n"
-                     "\n"
-                     "inline c::c() {\n"
-                     "}\n"
-                     "\n"
-                     "//! \\asdraft\n"
-                     "//! \\verbatim-itemdecl\n"
-                     "//! c(cv int* p);\n"
-                     "\n"
-                     "} // namespace n\n");
+    CHECK(written.ends_with("// \\rSec3[c.ctor]{Constructors}\n"
+                            "\n"
+                            "inline c::c() {\n"
+                            "}\n"
+                            "\n"
+                            "//! \\asdraft\n"
+                            "//! \\verbatim-itemdecl\n"
+                            "//! c(cv int* p);\n"
+                            "\n"
+                            "} // namespace n\n"));
     // What is there already is not written again.
-    CHECK(split_inline::place_detached(written, {items[0]}).edits.empty());
+    CHECK(split_inline::place_undeclared(written, classes, {}, {kDraft}, {items[0]}).edits.empty());
+
+    // With nothing before it in the draft it heads the section.
+    split_inline::Detached first       = items[0];
+    first.item                         = 0;
+    const split_inline::Rewrite headed = split_inline::place_undeclared(text, classes, {}, {kDraft}, {first});
+    CHECK(split_inline::apply_edits(text, headed.edits)
+              .contains("// \\rSec3[c.ctor]{Constructors}\n\n//! \\asdraft\n//! \\verbatim-itemdecl\n"));
 }
 
 TEST_CASE("insert_members - a class with no member function takes the draft's, when it is asked to") {

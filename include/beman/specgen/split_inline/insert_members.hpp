@@ -86,6 +86,11 @@ struct Detached {
     std::string block;  // the lines above, each ended by a newline
     unsigned    line = 0;
     std::string shown; // "<class>: `<declaration>` <what is not C++>", for a report
+    // Which of the drafts it is of, its number among that draft's items
+    // (`DraftSynopsis::item_of`), and that of the first item of its group.
+    std::size_t draft = 0;
+    std::size_t item  = 0;
+    std::size_t begin = 0;
 };
 std::vector<Detached> verbatim_items(std::string_view                  source,
                                      const std::vector<ClassBody>&     classes,
@@ -96,27 +101,60 @@ std::vector<Detached> verbatim_items(std::string_view                  source,
 // describes.
 std::vector<std::size_t> detached_members(const DraftSynopsis& draft, const DraftMembers& members);
 
-// The edits that write each of `items` into `text` at the end of the
-// `// \rSecN[stable]` section of its group, where `text` does not have it
-// yet; a report for each whose section `text` lacks.
-Rewrite place_detached(std::string_view text, const std::vector<Detached>& items);
-
-// The edits that write each of the drafts' descriptions with no declaration
-// (`DraftSynopsis::bare`) into `source` as a detached docblock,
+// The edits that write into `source` what of the draft's stands after a class
+// and is no definition: each of `items` (`verbatim_items`), and each of the
+// drafts' descriptions with no declaration (`DraftSynopsis::bare`) as a
+// detached docblock, a run of running prose as
+//
+//   //! \asdraft
+//
+// and an `itemdescr` as
 //
 //   //! \itemdescr
 //   //! \asdraft
 //
-// in the `// \rSecN[stable]` section of its subclause: under the section's
-// header where the draft has no item before it there, and otherwise above the
-// first of the definitions, among those of the section, of the items the
-// draft has after it, or at the section's end. A section that has as many
-// `//! \itemdescr` lines as the draft has such descriptions up to this one
-// has it already. A report for each whose section `source` lacks.
-Rewrite place_bare(std::string_view                     source,
-                   const std::vector<ClassBody>&        classes,
-                   const std::vector<MemberDefinition>& definitions,
-                   const std::vector<DraftSynopsis>&    drafts);
+// Each goes in the `// \rSecN[stable]` section of its subclause, at its place
+// in the draft's order: under the section's header where the draft has nothing
+// before it there, and otherwise above the first of the definitions, among
+// those of the section, of the items the draft has after it, or at the
+// section's end; and in the draft's order among those the section has.
+// With `sections_follow`, a description whose section is lacked is not
+// reported: `place_sections` writes the section.
+//
+// An item the source has, as written, is not written again; and a section that
+// has as many detached docblocks of a kind as the draft has such descriptions
+// up to this one has it already. A report for each item and each `itemdescr`
+// whose section `source` lacks, and one for the prose of such a section.
+Rewrite place_undeclared(std::string_view                     source,
+                         const std::vector<ClassBody>&        classes,
+                         const std::vector<MemberDefinition>& definitions,
+                         const std::vector<DraftSynopsis>&    drafts,
+                         const std::vector<Detached>&         items,
+                         bool                                 sections_follow = false);
+
+// A subclause of the draft that was asked for, or one under it, with what of
+// it has no declaration.
+struct DescribedSection {
+    std::string stable;
+    std::string title;
+    int         depth = 0; // the N of its `\rSecN`
+    // Its own descriptions with no declaration, in order: whether each is
+    // running prose, and not an `itemdescr`.
+    std::vector<bool> prose = {};
+    // It, or a subclause under it, has an `itemdescr` with no `itemdecl`.
+    bool describes = false;
+};
+
+// The edits that write into `text`, a header `specgen header new` has
+// scaffolded, the sections of `sections` that have an `itemdescr` with no
+// `itemdecl` and that no class of the draft's led to. `sections` are in the
+// draft's order, a subclause before those under it. A section the text lacks
+// is written where that order puts it, with its `// \rSecN` header, and, for
+// one with an `itemdescr` of its own, its running prose and descriptions as
+// `place_undeclared` writes them; a section with such a description under it
+// and none of its own has its header alone. A section the text has, with
+// neither written, takes them under its header.
+Rewrite place_sections(std::string_view text, const std::vector<DescribedSection>& sections);
 
 } // namespace beman::specgen::split_inline
 

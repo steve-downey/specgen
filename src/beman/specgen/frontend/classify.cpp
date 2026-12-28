@@ -317,7 +317,9 @@ std::optional<db::DocEvent> detached_docblock_event(const RawItem& ev, const Uni
         item.covers   = std::move(lowered.inherited_covers);
         item.descr_origin =
             docblock_origin(unit.code.sm, file, local + *start, local + std::string_view(ev.comment_text).size());
-        return db::ItemDecl{ev.offset, false, std::move(item), std::move(diagnostics)};
+        db::ItemDecl out{ev.offset, false, std::move(item), std::move(diagnostics)};
+        out.detached = !attached;
+        return out;
     }
     if (parsed.block.markers.verbatim_synopsis) {
         db::SynopsisDecl out;
@@ -328,10 +330,14 @@ std::optional<db::DocEvent> detached_docblock_event(const RawItem& ev, const Uni
         return out;
     }
     // A detached `\asdraft` alone: the section's prose is the baseline's.
-    if (grammar::Markers only_asdraft; parsed.block.markers.asdraft && parsed.block.leading.empty() &&
-                                       parsed.block.elements.empty() && parsed.block.kind_covers.empty() &&
-                                       ((only_asdraft.asdraft = true), parsed.block.markers == only_asdraft)) {
-        return db::SectionProse{ev.offset, {}, std::move(diagnostics), first_line, diagnostic_file, true};
+    if (lone_asdraft(parsed.block)) {
+        // Where it stands, which is what `header expand` writes over.
+        const auto [file, local] = unit.doc.locate(ev.offset);
+        ir::SpecItem item;
+        item.descr_origin =
+            docblock_origin(unit.code.sm, file, local + *start, local + std::string_view(ev.comment_text).size());
+        return db::SectionProse{
+            ev.offset, {}, std::move(diagnostics), first_line, diagnostic_file, true, std::move(item)};
     }
     if (!parsed.block.kind_covers.empty() && !parsed.block.markers.asdraft)
         diagnostics.push_back({beman::specgen::Severity::Error,

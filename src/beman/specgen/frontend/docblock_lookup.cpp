@@ -3,6 +3,8 @@
 
 #include <beman/specgen/frontend/docblock_lookup.hpp>
 
+#include <beman/specgen/markers.hpp>
+
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/document_build.hpp>
@@ -128,6 +130,13 @@ docblock_diagnostics(const clang::RawComment*                rc,
            std::ranges::to<std::vector<beman::specgen::document_build::Diagnostic>>();
 }
 
+bool lone_asdraft(const grammar::Docblock& block) {
+    grammar::Markers only_asdraft;
+    only_asdraft.asdraft = true;
+    return block.markers == only_asdraft && block.leading.empty() && block.elements.empty() &&
+           block.kind_covers.empty() && !block.verbatim_itemdecl;
+}
+
 namespace {
 
 // The comment Clang's rules give the declaration.
@@ -171,13 +180,17 @@ const clang::RawComment* found_raw_comment(const clang::Decl* decl) {
     return between.find_first_of(";{}#@") == llvm::StringRef::npos ? before : found;
 }
 
-// Whether `found` is an `\itemdescr` docblock with a blank line under it,
-// which is a description of its own and not the declaration's below it.
+// Whether `found` is a docblock that stands by itself for having a blank line
+// under it, and so is not the declaration's below it: an `\itemdescr` one, or
+// a lone `\asdraft`.
 bool stands_alone(const clang::RawComment& found, const clang::Decl& decl) {
     const clang::SourceManager&      sm    = decl.getASTContext().getSourceManager();
     const llvm::StringRef            raw   = found.getRawText(sm);
     const std::optional<std::size_t> start = docblock_start(raw);
-    if (!start || !beman::specgen::grammar::parse_docblock(raw.substr(*start).str()).block.markers.itemdescr)
+    if (!start)
+        return false;
+    const auto parsed = beman::specgen::grammar::parse_docblock(raw.substr(*start).str());
+    if (!parsed.block.markers.itemdescr && !lone_asdraft(parsed.block))
         return false;
     const auto [comment_file, comment_end] = sm.getDecomposedLoc(found.getEndLoc());
     const auto [decl_file, decl_begin]     = sm.getDecomposedLoc(sm.getFileLoc(decl.getBeginLoc()));

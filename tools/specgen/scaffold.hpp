@@ -12,6 +12,7 @@
 #include <beman/specgen/frontend/parse_header.hpp>
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/split_inline/group_headings.hpp>
+#include <beman/specgen/split_inline/insert_members.hpp>
 
 #include <clang/Frontend/ASTUnit.h>
 
@@ -31,11 +32,20 @@ std::string as_the_draft_says(std::string_view report);
 
 std::vector<split_inline::DraftSynopsis> draft_synopses(const ir::Document& draft);
 
+// The subclauses of a document read from the draft, a subclause before those
+// under it, each with its descriptions with no declaration, less those of
+// `excluded` and what is under them.
+std::vector<split_inline::DescribedSection> described_sections(const ir::Document&             draft,
+                                                               const std::vector<std::string>& excluded = {});
+
 struct Scaffold {
     bool insert     = false; // write the draft's members a class lacks
     bool reorder    = false; // put a class's members into the draft's order
     bool fill_empty = false; // with insert: a class with no member function takes them all
     bool located    = true;  // a report names the header and a line of it
+    // The caller writes the sections the classes lead to none of
+    // (`split_inline::place_sections`).
+    bool sections_follow = false;
     // Where the reports go, a line each, for the caller to print; standard
     // error when there is nowhere.
     std::vector<std::string>* said = nullptr;

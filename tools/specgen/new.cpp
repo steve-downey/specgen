@@ -6,7 +6,9 @@
 // class the draft's subclauses have a synopsis of is written with no member,
 // in the namespace asked for, and then scaffolded as `specgen header conform
 // --insert` scaffolds a class: the draft's members, their stubs and sections,
-// and the `\asdraft` markers. What the draft names of the library without
+// and the `\asdraft` markers. A section with a description that has no
+// declaration is written whether or not a class leads to it. What the draft
+// names of the library without
 // `std::`, being inside `std` itself, is qualified last, by Clang's lookup
 // (split_inline/qualify_std.hpp), and the headers of those names included.
 
@@ -18,6 +20,7 @@
 #include <beman/specgen/foundation/option_table.hpp>
 #include <beman/specgen/frontend/compile_args.hpp>
 #include <beman/specgen/frontend/parse_header.hpp>
+#include <beman/specgen/ir.hpp>
 #include <beman/specgen/split_inline/command.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/group_headings.hpp>
@@ -163,9 +166,11 @@ std::string usage_text() {
                        "(`see below`, a placeholder) goes after the class as a detached\n"
                        "`//! \\asdraft` / `//! \\verbatim-itemdecl` item; one it neither describes nor\n"
                        "writes in C++ is reported. A class whose head the draft does not write in\n"
-                       "C++ is reported and not written. A description of the draft's that has no\n"
-                       "declaration goes into its section as a detached `//! \\itemdescr` /\n"
-                       "`//! \\asdraft` item.\n"
+                       "C++ is reported and not written. The sections' running prose is written as\n"
+                       "detached `//! \\asdraft` docblocks, and a description of the draft's that has\n"
+                       "no declaration as a detached `//! \\itemdescr` / `//! \\asdraft` item, each\n"
+                       "where the draft has it. A section with such a description is written whether\n"
+                       "or not a class's synopsis names it.\n"
                        "\n"
                        "The draft writes its synopses inside `std`, and so names the rest of the\n"
                        "library bare. Each such name is written `std::` here, by Clang's lookup, and\n"
@@ -289,20 +294,22 @@ struct Skeleton {
     bool        bare = false;
 };
 
-// The header of the classes of `drafts`, as it is written at `path` with
+// The header of the classes of `drafts`, and of the descriptions with no
+// declaration of the sections `described`, as it is written at `path` with
 // the include guard `guard` (none when empty). `foreign` is declarations of
 // classes that other headers of the command's define, each ended by a
 // newline: they are written in a namespace block of their own, above the
 // one the classes are in, for `new_command` to make includes of. Nothing
 // when the header cannot be written, which is reported; `found` counts the
 // reports.
-std::optional<Skeleton> skeleton(const Arguments&                         args,
-                                 const frontend::ParseOptions&            options,
-                                 std::vector<split_inline::DraftSynopsis> drafts,
-                                 const std::string&                       path,
-                                 const std::string&                       guard,
-                                 const std::string&                       foreign,
-                                 std::size_t&                             found) {
+std::optional<Skeleton> skeleton(const Arguments&                                   args,
+                                 const frontend::ParseOptions&                      options,
+                                 std::vector<split_inline::DraftSynopsis>           drafts,
+                                 const std::vector<split_inline::DescribedSection>& described,
+                                 const std::string&                                 path,
+                                 const std::string&                                 guard,
+                                 const std::string&                                 foreign,
+                                 std::size_t&                                       found) {
 
     // The header as it is first parsed: each class with no member function
     // yet, every standard header that declares a name the synopses spell,
@@ -346,7 +353,7 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
                                synopsis.name + split_inline::class_arguments(shell.text, synopsis.name)});
             named += synopsis.code.text;
         });
-        if (written.empty())
+        if (written.empty() && std::ranges::none_of(described, &split_inline::DescribedSection::describes))
             return out;
         // A class goes after the classes written here that it derives from:
         // the draft has `bad_expected_access<E>` before the
@@ -433,7 +440,7 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
             std::ranges::to<std::vector>();
         // An error is on the declaration of some class's synopsis: which
         // class does not matter to what is left out, so each takes it.
-        const std::size_t before = drafts.front().unparsed.size();
+        const std::size_t before = drafts.empty() ? 0 : drafts.front().unparsed.size();
         // substrate generic algorithm: effect walk: files each error on a line this command wrote as a member that
         // does not parse.
         std::ranges::for_each(errors, [&](const std::pair<const unsigned, std::string>& error) {
@@ -450,7 +457,7 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
                     synopsis.unparsed.push_back({std::string(line), error.second});
             });
         });
-        if (drafts.front().unparsed.size() == before) {
+        if (drafts.empty() || drafts.front().unparsed.size() == before) {
             // Nothing this command wrote a line of: Clang says it aloud.
             split_inline::parse_rewritten(kProgram, path, options, tried);
             std::println(
@@ -468,20 +475,25 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
         std::println(stderr, "{}: the subclauses have no class to write, so nothing was written", kProgram);
         return std::nullopt;
     }
-    const std::string&               text   = begun.text;
-    const std::optional<std::string> filled = scaffold(kProgram,
-                                                       path,
-                                                       options,
-                                                       text,
-                                                       *empty.ast,
-                                                       drafts,
-                                                       {.insert = true, .fill_empty = true, .located = false},
-                                                       found);
+    const std::string&               text = begun.text;
+    const std::optional<std::string> filled =
+        scaffold(kProgram,
+                 path,
+                 options,
+                 text,
+                 *empty.ast,
+                 drafts,
+                 {.insert = true, .fill_empty = true, .located = false, .sections_follow = true},
+                 found);
     if (!filled)
         return std::nullopt;
 
+    // The sections no class led to, comments all.
+    const std::string complete =
+        split_inline::apply_edits(*filled, split_inline::place_sections(*filled, described).edits);
+
     // Last, `std::` on what resolved into `std` only because it was open.
-    const frontend::ParsedHeader whole = split_inline::parse_rewritten(kProgram, path, options, *filled);
+    const frontend::ParsedHeader whole = split_inline::parse_rewritten(kProgram, path, options, complete);
     if (whole.ast == nullptr || whole.had_error) {
         std::println(stderr, "{}: the header does not parse with `std` open, so nothing was written", kProgram);
         return std::nullopt;
@@ -525,7 +537,7 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
     // All of it is this command's, so all of it takes the style found above
     // where it is written.
     const auto closed = [&](const split_inline::Qualified& with) {
-        std::string qualified = split_inline::apply_edits(*filled, with.edits);
+        std::string qualified = split_inline::apply_edits(complete, with.edits);
         if (const std::size_t at = qualified.find(kUsing); at != std::string::npos)
             qualified.erase(at, kUsing.size());
         qualified = with_includes(qualified, with.headers);
@@ -543,16 +555,25 @@ std::optional<Skeleton> skeleton(const Arguments&                         args,
 // A header of the command's among several: its file's name, and the classes
 // it holds.
 struct File {
-    std::string                              name;
-    std::vector<split_inline::DraftSynopsis> drafts;
+    std::string                                 name;
+    std::vector<split_inline::DraftSynopsis>    drafts;
+    std::vector<split_inline::DescribedSection> described;
 };
 
-// The headers of `sections`, whose classes are `classes`, one list for each:
-// a header for each section, holding its classes that no narrower section
-// has, a specialization going where its class template is. A header is
-// named for the class its section's stable name ends in, or its first.
-std::vector<File> files_of(const std::vector<std::string>&                              sections,
-                           const std::vector<std::vector<split_inline::DraftSynopsis>>& classes) {
+bool describes(const File& file) {
+    return std::ranges::any_of(file.described, &split_inline::DescribedSection::describes);
+}
+
+// The headers of `sections`, whose classes are `classes`, one list for each,
+// and whose subclauses are `described`: a header for each section, holding its
+// classes that no narrower section has, a specialization going where its class
+// template is, and the descriptions with no declaration of its subclauses that
+// no narrower section has. A header is named for the class its section's
+// stable name ends in, or its first; one with no class, for the last part of
+// that name, or all of it where another header has the last part.
+std::vector<File> files_of(const std::vector<std::string>&                                 sections,
+                           const std::vector<std::vector<split_inline::DraftSynopsis>>&    classes,
+                           const std::vector<std::vector<split_inline::DescribedSection>>& described) {
     // The narrowest first: a class is of the first section that has it.
     std::vector<std::size_t> order =
         std::views::iota(std::size_t{0}, sections.size()) | std::ranges::to<std::vector>();
@@ -575,8 +596,9 @@ std::vector<File> files_of(const std::vector<std::string>&                      
     });
     // substrate generic algorithm: effect walk: names each header for the class its section ends in, or for its first
     // class.
-    std::ranges::for_each(std::views::zip(files, sections), [&](auto&& header) {
-        auto&& [file, section] = header;
+    std::ranges::for_each(std::views::zip(files, sections, described), [&](auto&& header) {
+        auto&& [file, section, subclauses] = header;
+        file.described                     = subclauses;
         if (file.drafts.empty())
             return;
         const std::string_view stable = section;
@@ -586,7 +608,16 @@ std::vector<File> files_of(const std::vector<std::string>&                      
                                     ? last
                                     : file.drafts.front().name);
     });
-    std::erase_if(files, [](const File& file) { return file.drafts.empty(); });
+    // Then those with no class, whose names must be none of those.
+    // substrate generic algorithm: effect walk: names each header that has descriptions and no class.
+    std::ranges::for_each(std::views::zip(files, sections), [&](auto&& header) {
+        auto&& [file, section] = header;
+        if (!file.drafts.empty() || !describes(file))
+            return;
+        const std::string last = std::format("{}.hpp", section.substr(section.rfind('.') + 1));
+        file.name = std::ranges::contains(files, last, &File::name) ? std::format("{}.hpp", section) : last;
+    });
+    std::erase_if(files, [](const File& file) { return file.drafts.empty() && !describes(file); });
     return files;
 }
 
@@ -678,21 +709,35 @@ int new_command(const std::vector<std::string>& argv) {
                                          .compile_commands_dir   = args.compile_commands_dir,
                                          .probe_compile_commands = !args.no_compile_commands};
     const bool                   to_stdout = args.output == "-";
-    // The classes of each section alone, which say what header each is of.
-    const std::vector<File> per_section =
-        to_stdout ? std::vector<File>{}
-                  : files_of(args.sections,
-                             args.sections | std::views::transform([&](const std::string& section) {
-                                 return draft_synopses(draft_import::import_from_directory(
-                                                           args.draft, std::span<const std::string>(&section, 1))
-                                                           .document);
-                             }) | std::ranges::to<std::vector>());
+    // The classes of each section alone, which say what header each is of,
+    // and its subclauses but for those of a narrower section.
+    const std::vector<File> per_section = [&] {
+        if (to_stdout)
+            return std::vector<File>{};
+        const std::vector<ir::Document> alone =
+            args.sections | std::views::transform([&](const std::string& section) {
+                return draft_import::import_from_directory(args.draft, std::span<const std::string>(&section, 1))
+                    .document;
+            }) |
+            std::ranges::to<std::vector>();
+        return files_of(args.sections,
+                        alone | std::views::transform(draft_synopses) | std::ranges::to<std::vector>(),
+                        std::views::zip(args.sections, alone) | std::views::transform([&](const auto& one) {
+                            const auto& [section, document] = one;
+                            const std::vector<std::string> others =
+                                args.sections |
+                                std::views::filter([&](const std::string& other) { return other != section; }) |
+                                std::ranges::to<std::vector>();
+                            return described_sections(document, others);
+                        }) | std::ranges::to<std::vector>());
+    }();
     const std::string path = to_stdout ? std::string("specgen-header-new.hpp") : args.output;
 
     if (to_stdout || (per_section.size() < 2 && !args.modules && !std::filesystem::is_directory(args.output))) {
         const std::optional<Skeleton> one = skeleton(args,
                                                      options,
                                                      draft_synopses(draft.document),
+                                                     described_sections(draft.document),
                                                      path,
                                                      to_stdout ? std::string() : guard_of(args.name_space, path),
                                                      std::string(),
@@ -795,6 +840,7 @@ int new_command(const std::vector<std::string>& argv) {
         std::optional<Skeleton> one = skeleton(args,
                                                with_arguments(options, path_of, included),
                                                per_section[file].drafts,
+                                               per_section[file].described,
                                                path_of,
                                                guard_of(args.name_space, path_of),
                                                foreign,

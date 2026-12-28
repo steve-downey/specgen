@@ -1,0 +1,74 @@
+% Not of the working draft: a class made up for the case, with described
+% declarations that are not C++ ahead of, between and after ones that are.
+\rSec1[wid]{Widgets}
+
+\rSec2[wid.syn]{Synopsis}
+
+\begin{codeblock}
+namespace std {
+  class widget {
+  public:
+    // \ref{wid.ctor}, constructors
+    widget() noexcept(@\seebelow@);
+    explicit widget(int n);
+    widget(long n) noexcept(@\seebelow@);
+    explicit widget(char c);
+    widget(short n) noexcept(@\seebelow@);
+  };
+}
+\end{codeblock}
+
+\rSec2[wid.ctor]{Constructors}
+
+\begin{itemdecl}
+widget() noexcept(@\seebelow@);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Makes a widget of no parts.
+\end{itemdescr}
+
+\begin{itemdecl}
+explicit widget(int n);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Makes a widget of \tcode{n} parts.
+\end{itemdescr}
+
+\pnum
+A widget of a \tcode{long} count is a large one.
+
+\begin{itemdecl}
+widget(long n) noexcept(@\seebelow@);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Makes a large widget.
+\end{itemdescr}
+
+\begin{itemdecl}
+explicit widget(char c);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Makes a widget marked \tcode{c}.
+\end{itemdescr}
+
+\begin{itemdecl}
+widget(short n) noexcept(@\seebelow@);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Makes a small widget.
+\end{itemdescr}

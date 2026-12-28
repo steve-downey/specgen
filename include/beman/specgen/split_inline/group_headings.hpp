@@ -56,17 +56,27 @@ struct Unparsed {
     std::string why;
 };
 // A description with no declaration among the items of the draft's that
-// describe a class's members: a header writes it as a detached `\itemdescr`
-// docblock in the section of its subclause.
+// describe a class's members, or in a subclause that encloses theirs: a run
+// of a subclause's running prose, which a header writes as a detached
+// `\asdraft` docblock in the section of the subclause, or an `itemdescr`
+// that no `itemdecl` stands before, written as a detached `\itemdescr` one.
 struct DraftBare {
     std::string stable;      // the subclause it is in
-    std::size_t ordinal = 0; // among those of that subclause
+    std::size_t ordinal = 0; // among those of its kind in that subclause
     // The numbers of the subclause's items (`DraftSynopsis::item_of`): the
     // first of them, the first that stands after this description, and one
     // past the last.
     std::size_t begin = 0;
     std::size_t next  = 0;
     std::size_t end   = 0;
+    bool        prose = false; // running prose, and no `itemdescr`
+};
+
+// The number (`DraftSynopsis::item_of`) of the first item of the subclause
+// of this stable name.
+struct DraftStart {
+    std::string stable;
+    std::size_t item = 0;
 };
 
 struct DraftSynopsis {
@@ -86,6 +96,8 @@ struct DraftSynopsis {
     std::string within = {};
     // Those of the subclauses `items` are of.
     std::vector<DraftBare> bare = {};
+    // Where each of those begins among `items`.
+    std::vector<DraftStart> starts = {};
 };
 
 // The item of the draft's that `draft.items[declaration]` is a declaration of.

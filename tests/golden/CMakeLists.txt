@@ -3780,6 +3780,15 @@ specgen_add_golden(
     BACKEND org
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/inherit_itemdescr/expected.json"
 )
+# A section with fewer of them than the draft's is warned of: the draft's last
+# are in neither.
+specgen_add_golden(
+    inherit_itemdescr_short
+    MODE diagnose
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_itemdescr_short.hpp"
+    INHERIT_DRAFT_SLICE
+        "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/bare.itemdescr.slice"
+)
 specgen_add_golden(
     itemdescr_diagnostics
     MODE diagnose

@@ -1,0 +1,36 @@
+#include <utility>
+
+namespace beman::wid {
+
+class widget {
+  public:
+    // \ref{wid.ctor}, constructors
+    explicit widget(int n);
+    explicit widget(char c);
+};
+
+// \rSec1[wid]{Widgets}
+
+// \rSec2[wid.ctor]{Constructors}
+
+//! \asdraft
+//! \verbatim-itemdecl
+//! widget() noexcept(@\seebelow@);
+
+//! \asdraft
+inline widget::widget(int n) { std::unreachable(); }
+
+//! \asdraft
+
+//! \asdraft
+//! \verbatim-itemdecl
+//! widget(long n) noexcept(@\seebelow@);
+
+//! \asdraft
+inline widget::widget(char c) { std::unreachable(); }
+
+//! \asdraft
+//! \verbatim-itemdecl
+//! widget(short n) noexcept(@\seebelow@);
+
+} // namespace beman::wid

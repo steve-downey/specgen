@@ -219,6 +219,36 @@ void resolve_synopsis(ir::Synopsis& synopsis, const ir::Synopsis& from, const sy
 // `enclosing` is the node lists from the document's own down to `current`,
 // which is where a synopsis looks for the items that declare what its class
 // does not.
+// How many descriptions with no declaration `nodes` hold.
+std::size_t bare_descriptions(const std::vector<ir::Node>& nodes) {
+    return static_cast<std::size_t>(std::ranges::count_if(nodes, [](const ir::Node& node) {
+        const auto* item = std::get_if<ir::SpecItem>(&node);
+        return item != nullptr && item->bare_itemdescr;
+    }));
+}
+
+// A subclause the document takes something of, and words fewer of whose
+// descriptions with no declaration than the baseline's has: those past its
+// last are in neither. One too many is the item's own finding.
+void report_descriptions_left(const std::vector<ir::Node>& current,
+                              const std::vector<ir::Node>& baseline,
+                              const std::string&           where,
+                              std::vector<Diagnostic>&     out) {
+    const std::size_t theirs = bare_descriptions(baseline);
+    const std::size_t ours   = bare_descriptions(current);
+    if (ours >= theirs)
+        return;
+    const std::size_t left = theirs - ours;
+    out.push_back({Severity::Warning,
+                   std::format("section {}", where),
+                   std::format("the baseline has {} {} with no declaration and the header {}; the last {} not "
+                               "inherited",
+                               theirs,
+                               theirs == 1 ? "description" : "descriptions",
+                               ours,
+                               left == 1 ? std::string("one is") : std::format("{} are", left))});
+}
+
 void resolve_nodes(std::vector<ir::Node>&                     current,
                    const std::vector<ir::Node>&               baseline,
                    const std::string&                         where,
@@ -235,6 +265,8 @@ void resolve_nodes(std::vector<ir::Node>&                     current,
             return (item != nullptr && item->as_draft) || (synopsis != nullptr && synopsis->as_draft);
         }) |
         std::ranges::to<std::vector>();
+    if (!where.empty() && std::ranges::contains(asked, true))
+        report_descriptions_left(current, baseline, where, out);
     // What asks to inherit pairs first, so that nothing else takes its pair; a
     // description beside a synopsis pairs by that synopsis's declaration in the
     // walk below instead. A description with no declaration pairs by its place

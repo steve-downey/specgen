@@ -103,7 +103,7 @@ constexpr foundation::option<Arguments> kOptions[]{
      "write <header> with the draft's `\\ref` group\n"
      "headings and `\\asdraft` markers to <file>; `-` is standard\n"
      "output. Without this or --in-place only the report\n"
-     "is made",
+     "is made, and nothing is written",
      [](Arguments& a, std::string_view value) -> Set {
          a.output = value;
          return {};
@@ -119,9 +119,8 @@ constexpr foundation::option<Arguments> kOptions[]{
     {"--insert",
      "",
      "",
-     "with -o or --in-place, also write into each class\n"
-     "the public member functions the draft declares and\n"
-     "it does not",
+     "also write into each class the public member\n"
+     "functions the draft declares and it does not",
      [](Arguments& a, std::string_view) -> Set {
          a.insert = true;
          return {};
@@ -129,8 +128,8 @@ constexpr foundation::option<Arguments> kOptions[]{
     {"--reorder",
      "",
      "",
-     "with -o or --in-place, also put each class's member\n"
-     "functions into the order of the draft's synopsis",
+     "also put each class's member functions into the\n"
+     "order of the draft's synopsis",
      [](Arguments& a, std::string_view) -> Set {
          a.reorder = true;
          return {};
@@ -185,10 +184,11 @@ std::string usage_text() {
                        "`//! \\asdraft` above it and the body `{{ std::unreachable(); }}`: a stub to\n"
                        "write over, with `#include <utility>` added where the header lacks it.\n"
                        "One the draft describes and does not write in C++ goes after the class as a\n"
-                       "detached `//! \\asdraft` / `//! \\verbatim-itemdecl` item, at the end of the\n"
-                       "section of its group. A description of the draft's that has no declaration\n"
-                       "goes into its section as a detached `//! \\itemdescr` / `//! \\asdraft` item,\n"
-                       "ahead of the definitions the draft has it ahead of.\n"
+                       "detached `//! \\asdraft` / `//! \\verbatim-itemdecl` item. The sections'\n"
+                       "running prose is written as detached `//! \\asdraft` docblocks, and a\n"
+                       "description of the draft's that has no declaration as a detached\n"
+                       "`//! \\itemdescr` / `//! \\asdraft` item. Each of these goes into its section\n"
+                       "where the draft has it, ahead of the definitions the draft has it ahead of.\n"
                        "\n"
                        "With --reorder, the member functions of a class between two access\n"
                        "specifiers are put into the order of the draft's synopsis, each with the\n"
@@ -197,6 +197,10 @@ std::string usage_text() {
                        "a preprocessor directive among what would move is reported and left as\n"
                        "written. Before that, a member the draft gives another access goes to the\n"
                        "first part of the class with that access, or to one written for it.\n"
+                       "\n"
+                       "With --insert or --reorder, the report and the exit status are of what would\n"
+                       "remain after the header is written: what writing it resolves is left out,\n"
+                       "with -o or --in-place and without. Without them nothing is written.\n"
                        "\n"
                        "options:\n"
                        "{}"
@@ -241,10 +245,6 @@ std::expected<Arguments, int> parse_arguments(const std::vector<std::string>& ar
         return usage_error("--in-place and -o name two destinations; give one");
     if (args.in_place)
         args.output = args.header;
-    if (args.insert && args.output.empty())
-        return usage_error("--insert writes the header; give -o <file> or --in-place");
-    if (args.reorder && args.output.empty())
-        return usage_error("--reorder writes the header; give -o <file> or --in-place");
     return args;
 }
 
@@ -278,13 +278,21 @@ void collect_items(const std::vector<ir::Node>& nodes, const std::string& stable
     const std::size_t begin     = next_item();
     const std::size_t first     = out.bare.size();
     std::size_t       bare      = 0;
+    std::size_t       prose     = 0;
+    if (!stable.empty())
+        out.starts.push_back({stable, begin});
     // substrate generic algorithm: tree walk: collects the items among the nodes, and in the sections among them.
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         std::visit(foundation::overloaded{
                        [&](const ir::Section& section) { collect_items(section.children, section.stable_name, out); },
                        [&](const ir::SpecItem& item) {
-                           if (item.bare_itemdescr && !stable.empty())
-                               out.bare.push_back({stable, bare++, begin, next_item(), 0});
+                           if (item.decl.signatures.empty() && !stable.empty())
+                               out.bare.push_back({stable,
+                                                   item.bare_itemdescr ? bare++ : prose++,
+                                                   begin,
+                                                   next_item(),
+                                                   0,
+                                                   !item.bare_itemdescr});
                            const std::size_t number = next_item();
                            std::ranges::copy(item.decl.signatures, std::back_inserter(out.items));
                            out.item_of.resize(out.items.size(), number);
@@ -376,6 +384,62 @@ void collect_outline(const std::vector<ir::Node>&             nodes,
     });
 }
 
+// The descriptions with no declaration that stand in a subclause of `outline`
+// that no group names, one that encloses the groups': its own, and not those
+// of its subsections. No item of the class's is in it, so each heads its
+// section.
+void collect_enclosing(const std::vector<ir::Node>&                   nodes,
+                       const std::vector<split_inline::DraftSection>& outline,
+                       split_inline::DraftSynopsis&                   out) {
+    // substrate generic algorithm: tree walk: finds each enclosing subclause among the sections.
+    std::ranges::for_each(nodes, [&](const ir::Node& node) {
+        const auto* section = std::get_if<ir::Section>(&node);
+        if (section == nullptr)
+            return;
+        collect_enclosing(section->children, outline, out);
+        const auto found = std::ranges::find(outline, section->stable_name, &split_inline::DraftSection::stable);
+        if (found == outline.end() || found->group)
+            return;
+        std::size_t bare  = 0;
+        std::size_t prose = 0;
+        // substrate generic algorithm: effect walk: notes each description of the subclause's own.
+        std::ranges::for_each(section->children, [&](const ir::Node& child) {
+            const auto* item = std::get_if<ir::SpecItem>(&child);
+            if (item != nullptr && item->decl.signatures.empty())
+                out.bare.push_back(
+                    {section->stable_name, item->bare_itemdescr ? bare++ : prose++, 0, 0, 0, !item->bare_itemdescr});
+        });
+    });
+}
+
+// The subclauses in `nodes`, at `depth`, with what of each has no
+// declaration.
+void collect_described(const std::vector<ir::Node>&                 nodes,
+                       int                                          depth,
+                       const std::vector<std::string>&              excluded,
+                       std::vector<split_inline::DescribedSection>& out) {
+    // substrate generic algorithm: tree walk: notes each subclause, and then those under it.
+    std::ranges::for_each(nodes, [&](const ir::Node& node) {
+        const auto* section = std::get_if<ir::Section>(&node);
+        if (section == nullptr || std::ranges::contains(excluded, section->stable_name))
+            return;
+        split_inline::DescribedSection one{section->stable_name, section->title, depth, {}, false};
+        // substrate generic algorithm: effect walk: notes each description of the subclause's own.
+        std::ranges::for_each(section->children, [&](const ir::Node& child) {
+            const auto* item = std::get_if<ir::SpecItem>(&child);
+            if (item != nullptr && item->decl.signatures.empty()) {
+                one.prose.push_back(!item->bare_itemdescr);
+                one.describes = one.describes || item->bare_itemdescr;
+            }
+        });
+        const std::size_t at = out.size();
+        out.push_back(std::move(one));
+        collect_described(section->children, depth + 1, excluded, out);
+        if (std::ranges::any_of(out | std::views::drop(at + 1), &split_inline::DescribedSection::describes))
+            out[at].describes = true;
+    });
+}
+
 // The draft's class synopses in `nodes`, each with the items that describe
 // its members: those of the subclauses its group headings name, or, for a
 // synopsis with no groups, those of the subclause it is in.
@@ -412,6 +476,7 @@ void collect_drafts(const std::vector<ir::Node>&              nodes,
             if (const auto* section = std::get_if<ir::Section>(&top))
                 collect_outline(std::vector<ir::Node>{top}, depth_of(*section), groups, draft.outline);
         });
+        collect_enclosing(document.nodes, draft.outline, draft);
         out.push_back(std::move(draft));
     });
 }
@@ -543,6 +608,17 @@ std::string as_the_draft_says(std::string_view report) {
                            std::views::join_with(std::string_view("see below")) | std::ranges::to<std::string>());
 }
 
+std::vector<split_inline::DescribedSection> described_sections(const ir::Document&             draft,
+                                                               const std::vector<std::string>& excluded) {
+    std::vector<split_inline::DescribedSection> out;
+    // substrate generic algorithm: effect walk: each top-level subclause at the depth the draft's source gives it.
+    std::ranges::for_each(draft.nodes, [&](const ir::Node& top) {
+        if (const auto* section = std::get_if<ir::Section>(&top))
+            collect_described(std::vector<ir::Node>{top}, depth_of(*section), excluded, out);
+    });
+    return out;
+}
+
 std::vector<split_inline::DraftSynopsis> draft_synopses(const ir::Document& draft) {
     std::vector<split_inline::DraftSynopsis> drafts;
     collect_drafts(draft.nodes, draft, std::string(), drafts);
@@ -664,20 +740,6 @@ std::optional<std::string> scaffold(std::string_view                            
                 check = split_inline::parse_rewritten(program, path, options, text);
             }
         }
-        // What `--insert` cannot write into a class, because the draft does
-        // not write it in C++, goes after it as a detached item of the
-        // draft's, in the section of its group.
-        if (how.insert) {
-            const split_inline::Rewrite detached =
-                split_inline::place_detached(text, split_inline::verbatim_items(source, classes, drafts));
-            // substrate generic algorithm: effect walk: reports each refusal.
-            std::ranges::for_each(detached.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
-            found += detached.refusals.size();
-            if (!detached.edits.empty()) {
-                text  = split_inline::apply_edits(text, detached.edits);
-                check = split_inline::parse_rewritten(program, path, options, text);
-            }
-        }
         // What the draft describes once is one item here: the definitions
         // of an item's declarations together, under one marker.
         if (check.ast != nullptr && !check.had_error) {
@@ -691,11 +753,19 @@ std::optional<std::string> scaffold(std::string_view                            
                 check = split_inline::parse_rewritten(program, path, options, text);
             }
         }
-        // The draft's descriptions with no declaration go among the
-        // definitions of their sections, as docblocks of their own.
+        // What `--insert` cannot write into a class, because the draft does
+        // not write it in C++, goes after it as a detached item of the
+        // draft's, and so do the draft's descriptions with no declaration:
+        // each among the definitions of its section, at its place in the
+        // draft's order.
         if (how.insert && check.ast != nullptr && !check.had_error) {
-            const split_inline::Rewrite bare = split_inline::place_bare(
-                text, split_inline::class_bodies(*check.ast), split_inline::member_definitions(*check.ast), drafts);
+            const split_inline::Rewrite bare =
+                split_inline::place_undeclared(text,
+                                               split_inline::class_bodies(*check.ast),
+                                               split_inline::member_definitions(*check.ast),
+                                               drafts,
+                                               split_inline::verbatim_items(source, classes, drafts),
+                                               how.sections_follow);
             // substrate generic algorithm: effect walk: reports each refusal.
             std::ranges::for_each(bare.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
             found += bare.refusals.size();
@@ -793,12 +863,12 @@ int conform_command(const std::vector<std::string>& argv) {
     const std::vector<std::string>         given =
         differences(args.header, synopses_of(built->result.document), synopses_of(whole->result.document), theirs);
     // The report is of the header as given, less, when its members are written
-    // or moved, what that resolved.
+    // or moved, what that resolves, whether or not the result goes anywhere.
     const bool rewrites = args.insert || args.reorder;
     if (!rewrites)
         print_reports(given);
     std::size_t found = draft.missing.size() + (rewrites ? 0 : given.size());
-    if (args.output.empty())
+    if (args.output.empty() && !rewrites)
         return found == 0 ? 0 : 1;
 
     // The scaffold: the draft's group headings and `\asdraft` markers, into
@@ -833,7 +903,9 @@ int conform_command(const std::vector<std::string>& argv) {
     if (!written)
         return 1;
     const std::string& text = *written;
-    if (args.output == "-") {
+    if (args.output.empty()) {
+        // A run that only says what writing the header would leave.
+    } else if (args.output == "-") {
         std::print(stdout, "{}", text);
     } else if (std::ofstream out(args.output, std::ios::binary | std::ios::trunc);
                !(out.write(text.data(), static_cast<std::streamsize>(text.size())))) {

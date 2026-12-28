@@ -569,7 +569,9 @@ Detached prose-only docblocks become signatureless `SpecItem` nodes in the open
 section, at the block's source position (issue #217). An item is keyed by its
 class-body position, which is ahead of the section an out-of-line definition
 sits in, so prose takes the key of the item written after it, or leads the
-section when no item precedes it (issue #383). Outside a section they
+section when no item precedes it (issue #383). A detached `\verbatim-itemdecl`
+item takes the key of the item written after it too, and with none keeps its
+own offset, after the in-class members. Outside a section they
 report an Error. Labelled descriptions still require a declaration. Inside a
 bounded header synopsis, detached prose follows the assembled code, alongside
 class wording, preserving source order among wording nodes. Prose retains
@@ -900,7 +902,7 @@ The markers are enumerated in a single registry shared by the grammar and the fr
   wording, a section's prose), which pairs with one in the baseline section in order.
 - `\itemdescr` — the first line of a docblock of its own: an item with an empty declaration
   (`SpecItem::bare_itemdescr`), the draft's `itemdescr` with no `itemdecl`. Beside it stand
-  prose and elements, or `\asdraft`, and no other marker. `classify` makes it a
+  prose and elements, or `\asdraft`, one of the two, and no other marker. `classify` makes it a
   `SectionProse` event that carries the whole item, so it is placed as detached prose is.
   `attached_raw_comment` does not give a declaration an `\itemdescr` docblock that a blank
   line separates from it; directly on a declaration it is an Error. `diff::pair_nodes`
@@ -957,7 +959,9 @@ The markers are enumerated in a single registry shared by the grammar and the fr
   (§6). Where there is no synopsis to stand ahead of, because `\at` routed the class's
   wording or the class is folded into a gathered region, the opening prose leads the
   class's own nodes. A detached block is not a substitute: Clang attaches a lone comment
-  before a class to that class across any number of blank lines.
+  before a class to that class across any number of blank lines. The two exceptions are
+  an `\itemdescr` docblock and a lone `\asdraft`, which a blank line under them makes
+  blocks of their own.
 - `\specified` — on a `namespace`: its declarations render inside it rather than flattened
   into the enclosing one (§3.5, issue #209). The only marker a namespace takes, and it takes
   nothing else beside it; on anything but a namespace it is an Error.
