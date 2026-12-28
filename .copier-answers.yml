@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 # Standard answers and internal state managed by Copier
-_commit: 63f5ec4
+# _src_path is pinned to the fork carrying the extended template, so that
+# 'copier update' works even when the project was copied from a local checkout.
+# Update with 'make copier-update': the template lives on the copier-extended
+# branch, not in a tag or on the default branch.
+_commit: v2.4.1-89-g1b2a709
 _src_path: https://github.com/steve-downey/exemplar.git
+ci_tests_cron: 8 18 * * 2
 description: Spec Generator
 maintainer: steve-downey
 minimum_cpp_build_version: '26'
+owner: bemanproject
 paper: PnnnnRr
+pre_commit_update_cron: 37 15 * * 5
 project_name: specgen
 unit_test_library: catch2
-# Hidden variables manually tracked because 'when: false' omits them from _copier_answers
-generating_exemplar: false
-owner: "bemanproject"
-ci_tests_cron: "8 18 * * 2"
-pre_commit_update_cron: "37 15 * * 5"
