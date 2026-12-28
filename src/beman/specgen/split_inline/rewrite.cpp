@@ -1005,22 +1005,22 @@ class Planner {
         const auto* comments = ctx_.Comments.getCommentsInFile(src_.main());
         if (comments == nullptr)
             return std::nullopt;
-        const unsigned       body_begin = src_.offset(owner->getBraceRange().getBegin());
-        std::optional<Group> group;
-        // substrate generic algorithm: awaiting rewrite: the last match wins, over an ordered
-        // map whose range has no reverse find with a projection to the
-        // comment's first line.
-        for (const auto& [at, comment] : *comments) {
-            if (at < body_begin)
-                continue;
-            if (at >= offset)
-                break;
-            const std::string      raw        = comment->getRawText(src_.sm()).str();
-            const std::string_view first_line = std::string_view(raw).substr(0, raw.find('\n'));
-            if (const std::optional<std::string> stable = grammar::parse_ref(first_line))
-                group = Group{*stable, ref_title(first_line)};
-        }
-        return group;
+        const unsigned body_begin = src_.offset(owner->getBraceRange().getBegin());
+        if (offset < body_begin)
+            return std::nullopt;
+        // The comments in the body above `offset`, nearest first, read as groups.
+        const auto groups = std::ranges::subrange(comments->lower_bound(body_begin), comments->lower_bound(offset)) |
+                            std::views::reverse |
+                            std::views::transform([&](const auto& entry) -> std::optional<Group> {
+                                const std::string      raw        = entry.second->getRawText(src_.sm()).str();
+                                const std::string_view first_line = std::string_view(raw).substr(0, raw.find('\n'));
+                                return grammar::parse_ref(first_line).transform([&](std::string stable) {
+                                    return Group{std::move(stable), ref_title(first_line)};
+                                });
+                            });
+        const auto nearest =
+            std::ranges::find_if(groups, [](const std::optional<Group>& group) { return group.has_value(); });
+        return nearest != groups.end() ? *nearest : std::nullopt;
     }
 
     // ----- placement ----------------------------------------------------------

@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 #include <beman/specgen/foundation/enumeration.hpp>
 #include <beman/specgen/ir.hpp>
@@ -88,6 +89,30 @@ ir::Document compare(const ir::Document& baseline, const ir::Document& current, 
 // signatures by, offered so the pairing of an inherited item (inherit.hpp) is
 // the differ's and not a second opinion.
 double declaration_similarity(const ir::CodeText&, const ir::CodeText&);
+
+// Which node of `baseline` each node of `current` pairs with, or nothing: the
+// one pairing behind the marks the differ makes, the descriptions an
+// inherited item takes (inherit.hpp) and the edits made to the draft's source
+// (draft_edit.hpp), so that the three cannot disagree (issue #452). Stage by
+// stage, each best first among the nodes still unpaired, the earlier of
+// equals first:
+//
+// - nodes of one key: a section's stable name, the class a synopsis is of,
+//   or an item's names and signatures, all alike;
+// - items declaring the same names, the pair whose declarations read most
+//   alike first; a description with no declaration pairs only with another;
+// - an item one side gives no names for, with one whose declarations read at
+//   least `options.pairing_threshold` alike: the draft's index names no
+//   exposition-only entity, and a `\verbatim-itemdecl` names nothing;
+// - paragraphs that read alike, by the same threshold.
+//
+// When `takes_part` is given, only the current nodes it selects pair; a
+// baseline node `taken` selects pairs with nothing.
+std::vector<std::optional<std::size_t>> pair_nodes(const std::vector<ir::Node>& baseline,
+                                                   const std::vector<ir::Node>& current,
+                                                   const Options&               options    = {},
+                                                   std::vector<bool>            takes_part = {},
+                                                   std::vector<bool>            taken      = {});
 
 // Whether any mark but `Same` sits anywhere in the document: on a node, an
 // element, a block, a run of prose or a run of code.

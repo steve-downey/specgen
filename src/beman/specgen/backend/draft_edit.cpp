@@ -650,18 +650,18 @@ bool place_added(
 // Where the `%` comment lines directly above `begin` start: the comment the
 // draft wrote over a node, with no blank line between, belongs to it.
 std::size_t attached_comment(std::string_view text, std::size_t begin) {
-    // substrate generic algorithm: awaiting rewrite: a search back, one line at a time, over the
-    // comment lines directly above.
-    while (begin > 0 && text[begin - 1] == '\n') {
-        const std::size_t previous = begin >= 2 ? text.rfind('\n', begin - 2) : std::string_view::npos;
-        const std::size_t start    = previous == std::string_view::npos ? 0 : previous + 1;
-        const auto        line     = text.substr(start, begin - 1 - start);
-        const auto        first    = line.find_first_not_of(" \t");
-        if (first == std::string_view::npos || line[first] != '%')
-            break;
-        begin = start;
-    }
-    return begin;
+    if (begin == 0 || text[begin - 1] != '\n')
+        return begin;
+    const auto is_comment = [](std::string_view line) {
+        const auto first = line.find_first_not_of(" \t");
+        return first != std::string_view::npos && line[first] == '%';
+    };
+    const std::vector<std::string_view> above =
+        text.substr(0, begin - 1) | std::views::split('\n') |
+        std::views::transform([](auto line) { return std::string_view(line); }) | std::ranges::to<std::vector>();
+    // The last line above that is not a comment; the comment starts on the line after it.
+    const auto first = std::ranges::find_if_not(above | std::views::reverse, is_comment).base();
+    return first == above.end() ? begin : static_cast<std::size_t>(first->data() - text.data());
 }
 
 // The edit that takes a node the paper removes out of the draft's source,
@@ -715,118 +715,6 @@ std::string describe(const ir::Node& node) {
         return item->decl.signatures.empty() ? std::string("a description with no declaration")
                                              : std::format("the item for `{}`", item->decl.signatures.front().text);
     return std::string("a paragraph");
-}
-
-// The class a synopsis is of: its name, or, for a typed synopsis that has
-// none, the class its code declares, as the differ names one.
-std::string class_of(const ir::Synopsis& synopsis) {
-    return synopsis.name.empty()
-               ? draft_import::declared_class_name(draft_import::read_typed_listing(synopsis.code).text)
-               : synopsis.name;
-}
-
-// The draft node each paper node pairs with, by index, or nothing.
-std::vector<std::optional<std::size_t>> pair_nodes(const std::vector<ir::Node>& draft,
-                                                   const std::vector<ir::Node>& paper) {
-    std::vector<std::optional<std::size_t>> out(paper.size());
-    std::vector<bool>                       claimed(draft.size(), false);
-    const auto                              claim_best = [&](std::size_t p, auto&& score, double minimum) {
-        std::optional<std::size_t> best;
-        double                     best_score = 0.0;
-        // substrate generic algorithm: awaiting rewrite: an argmax over the unclaimed draft
-        // nodes, the first of equals, which writes the claim table.
-        for (std::size_t d = 0; d < draft.size(); ++d) {
-            if (claimed[d])
-                continue;
-            const std::optional<double> s = score(draft[d]);
-            if (s && *s >= minimum && (!best || *s > best_score)) {
-                best       = d;
-                best_score = *s;
-            }
-        }
-        if (best) {
-            claimed[*best] = true;
-            out[p]         = best;
-        }
-    };
-    // substrate generic algorithm: awaiting rewrite: each paper node claims its draft node, in
-    // two passes so that a pairing by name is never lost to one by reading.
-    for (int pass = 0; pass < 2; ++pass) {
-        // substrate generic algorithm: awaiting rewrite: the paper nodes still unpaired, in order.
-        for (std::size_t p = 0; p < paper.size(); ++p) {
-            if (out[p])
-                continue;
-            const ir::Node& node = paper[p];
-            if (const auto* section = std::get_if<ir::Section>(&node)) {
-                claim_best(
-                    p,
-                    [&](const ir::Node& d) -> std::optional<double> {
-                        const auto* s = std::get_if<ir::Section>(&d);
-                        return s != nullptr && s->stable_name == section->stable_name ? std::optional<double>{1.0}
-                                                                                      : std::nullopt;
-                    },
-                    0.0);
-            } else if (const auto* synopsis = std::get_if<ir::Synopsis>(&node)) {
-                const std::string name = class_of(*synopsis);
-                claim_best(
-                    p,
-                    [&](const ir::Node& d) -> std::optional<double> {
-                        const auto* s = std::get_if<ir::Synopsis>(&d);
-                        if (s == nullptr || class_of(*s) != name)
-                            return std::nullopt;
-                        return pass == 0 ? pairing::declarations_alike(s->code, synopsis->code) : 0.0;
-                    },
-                    0.0);
-            } else if (std::holds_alternative<ir::SpecItem>(node)) {
-                // The items pair below, all of them together.
-            } else if (pass == 0) {
-                claim_best(
-                    p,
-                    [](const ir::Node& d) -> std::optional<double> {
-                        return std::holds_alternative<ir::FreeParagraph>(d) ? std::optional<double>{1.0}
-                                                                            : std::nullopt;
-                    },
-                    0.0);
-            }
-        }
-    }
-    // The items, as the differ pairs them (pairing.hpp, issue #452): every
-    // pair by name before any by reading, and best first. A description with
-    // no declaration pairs with one, in order.
-    pairing::Claims claims(paper.size(), draft.size());
-    const auto      items = [&](std::size_t p, std::size_t d) {
-        const auto* item  = std::get_if<ir::SpecItem>(&paper[p]);
-        const auto* other = std::get_if<ir::SpecItem>(&draft[d]);
-        return item != nullptr && other != nullptr && item->decl.signatures.empty() == other->decl.signatures.empty();
-    };
-    const auto score = [&](std::size_t p, std::size_t d) {
-        const auto& item = std::get<ir::SpecItem>(paper[p]);
-        return item.decl.signatures.empty() ? 1.0 : pairing::signatures_alike(item, std::get<ir::SpecItem>(draft[d]));
-    };
-    claims.best_first(
-        [&](std::size_t p, std::size_t d) {
-            if (!items(p, d))
-                return false;
-            const auto&                    item  = std::get<ir::SpecItem>(paper[p]);
-            const std::vector<std::string> names = pairing::entity_names(item);
-            return item.decl.signatures.empty() ||
-                   (!names.empty() && pairing::entity_names(std::get<ir::SpecItem>(draft[d])) == names);
-        },
-        score,
-        0.0);
-    claims.best_first(
-        [&](std::size_t p, std::size_t d) {
-            return items(p, d) && (std::get<ir::SpecItem>(paper[p]).decl.entities.empty() ||
-                                   std::get<ir::SpecItem>(draft[d]).decl.entities.empty());
-        },
-        score,
-        pairing::kReadingThreshold);
-    // substrate generic algorithm: scatter: a pairing by reading takes the place of the one by entity.
-    std::ranges::for_each(std::views::iota(std::size_t{0}, paper.size()), [&](std::size_t p) {
-        if (claims.of_a()[p])
-            out[p] = claims.of_a()[p];
-    });
-    return out;
 }
 
 // Whether two nodes say different things, by the differ's measure, with what
@@ -948,7 +836,7 @@ void place_nodes(const std::vector<ir::Node>& draft,
                  const std::string&           where,
                  const ir::NodeOrigin&        parent,
                  Collector&                   out) {
-    const std::vector<std::optional<std::size_t>> pairs = pair_nodes(draft, paper);
+    const std::vector<std::optional<std::size_t>> pairs = diff::pair_nodes(draft, paper);
     std::vector<bool>                             used(draft.size(), false);
     // The level a subclause the paper adds here takes: a subclause beside it's,
     // or one below the subclause these nodes are in.
@@ -960,15 +848,13 @@ void place_nodes(const std::vector<ir::Node>& draft,
     // Where a node the paper adds goes: after the draft's node the paper's
     // node before it pairs with, or, for one ahead of every pair, before the
     // first paired node.
+    const auto paired     = [](const std::optional<std::size_t>& pair) { return pair.has_value(); };
     const auto anchor_for = [&](std::size_t p) -> std::pair<ir::NodeOrigin, bool> {
-        // substrate generic algorithm: awaiting rewrite: a search back for the nearest pair.
-        for (std::size_t q = p; q-- > 0;)
-            if (pairs[q])
-                return {origin_of(draft[*pairs[q]]), false};
-        // substrate generic algorithm: awaiting rewrite: a search forward for the nearest pair.
-        for (std::size_t q = p + 1; q < paper.size(); ++q)
-            if (pairs[q])
-                return {origin_of(draft[*pairs[q]]), true};
+        if (const auto before = std::ranges::find_last_if(pairs | std::views::take(p), paired); !before.empty())
+            return {origin_of(draft[*before.front()]), false};
+        const auto later = pairs | std::views::drop(p + 1);
+        if (const auto after = std::ranges::find_if(later, paired); after != later.end())
+            return {origin_of(draft[**after]), true};
         return {};
     };
     // substrate generic algorithm: effect walk: each paper node, placed against its pair.

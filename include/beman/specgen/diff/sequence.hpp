@@ -184,45 +184,35 @@ std::vector<Edit> edit_script(const A& a, const B& b, Eq eq = {}) {
 // islands it absorbed.
 inline std::vector<Edit> join_islands(std::vector<Edit> script, std::size_t island) {
     // Runs of kept and of changed edits, alternating.
-    const auto runs =
-        script |
-        std::views::chunk_by([](const Edit& x, const Edit& y) { return (x.op == Op::Keep) == (y.op == Op::Keep); }) |
-        std::ranges::to<std::vector<std::vector<Edit>>>();
+    const auto same_kind = [](const Edit& x, const Edit& y) { return (x.op == Op::Keep) == (y.op == Op::Keep); };
+    auto       runs = script | std::views::chunk_by(same_kind) | std::ranges::to<std::vector<std::vector<Edit>>>();
 
-    // An island is a kept run short enough, with a change on both sides.
-    const auto is_island = [&](std::size_t i) {
-        return runs[i].front().op == Op::Keep && runs[i].size() <= island && i > 0 && i + 1 < runs.size();
+    // An island is a kept run short enough with a change on both sides, so
+    // neither the first run nor the last. It becomes its own deletion and
+    // insertion, so the change runs around it and it are one change run.
+    const auto absorb = [&](std::vector<Edit>& run) {
+        if (run.front().op != Op::Keep || run.size() > island)
+            return;
+        std::vector<Edit> change = run |
+                                   std::views::transform([](const Edit& e) { return Edit{Op::Delete, e.a, e.b}; }) |
+                                   std::ranges::to<std::vector>();
+        change.append_range(run | std::views::transform([](const Edit& e) { return Edit{Op::Insert, e.a, e.b}; }));
+        run = std::move(change);
     };
+    if (runs.size() > 2)
+        // substrate generic algorithm: effect walk: rewrites each island among the inner runs in place.
+        std::ranges::for_each(std::span(runs).subspan(1, runs.size() - 2), absorb);
 
-    // Absorbed islands become their own deletion and insertion, so a change
-    // run spanning an island is one run; then each change run is sorted
-    // deletions first. The sort is stable, so the elements of each sequence
-    // keep their order.
-    std::vector<Edit> out;
-    out.reserve(script.size());
-    std::vector<Edit> change;
-    const auto        flush = [&] {
-        std::ranges::stable_sort(change, {}, [](const Edit& e) { return e.op == Op::Insert; });
-        out.append_range(change);
-        change.clear();
+    // Each change run, deletions first. The sort is stable, so the elements
+    // of each sequence keep their order.
+    const auto ordered = [](auto run) {
+        std::vector<Edit> edits = run | std::ranges::to<std::vector>();
+        if (edits.front().op != Op::Keep)
+            std::ranges::stable_sort(edits, {}, [](const Edit& e) { return e.op == Op::Insert; });
+        return edits;
     };
-    // substrate generic algorithm: awaiting rewrite: each run either joins the open
-    // change run or closes it, which is a fold whose accumulator is two
-    // containers.
-    for (std::size_t i = 0; i < runs.size(); ++i) {
-        const std::vector<Edit>& run = runs[i];
-        if (run.front().op != Op::Keep) {
-            change.append_range(run);
-        } else if (is_island(i)) {
-            change.append_range(run | std::views::transform([](const Edit& e) { return Edit{Op::Delete, e.a, e.b}; }));
-            change.append_range(run | std::views::transform([](const Edit& e) { return Edit{Op::Insert, e.a, e.b}; }));
-        } else {
-            flush();
-            out.append_range(run);
-        }
-    }
-    flush();
-    return out;
+    return runs | std::views::join | std::views::chunk_by(same_kind) | std::views::transform(ordered) |
+           std::views::join | std::ranges::to<std::vector>();
 }
 
 // What was kept, then what was removed after it, then what was added in its

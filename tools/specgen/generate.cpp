@@ -644,10 +644,12 @@ int generate_command(const std::vector<std::string>& args) {
                             emit_ir && inherit_documents.empty()
                                 ? std::expected<void, std::string>{}
                                 : resolve_inherited(parsed, inherit_documents, headers, wording.warnings_as_errors);
-                        // substrate generic algorithm: awaiting rewrite: puts the documents back, a move
-                        // in step with `built` rather than a fold.
-                        for (auto&& [one, document] : std::views::zip(built, parsed))
-                            one.result.document = std::move(document);
+                        // The documents go back where they came from.
+                        auto documents =
+                            built | std::views::transform([](frontend::DocumentBuild& one) -> ir::Document& {
+                                return one.result.document;
+                            });
+                        std::ranges::move(parsed, documents.begin());
                         if (!resolved)
                             return std::unexpected(resolved.error());
                     }

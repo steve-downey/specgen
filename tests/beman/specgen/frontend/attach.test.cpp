@@ -20,6 +20,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <variant>
 
@@ -275,4 +277,31 @@ TEST_CASE("build_document - spec_attach.hpp attaches itemdecl/itemdescr to each 
     REQUIRE(body_test::paragraph_count(push->descr.elements[0]) == 1);
     CHECK(contains(paragraph_text(body_test::paragraph(push->descr.elements[0], 0)), "Adds"));
     CHECK(contains(paragraph_text(body_test::paragraph(push->descr.elements[0], 0)), "to the stack."));
+}
+
+// A parameter the declaration leaves unnamed has no spelling to rename to, so
+// code from the definition keeps the definition's name for it (issue #160).
+TEST_CASE("build_document - a parameter the declaration leaves unnamed keeps the definition's name") {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "specgen-unnamed-parameter";
+    std::filesystem::create_directories(dir);
+    {
+        std::ofstream header(dir / "keep.hpp");
+        header << "namespace demo {\n"
+                  "constexpr int keep(int);\n"
+                  "// \\rSec2[keep]{Keep}\n"
+                  "//! \\returns-expr\n"
+                  "constexpr int keep(int named) { return named; }\n"
+                  "}\n";
+    }
+    const auto built = frontend::build_document((dir / "keep.hpp").string());
+    std::filesystem::remove_all(dir);
+    REQUIRE(built.has_value());
+    REQUIRE(built->document.nodes.size() == 1);
+    const auto& section = std::get<ir::Section>(built->document.nodes.front());
+    REQUIRE(section.children.size() == 1);
+    const auto& keep = std::get<ir::SpecItem>(section.children.front());
+    REQUIRE(keep.descr.elements.size() == 1);
+    const auto* returned = std::get_if<ir::CodeInline>(&body_test::paragraph(keep.descr.elements.front()).at(0));
+    REQUIRE(returned != nullptr);
+    CHECK(returned->code.text == "named");
 }
