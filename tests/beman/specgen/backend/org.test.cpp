@@ -1149,3 +1149,12 @@ TEST_CASE("org - an element with no paragraph number of its own takes none") {
     const auto out      = org::render_to_string(item);
     CHECK(out.contains("\n\n/Returns/: Two."));
 }
+
+TEST_CASE("org - an element's name is its macro's words") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{
+        {beman::specgen::ir::TextInline{"The "},
+         beman::specgen::ir::ElementNameInline{beman::specgen::ir::ElementKind::Returns},
+         beman::specgen::ir::TextInline{" element."}}}};
+    CHECK(org::render_to_string(item).contains("The /Returns/: element."));
+}

@@ -58,6 +58,7 @@ using beman::specgen::ir::disposition_name;
 using beman::specgen::ir::Document;
 using beman::specgen::ir::element_from_name;
 using beman::specgen::ir::element_name;
+using beman::specgen::ir::ElementNameInline;
 using beman::specgen::ir::EquivalentTo;
 using beman::specgen::ir::FootnoteInline;
 using beman::specgen::ir::FootnotePiece;
@@ -551,6 +552,13 @@ struct json_descriptor<TermInline> {
 };
 
 template <>
+struct json_descriptor<ElementNameInline> {
+    static constexpr auto members = std::tuple{
+        enum_field("element", &ElementNameInline::element, ir::element_name, ir::element_from_name, "element"),
+    };
+};
+
+template <>
 struct json_descriptor<PhraseInline> {
     static constexpr auto members = std::tuple{
         enum_field("phrase", &PhraseInline::phrase, ir::phrase_name, ir::phrase_from_name, "phrase"),
@@ -601,7 +609,8 @@ struct json_descriptor<FootnotePiece> {
                                               alt<PhraseInline>("phrase"),
                                               alt<RangeInline>("range"),
                                               alt<MathInline>("math"),
-                                              alt<HeaderInline>("header"));
+                                              alt<HeaderInline>("header"),
+                                              alt<ElementNameInline>("element-name"));
 };
 
 template <>
@@ -628,7 +637,8 @@ struct json_descriptor<PlainInline> {
                                               alt<RangeInline>("range"),
                                               alt<MathInline>("math"),
                                               alt<HeaderInline>("header"),
-                                              alt<FootnoteInline>("footnote"));
+                                              alt<FootnoteInline>("footnote"),
+                                              alt<ElementNameInline>("element-name"));
 };
 
 template <>
@@ -657,7 +667,8 @@ struct json_descriptor<Inline> {
                                               alt<MathInline>("math"),
                                               alt<HeaderInline>("header"),
                                               alt<FootnoteInline>("footnote"),
-                                              alt<ChangedInline>("changed"));
+                                              alt<ChangedInline>("changed"),
+                                              alt<ElementNameInline>("element-name"));
 };
 
 template <>

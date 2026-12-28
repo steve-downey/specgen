@@ -1462,6 +1462,15 @@ one in a code span, in `$...$` or written `\{` does not count. The mark stands
 where the macro does, so write it against the word it annotates:
 `fails.\footnote{Or aborts.}`.
 
+An element's macro is its tag only at the start of a docblock line. Anywhere
+else on a line, after `\item` or `\cell` too, it is the element's name, which
+prints as the element's label and a colon:
+
+```cpp
+//! \remarks The order in the \returns element is reversed.
+//! \item \mandates The expression is well-formed.
+```
+
 These are the macros `specgen import` reads from the draft's own text (see
 [Reading the working draft's LaTeX](#reading-the-working-drafts-latex) for how
 each prints), so a sentence typed here and the same sentence inherited from the
@@ -2456,6 +2465,7 @@ prose:
 | `\tref{t}` | a reference to a table | a link to its caption | a link |
 | `\term{x}`, `\defn{x}` | a term, used or defined | `*x*` | italic |
 | `\Fundescx{X}` | an element named in running text | `*X*` | italic |
+| `\returns` and the other element macros, away from where an element starts | the element's name | `*Returns*:` | italic label and a colon |
 | `\impldef{index}` | "implementation-defined", indexed | the words | the words |
 | `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
 | `\Cpp{}` | "C++" | `C++` | `C++` |

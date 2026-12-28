@@ -317,6 +317,11 @@ struct PieceRenderer {
         return v.phrase == ir::Phrase::State ? '`' + v.index + '`' + subscript(v.name) : ir::phrase_text(v);
     }
 
+    // An element's name is its label, as the draft's macro prints it.
+    std::string operator()(const ir::ElementNameInline& v) const {
+        return std::format("*{}*:", backend::element_label(v.element));
+    }
+
     // A header is its name in the code font, and the reference the draft
     // prints after it for the forms that link to the header's synopsis.
     std::string operator()(const ir::HeaderInline& v) const {

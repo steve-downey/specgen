@@ -1153,3 +1153,12 @@ TEST_CASE("latex - an element with no paragraph number of its own takes none") {
     const auto out      = latex::render_to_string(item);
     CHECK(out.contains("\\pnum\n\\mandates\nOne.\n\n\\returns\nTwo.\n"));
 }
+
+TEST_CASE("latex - an element's name is its macro's words") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{
+        {beman::specgen::ir::TextInline{"The "},
+         beman::specgen::ir::ElementNameInline{beman::specgen::ir::ElementKind::Returns},
+         beman::specgen::ir::TextInline{" element."}}}};
+    CHECK(latex::render_to_string(item).contains("The \\returns element.\n"));
+}

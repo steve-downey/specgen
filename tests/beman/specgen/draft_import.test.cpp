@@ -2454,3 +2454,46 @@ None.
     CHECK(latex.contains("\\indexlibraryglobal{lock}%\n\n\\begin{itemdescr}\n\\pnum\nThe expression"));
     CHECK(import_sections(latex, Options{{"demo.mutex"}}).document == r.document);
 }
+
+TEST_CASE("draft_import - an element's name in a sentence, a list item or a cell is an inline") {
+    constexpr std::string_view tex = R"(\rSec2[demo.name]{Names}
+
+\pnum
+The argument order in the \returns element is reversed.
+\begin{itemize}
+\item
+The expression is well-formed.
+
+\mandates
+It is.
+\end{itemize}
+
+\begin{floattable}{Requirements}{demo.req}{ll}
+\topline
+\lhdr{Expression} & \rhdr{Meaning} \\ \capsep
+\tcode{f()} &
+\expects \tcode{T} is complete.\br
+\ensures Nothing. \\ \rowsep
+\end{floattable}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.name"}});
+    CHECK(r.diagnostics.empty());
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 3);
+    const auto& sentence = std::get<ir::BodyParagraph>(leading[0]).text;
+    REQUIRE(sentence.size() == 3);
+    CHECK(std::get<ir::ElementNameInline>(sentence[1]).element == ir::ElementKind::Returns);
+    const auto& item  = std::get<ir::Itemize>(leading[1]).items.at(0);
+    const auto  named = [](const ir::Paragraph& p, ir::ElementKind kind) {
+        return std::ranges::contains(p, ir::Inline{ir::ElementNameInline{kind}});
+    };
+    CHECK(named(item.text, ir::ElementKind::Mandates));
+    const auto& cell = std::get<ir::Table>(leading[2]).rows.at(0).cells.at(1).text;
+    CHECK(named(cell, ir::ElementKind::Expects));
+    CHECK(named(cell, ir::ElementKind::Ensures));
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("in the \\returns element"));
+    CHECK(latex.contains("\\expects \\tcode{T} is complete."));
+    CHECK(import_sections(latex, Options{{"demo.name"}}).document == r.document);
+}

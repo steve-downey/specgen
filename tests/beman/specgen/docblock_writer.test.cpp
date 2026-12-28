@@ -890,3 +890,33 @@ TEST_CASE("docblock_writer - an element with no paragraph number follows a \\par
     CHECK(trip.same);
     CHECK(ir::is_continuation(trip.read.elements.at(2).body.at(0)));
 }
+
+TEST_CASE("docblock_writer - an element's name is the draft's macro, never at the start of a line") {
+    const auto name = [](ir::ElementKind kind) -> ir::Inline { return ir::ElementNameInline{kind}; };
+    // A paragraph long enough that a line would break before the name.
+    const std::string words(70, 'a');
+    ir::TableCell     cell{name(ir::ElementKind::Expects), text(" it holds.")};
+    ir::Table         table{.environment = "floattable",
+                            .stable_name = "x.t",
+                            .caption     = {text("Types")},
+                            .layout      = "ll",
+                            .top         = ir::TableRule::TopLine,
+                            .rows        = {{{cell, {text("b")}}, ir::TableRule::RowSep}}};
+    const auto        trip = round_trip(described(
+        {element(ir::ElementKind::Remarks,
+                 {ir::BodyParagraph{{text(words + " "), name(ir::ElementKind::Returns), text(" is reversed.")}},
+                  ir::Itemize{{ir::ListItem{{name(ir::ElementKind::Mandates), text(" it is.")}}}},
+                  table})}));
+    CAPTURE(trip.written.text);
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    CHECK(trip.written.text.contains("\\item \\mandates it is."));
+    CHECK(trip.written.text.contains("\\cell \\expects it holds."));
+    CHECK_FALSE(trip.written.text.contains("\n\\returns"));
+
+    // Where a paragraph would begin its line with one, the docblock cannot say it.
+    const auto lost =
+        write_description(described({}, {ir::BodyParagraph{{name(ir::ElementKind::Returns), text(" element.")}}}));
+    CHECK(constructs(lost) == std::vector<std::string>{"element name at the start of a line"});
+}

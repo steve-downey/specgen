@@ -1353,3 +1353,12 @@ TEST_CASE("mpark - an element with no paragraph number of its own takes none") {
     CHECK(out.contains("\n\n*Returns*: Two."));
     CHECK_FALSE(out.contains("[#]{.pnum} *Returns*"));
 }
+
+TEST_CASE("mpark - an element's name is its macro's words") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{
+        {beman::specgen::ir::TextInline{"The "},
+         beman::specgen::ir::ElementNameInline{beman::specgen::ir::ElementKind::Returns},
+         beman::specgen::ir::TextInline{" element."}}}};
+    CHECK(mpark::render_to_string(item).contains("The *Returns*: element."));
+}

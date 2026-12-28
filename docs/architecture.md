@@ -662,7 +662,11 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   read as the importer reads the draft's (`draft_import::parse_code_argument`),
   with `\textit{words}` a span of its own (`Italic`), `\caret` the character
   `^`, `\reflexpr{x}` the characters `^^x` and a `\tcode` inside it its own
-  argument. A dollar sign
+  argument. An element's
+  macro away from the start of a docblock line, `\returns` in a sentence, in a
+  `\item` or in a `\cell`, is that element's name (`ir::ElementNameInline`):
+  LaTeX writes the macro, and the mpark and org backends the element's label
+  and a colon. A dollar sign
   that is text is `\$`. Displayed mathematics is `\[ ... \]`, an
   `ir::MathInline` that is `bare` and holds its brackets (`ir::display_math`).
   Two backticks are the draft's opening quotation mark and text, not an empty

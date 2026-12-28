@@ -144,6 +144,9 @@ struct PieceRenderer {
     // A term and a fixed phrase, as the draft's macros (issue #355).
     std::string operator()(const ir::TermInline& v) const { return backend::draft_term(v); }
     std::string operator()(const ir::PhraseInline& v) const { return backend::draft_phrase(v); }
+    std::string operator()(const ir::ElementNameInline& v) const {
+        return std::format("\\{}", ir::element_name(v.element));
+    }
 
     // A header, as the draft's macro for it, which indexes and links it.
     std::string operator()(const ir::HeaderInline& v) const { return ir::header_macro_text(v); }

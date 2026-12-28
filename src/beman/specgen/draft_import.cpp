@@ -1244,6 +1244,12 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             out.push_back(ir::PhraseInline{
                 .phrase = *ir::phrase_from_macro(name), .index = arg->inner, .bare = false, .name = second->inner});
             i = second->next;
+        } else if (const auto element = ir::element_from_name(name)) {
+            // An element's name where no element starts: the macro that starts
+            // one is read by `scan_events`.
+            flush();
+            out.push_back(ir::ElementNameInline{*element});
+            i = end;
         } else if (name == "ntbs" || name == "ntmbs" || name == "Cpp" || name == "ldots" ||
                    name == "IsoFloatUndated" || name == "textregistered") {
             flush();

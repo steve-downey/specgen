@@ -176,6 +176,11 @@ struct InlineWriter {
         return backend::draft_phrase(braced);
     }
     std::string operator()(const ir::MathInline& v) const { return backend::draft_math(v); }
+    // The draft's macro, which is an element's name anywhere but at the start
+    // of a line (`write_prose`).
+    std::string operator()(const ir::ElementNameInline& v) const {
+        return std::format("\\{}", ir::element_name(v.element));
+    }
     // The draft's macro, which a docblock reads; which index entry it makes
     // is not wording.
     std::string operator()(const ir::HeaderInline& v) const {
@@ -260,6 +265,10 @@ std::vector<std::string> wrap(std::string_view text, std::string first, std::str
 void write_prose(Sink& sink, std::string_view text, std::size_t indent) {
     const std::string pad(indent, ' ');
     std::string       first = pad + std::exchange(sink.head, {});
+    // With no tag before it on the line, the macro would be read as the tag
+    // that starts an element. `wrap` breaks no line before one.
+    if (first.size() == indent && grammar::element_macro_at(text))
+        sink.finding("element name at the start of a line", text);
     if (first.size() > indent && !text.empty())
         first += ' ';
     std::ranges::copy(wrap(text, std::move(first), pad), std::back_inserter(sink.lines));

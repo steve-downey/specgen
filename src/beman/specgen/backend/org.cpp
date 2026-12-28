@@ -424,6 +424,11 @@ struct PieceRenderer {
         return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + html + "@@";
     }
 
+    // An element's name is its label, as the draft's macro prints it.
+    std::string operator()(const ir::ElementNameInline& v) const {
+        return std::format("/{}/:", backend::element_label(v.element));
+    }
+
     // A header is its name in the code font, and the reference the draft
     // prints after it for the forms that link to the header's synopsis.
     std::string operator()(const ir::HeaderInline& v) const {
@@ -483,6 +488,7 @@ struct RunPieceRenderer {
     std::string operator()(const ir::RawInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::TermInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::PhraseInline& v) const { return PieceRenderer{}(v); }
+    std::string operator()(const ir::ElementNameInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::RangeInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::MathInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::HeaderInline& v) const { return PieceRenderer{}(v); }

@@ -130,6 +130,7 @@ struct PlainTokenizer {
     std::vector<ProseToken> operator()(const ir::RawInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::TermInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::PhraseInline& v) const { return {v}; }
+    std::vector<ProseToken> operator()(const ir::ElementNameInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::RangeInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::MathInline& v) const { return {v}; }
     // A header is the code it prints as, and the reference after it.
