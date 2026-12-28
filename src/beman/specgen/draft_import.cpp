@@ -150,6 +150,12 @@ std::optional<Braced> read_braced(std::string_view s, std::size_t pos, char open
     return std::nullopt;
 }
 
+// Where the braced groups that begin at `pos` end; `pos` where there is none.
+std::size_t past_groups(std::string_view s, std::size_t pos) {
+    const auto group = read_braced(s, pos);
+    return group ? past_groups(s, group->next) : pos;
+}
+
 // --- the importer -------------------------------------------------------------
 
 struct RSecHeader {
@@ -983,16 +989,14 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
         // the entry has no place among an item's, which name what its
         // declaration declares.
         if (name.starts_with("index") || name == "vspace") {
-            std::size_t stop = name == "vspace" && text.substr(end).starts_with('*') ? end + 1 : end;
-            // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
-            while (const auto group = read_braced(text, stop))
-                stop = group->next;
+            std::size_t stop =
+                past_groups(text, name == "vspace" && text.substr(end).starts_with('*') ? end + 1 : end);
             const bool spaced = pending.text.ends_with(' ') || (pending.text.empty() && out.empty());
             if (spaced || stop == text.size())
                 stop = std::min(text.find_first_not_of(' ', stop), text.size());
-            // substrate generic algorithm: cursor scan: trims the spaces a dropped entry leaves at the end.
-            while (stop == text.size() && pending.hints.empty() && pending.text.ends_with(' '))
-                pending.text.pop_back();
+            // The spaces a dropped entry leaves at the end go with it.
+            if (stop == text.size() && pending.hints.empty())
+                pending.text.erase(pending.text.find_last_not_of(' ') + 1);
             i = stop;
             continue;
         }
@@ -1427,17 +1431,13 @@ std::optional<ir::IndexEntry> parse_index(std::string_view line) {
 // its kin and the `%` that may follow each: empty for a line that is nothing
 // but them.
 std::string_view past_index_entries(std::string_view line) {
-    std::string_view rest = trim(line);
-    // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
-    while (rest.starts_with("\\index")) {
-        const auto  word_end = std::ranges::find_if_not(rest.substr(1), is_letter);
-        std::size_t end      = static_cast<std::size_t>(word_end - rest.begin());
-        // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
-        while (const auto group = read_braced(rest, end))
-            end = group->next;
-        rest = trim(rest.substr(end));
-    }
-    return rest.starts_with('%') ? std::string_view{} : rest;
+    const std::string_view rest = trim(line);
+    if (rest.starts_with('%'))
+        return {};
+    if (!rest.starts_with("\\index"))
+        return rest;
+    const auto word_end = std::ranges::find_if_not(rest.substr(1), is_letter);
+    return past_index_entries(rest.substr(past_groups(rest, static_cast<std::size_t>(word_end - rest.begin()))));
 }
 
 // Whether `line` holds index entries and nothing else.
