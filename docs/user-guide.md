@@ -1485,7 +1485,8 @@ the current body in the same numbered paragraph. A later `\item` starts a new li
 A further blank within resumed prose starts a new numbered paragraph.
 
 A block whose tag is indented past its `\item` line belongs to that item, and
-the list goes on after it: a `\codeblock`, a `\formula`, a `\note` or an
+the list goes on after it: a `\codeblock`, a `\formula`, a `\bnf`, an
+`\outputblock`, a `\note` or an
 `\example`, a table (`\libtab2`, `\lib2dtab2`, `\table`), or a further paragraph
 after `\par`. A code block, for one, as the draft writes an item that ends "equivalent to:":
 
@@ -1701,6 +1702,33 @@ backend writes the environment and `\eqref`; mpark writes pandoc's display
 mathematics (`$$...$$`) and org MathJax's (`\[...\]`) beside the environment
 for its LaTeX export, with the draft's own macros rewritten as they are in
 `$...$`; both write the reference as a bare one.
+
+`\bnf{ncbnf}` / `\endbnf` is a grammar, the draft's environment of the name in
+braces (`ncbnf`, `ncrebnf`, `ncsimplebnf` or `bnf`), and `\outputblock` /
+`\endoutputblock` is a program's output, the draft's `outputblock`. The lines
+between are kept as written, less the indentation of the opening tag.
+
+```cpp
+//! \remarks The format is
+//! \bnf{ncbnf}
+//! \fmtnontermdef{thread-id-format-spec}\br
+//!     \opt{fill-and-align} \opt{width}
+//! \endbnf
+//! and the program prints
+//! \outputblock
+//! Hello, World!
+//! \endoutputblock
+```
+
+They are placed as a code block is. A block holding a line that reads as its own
+end tag cannot be written in a docblock, and `specgen header expand` leaves it
+out and says so; a formula is the same. The LaTeX backend writes the
+environment. Mpark writes a `text` code fence and org an example block, a
+grammar's macros rewritten to what they print: `\nontermdef{x}` and its siblings
+are `x:` (`\renontermdef{x}` is `x::`), `\opt{x}` is `x_opt`, `\br` ends a
+line, `\terminal{x}`, `\textnormal{x}`, `\tcode{x}` and `\grammarterm{x}` are
+`x`, and a macro with no rewriting stays as written. Output is written as it
+is.
 
 The LaTeX backend writes the draft's note, example, and codeblock environments.
 Mpark uses note/example divs and fenced C++ blocks. Org uses `note`, `wgexample`,
@@ -2544,8 +2572,8 @@ opens the element's paragraph and says nothing, as generated wording has it. A
 docblock writes this with two blank decorated lines before the block (see
 [Notes, examples, and authored code](#notes-examples-and-authored-code)).
 
-A list item can hold a code block, a formula, a nested list, a note, an example,
-a table, and prose after any of them, inside the item; mpark and org indent them under the item.
+A list item can hold a code block, a formula, a grammar, an output block, a
+nested list, a note, an example, a table, and prose after any of them, inside the item; mpark and org indent them under the item.
 A `tailnote` (the draft's note at the end of an item or a table cell) is a
 note, which the LaTeX backend writes back as a `tailnote`. A footnote is part
 of the running text it interrupts, in a paragraph or an item, and each backend

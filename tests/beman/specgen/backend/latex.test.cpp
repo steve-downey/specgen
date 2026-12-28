@@ -1117,3 +1117,12 @@ TEST_CASE("latex - the small inline forms are the draft's macros") {
     CHECK(latex::render_to_string(item).contains(
         "\\unicode{0020}{space} \\logop{or} \\textbf{b}\\mname{LINE}\\verb|{|\\newoldconcept{Formatter}\n"));
 }
+
+TEST_CASE("latex - a grammar and an output block are the draft's environments") {
+    SpecItem item;
+    item.descr.leading = {beman::specgen::ir::EnvironmentBlock{"ncbnf", "\\nontermdef{x}\\br\n    \\opt{y}"},
+                          beman::specgen::ir::EnvironmentBlock{"outputblock", "  a & b"}};
+    const auto out     = latex::render_to_string(item);
+    CHECK(out.contains("\\begin{ncbnf}\n\\nontermdef{x}\\br\n    \\opt{y}\n\\end{ncbnf}\n"));
+    CHECK(out.contains("\\begin{outputblock}\n  a & b\n\\end{outputblock}\n"));
+}

@@ -213,6 +213,18 @@ std::string html_escape(std::string_view text) {
            std::views::join | std::ranges::to<std::string>();
 }
 
+// Text in an example block, where a line opening as a headline or a keyword
+// does is escaped with a comma.
+std::string org_example(std::string_view text) {
+    return text | std::views::split('\n') | std::views::transform([](auto&& part) {
+               const std::string_view line(part.begin(), part.end());
+               const bool marked = line.starts_with('*') || line.starts_with("#+") || line.starts_with(",*") ||
+                                   line.starts_with(",#+");
+               return (marked ? "," : "") + std::string(line);
+           }) |
+           std::views::join_with('\n') | std::ranges::to<std::string>();
+}
+
 std::string html_span(const ir::Span& span, std::string_view spelling) {
     return foundation::match(
         span.kind,
@@ -594,6 +606,13 @@ struct LeafBodyRenderer {
     // Extraction retains its semantic introduction and its own paragraph.
     RenderedBodyBlock operator()(const ir::EquivalentTo& e) const;
     RenderedBodyBlock operator()(const ir::AuthoredCode& code) const;
+    // A grammar or a program's output is an example block, a grammar's macros
+    // rewritten.
+    RenderedBodyBlock operator()(const ir::EnvironmentBlock& block) const {
+        return {std::format("#+begin_example\n{}\n#+end_example\n", org_example(ir::preformatted_text(block))),
+                block.opens_paragraph,
+                false};
+    }
     // A formula: the draft's environment in the LaTeX export, and MathJax's
     // display mathematics, the draft's own macros rewritten, in the HTML one.
     RenderedBodyBlock operator()(const ir::Formula& formula) const {

@@ -173,6 +173,9 @@ struct LeafBodyLowerer {
     Block operator()(const grammar::Formula& formula) const {
         return ir::Formula{formula.label, formula.tex, ir::Change::Same, formula.opens_paragraph};
     }
+    Block operator()(const grammar::EnvironmentBlock& block) const {
+        return ir::EnvironmentBlock{block.environment, block.text, ir::Change::Same, block.opens_paragraph};
+    }
     Block operator()(const grammar::Table&) const;
 };
 

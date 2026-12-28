@@ -1360,7 +1360,13 @@ struct EvFormula {
     std::string label;
     std::string tex;
 };
-using Event = std::variant<EvPnum, EvProse, EvItemize, EvCode, EvNote, EvTable, EvGeneralTable, EvRaw, EvFormula>;
+// A grammar environment or `outputblock`: its name, and the lines to its end.
+struct EvEnvironment {
+    std::string environment;
+    std::string text;
+};
+using Event =
+    std::variant<EvPnum, EvProse, EvItemize, EvCode, EvNote, EvTable, EvGeneralTable, EvRaw, EvFormula, EvEnvironment>;
 
 std::optional<std::string> begin_name(std::string_view line) {
     const std::string_view t = trim(line);
@@ -2037,6 +2043,11 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                 events.push_back(EvFormula{head.substr(1, head.size() - 2),
                                            lines.subspan(i + 1, inner - i - 1) | std::views::join_with('\n') |
                                                std::ranges::to<std::string>()});
+            } else if (ir::is_environment_block(*name) && after_begin(t, *name).empty() && end < lines.size() &&
+                       trim(lines[end]) == "\\end{" + *name + "}") {
+                events.push_back(EvEnvironment{*name,
+                                               lines.subspan(i + 1, inner - i - 1) | std::views::join_with('\n') |
+                                                   std::ranges::to<std::string>()});
             } else if (*name == "note" || *name == "example" || *name == "tailnote" || *name == "tailexample") {
                 events.push_back(EvNote{name->ends_with("example"), std::move(body), name->starts_with("tail")});
             } else if (*name == "itemize") {
@@ -2069,7 +2080,8 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                                                    std::string_view{"lib2dtab2"},
                                                    std::string_view{"libtab2"},
                                                    std::string_view{"floattable"}};
-                        const bool held = std::ranges::contains(kHeld, *env) || ir::table_environment(*env) != nullptr;
+                        const bool held = std::ranges::contains(kHeld, *env) || ir::is_environment_block(*env) ||
+                                          ir::table_environment(*env) != nullptr;
                         if (!nested && (items.empty() || !held))
                             nested = env;
                         if (!items.empty())
@@ -2198,7 +2210,8 @@ Body Importer::parse_body(Lines lines) {
                        },
                        [&](const EvGeneralTable& e) { body.push_back(make_table(e)); },
                        [&](const EvRaw& e) { body.push_back(ir::BodyParagraph{{ir::RawInline{e.latex}}, false}); },
-                       [&](const EvFormula& e) { body.push_back(ir::Formula{e.label, e.tex}); }},
+                       [&](const EvFormula& e) { body.push_back(ir::Formula{e.label, e.tex}); },
+                       [&](const EvEnvironment& e) { body.push_back(ir::EnvironmentBlock{e.environment, e.text}); }},
             event);
     }
     return body;
@@ -2299,6 +2312,10 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
                 [&](const EvFormula& e) {
                     const bool opens = opens_paragraph();
                     target->push_back(ir::Formula{e.label, e.tex, ir::Change::Same, opens});
+                },
+                [&](const EvEnvironment& e) {
+                    const bool opens = opens_paragraph();
+                    target->push_back(ir::EnvironmentBlock{e.environment, e.text, ir::Change::Same, opens});
                 }},
             event);
     }

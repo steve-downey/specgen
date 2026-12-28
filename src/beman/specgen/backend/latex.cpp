@@ -404,6 +404,12 @@ struct LeafBodyRenderer {
     // Extraction retains its semantic introduction and its own paragraph.
     RenderedBodyBlock operator()(const ir::EquivalentTo& e) const;
     RenderedBodyBlock operator()(const ir::AuthoredCode& code) const;
+    // A grammar or a program's output, as the draft's environment wrote it.
+    RenderedBodyBlock operator()(const ir::EnvironmentBlock& block) const {
+        return {std::format("\\begin{{{0}}}\n{1}\n\\end{{{0}}}\n", block.environment, block.text),
+                block.opens_paragraph,
+                false};
+    }
     // A formula, as the draft's environment of that name.
     RenderedBodyBlock operator()(const ir::Formula& formula) const {
         return {std::format("\\begin{{formula}}{{{}}}\n{}\n\\end{{formula}}\n", formula.label, formula.tex),

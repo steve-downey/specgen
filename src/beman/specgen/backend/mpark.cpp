@@ -460,6 +460,11 @@ struct LeafBodyRenderer {
     // Extraction retains its semantic introduction and its own paragraph.
     RenderedBodyBlock operator()(const ir::EquivalentTo& e) const;
     RenderedBodyBlock operator()(const ir::AuthoredCode& code) const;
+    // A grammar or a program's output is preformatted text, a grammar's macros
+    // rewritten.
+    RenderedBodyBlock operator()(const ir::EnvironmentBlock& block) const {
+        return {std::format("```text\n{}\n```\n", ir::preformatted_text(block)), block.opens_paragraph, false};
+    }
     // A formula is pandoc's display mathematics, the draft's own macros
     // rewritten as they are in a sentence.
     RenderedBodyBlock operator()(const ir::Formula& formula) const {

@@ -755,6 +755,10 @@ struct Pairable {
         const auto& y = std::get<ir::Formula>(other);
         return x.label == y.label && x.tex == y.tex;
     }
+    bool operator()(const ir::EnvironmentBlock& x) const {
+        const auto& y = std::get<ir::EnvironmentBlock>(other);
+        return x.environment == y.environment && x.text == y.text;
+    }
     // Cell by cell, so the two need the same rows and columns; a table that
     // gained or lost any is removed and added.
     bool operator()(const ir::Table& x) const {
@@ -848,13 +852,15 @@ struct BlockDiffer {
         const auto& y = std::get<ir::Example>(other);
         return ir::Example{diff_blocks(x.body, y.body, options), ir::Change::Same, y.opens_paragraph};
     }
-    // Paired though it differs only as a lone block replacing a lone block:
-    // the new formula, marked added, since a formula is not edited in part.
-    Block operator()(const ir::Formula& x) const {
-        const auto& y    = std::get<ir::Formula>(other);
-        const bool  same = x.label == y.label && x.tex == y.tex;
-        ir::Formula out  = y;
-        out.change       = same ? ir::Change::Same : ir::Change::Added;
+    // Paired only with the same one (`Pairable`), whole: the current block.
+    Block operator()(const ir::Formula&) const {
+        ir::Formula out = std::get<ir::Formula>(other);
+        out.change      = ir::Change::Same;
+        return out;
+    }
+    Block operator()(const ir::EnvironmentBlock&) const {
+        ir::EnvironmentBlock out = std::get<ir::EnvironmentBlock>(other);
+        out.change               = ir::Change::Same;
         return out;
     }
     Block operator()(const ir::Table& x) const {
@@ -908,10 +914,15 @@ std::vector<Block> diff_blocks(const std::vector<Block>& a, const std::vector<Bl
     // A lone block replaced by a lone block of its kind is that block edited,
     // however thorough the edit: the alternative strands an element's label
     // on a struck paragraph and leaves the new one unlabelled.
-    // Not so a table whose rows or columns are not the other's, which has no
-    // cells to pair.
+    // Not so a block that is not edited in part: a table whose rows or columns
+    // are not the other's, which has no cells to pair, and a formula, a
+    // grammar or a program's output that differs.
+    const auto whole = [](const Block& block) {
+        return std::holds_alternative<ir::Table>(block) || std::holds_alternative<ir::Formula>(block) ||
+               std::holds_alternative<ir::EnvironmentBlock>(block);
+    };
     const bool lone_pair = a.size() == 1 && b.size() == 1 && a.front().index() == b.front().index() &&
-                           (!std::holds_alternative<ir::Table>(a.front()) || pairable(a.front(), b.front(), options));
+                           (!whole(a.front()) || pairable(a.front(), b.front(), options));
     // In a description, a block that opens a numbered paragraph in one
     // revision and belongs to the paragraph before it in the other is not the
     // same block (issue #365): pairing it would mark nothing while every
@@ -1103,6 +1114,7 @@ struct BlockChanged {
     bool operator()(const ir::Note& b) const { return b.change != ir::Change::Same || blocks_changed(b.body); }
     bool operator()(const ir::Example& b) const { return b.change != ir::Change::Same || blocks_changed(b.body); }
     bool operator()(const ir::Formula& b) const { return b.change != ir::Change::Same; }
+    bool operator()(const ir::EnvironmentBlock& b) const { return b.change != ir::Change::Same; }
     bool operator()(const ir::Table& b) const {
         const auto row_changed = [](const ir::TableRow& row) {
             return std::ranges::any_of(row.cells, paragraph_changed);

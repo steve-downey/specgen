@@ -620,7 +620,8 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   resumes the same numbered paragraph. A later `\item` starts another list.
   An `\item` indented past the one before it opens a list inside that item
   (issue #390). Every other block goes to the deepest item its tag is indented
-  past (issue #367): a `\codeblock`, a `\formula`, a `\note`, an `\example`, a
+  past (issue #367): a `\codeblock`, a `\formula`, a `\bnf`, an
+  `\outputblock`, a `\note`, an `\example`, a
   table, and a `\par` with its paragraph; the grammar's `ListItem::blocks` is a
   body that holds them in order. A note or an example under an item reads its
   lists apart from the ones around it, and is the one place where one may stand
@@ -746,6 +747,15 @@ vocabularies holding the label and the mathematics as written. It is one
 piece to the wording diff, which shows a formula that differs as the old one
 removed and the new one added. `\eqref{label}` is an `ir::RefInline` whose
 `equation` is set.
+
+`\bnf{environment}` / `\endbnf` (the draft's grammar environments) and
+`\outputblock` / `\endoutputblock` are lowered to `ir::EnvironmentBlock`, a
+leaf block of both body vocabularies holding the environment's name and its
+lines as written; the wording diff takes it as one piece, as it does a formula.
+The LaTeX backend writes the environment back, and mpark and org write
+`ir::preformatted_text`, a grammar's macros rewritten, preformatted. The
+writer leaves out a formula or an environment holding a line that reads as its
+end tag, and reports it.
 
 ### 4.2 Extraction elements
 
@@ -1155,7 +1165,7 @@ have no independent item description.
   `Inline`/`Paragraph` for prose; twenty-one `ElementKind`s in canonical
   [structure.specifications] order (the §4.1 tags), with `DescriptionElement` carrying
   one ordered `DescriptionBody`: `BodyParagraph`, `Itemize`, `Table2D`, `Table1D`, `Table`,
-  extracted `EquivalentTo`, authored `AuthoredCode`, `Formula`, `Note`, or `Example` blocks.
+  extracted `EquivalentTo`, authored `AuthoredCode`, `Formula`, `EnvironmentBlock`, `Note`, or `Example` blocks.
   Informative bodies contain a nonrecursive sequence of prose, lists, tables,
   and authored code. A paragraph's continuation flag preserves
   the enclosing numbered paragraph after a list or table. A block that is not prose belongs to

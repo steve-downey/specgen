@@ -308,6 +308,17 @@ struct json_descriptor<ir::Table> {
 };
 
 template <>
+struct json_descriptor<ir::EnvironmentBlock> {
+    static constexpr auto members = std::tuple{
+        field("environment", &ir::EnvironmentBlock::environment),
+        field("text", &ir::EnvironmentBlock::text),
+        defaulted_field("opens_paragraph", &ir::EnvironmentBlock::opens_paragraph),
+        defaulted_enum_field(
+            "change", &ir::EnvironmentBlock::change, Change::Same, change_name, change_from_name, "change"),
+    };
+};
+
+template <>
 struct json_descriptor<ir::InformativeBlock> {
     static constexpr auto alts = alternatives("block",
                                               "informative block",
@@ -317,7 +328,8 @@ struct json_descriptor<ir::InformativeBlock> {
                                               alt<Table1D>("flat-table"),
                                               alt<ir::AuthoredCode>("code"),
                                               alt<ir::Formula>("formula"),
-                                              alt<ir::Table>("general-table"));
+                                              alt<ir::Table>("general-table"),
+                                              alt<ir::EnvironmentBlock>("environment"));
 };
 
 void json_descriptor<ir::ListItem>::emit(const ir::ListItem& item, std::string& out) {
@@ -368,7 +380,8 @@ struct json_descriptor<ir::BodyBlock> {
                                               alt<ir::Note>("note"),
                                               alt<ir::Example>("example"),
                                               alt<ir::Formula>("formula"),
-                                              alt<ir::Table>("general-table"));
+                                              alt<ir::Table>("general-table"),
+                                              alt<ir::EnvironmentBlock>("environment"));
 };
 
 // Temporary migration carrier, never a second representation in semantic IR.

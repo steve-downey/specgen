@@ -2158,3 +2158,53 @@ TEST_CASE("draft_import - inline code reads \\caret, \\reflexpr, \\textit and a 
     CHECK_FALSE(draft_import::parse_code_argument("\\textit{\\impldef{x}}"));
     CHECK_FALSE(draft_import::parse_code_argument("\\reflexpr{\\grammarterm{x}}"));
 }
+
+TEST_CASE("draft_import - a grammar and an output block are kept as written") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+The form is
+\begin{ncbnf}
+\fmtnontermdef{x-spec}\br
+    \opt{fill-and-align} \opt{\terminal{L}}
+\end{ncbnf}
+and the output
+\begin{outputblock}
+/dir1
+  file1
+\end{outputblock}
+
+\pnum
+\begin{ncrebnf}
+\renontermdef{ClassName}\br
+  ClassNameCharacter
+\end{ncrebnf}
+\begin{itemize}
+\item
+An item:
+\begin{ncsimplebnf}
+a
+\end{ncsimplebnf}
+\end{itemize}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 6);
+    const auto& grammar = std::get<ir::EnvironmentBlock>(leading.at(1));
+    CHECK(grammar.environment == "ncbnf");
+    CHECK(grammar.text == "\\fmtnontermdef{x-spec}\\br\n    \\opt{fill-and-align} \\opt{\\terminal{L}}");
+    CHECK_FALSE(grammar.opens_paragraph);
+    const auto& output = std::get<ir::EnvironmentBlock>(leading.at(3));
+    CHECK(output.environment == "outputblock");
+    CHECK(output.text == "/dir1\n  file1");
+    const auto& regular = std::get<ir::EnvironmentBlock>(leading.at(4));
+    CHECK(regular.environment == "ncrebnf");
+    CHECK(regular.opens_paragraph);
+    const auto& in_item = std::get<ir::Itemize>(leading.at(5)).items.at(0).blocks.at(0);
+    CHECK(std::get<ir::EnvironmentBlock>(in_item).environment == "ncsimplebnf");
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("\\begin{ncbnf}\n\\fmtnontermdef{x-spec}\\br\n    \\opt{fill-and-align} "
+                         "\\opt{\\terminal{L}}\n\\end{ncbnf}\n"));
+    CHECK(latex.contains("\\begin{outputblock}\n/dir1\n  file1\n\\end{outputblock}\n"));
+}

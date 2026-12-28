@@ -225,14 +225,26 @@ struct Formula {
     bool opens_paragraph = false;
 };
 
+// `\bnf{ncbnf}` ... `\endbnf`, a grammar, and `\outputblock` ...
+// `\endoutputblock`, a program's output: the lines between, as the draft writes
+// them.
+struct EnvironmentBlock {
+    std::string environment;
+    std::string text;
+    // Set where the block opens a numbered paragraph of its own: two blank
+    // decorated lines before it (ir::opens_paragraph).
+    bool opens_paragraph = false;
+};
+
 struct AuthoredCode {
     ir::CodeText code;
     // Set where the block opens a numbered paragraph of its own: two blank
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
 };
-using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula, Table>;
-using InformativeBody  = std::vector<InformativeBlock>;
+using InformativeBlock =
+    std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula, Table, EnvironmentBlock>;
+using InformativeBody = std::vector<InformativeBlock>;
 struct Note {
     InformativeBody body;
     // Set where the block opens a numbered paragraph of its own: two blank
@@ -245,7 +257,8 @@ struct Example {
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
 };
-using BodyBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Note, Example, Formula, Table>;
+using BodyBlock = std::
+    variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Note, Example, Formula, Table, EnvironmentBlock>;
 using DescriptionBody = std::vector<BodyBlock>;
 
 // One `\item`: its prose, and the blocks written under it, in order. A block
