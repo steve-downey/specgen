@@ -363,9 +363,23 @@ already say it, with a detached `//! \asdraft` in the section. By the
 eleventh round's ruling the two commands write one for each run of running
 prose in a section they write, at its place in the draft's order.
 
-Not ruled on, and left: a description with no declaration in a subclause no
-class's synopsis names (the mutex requirements) is neither written nor
-reported.
+### D9. An `\itemdescr` with nothing after it is an error
+
+Step D1 accepts it and renders an empty description. It says nothing and is
+a mistake; the message is a first cut for the owner.
+
+### D10. A detached `\verbatim-itemdecl` item goes at its place in the draft's order
+
+`conform --insert` and `header new` put it at its section's end; an
+`\itemdescr` item already goes where the draft has it. The same rule for
+both.
+
+### D11. `header new` writes a description with no declaration whatever names its section
+
+Step D1 writes one only in a section a class's synopsis leads to, so the
+mutex requirements' are neither written nor reported. `header new --section
+<s>` writes every such description in the sections asked for, as an
+`\itemdescr` item under its `\rSec`, class or not.
 
 ## Rulings: ninth round, 2026-12-28
 
@@ -399,6 +413,18 @@ First cuts changed: D2 to D7 above.
 
 - Should `header new` and `conform --insert` write a section's running prose
   as a detached `//! \asdraft`: *yes*. Step D8.
+
+## Rulings: twelfth round, 2026-12-28
+
+Signed off as built, of step D1: the three `\itemdescr` messages and the
+report line for a header with no section to write one in; a blank line under
+an `\itemdescr` block detaches it, and one on a declaration is an error;
+`conform --insert` places one in the draft's order and tells one already
+there by counting; the sentence in `conform --help` on `--reorder` and
+access.
+
+Changed: D9 (*an empty one is an error*), D10 (*also place
+`\verbatim-itemdecl` in order*), D11 (*write them*).
 
 ## Not work: awaiting the owner
 
