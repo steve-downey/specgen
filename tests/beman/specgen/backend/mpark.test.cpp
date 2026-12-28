@@ -1286,7 +1286,7 @@ TEST_CASE("mpark - the small inline forms are what they print") {
                                          TextInline{" "},
                                          OldConceptRef{"Erasable", {}, OldConceptForm::Name}}}};
     CHECK(mpark::render_to_string(item).contains(
-        "`e`~_i_~ U+1F921 CLOWN OR **b** box `__LINE__` *Formatter* Cpp17Erasable"));
+        "`e`~_i_~ U+1F921 [clown]{.smallcaps} [or]{.smallcaps} **b** box `__LINE__` *Formatter* Cpp17Erasable"));
 }
 
 TEST_CASE("mpark - italic words in code are the framework's italic shorthand") {
@@ -1299,24 +1299,31 @@ TEST_CASE("mpark - italic words in code are the framework's italic shorthand") {
     CHECK(out.contains("`f($args$)`"));
 }
 
-TEST_CASE("mpark - a grammar is preformatted with its macros as they print, and output as it is") {
+TEST_CASE("mpark - a grammar is typeset, a line to an alternative") {
     using beman::specgen::ir::EnvironmentBlock;
     SpecItem item;
     item.descr.leading = {
         EnvironmentBlock{"ncbnf",
                          "\\fmtnontermdef{x-spec} \\textnormal{one of}\\br\n"
-                         "    \\opt{fill-and-align} \\opt{\\terminal{\\{}} \\grammarterm{digit}{s} \\br more\\br\n"
-                         "    \\textnormal{any but \\tcode{\\}} or \\terminal{\\%}} \\terminal{\\caret}"},
-        EnvironmentBlock{"ncrebnf", "\\renontermdef{ClassName}\\br\n  \\textbf{but not} \\unicode{4a}{a b}"},
-        EnvironmentBlock{"ncbnf", "\\nontermdef{r}\\br\n    \\impldefrootname{} \\unknown{z} \\#"},
-        EnvironmentBlock{"outputblock", "\\opt{kept} {as} is"}};
+                         "    \\opt{fill-and-align} \\opt{\\terminal{\\{}} \\grammarterm{digit}{s} \\br\n"
+                         "    \\bnfindent more_words\\br % a comment\n"
+                         "    \\textnormal{any but \\tcode{\\}} or \\terminal{\\%}} \\terminal{\\caret `}"},
+        EnvironmentBlock{"ncrebnf", "\\renontermdef{ClassName}\\br\n  \\textbf{but not} \\unicode{4a}{a*b}"}};
     const auto out = mpark::render_to_string(item);
-    CHECK(out.contains("```text\n"
-                       "x-spec: one of\n"
-                       "    fill-and-align_opt {_opt digits \n more\n"
-                       "    any but } or % ^\n"
-                       "```\n"));
-    CHECK(out.contains("```text\nClassName::\n  but not U+4A A B\n```\n"));
+    CHECK(out.contains("| *x-spec*: one of\n"
+                       "|     *fill-and-align*~_opt_~ `{`~_opt_~ *digits*\n"
+                       "|         *more\\_words*\n"
+                       "|     any but `}` or `%` `` ^ ` ``\n"));
+    CHECK(out.contains("| *ClassName*::\n"
+                       "|     **but not** *U+4A* [a\\*b]{.smallcaps}\n"));
+}
+
+TEST_CASE("mpark - a grammar with an unknown macro stays preformatted, as output does") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading = {EnvironmentBlock{"ncbnf", "\\nontermdef{r}\\br\n    \\impldefrootname{} \\unknown{z} \\#"},
+                          EnvironmentBlock{"outputblock", "\\opt{kept} {as} is"}};
+    const auto out     = mpark::render_to_string(item);
     CHECK(out.contains("```text\nr:\n    implementation-defined \\unknown{z} #\n```\n"));
     CHECK(out.contains("```text\n\\opt{kept} {as} is\n```\n"));
 }

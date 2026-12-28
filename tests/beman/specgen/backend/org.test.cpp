@@ -1101,6 +1101,20 @@ TEST_CASE("org - the small inline forms are the draft's macros, and what they pr
                      "@@latex:\\mbox{box}@@@@html:box@@ @@latex:\\oldconceptname{Erasable}@@@@html:Cpp17Erasable@@"));
 }
 
+TEST_CASE("org - logical operators and Unicode names are in small capitals in HTML") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{PhraseInline{Phrase::LogicalOperator, "and"},
+                                         TextInline{" "},
+                                         PhraseInline{.phrase = Phrase::Unicode, .index = "1f921", .name = "CLOWN"}}},
+                          EnvironmentBlock{"ncbnf", "\\nontermdef{x}\\br\n    \\unicode{005e}{circumflex accent}"}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("@@latex:\\logop{and}@@@@html:<span style=\"font-variant: small-caps\">and</span>@@ "
+                       "@@latex:\\unicode{1f921}{CLOWN}@@@@html:U+1F921 "
+                       "<span style=\"font-variant: small-caps\">clown</span>@@"));
+    CHECK(out.contains("<i>U+005E</i> <span style=\"font-variant: small-caps\">circumflex accent</span>\n</p>"));
+}
+
 TEST_CASE("org - italic words in code are a variable in HTML") {
     SpecItem item;
     item.descr.leading    = {BodyParagraph{{CodeInline{{"f(args)", {{2, 6, SpanKind::Italic, "args"}}}}}}};
@@ -1108,14 +1122,33 @@ TEST_CASE("org - italic words in code are a variable in HTML") {
     CHECK(out.contains("<code>f(<var>args</var>)</code>"));
 }
 
-TEST_CASE("org - a grammar and an output block are example blocks") {
+TEST_CASE("org - a grammar is the draft's environment in LaTeX and typeset in HTML") {
     using beman::specgen::ir::EnvironmentBlock;
     SpecItem item;
-    item.descr.leading = {EnvironmentBlock{"ncbnf", "\\nontermdef{x}\\br\n    \\opt{y}"},
-                          EnvironmentBlock{"outputblock", "* not a headline\n#+not a keyword\n  as is"}};
+    item.descr.leading = {EnvironmentBlock{
+        "ncbnf", "\\nontermdef{x}\\br\n    \\opt{y} \\terminal{<} \\textnormal{or \\textbf{not} A\\&B}\\br\n    z"}};
     const auto out     = org::render_to_string(item);
-    CHECK(out.contains("#+begin_example\nx:\n    y_opt\n#+end_example\n"));
-    CHECK(out.contains("#+begin_example\n,* not a headline\n,#+not a keyword\n  as is\n#+end_example\n"));
+    CHECK(out.contains("#+begin_export latex\n\\begin{ncbnf}\n\\nontermdef{x}\\br\n"
+                       "    \\opt{y} \\terminal{<} \\textnormal{or \\textbf{not} A\\&B}\\br\n    z\n"
+                       "\\end{ncbnf}\n#+end_export\n"));
+    CHECK(out.contains("#+begin_export html\n<p class=\"grammar\">\n"
+                       "<i>x</i>:<br>\n"
+                       "&nbsp;&nbsp;&nbsp;&nbsp;<i>y</i><sub><i>opt</i></sub> <code>&lt;</code> or <b>not</b> "
+                       "A&amp;B<br>\n"));
+}
+
+TEST_CASE("org - output, and a grammar with an unknown macro, are preformatted in HTML") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading = {EnvironmentBlock{"ncbnf", "\\nontermdef{r}\\br\n* \\unknown{z}"},
+                          EnvironmentBlock{"outputblock", "* not a headline\n#+end_export\n  a<b"}};
+    const auto out     = org::render_to_string(item);
+    CHECK(out.contains("#+begin_export latex\n\\begin{ncbnf}\n\\nontermdef{r}\\br\n{}* \\unknown{z}\n"
+                       "\\end{ncbnf}\n#+end_export\n"
+                       "#+begin_export html\n<pre class=\"example\">\nr:\n&#42; \\unknown{z}\n</pre>\n"
+                       "#+end_export\n"));
+    CHECK(out.contains("\\begin{outputblock}\n@@* not a headline\n"));
+    CHECK(out.contains("<pre class=\"example\">\n&#42; not a headline\n&#35;+end_export\n  a&lt;b\n</pre>\n"));
 }
 
 TEST_CASE("org - a table with a block in a cell is a list, a row to an item") {

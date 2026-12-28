@@ -660,6 +660,11 @@ struct PhraseInline {
     friend bool operator==(const PhraseInline&, const PhraseInline&) = default;
 };
 
+// How a piece of a grammar is set (`grammar_lines`): a nonterminal is italic
+// and a terminal in the code font; the rest is the draft's ordinary and bold
+// text, and a Unicode character's name, in small capitals.
+enum class GrammarKind { Nonterminal, Terminal, Prose, Strong, SmallCaps };
+
 } // namespace beman::specgen::ir
 
 template <>
@@ -690,6 +695,15 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::RangeKind::OpenClosed,
     beman::specgen::ir::RangeKind::Open,
     beman::specgen::ir::RangeKind::Counted,
+};
+
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::GrammarKind> = std::array{
+    beman::specgen::ir::GrammarKind::Nonterminal,
+    beman::specgen::ir::GrammarKind::Terminal,
+    beman::specgen::ir::GrammarKind::Prose,
+    beman::specgen::ir::GrammarKind::Strong,
+    beman::specgen::ir::GrammarKind::SmallCaps,
 };
 
 template <>
@@ -746,6 +760,15 @@ bool phrase_prints_argument(Phrase);
 // A phrase as words, its argument with them where it is printed:
 // "See also: ISO C, 7.24.6", "[blas1]".
 std::string phrase_text(const PhraseInline&);
+// The part of a phrase the draft sets in small capitals, a logical operator's
+// or a Unicode character's name, for a backend whose format has them: the text
+// before it, as `phrase_text` prints it, and the words in lower case, which is
+// what small capitals are made of. None for any other phrase.
+struct SmallCapitals {
+    std::string before;
+    std::string words;
+};
+std::optional<SmallCapitals> small_capitals(const PhraseInline& phrase);
 
 std::string_view         range_kind_name(RangeKind); // "half-open", "closed", "open-closed", "open", "counted"
 std::optional<RangeKind> range_kind_from_name(std::string_view);
@@ -1190,6 +1213,31 @@ bool is_environment_block(std::string_view name);
 // grammar's macros rewritten to what they print, and a program's output as it
 // is.
 std::string preformatted_text(const EnvironmentBlock& block);
+
+// A grammar as the Standard's renderings set it, for a backend that typesets
+// it: its lines, each a run of pieces.
+struct GrammarPiece {
+    GrammarKind kind = GrammarKind::Nonterminal;
+    std::string text;
+    // A space stands before the piece.
+    bool spaced = false;
+    // The piece, or the group it ends, is the draft's \opt: "opt" follows it as
+    // a subscript.
+    bool optional = false;
+
+    friend bool operator==(const GrammarPiece&, const GrammarPiece&) = default;
+};
+struct GrammarLine {
+    // Levels of indentation: none for the line naming what is defined, one for
+    // an alternative under it, and one more for each \bnfindent.
+    std::size_t               indent = 0;
+    std::vector<GrammarPiece> pieces;
+
+    friend bool operator==(const GrammarLine&, const GrammarLine&) = default;
+};
+// The block's lines; none where the block is no grammar or holds something this
+// does not read, so the caller keeps `preformatted_text`.
+std::optional<std::vector<GrammarLine>> grammar_lines(const EnvironmentBlock& block);
 
 // Informative bodies have no recursive informative position: notes and
 // examples contain prose, code, lists, and tables, but cannot nest each other.
