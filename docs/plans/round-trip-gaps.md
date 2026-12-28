@@ -647,6 +647,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | B4 output through pandoc | 6,761 | 6,842 | 98.8% | 78 |
 | D1 a header's `\itemdescr` | 6,761 | 6,842 | 98.8% | 78 |
 | D2, D3 and D5 to D7 | 6,761 | 6,842 | 98.8% | 78 |
+| D8 to D11, D13 and D17 | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.
