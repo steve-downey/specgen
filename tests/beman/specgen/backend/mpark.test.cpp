@@ -1393,7 +1393,9 @@ TEST_CASE("mpark - a caret and a reflection print their characters") {
                             {ir::Span{0, 5, ir::SpanKind::Reflexpr, ""}, ir::Span{6, 7, ir::SpanKind::Caret, ""}}};
     const auto         rendered = [](const ir::CodeText& text) {
         ir::Document document;
-        document.nodes.push_back(ir::Synopsis{.code = text});
+        ir::Synopsis synopsis;
+        synopsis.code = text;
+        document.nodes.push_back(synopsis);
         return beman::specgen::backend::mpark::render_to_string(document);
     };
 
