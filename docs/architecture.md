@@ -748,6 +748,8 @@ as other authored wording.
 
 Notes (`\note` / `\endnote`) and examples (`\example` /
 `\endexample`) contain informative prose, lists, tables, and authored code.
+`\tailnote` / `\endtailnote` and `\tailexample` / `\endtailexample` are the
+draft's forms with no paragraph break after them (`ir::Note::tail`).
 They cannot nest each other. `\codeblock` / `\endcodeblock` preserves its
 decorated payload verbatim; embedded commands and blank lines are not markup.
 Missing, mismatched, and nested delimiters report positioned findings.

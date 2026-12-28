@@ -1740,9 +1740,9 @@ the cell's too. A `\column` takes no blocks.
 //!   \par otherwise.
 ```
 
-The draft's `tailnote` and `tailexample`, which end a cell, are read back from
-`\note` and `\example`, which do not say which form they were; the import keeps
-the form, so LaTeX written from the import has it.
+The draft ends a cell or a list item with `tailnote` or `tailexample`, which a
+docblock writes `\tailnote` / `\endtailnote` and `\tailexample` /
+`\endtailexample`; see below.
 
 The LaTeX backend writes the environment with its arguments, headings and
 rules. Mpark writes a pipe table and org an org table of as many columns, under
@@ -1760,6 +1760,18 @@ paragraphs, backticks, `\iref`, lists, tables, and code blocks. Notes and
 examples cannot nest, except under an item of a list in one. Their paragraphs do not advance the surrounding wording's
 paragraph counter. Prose after a closed block continues the enclosing paragraph;
 a subsequent blank decorated line starts a new paragraph.
+
+`\tailnote` / `\endtailnote` and `\tailexample` / `\endtailexample` are the
+draft's forms with no paragraph break after them, used at the end of a list
+item or a table cell. They are read as a note and an example are; the LaTeX
+backend writes the form that was written, and mpark and org write them as a
+note and an example.
+
+```cpp
+//! \item Otherwise, no effect.
+//!   \tailnote The capacity is kept.
+//!   \endtailnote
+```
 
 A note or an example is part of the paragraph before it, as the draft's
 `\begin{note}` is when no `\pnum` precedes it. Two consecutive blank decorated

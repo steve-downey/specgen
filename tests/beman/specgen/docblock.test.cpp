@@ -1757,3 +1757,9 @@ TEST_CASE("docblock - \\itemdescr is the first line of a docblock with no declar
         CHECK(std::ranges::any_of(bad.diags, [&](const Diagnostic& d) { return d.message == only; }));
     }
 }
+
+TEST_CASE("docblock - a tail note's end tag is its own") {
+    const auto parsed = parse_docblock("//! \\tailnote A note.\n//! \\endnote\n");
+    REQUIRE_FALSE(parsed.diags.empty());
+    CHECK(parsed.diags.front().message == "expected \\endtailnote, found \\endnote");
+}

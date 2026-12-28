@@ -420,6 +420,10 @@ A `\note` under a list item or in a cell does not record that the draft
 wrote `tailnote` (or `tailexample`), so LaTeX from a header says `note`. A
 docblock records it.
 
+Built: `\tailnote` / `\endtailnote` and `\tailexample` / `\endtailexample`,
+read and written wherever a note or an example is, so the tail form survives a
+header. No existing docblock or golden moves.
+
 ### D6. `\ntbs` and `\ntmbs` in small capitals
 
 As step C5 did for `\logop` and `\uname`.

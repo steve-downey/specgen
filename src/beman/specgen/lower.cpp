@@ -267,10 +267,10 @@ struct BodyLowerer : LeafBodyLowerer<ir::BodyBlock> {
 };
 
 ir::BodyBlock BodyLowerer::operator()(const grammar::Note& note) const {
-    return ir::Note{lower_informative_body(note.body), ir::Change::Same, note.opens_paragraph};
+    return ir::Note{lower_informative_body(note.body), ir::Change::Same, note.opens_paragraph, note.tail};
 }
 ir::BodyBlock BodyLowerer::operator()(const grammar::Example& example) const {
-    return ir::Example{lower_informative_body(example.body), ir::Change::Same, example.opens_paragraph};
+    return ir::Example{lower_informative_body(example.body), ir::Change::Same, example.opens_paragraph, example.tail};
 }
 
 ir::DescriptionBody lower_body(const grammar::DescriptionBody& body) {

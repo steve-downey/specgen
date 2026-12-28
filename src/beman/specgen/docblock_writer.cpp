@@ -487,8 +487,8 @@ struct BlockWriter {
         write_prose(sink, "Equivalent to:", indent);
         write_code_block(sink, v.code, indent);
     }
-    void operator()(const ir::Note& v) const { informative("note", v.body); }
-    void operator()(const ir::Example& v) const { informative("example", v.body); }
+    void operator()(const ir::Note& v) const { informative(v.tail ? "tailnote" : "note", v.body); }
+    void operator()(const ir::Example& v) const { informative(v.tail ? "tailexample" : "example", v.body); }
 
     void informative(std::string_view name, const ir::InformativeBody& body) const {
         sink.flush_head(indent);
