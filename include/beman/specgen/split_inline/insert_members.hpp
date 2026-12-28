@@ -102,7 +102,12 @@ std::vector<std::size_t> detached_members(const DraftSynopsis& draft, const Draf
 Rewrite place_detached(std::string_view text, const std::vector<Detached>& items);
 
 // The edits that write each of the drafts' descriptions with no declaration
-// (`DraftSynopsis::bare`) into `source` as a detached docblock,
+// (`DraftSynopsis::bare`) into `source` as a detached docblock, a run of
+// running prose as
+//
+//   //! \asdraft
+//
+// and an `itemdescr` as
 //
 //   //! \itemdescr
 //   //! \asdraft
@@ -110,9 +115,11 @@ Rewrite place_detached(std::string_view text, const std::vector<Detached>& items
 // in the `// \rSecN[stable]` section of its subclause: under the section's
 // header where the draft has no item before it there, and otherwise above the
 // first of the definitions, among those of the section, of the items the
-// draft has after it, or at the section's end. A section that has as many
-// `//! \itemdescr` lines as the draft has such descriptions up to this one
-// has it already. A report for each whose section `source` lacks.
+// draft has after it, or at the section's end; and in the draft's order among
+// those the section has. A section that has as many detached docblocks of a
+// kind as the draft has such descriptions up to this one has it already. A
+// report for each `itemdescr` whose section `source` lacks, and one for the
+// prose of such a section.
 Rewrite place_bare(std::string_view                     source,
                    const std::vector<ClassBody>&        classes,
                    const std::vector<MemberDefinition>& definitions,

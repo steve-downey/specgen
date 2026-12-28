@@ -402,10 +402,15 @@ It goes under the section's `\rSec` header where the draft has no item before
 it there, and otherwise above the first of the definitions of the items the
 draft has after it, or at the end of the section. A section that already has as
 many `\itemdescr` docblocks as the draft has such descriptions up to this one
-has it. One whose section the header lacks is reported and not written. The
-draft's running prose before such a description ("The following element applies
-to all functions in ...") is prose of its own, which the header takes with a
-detached `//! \asdraft` that the command does not write.
+has it. One whose section the header lacks is reported and not written.
+
+The running prose of those sections, and of the subclauses that enclose them
+("The following element applies to all functions in ..."), is written the same
+way, a detached `//! \asdraft` for each run of it, in the draft's order among
+the section's `\itemdescr` items and definitions. A section has a run already
+when it has that many detached prose docblocks, `//! \asdraft` or paragraphs of
+the header's own with no element and no marker. Prose of a section the header
+lacks is reported, once a section, and not written.
 
 `--reorder`, with `-o` or `--in-place`, puts the member functions of each class
 into the order of the draft's synopsis, members within a group included, which
@@ -498,7 +503,9 @@ given, which is required and is never `std`, with what `header conform
 in C++ under the draft's `// \ref` group headings, a definition after the class
 for each one a group's subclause describes, with `//! \asdraft` above it and
 the body `{ std::unreachable(); }`, and the draft's `// \rSecN` section
-headers. The class's alias declarations are written too. `generate
+headers. The running prose of those sections and each description of the
+draft's with no declaration are written there too, as `header conform
+--insert` writes them. The class's alias declarations are written too. `generate
 --inherit-draft` on the result gives the draft's wording for the members it
 describes.
 

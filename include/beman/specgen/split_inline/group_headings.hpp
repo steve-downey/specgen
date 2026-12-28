@@ -56,17 +56,20 @@ struct Unparsed {
     std::string why;
 };
 // A description with no declaration among the items of the draft's that
-// describe a class's members: a header writes it as a detached `\itemdescr`
-// docblock in the section of its subclause.
+// describe a class's members, or in a subclause that encloses theirs: a run
+// of a subclause's running prose, which a header writes as a detached
+// `\asdraft` docblock in the section of the subclause, or an `itemdescr`
+// that no `itemdecl` stands before, written as a detached `\itemdescr` one.
 struct DraftBare {
     std::string stable;      // the subclause it is in
-    std::size_t ordinal = 0; // among those of that subclause
+    std::size_t ordinal = 0; // among those of its kind in that subclause
     // The numbers of the subclause's items (`DraftSynopsis::item_of`): the
     // first of them, the first that stands after this description, and one
     // past the last.
     std::size_t begin = 0;
     std::size_t next  = 0;
     std::size_t end   = 0;
+    bool        prose = false; // running prose, and no `itemdescr`
 };
 
 struct DraftSynopsis {

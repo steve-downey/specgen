@@ -458,6 +458,13 @@ already say it, with a detached `//! \asdraft` in the section. By the
 eleventh round's ruling the two commands write one for each run of running
 prose in a section they write, at its place in the draft's order.
 
+Built: both write them, in the sections of the class's groups and in those that
+enclose them, at their places among the `\itemdescr` items and definitions. A
+section has a run when it has that many detached prose docblocks, `\asdraft`
+or the header's own words. `--insert` reports, once a section, prose whose
+section the header lacks. Left: prose of a subsection of a group's subclause
+that the commands write no section for is not written and not reported.
+
 ### D9. An `\itemdescr` with nothing after it is an error
 
 Step D1 accepts it and renders an empty description. It says nothing and is

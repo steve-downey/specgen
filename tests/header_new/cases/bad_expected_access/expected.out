@@ -33,6 +33,8 @@ class bad_expected_access : public bad_expected_access<void> {
 // \rSec2[expected.bad]{Class template \tcode{bad_expected_access}}
 
 //! \asdraft
+
+//! \asdraft
 template <class E>
 constexpr bad_expected_access<E>::bad_expected_access(E) {
     std::unreachable();

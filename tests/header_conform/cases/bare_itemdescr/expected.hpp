@@ -21,16 +21,22 @@ class gadget {
 
 // \rSec2[gad.ctor]{Constructors}
 
+//! \asdraft
+
 //! \itemdescr
 //! \asdraft
 
 //! \asdraft
 inline gadget::gadget() { std::unreachable(); }
 
+//! \asdraft
+
 //! \itemdescr
 //! \asdraft
 
 //! \asdraft
 inline gadget::gadget(int) {}
+
+//! \asdraft
 
 } // namespace std

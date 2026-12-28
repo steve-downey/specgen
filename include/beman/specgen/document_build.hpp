@@ -328,7 +328,8 @@ struct SectionProse {
     bool as_draft = false;
     // A detached `\itemdescr` docblock: the whole item, a description with no
     // declaration, which stands among the section's items as prose does.
-    // `body` and `as_draft` are unused beside it.
+    // `body` and `as_draft` are unused beside it. A detached `\asdraft`'s
+    // item says only where it stands (`ir::SpecItem::descr_origin`).
     std::optional<beman::specgen::ir::SpecItem> item = std::nullopt;
 };
 

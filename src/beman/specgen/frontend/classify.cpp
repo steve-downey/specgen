@@ -331,7 +331,13 @@ std::optional<db::DocEvent> detached_docblock_event(const RawItem& ev, const Uni
     if (grammar::Markers only_asdraft; parsed.block.markers.asdraft && parsed.block.leading.empty() &&
                                        parsed.block.elements.empty() && parsed.block.kind_covers.empty() &&
                                        ((only_asdraft.asdraft = true), parsed.block.markers == only_asdraft)) {
-        return db::SectionProse{ev.offset, {}, std::move(diagnostics), first_line, diagnostic_file, true};
+        // Where it stands, which is what `header expand` writes over.
+        const auto [file, local] = unit.doc.locate(ev.offset);
+        ir::SpecItem item;
+        item.descr_origin =
+            docblock_origin(unit.code.sm, file, local + *start, local + std::string_view(ev.comment_text).size());
+        return db::SectionProse{
+            ev.offset, {}, std::move(diagnostics), first_line, diagnostic_file, true, std::move(item)};
     }
     if (!parsed.block.kind_covers.empty() && !parsed.block.markers.asdraft)
         diagnostics.push_back({beman::specgen::Severity::Error,

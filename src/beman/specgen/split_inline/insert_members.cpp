@@ -3,9 +3,11 @@
 
 #include <beman/specgen/split_inline/insert_members.hpp>
 
+#include <beman/specgen/docblock.hpp>
 #include <beman/specgen/docblock_writer.hpp>
 
 #include <beman/specgen/ir.hpp>
+#include <beman/specgen/markers.hpp>
 #include <beman/specgen/split_inline/definition_order.hpp>
 #include <beman/specgen/split_inline/draft_marks.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
@@ -24,6 +26,7 @@
 #include <ranges>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -535,13 +538,101 @@ Rewrite place_detached(std::string_view text, const std::vector<Detached>& items
     return plan;
 }
 
+namespace {
+
+// A detached docblock that is a description with no declaration: a section's
+// running prose, or an `\itemdescr` item.
+struct Undeclared {
+    unsigned begin = 0;
+    unsigned end   = 0; // past its last line
+    bool     prose = false;
+};
+
+// Whether the docblock `markup` is a section's running prose, as `generate`
+// reads it: `\asdraft` alone, or paragraphs with no element and no marker.
+bool is_prose(std::string_view markup) {
+    const grammar::ParseResult parsed = grammar::parse_docblock(markup);
+    grammar::Markers           only_asdraft;
+    only_asdraft.asdraft = true;
+    if (!parsed.block.elements.empty() || parsed.block.verbatim_itemdecl)
+        return false;
+    if (parsed.block.markers == only_asdraft)
+        return parsed.block.leading.empty() && parsed.block.kind_covers.empty();
+    return !parsed.block.leading.empty() && parsed.block.markers == grammar::Markers{};
+}
+
+// The descriptions with no declaration among the lines of `text` from `from`
+// to `to`, in order. A run of `//!` lines is one docblock; one that is prose
+// stands alone when no line of code is directly under it.
+std::vector<Undeclared> undeclared_in(std::string_view text, unsigned from, unsigned to) {
+    const auto line = [&](unsigned at) {
+        return at >= text.size() ? std::string_view{} : trimmed(text.substr(at, text.find('\n', at) - at));
+    };
+    const auto doc       = [&](unsigned at) { return line(at).starts_with("//!"); };
+    const auto next_line = [&](unsigned at) {
+        const std::size_t end = text.find('\n', at);
+        return static_cast<unsigned>(end == std::string_view::npos ? text.size() : end + 1);
+    };
+    const std::vector<unsigned> starts = line_starts(text, from, to);
+    std::vector<Undeclared>     out;
+    // substrate generic algorithm: effect walk: notes each run of `//!` lines that is such a description.
+    std::ranges::for_each(starts | std::views::chunk_by([&](unsigned a, unsigned b) { return doc(a) && doc(b); }),
+                          [&](auto&& run) {
+                              const unsigned begin = run.front();
+                              if (!doc(begin))
+                                  return;
+                              const unsigned end = next_line(run.back());
+                              if (line(begin) == "//! \\itemdescr") {
+                                  out.push_back({begin, end, false});
+                                  return;
+                              }
+                              const std::string_view below  = line(end);
+                              const bool             alone  = below.empty() || below.starts_with('}') ||
+                                                              (below.starts_with("//") && !below.starts_with("//!"));
+                              const std::size_t      markup = text.find("//!", begin);
+                              if (alone && is_prose(text.substr(markup, end - markup)))
+                                  out.push_back({begin, end, true});
+                          });
+    return out;
+}
+
+// A block to write at `at`, ended by a newline.
+struct Placement {
+    unsigned    at = 0;
+    std::string block;
+};
+
+// The edits that write `placements` into `text`, those at one place in the
+// order given, with a blank line between two and on each side.
+std::vector<Edit> written_at(std::string_view text, std::vector<Placement> placements) {
+    std::ranges::stable_sort(placements, {}, &Placement::at);
+    return placements | std::views::chunk_by([](const Placement& a, const Placement& b) { return a.at == b.at; }) |
+           std::views::transform([&](auto&& run) {
+               const unsigned    at     = run.front().at;
+               const std::string blocks = run | std::views::transform(&Placement::block) |
+                                          std::views::join_with('\n') | std::ranges::to<std::string>();
+               return Edit{at,
+                           at,
+                           std::format("{}{}{}",
+                                       text.substr(0, at).ends_with("\n\n") ? "" : "\n",
+                                       blocks,
+                                       text.substr(at).starts_with("\n") ? "" : "\n")};
+           }) |
+           std::ranges::to<std::vector>();
+}
+
+} // namespace
+
 Rewrite place_bare(std::string_view                     source,
                    const std::vector<ClassBody>&        classes,
                    const std::vector<MemberDefinition>& definitions,
                    const std::vector<DraftSynopsis>&    drafts) {
-    Rewrite                                          plan;
-    const Sections                                   sections(source);
-    std::vector<std::pair<std::string, std::size_t>> seen;
+    Rewrite                plan;
+    std::vector<Placement> placements;
+    const Sections         sections(source);
+    // The descriptions looked at: a section is described once, however many
+    // classes the draft describes in it.
+    std::vector<std::tuple<std::string, bool, std::size_t>> seen;
     // A definition of a class's member: where its block begins, and the item
     // of the draft's it is of.
     struct Of {
@@ -566,27 +657,41 @@ Rewrite place_bare(std::string_view                     source,
         });
         return items;
     };
-    const auto place = [&](const ClassBody& body, const std::vector<Of>& items, const DraftBare& bare) {
-        const std::pair<std::string, std::size_t> which{bare.stable, bare.ordinal};
+    const auto refuse = [&](const ClassBody& body, const DraftBare& bare) {
+        Refusal refusal{body.line,
+                        std::format("{}: {}, and the header has no section [{}] to write it in, so it is not written",
+                                    body.name,
+                                    bare.prose ? "a section's running prose" : "a description with no declaration",
+                                    bare.stable)};
+        // Once a section, however many runs of prose it has.
+        if (!bare.prose ||
+            std::ranges::none_of(plan.refusals, [&](const Refusal& said) { return said.reason == refusal.reason; }))
+            plan.refusals.push_back(std::move(refusal));
+    };
+    const auto place = [&](const ClassBody&              body,
+                           const std::vector<Of>&        items,
+                           const std::vector<DraftBare>& all,
+                           std::size_t                   index) {
+        const DraftBare&                                 bare = all[index];
+        const std::tuple<std::string, bool, std::size_t> which{bare.stable, bare.prose, bare.ordinal};
         if (std::ranges::contains(seen, which))
             return;
         seen.push_back(which);
         const std::optional<unsigned> header = sections.header(bare.stable);
         const std::optional<unsigned> end    = sections.end(bare.stable);
         if (!header || !end) {
-            plan.refusals.push_back(
-                {body.line,
-                 std::format("{}: a description with no declaration, and the header has no section [{}] to "
-                             "write it in, so it is not written",
-                             body.name,
-                             bare.stable)});
+            refuse(body, bare);
             return;
         }
-        const std::string_view section = source.substr(*header, *end - *header);
-        const auto             has     = std::ranges::count_if(section | std::views::split('\n'), [](auto&& part) {
-            return trimmed(std::string_view(part.begin(), part.end())) == "//! \\itemdescr";
-        });
-        if (static_cast<std::size_t>(has) > bare.ordinal)
+        // What the section has of each kind: the header has the first of the
+        // draft's, as many as there are.
+        const std::vector<Undeclared> written = undeclared_in(source, *header, *end);
+        const auto                    there   = [&](const DraftBare& one) -> std::optional<Undeclared> {
+            auto same = written | std::views::filter([&](const Undeclared& u) { return u.prose == one.prose; }) |
+                        std::views::drop(one.ordinal);
+            return same.begin() == same.end() ? std::nullopt : std::optional<Undeclared>(*same.begin());
+        };
+        if (there(bare))
             return;
         const std::size_t below = source.find('\n', *header);
         unsigned          at    = *end;
@@ -600,19 +705,23 @@ Rewrite place_bare(std::string_view                     source,
                                         *end,
                                         [](unsigned a, unsigned b) { return std::min(a, b); });
         }
-        // A blank line on each side of the block, the one above it shared
-        // with a block written at the same place.
-        const bool        shared = !plan.edits.empty() && plan.edits.back().begin == at;
-        const bool        spaced = shared || source.substr(0, at).ends_with("\n\n");
-        const std::string text   = std::format("{}{}{}",
-                                               spaced ? "" : "\n",
-                                               docblock_writer::decorate("\\itemdescr\n\\asdraft"),
-                                               source.substr(at).starts_with("\n") ? "" : "\n");
+        // Never ahead of one the draft has before this one, nor after one it
+        // has after.
+        const auto same_section = [&](const DraftBare& one) { return one.stable == bare.stable; };
+        // substrate generic algorithm: effect walk: moves past each the section has of those before this one.
+        std::ranges::for_each(all | std::views::take(index) | std::views::filter(same_section),
+                              [&](const DraftBare& one) {
+                                  if (const auto found = there(one))
+                                      at = std::max(at, found->end);
+                              });
+        // substrate generic algorithm: effect walk: stops short of each the section has of those after this one.
+        std::ranges::for_each(all | std::views::drop(index + 1) | std::views::filter(same_section),
+                              [&](const DraftBare& one) {
+                                  if (const auto found = there(one))
+                                      at = std::min(at, found->begin);
+                              });
         ++plan.moved;
-        if (shared)
-            plan.edits.back().text += text;
-        else
-            plan.edits.push_back({at, at, text});
+        placements.push_back({at, docblock_writer::decorate(bare.prose ? "\\asdraft" : "\\itemdescr\n\\asdraft")});
     };
     const auto of_class = [&](this const auto& self, const ClassBody& body) -> void {
         std::ranges::for_each(body.nested, self);
@@ -621,11 +730,12 @@ Rewrite place_bare(std::string_view                     source,
             return;
         const std::vector<Of> items = items_of(body, *draft);
         // substrate generic algorithm: effect walk: places each description the header has not.
-        std::ranges::for_each(draft->bare, [&](const DraftBare& bare) { place(body, items, bare); });
+        std::ranges::for_each(std::views::iota(std::size_t{0}, draft->bare.size()),
+                              [&](std::size_t index) { place(body, items, draft->bare, index); });
     };
     // substrate generic algorithm: effect walk: places the descriptions of each class's draft.
     std::ranges::for_each(classes, of_class);
-    std::ranges::stable_sort(plan.edits, {}, &Edit::begin);
+    plan.edits = written_at(source, std::move(placements));
     return plan;
 }
 

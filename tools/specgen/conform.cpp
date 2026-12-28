@@ -278,13 +278,19 @@ void collect_items(const std::vector<ir::Node>& nodes, const std::string& stable
     const std::size_t begin     = next_item();
     const std::size_t first     = out.bare.size();
     std::size_t       bare      = 0;
+    std::size_t       prose     = 0;
     // substrate generic algorithm: tree walk: collects the items among the nodes, and in the sections among them.
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         std::visit(foundation::overloaded{
                        [&](const ir::Section& section) { collect_items(section.children, section.stable_name, out); },
                        [&](const ir::SpecItem& item) {
-                           if (item.bare_itemdescr && !stable.empty())
-                               out.bare.push_back({stable, bare++, begin, next_item(), 0});
+                           if (item.decl.signatures.empty() && !stable.empty())
+                               out.bare.push_back({stable,
+                                                   item.bare_itemdescr ? bare++ : prose++,
+                                                   begin,
+                                                   next_item(),
+                                                   0,
+                                                   !item.bare_itemdescr});
                            const std::size_t number = next_item();
                            std::ranges::copy(item.decl.signatures, std::back_inserter(out.items));
                            out.item_of.resize(out.items.size(), number);
@@ -376,6 +382,34 @@ void collect_outline(const std::vector<ir::Node>&             nodes,
     });
 }
 
+// The descriptions with no declaration that stand in a subclause of `outline`
+// that no group names, one that encloses the groups': its own, and not those
+// of its subsections. No item of the class's is in it, so each heads its
+// section.
+void collect_enclosing(const std::vector<ir::Node>&                   nodes,
+                       const std::vector<split_inline::DraftSection>& outline,
+                       split_inline::DraftSynopsis&                   out) {
+    // substrate generic algorithm: tree walk: finds each enclosing subclause among the sections.
+    std::ranges::for_each(nodes, [&](const ir::Node& node) {
+        const auto* section = std::get_if<ir::Section>(&node);
+        if (section == nullptr)
+            return;
+        collect_enclosing(section->children, outline, out);
+        const auto found = std::ranges::find(outline, section->stable_name, &split_inline::DraftSection::stable);
+        if (found == outline.end() || found->group)
+            return;
+        std::size_t bare  = 0;
+        std::size_t prose = 0;
+        // substrate generic algorithm: effect walk: notes each description of the subclause's own.
+        std::ranges::for_each(section->children, [&](const ir::Node& child) {
+            const auto* item = std::get_if<ir::SpecItem>(&child);
+            if (item != nullptr && item->decl.signatures.empty())
+                out.bare.push_back(
+                    {section->stable_name, item->bare_itemdescr ? bare++ : prose++, 0, 0, 0, !item->bare_itemdescr});
+        });
+    });
+}
+
 // The draft's class synopses in `nodes`, each with the items that describe
 // its members: those of the subclauses its group headings name, or, for a
 // synopsis with no groups, those of the subclause it is in.
@@ -412,6 +446,7 @@ void collect_drafts(const std::vector<ir::Node>&              nodes,
             if (const auto* section = std::get_if<ir::Section>(&top))
                 collect_outline(std::vector<ir::Node>{top}, depth_of(*section), groups, draft.outline);
         });
+        collect_enclosing(document.nodes, draft.outline, draft);
         out.push_back(std::move(draft));
     });
 }
