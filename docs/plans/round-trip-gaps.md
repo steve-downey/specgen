@@ -339,6 +339,43 @@ First cuts signed off as built:
 First cuts changed: C1 to C5 above. Asked where they go in the order of
 work: *after A8 and A9, before part B*.
 
+## Part D: gaps left by the steps above
+
+### D1. A header cannot say a description with no declaration
+
+Step A8 reads the draft's `itemdescr` with no `itemdecl` as an item with an
+empty declaration, on the import side only. They are requirements on an
+expression (the mutex requirements: "The expression `m.lock()` is well-formed
+and has the following semantics:"), wording for a whole subclause
+([indirect.ctor], [polymorphic.ctor]: "The following element applies to all
+functions in ..."), and a few whose declaration is given by a code block or a
+list: 21 in the 17 clauses. A header has no form for one: a detached docblock
+with elements is an error, a detached `\asdraft` takes only running prose,
+and `\verbatim-itemdecl` needs a declaration's text. So `header new` and
+`conform --insert` leave them out, and `header new` of `indirect` meets one.
+
+By the ninth round's rulings:
+
+- A detached docblock that begins `//! \itemdescr` is an item with an empty
+  declaration. Its prose and elements follow, or `//! \asdraft`.
+- Where a section has several, an `\itemdescr` with `\asdraft` takes the
+  draft's by order within the section, the first the first.
+- `header new` and `conform --insert` write them; `header expand` writes the
+  draft's description over the `\asdraft`; `generate --inherit-draft` pairs
+  them by the same order.
+- Tests pin what each of the three backends writes for such an item, imported
+  and from a header. LaTeX from an import is `\begin{itemdescr}` with no
+  `itemdecl` and is tested; what Markdown and org write has not been looked
+  at.
+
+## Rulings: ninth round, 2026-12-28
+
+- The marker for a detached description with no declaration: `//! \itemdescr`,
+  *fine*.
+- Which of several in a section an `\asdraft` takes: *by order within the
+  section*.
+- The gap from a header is added to the gaps to be closed: D1.
+
 ## Not work: awaiting the owner
 
 The table block's JSON name, `general-table`, which the eighth round did not
