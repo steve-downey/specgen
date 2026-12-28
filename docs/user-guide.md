@@ -1373,6 +1373,16 @@ It is needed only between two paragraphs of prose: prose after a list, a code
 block, a formula, a table, a note or an example continues its paragraph
 already, unless two blank lines say otherwise.
 
+The draft also writes an element's macro with no `\pnum` before it, so the
+element has no paragraph number of its own. A `\par` line before the tag says
+so:
+
+```cpp
+//! Components do not change `errno`.
+//! \par
+//! \recommended Implementations should not either.
+```
+
 Inside backticks, an escape the draft's listings use is the span it stands
 for, as it is in a `\codeblock`: `` `@\exposid{val}@.reset()` `` names an
 exposition-only member the header does not declare, `` `@\placeholder{T}@&` ``
@@ -1451,6 +1461,18 @@ macros above included, less `\tref` and another footnote. Its braces balance;
 one in a code span, in `$...$` or written `\{` does not count. The mark stands
 where the macro does, so write it against the word it annotates:
 `fails.\footnote{Or aborts.}`.
+
+An element's macro is its tag only at the start of a docblock line. Anywhere
+else on a line, after `\item` or `\cell` too, it is the element's name, which
+prints as the element's label and a colon:
+
+```cpp
+//! \remarks The order in the \returns element is reversed.
+//! \item \mandates The expression is well-formed.
+```
+
+A further paragraph that begins with an element's name stands on the line of
+its `\par`, `\par \expects ...`, where the name does not start the line.
 
 These are the macros `specgen import` reads from the draft's own text (see
 [Reading the working draft's LaTeX](#reading-the-working-drafts-latex) for how
@@ -2422,7 +2444,8 @@ file.
 The importer reads what the LaTeX backend writes, so a subclause the backend
 wrote comes back as the same wording: `\rSecN`, `\pnum`, the element tags,
 `itemdecl` and `itemdescr` (with one item per `itemdecl`, its declarations split
-at the `;`), `codeblock`, `itemize`, `note` and `example`, and the inline
+at the `;`; an `itemdescr` with no `itemdecl` before it is an item with no
+declaration, and is written back so), `codeblock`, `itemize`, `note` and `example`, and the inline
 macros the IR has a kind for. The exceptions are layout only: line breaks inside
 a paragraph, `\index...` entries other than the `\indexlibrary...` ones of an
 item, any index entry inside running text, `\vspace` and an empty `\mbox{}`
@@ -2445,6 +2468,7 @@ prose:
 | `\tref{t}` | a reference to a table | a link to its caption | a link |
 | `\term{x}`, `\defn{x}` | a term, used or defined | `*x*` | italic |
 | `\Fundescx{X}` | an element named in running text | `*X*` | italic |
+| `\returns` and the other element macros, away from where an element starts | the element's name | `*Returns*:` | italic label and a colon |
 | `\impldef{index}` | "implementation-defined", indexed | the words | the words |
 | `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
 | `\Cpp{}` | "C++" | `C++` | `C++` |

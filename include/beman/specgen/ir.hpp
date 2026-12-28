@@ -290,6 +290,54 @@ struct CodeText {
     friend bool operator==(const CodeText&, const CodeText&) = default;
 };
 
+// --- description elements --------------------------------------------------
+// Declaration order IS canonical [structure.specifications] order.
+// (Verify against the current working draft when bumping the target.)
+enum class ElementKind {
+    // The six that [structure.specifications] does not list follow the ones
+    // it does, in that order.
+    Constraints,
+    Mandates,
+    ConstantWhen, // Constant When
+    Expects,      // Preconditions
+    HardExpects,  // Hardened preconditions
+    Effects,
+    Sync,    // Synchronization
+    Ensures, // Postconditions
+    Result,
+    Returns,
+    Throws,
+    Complexity,
+    Remarks,
+    Errors,      // Error conditions
+    Recommended, // Recommended practice
+    Type,        // \\ctype: the type a trait or a typedef names
+    TemplAlias,  // Alias template
+    ImplLimits,  // Implementation limits
+    Required,    // Required behavior
+    ReturnType,  // Return type
+    Default,     // Default behavior
+};
+
+} // namespace beman::specgen::ir
+
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::ElementKind> = std::array{
+    beman::specgen::ir::ElementKind::Constraints,  beman::specgen::ir::ElementKind::Mandates,
+    beman::specgen::ir::ElementKind::ConstantWhen, beman::specgen::ir::ElementKind::Expects,
+    beman::specgen::ir::ElementKind::HardExpects,  beman::specgen::ir::ElementKind::Effects,
+    beman::specgen::ir::ElementKind::Sync,         beman::specgen::ir::ElementKind::Ensures,
+    beman::specgen::ir::ElementKind::Result,       beman::specgen::ir::ElementKind::Returns,
+    beman::specgen::ir::ElementKind::Throws,       beman::specgen::ir::ElementKind::Complexity,
+    beman::specgen::ir::ElementKind::Remarks,      beman::specgen::ir::ElementKind::Errors,
+    beman::specgen::ir::ElementKind::Recommended,  beman::specgen::ir::ElementKind::Type,
+    beman::specgen::ir::ElementKind::TemplAlias,   beman::specgen::ir::ElementKind::ImplLimits,
+    beman::specgen::ir::ElementKind::Required,     beman::specgen::ir::ElementKind::ReturnType,
+    beman::specgen::ir::ElementKind::Default,
+};
+
+namespace beman::specgen::ir {
+
 // --- prose -----------------------------------------------------------------
 // Running text. `hints` are the draft's line-break hints in it, as
 // `CodeText::hints` are for code: offsets into `text`, sorted, typesetting and
@@ -711,6 +759,16 @@ RangeFrame range_frame(RangeKind);
 // what a reader of the paragraph's code and words sees.
 CodeText range_code(const RangeInline&);
 
+// The name of a description element where no element starts: in a sentence
+// ("the argument order in the `\returns` element"), at the start of a line of
+// a list item, or as the label that opens a requirement-table cell. It prints
+// as an element's label does, the label and a colon.
+struct ElementNameInline {
+    ElementKind element = ElementKind::Effects;
+
+    friend bool operator==(const ElementNameInline&, const ElementNameInline&) = default;
+};
+
 // A footnote (issue #401): the draft's `\begin{footnote}...\end{footnote}`
 // (or `\footnote{...}`), which it writes inside running text, so its words belong to the paragraph it
 // interrupts. What it says is prose of the kinds that hold no prose of their
@@ -725,7 +783,8 @@ using FootnotePiece = std::variant<TextInline,
                                    PhraseInline,
                                    RangeInline,
                                    MathInline,
-                                   HeaderInline>;
+                                   HeaderInline,
+                                   ElementNameInline>;
 struct FootnoteInline {
     std::vector<FootnotePiece> content;
 
@@ -750,7 +809,8 @@ using PlainInline = std::variant<TextInline,
                                  RangeInline,
                                  MathInline,
                                  HeaderInline,
-                                 FootnoteInline>;
+                                 FootnoteInline,
+                                 ElementNameInline>;
 
 // A marked run of prose: the wording diff's `[...]{.add}` / `\added{...}`.
 // One mark covers the whole run, so a backend writes one span per run rather
@@ -776,6 +836,7 @@ using Inline = std::variant<TextInline,
                             MathInline,
                             HeaderInline,
                             FootnoteInline,
+                            ElementNameInline,
                             ChangedInline>;
 
 // One piece of a footnote as an inline of a run, which every kind of piece is.
@@ -801,7 +862,8 @@ using LeafInline = std::variant<TextInline,
                                 TableRef,
                                 RawInline,
                                 PhraseInline,
-                                MathInline>;
+                                MathInline,
+                                ElementNameInline>;
 
 // The leaves of an inline, or of a paragraph, in reading order: a term's
 // pieces, a footnote's and a changed run's in place of each, all the way
@@ -830,54 +892,6 @@ std::string paragraph_text(const Paragraph&);
 // which form of its macro a span takes, and the index entries (`is_wording`).
 CodeText    without_typesetting(CodeText code);
 PlainInline without_typesetting(PlainInline piece);
-
-// --- description elements --------------------------------------------------
-// Declaration order IS canonical [structure.specifications] order.
-// (Verify against the current working draft when bumping the target.)
-enum class ElementKind {
-    // The six that [structure.specifications] does not list follow the ones
-    // it does, in that order.
-    Constraints,
-    Mandates,
-    ConstantWhen, // Constant When
-    Expects,      // Preconditions
-    HardExpects,  // Hardened preconditions
-    Effects,
-    Sync,    // Synchronization
-    Ensures, // Postconditions
-    Result,
-    Returns,
-    Throws,
-    Complexity,
-    Remarks,
-    Errors,      // Error conditions
-    Recommended, // Recommended practice
-    Type,        // \\ctype: the type a trait or a typedef names
-    TemplAlias,  // Alias template
-    ImplLimits,  // Implementation limits
-    Required,    // Required behavior
-    ReturnType,  // Return type
-    Default,     // Default behavior
-};
-
-} // namespace beman::specgen::ir
-
-template <>
-inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::ElementKind> = std::array{
-    beman::specgen::ir::ElementKind::Constraints,  beman::specgen::ir::ElementKind::Mandates,
-    beman::specgen::ir::ElementKind::ConstantWhen, beman::specgen::ir::ElementKind::Expects,
-    beman::specgen::ir::ElementKind::HardExpects,  beman::specgen::ir::ElementKind::Effects,
-    beman::specgen::ir::ElementKind::Sync,         beman::specgen::ir::ElementKind::Ensures,
-    beman::specgen::ir::ElementKind::Result,       beman::specgen::ir::ElementKind::Returns,
-    beman::specgen::ir::ElementKind::Throws,       beman::specgen::ir::ElementKind::Complexity,
-    beman::specgen::ir::ElementKind::Remarks,      beman::specgen::ir::ElementKind::Errors,
-    beman::specgen::ir::ElementKind::Recommended,  beman::specgen::ir::ElementKind::Type,
-    beman::specgen::ir::ElementKind::TemplAlias,   beman::specgen::ir::ElementKind::ImplLimits,
-    beman::specgen::ir::ElementKind::Required,     beman::specgen::ir::ElementKind::ReturnType,
-    beman::specgen::ir::ElementKind::Default,
-};
-
-namespace beman::specgen::ir {
 
 constexpr int canonical_rank(ElementKind k) { return static_cast<int>(k); }
 
@@ -1225,6 +1239,11 @@ Change block_change(const InformativeBlock&);
 // docblock sets it with two blank lines before the block (issue #340).
 bool opens_paragraph(const BodyBlock&);
 
+// Whether an element whose body begins with `block` has no paragraph number of
+// its own: the block is prose marked a continuation, which the draft writes as
+// an element's macro with no `\pnum` before it.
+bool is_continuation(const BodyBlock& block);
+
 struct DescriptionElement {
     ElementKind     kind = ElementKind::Effects;
     DescriptionBody body;
@@ -1380,6 +1399,11 @@ struct SpecItem {
     // baseline's declaration (inherit.hpp, issue #332). Set only with
     // `as_draft`, and cleared with it when resolved.
     bool describes_synopsis = false;
+    // A description that stands in an `itemdescr` of its own, with no
+    // `itemdecl`: "The expression `m.lock()` ... has the following
+    // semantics:". `decl.signatures` is empty, as it is for running prose,
+    // which stands in no `itemdescr`.
+    bool bare_itemdescr = false;
     // Where the draft importer read the item, its index entries to the end of
     // its description, and where it read the description's paragraphs, inside
     // the `itemdescr` (`NodeOrigin`).

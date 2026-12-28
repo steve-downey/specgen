@@ -130,6 +130,7 @@ struct PlainTokenizer {
     std::vector<ProseToken> operator()(const ir::RawInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::TermInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::PhraseInline& v) const { return {v}; }
+    std::vector<ProseToken> operator()(const ir::ElementNameInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::RangeInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::MathInline& v) const { return {v}; }
     // A header is the code it prints as, and the reference after it.
@@ -1044,7 +1045,9 @@ struct NodeKeyOf {
         const std::string              names = entities | std::views::join_with(',') | std::ranges::to<std::string>();
         const std::string              sigs  = s.decl.signatures | std::views::transform(&ir::CodeText::text) |
                                                std::views::join_with('|') | std::ranges::to<std::string>();
-        return {"I:E:" + names + "|" + sigs, entities.empty() ? std::string{} : "E:" + names, false};
+        // Running prose and a bare `itemdescr` are two kinds of description.
+        const std::string_view kind = s.bare_itemdescr ? "D:" : "I:";
+        return {std::format("{}E:{}|{}", kind, names, sigs), entities.empty() ? std::string{} : "E:" + names, false};
     }
     NodeKey operator()(const ir::FreeParagraph&) const { return {{}, {}, true}; }
 };
@@ -1056,6 +1059,9 @@ struct NodeKeyOf {
 // A description with no declaration -- a class's own wording, or a section's
 // detached prose -- pairs only with another.
 std::optional<double> items_alike(const ir::SpecItem& x, const ir::SpecItem& y) {
+    // A description in an `itemdescr` of its own is not running prose.
+    if (x.bare_itemdescr != y.bare_itemdescr)
+        return std::nullopt;
     if (x.decl.signatures.empty() || y.decl.signatures.empty())
         return x.decl.signatures.empty() && y.decl.signatures.empty() ? std::optional(1.0) : std::nullopt;
     return pairing::signatures_alike(x, y);

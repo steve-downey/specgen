@@ -144,6 +144,9 @@ struct PieceRenderer {
     // A term and a fixed phrase, as the draft's macros (issue #355).
     std::string operator()(const ir::TermInline& v) const { return backend::draft_term(v); }
     std::string operator()(const ir::PhraseInline& v) const { return backend::draft_phrase(v); }
+    std::string operator()(const ir::ElementNameInline& v) const {
+        return std::format("\\{}", ir::element_name(v.element));
+    }
 
     // A header, as the draft's macro for it, which indexes and links it.
     std::string operator()(const ir::HeaderInline& v) const { return ir::header_macro_text(v); }
@@ -531,7 +534,9 @@ std::vector<std::string> body_blocks(const ir::DescriptionBody& body, std::optio
             if (change == ir::Change::Elided) {
                 out.push_back(rendered.text);
             } else if (first || rendered.starts_paragraph) {
-                out.push_back(wrap_block(change, "\\pnum\n" + (first ? label : std::string{}) + rendered.text));
+                const bool numbered = !(first && kind && ir::is_continuation(block));
+                out.push_back(wrap_block(
+                    change, (numbered ? "\\pnum\n" : "") + (first ? label : std::string{}) + rendered.text));
             } else {
                 out.back() += wrap_block(change, rendered.text);
             }
@@ -600,12 +605,13 @@ std::string render_item(const ir::SpecItem& item) {
                         // `\covers` leaves (issue #386), writes nothing, and no separator either.
                         std::views::filter([](const std::string& group) { return !group.empty(); }));
 
+    const bool described = !item.decl.signatures.empty() || item.bare_itemdescr;
     if (!out.empty())
         out += '\n';
-    if (!item.decl.signatures.empty())
+    if (described)
         out += "\\begin{itemdescr}\n";
     out += groups | std::views::join_with('\n') | std::ranges::to<std::string>();
-    if (!item.decl.signatures.empty())
+    if (described)
         out += "\\end{itemdescr}\n";
     return wrap_block(item.change, std::move(out));
 }

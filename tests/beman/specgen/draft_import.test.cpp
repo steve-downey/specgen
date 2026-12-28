@@ -2275,3 +2275,225 @@ int i;
     CHECK(latex.contains("\\begin{tailnote}\nOnce.\n\\end{tailnote}\n"));
     CHECK(import_sections(latex, Options{{"x"}}).document == r.document);
 }
+
+TEST_CASE("draft_import - an index line before a description stays with its own item") {
+    // The draft indexes some entities between an `\end{itemdecl}` and its
+    // `\begin{itemdescr}` ([bit.rotate]).
+    constexpr std::string_view tex = R"(\rSec2[demo.rot]{Rotating}
+
+\indexlibraryglobal{rotl}%
+\begin{itemdecl}
+template<class T> constexpr T rotl(T x, int s) noexcept;
+\end{itemdecl}
+\indextext{rotate!left}%
+% a comment
+\indexlibraryglobal{__rotl}%
+
+\begin{itemdescr}
+\pnum
+\returns
+The left.
+\end{itemdescr}
+
+\indexlibraryglobal{rotr}%
+\begin{itemdecl}
+template<class T> constexpr T rotr(T x, int s) noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+The right.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.rot"}});
+    CHECK(r.diagnostics.empty());
+    const auto& s = only_section(r);
+    REQUIRE(s.children.size() == 2);
+    const auto& left = item_at(s, 0);
+    REQUIRE(left.decl.index.size() == 2);
+    CHECK(left.decl.index[0].name == "rotl");
+    CHECK(left.decl.index[1].name == "__rotl");
+    CHECK(left.decl.entities == std::vector<std::string>{"rotl", "__rotl"});
+    REQUIRE(left.descr.elements.size() == 1);
+    const auto& right = item_at(s, 1);
+    REQUIRE(right.decl.index.size() == 1);
+    CHECK(right.decl.index[0].name == "rotr");
+    REQUIRE(right.descr.elements.size() == 1);
+}
+
+TEST_CASE("draft_import - an element's macro stands below the index lines after its \\pnum") {
+    constexpr std::string_view tex = R"(\rSec2[demo.block]{Blocking}
+
+\begin{itemdecl}
+void sleep();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\indextext{block (execution)}%
+% blocks
+\effects
+Blocks.
+
+\pnum%
+\indexlibraryglobal{sleep}
+\remarks
+Always.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.block"}});
+    CHECK(r.diagnostics.empty());
+    const auto& item = item_at(only_section(r), 0);
+    CHECK(item.descr.leading.empty());
+    REQUIRE(item.descr.elements.size() == 2);
+    CHECK(item.descr.elements[0].kind == ir::ElementKind::Effects);
+    CHECK(prose_of(std::get<ir::BodyParagraph>(item.descr.elements[0].body.at(0)).text) == "Blocks.");
+    CHECK(item.descr.elements[1].kind == ir::ElementKind::Remarks);
+}
+
+TEST_CASE("draft_import - an element's macro that no \\pnum numbers starts an element") {
+    constexpr std::string_view tex = R"(\rSec2[demo.nop]{Unnumbered}
+
+\pnum
+Components do not change \tcode{errno}.
+
+\recommended
+Implementations should not either.
+
+\begin{itemize}
+\item
+The class has a member:
+\begin{itemdecl}
+void f();
+\end{itemdecl}
+
+\begin{itemdescr}
+% about missing pnum
+ \mandates
+It works.
+ \effects
+Works.
+\end{itemdescr}
+\end{itemize}
+
+\pnum
+After.
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.nop"}});
+    CHECK(r.diagnostics.empty());
+    const auto& s = only_section(r);
+    REQUIRE(s.children.size() == 3);
+    const auto& general = item_at(s, 0).descr;
+    REQUIRE(general.elements.size() == 1);
+    CHECK(general.elements[0].kind == ir::ElementKind::Recommended);
+    CHECK(ir::is_continuation(general.elements[0].body.at(0)));
+    const auto& lifted = item_at(s, 1).descr;
+    REQUIRE(lifted.elements.size() == 2);
+    CHECK(lifted.elements[0].kind == ir::ElementKind::Mandates);
+    CHECK(lifted.elements[1].kind == ir::ElementKind::Effects);
+    CHECK(prose_of(std::get<ir::BodyParagraph>(item_at(s, 2).descr.leading.at(0)).text) == "After.");
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("\n\n\\recommended\nImplementations"));
+    CHECK(latex.contains("\\begin{itemdescr}\n\\mandates\nIt works.\n"));
+    CHECK_FALSE(latex.contains("\\pnum\n\\recommended"));
+    CHECK(import_sections(latex, Options{{"demo.nop"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - a description with no declaration is an item with an empty one") {
+    constexpr std::string_view tex = R"(\rSec2[demo.mutex]{Mutexes}
+
+\pnum
+The mutex types follow.
+
+\indextext{lock}%
+\indexlibraryglobal{lock}%
+\begin{itemdescr}
+\pnum
+The expression \tcode{m.lock()} is well-formed and has the following semantics:
+
+\pnum
+\effects
+Blocks.
+\end{itemdescr}
+
+\begin{itemdescr}
+\pnum
+\returns
+Nothing.
+\end{itemdescr}
+
+\begin{codeblock}
+void g();
+\end{codeblock}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.mutex"}});
+    CHECK(r.diagnostics.empty());
+    const auto& s = only_section(r);
+    REQUIRE(s.children.size() == 5);
+    CHECK_FALSE(item_at(s, 0).bare_itemdescr);
+    const auto& lock = item_at(s, 1);
+    CHECK(lock.bare_itemdescr);
+    CHECK(lock.decl.signatures.empty());
+    REQUIRE(lock.decl.index.size() == 1);
+    CHECK(lock.descr.leading.size() == 1);
+    REQUIRE(lock.descr.elements.size() == 1);
+    CHECK(item_at(s, 2).bare_itemdescr);
+    CHECK(std::holds_alternative<ir::Synopsis>(s.children.at(3)));
+    CHECK(item_at(s, 4).bare_itemdescr);
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 2});
+    CHECK_FALSE(latex.contains("itemdecl"));
+    CHECK(latex.contains("\\indexlibraryglobal{lock}%\n\n\\begin{itemdescr}\n\\pnum\nThe expression"));
+    CHECK(import_sections(latex, Options{{"demo.mutex"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - an element's name in a sentence, a list item or a cell is an inline") {
+    constexpr std::string_view tex = R"(\rSec2[demo.name]{Names}
+
+\pnum
+The argument order in the \returns element is reversed.
+\begin{itemize}
+\item
+The expression is well-formed.
+
+\mandates
+It is.
+\end{itemize}
+
+\begin{floattable}{Requirements}{demo.req}{ll}
+\topline
+\lhdr{Expression} & \rhdr{Meaning} \\ \capsep
+\tcode{f()} &
+\expects \tcode{T} is complete.\br
+\ensures Nothing. \\ \rowsep
+\end{floattable}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.name"}});
+    CHECK(r.diagnostics.empty());
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 3);
+    const auto& sentence = std::get<ir::BodyParagraph>(leading[0]).text;
+    REQUIRE(sentence.size() == 3);
+    CHECK(std::get<ir::ElementNameInline>(sentence[1]).element == ir::ElementKind::Returns);
+    const auto& item  = std::get<ir::Itemize>(leading[1]).items.at(0);
+    const auto  named = [](const ir::Paragraph& p, ir::ElementKind kind) {
+        return std::ranges::contains(p, ir::Inline{ir::ElementNameInline{kind}});
+    };
+    CHECK(named(item.text, ir::ElementKind::Mandates));
+    const auto& cell = std::get<ir::Table>(leading[2]).rows.at(0).cells.at(1).text;
+    CHECK(named(cell, ir::ElementKind::Expects));
+    CHECK(named(cell, ir::ElementKind::Ensures));
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("in the \\returns element"));
+    CHECK(latex.contains("\\expects \\tcode{T} is complete."));
+    CHECK(import_sections(latex, Options{{"demo.name"}}).document == r.document);
+}

@@ -1029,3 +1029,35 @@ TEST_CASE("ir_json - a table's cell with blocks is an object, and one without an
     REQUIRE(parsed.has_value());
     CHECK(*parsed == doc);
 }
+
+TEST_CASE("ir_json - a description in an itemdescr of its own says so, and one that is not says nothing") {
+    SpecItem prose;
+    prose.descr.leading = {BodyParagraph{{TextInline{"Running."}}}};
+    SpecItem bare       = prose;
+    bare.bare_itemdescr = true;
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {prose}});
+    CHECK(emit_json(doc).find("bare_itemdescr") == std::string::npos);
+    doc.nodes              = {Section{"x", "X", {bare}}};
+    const std::string json = emit_json(doc);
+    CHECK(json.find("\"bare_itemdescr\":true") != std::string::npos);
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc);
+}
+
+TEST_CASE("ir_json - an element's name round-trips, in a changed run too") {
+    using beman::specgen::ir::ChangedInline;
+    using beman::specgen::ir::ElementNameInline;
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{ElementNameInline{ElementKind::Returns},
+                                         ChangedInline{.change  = beman::specgen::ir::Change::Added,
+                                                       .inlines = {ElementNameInline{ElementKind::Effects}}}}}};
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const std::string json = emit_json(doc);
+    CHECK(json.find(R"({"t":"element-name","element":"returns"})") != std::string::npos);
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc);
+}

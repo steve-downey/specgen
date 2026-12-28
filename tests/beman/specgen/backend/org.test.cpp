@@ -1139,3 +1139,22 @@ TEST_CASE("org - a table with a block in a cell is a list, a row to an item") {
                                                "\n"
                                                "  /Effect(s) if set/:\n"));
 }
+
+TEST_CASE("org - an element with no paragraph number of its own takes none") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.elements = {{beman::specgen::ir::ElementKind::Mandates,
+                            {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"One."}}}}},
+                           {beman::specgen::ir::ElementKind::Returns,
+                            {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Two."}}, true}}}};
+    const auto out      = org::render_to_string(item);
+    CHECK(out.contains("\n\n/Returns/: Two."));
+}
+
+TEST_CASE("org - an element's name is its macro's words") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{
+        {beman::specgen::ir::TextInline{"The "},
+         beman::specgen::ir::ElementNameInline{beman::specgen::ir::ElementKind::Returns},
+         beman::specgen::ir::TextInline{" element."}}}};
+    CHECK(org::render_to_string(item).contains("The /Returns/: element."));
+}

@@ -98,6 +98,9 @@ struct InlineRange {
     ir::CodeText  first;
     ir::CodeText  last;
 }; // \range{a}{b} and its kin: the bounds are read as the draft reads a \tcode's argument
+struct InlineElementName {
+    ir::ElementKind element = ir::ElementKind::Effects;
+}; // \returns and its kin away from the start of a line: an element's name
 // The inlines a `\footnote{...}` holds: those of prose less the two a footnote
 // cannot, a table reference and another footnote (`ir::FootnotePiece`).
 using FootnoteProse = std::variant<InlineText,
@@ -114,7 +117,8 @@ using FootnoteProse = std::variant<InlineText,
                                    InlineRange,
                                    InlineMath,
                                    InlineHeader,
-                                   InlineTcode>;
+                                   InlineTcode,
+                                   InlineElementName>;
 struct InlineFootnote {
     std::vector<FootnoteProse> content;
 }; // \footnote{...}: the draft's footnote, in running text
@@ -134,7 +138,15 @@ using ProseInline = std::variant<InlineText,
                                  InlineMath,
                                  InlineHeader,
                                  InlineFootnote,
-                                 InlineTcode>;
+                                 InlineTcode,
+                                 InlineElementName>;
+// The element's macro `text` begins with, `\returns`, and how long it is: an
+// element's name where it does not start a docblock line.
+struct ElementMacro {
+    ir::ElementKind element;
+    std::size_t     size;
+};
+std::optional<ElementMacro> element_macro_at(std::string_view text);
 // Where the brace that closes a `\footnote{` is, in `words`, the text after
 // that brace: braces balance, and those in a code span, in `$...$` or escaped
 // with a backslash do not count. Nothing where the footnote does not end.

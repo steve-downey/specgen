@@ -309,6 +309,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | A6 inline code | 6,624 | 6,821 | 97.1% | 194 |
 | A7 grammar and output blocks | 6,638 | 6,821 | 97.3% | 180 |
 | A9 blocks in a table cell, the tailnote among them | 6,647 | 6,821 | 97.4% | 171 |
+| A8 unpaired descriptions and element names | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.
@@ -345,3 +346,11 @@ not say the tail form. Left raw: the `multicolfloattable` of the headers table,
 `rand.eng.philox.f` (`\multicolumn` and `\cline`), `filebuf.open.modes`
 (`\multicolumn`), `fs.enum.copy.opts` (several heading groups) and the
 `LibEffTab` of `basic.ios.copyfmt`, whose arguments are of another shape.
+
+A8 imports 21 more descriptions: each `itemdescr` with no `itemdecl` is one. No
+`\begin{itemdescr}` and no element macro is left raw. An element that no
+`\pnum` numbers is one whose first paragraph is a continuation, which a
+docblock says with `\par` before its tag. A header cannot yet carry a
+description with no declaration and labelled elements: a detached docblock
+block with elements is an error, and a detached `\asdraft` takes a section's
+running prose only.

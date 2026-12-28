@@ -868,6 +868,11 @@ struct OpensParagraph {
 
 bool opens_paragraph(const BodyBlock& block) { return std::visit(foundation::overloaded{OpensParagraph{}}, block); }
 
+bool is_continuation(const BodyBlock& block) {
+    const auto* paragraph = std::get_if<BodyParagraph>(&block);
+    return paragraph != nullptr && paragraph->continuation;
+}
+
 Node with_change(Node node, Change change) {
     return std::visit(foundation::overloaded{WithChange{change}}, std::move(node));
 }
@@ -1178,6 +1183,7 @@ struct TypesettingRemover {
         v.bare = false;
         return v;
     }
+    PlainInline operator()(ElementNameInline v) const { return v; }
     PlainInline operator()(MathInline v) const {
         v.bare = false;
         return v;
@@ -1227,6 +1233,7 @@ struct Leaves {
     Result operator()(const RawInline& v) const { return {v}; }
     Result operator()(const PhraseInline& v) const { return {v}; }
     Result operator()(const MathInline& v) const { return {v}; }
+    Result operator()(const ElementNameInline& v) const { return {v}; }
     // A header is the code it prints as, and the reference after it.
     Result operator()(const HeaderInline& v) const {
         Result leaves{CodeInline{header_code(v)}};
@@ -1269,6 +1276,7 @@ struct LeafText {
     std::string operator()(const RawInline& v) const { return v.latex; }
     std::string operator()(const PhraseInline& v) const { return phrase_text(v); }
     std::string operator()(const MathInline& v) const { return v.tex; }
+    std::string operator()(const ElementNameInline& v) const { return std::string(element_name(v.element)); }
 };
 
 std::string leaves_text(const std::vector<LeafInline>& leaves) {

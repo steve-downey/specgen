@@ -1708,3 +1708,15 @@ TEST_CASE("docblock - a block indented past a \\cell is the cell's") {
                                     "//! \\endtable\n");
     CHECK(std::ranges::any_of(bad.diags, [](const Diagnostic& d) { return d.line == 5; }));
 }
+
+TEST_CASE("docblock - an element's macro starts an element only at the start of a line") {
+    const auto r = parse_docblock("//! \\effects As the \\returns element says.\n"
+                                  "//! \\item \\mandates It holds.\n");
+    REQUIRE(r.block.elements.size() == 1);
+    CHECK(r.block.elements.at(0).kind == beman::specgen::ir::ElementKind::Effects);
+    const auto& body = r.block.elements.at(0).body;
+    const auto& para = std::get<BodyParagraph>(body.at(0)).text;
+    CHECK(std::get<InlineElementName>(para.at(1)).element == beman::specgen::ir::ElementKind::Returns);
+    const auto& item = std::get<Itemize>(body.at(1)).items.at(0).text;
+    CHECK(std::get<InlineElementName>(item.at(0)).element == beman::specgen::ir::ElementKind::Mandates);
+}

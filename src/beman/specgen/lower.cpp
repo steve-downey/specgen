@@ -118,6 +118,9 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                            return ir::PhraseInline{
                                .phrase = p.phrase, .index = p.index, .bare = false, .name = p.name};
                        },
+                       [](const grammar::InlineElementName& e) -> ir::Inline {
+                           return ir::ElementNameInline{e.element};
+                       },
                        [](const grammar::InlineMath& m) -> ir::Inline { return m.read; },
                        [](const grammar::InlineTcode& t) -> ir::Inline { return ir::CodeInline{t.code}; },
                        [](const grammar::InlineHeader& h) -> ir::Inline { return h.header; },

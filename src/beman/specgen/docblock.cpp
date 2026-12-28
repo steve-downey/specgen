@@ -202,7 +202,12 @@ struct RawDisplay {
     std::string tex;
 };
 
-using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro, RawMath, RawDisplay, RawVerbatim>;
+// An element's name in a line, `\returns`, which takes no argument.
+struct RawElement {
+    ir::ElementKind element;
+};
+
+using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro, RawMath, RawDisplay, RawVerbatim, RawElement>;
 
 // The draft's prose macros the IR has an inline kind for, less `\iref`, which
 // has a parser of its own. They are the ones the draft importer reads, so a
@@ -322,6 +327,17 @@ auto verbatim_run() {
     }};
 }
 
+auto element_run() {
+    return parse::parser{[](parse::cursor cur) -> parse::parse_result<RawInline> {
+        const auto found = element_macro_at(cur.remaining());
+        if (!found)
+            return std::unexpected(parse::parse_error{cur.position(), "element name"});
+        cur = std::ranges::fold_left(
+            cur.remaining().substr(0, found->size), cur, [](parse::cursor at, char) { return at.bump(); });
+        return parse::parse_state<RawInline>{RawElement{found->element}, cur};
+    }};
+}
+
 auto text_run() {
     return parse::parser{[](parse::cursor cur) -> parse::parse_result<RawInline> {
         const parse::cursor start = cur;
@@ -329,7 +345,8 @@ auto text_run() {
         // variable-length delimiters; the cursor has no bulk-advance operation.
         while (!cur.empty() && (cur.peek() != '`' || cur.remaining().starts_with(kOpeningQuote)) &&
                cur.peek() != '$' && !cur.remaining().starts_with("\\iref{") && !opens_display_math(cur.remaining()) &&
-               !verbatim_at(cur.remaining()) && macro_prefix_at(cur.remaining()).empty()) {
+               !verbatim_at(cur.remaining()) && macro_prefix_at(cur.remaining()).empty() &&
+               !element_macro_at(cur.remaining())) {
             // `\$` is a dollar sign, and opens no mathematics; `\`` is a
             // backtick, and opens no code; a quotation mark is both of its.
             if (cur.remaining().starts_with("\\$") || cur.remaining().starts_with("\\`") ||
@@ -471,10 +488,25 @@ auto math_run() {
 // over shared-prefix spellings (foundation DIVERGENCES
 // OBS-4). Once a branch matches its delimiter it always succeeds.
 auto inline_segment() {
-    return code_run() | math_run() | display_run() | ref_run() | verbatim_run() | macro_run() | text_run();
+    return code_run() | math_run() | display_run() | ref_run() | verbatim_run() | macro_run() | element_run() |
+           text_run();
 }
 
 } // namespace
+
+std::optional<ElementMacro> element_macro_at(std::string_view text) {
+    if (!text.starts_with('\\'))
+        return std::nullopt;
+    const std::string_view after = text.substr(1);
+    const auto             end =
+        std::ranges::find_if_not(after, [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; });
+    const auto size = static_cast<std::size_t>(end - after.begin());
+    const auto kind = ir::element_from_name(after.substr(0, size));
+    // `\returns-expr` is a marker, not the element's name.
+    if (!kind || after.substr(size).starts_with('-'))
+        return std::nullopt;
+    return ElementMacro{*kind, size + 1};
+}
 
 std::optional<std::size_t> footnote_close(std::string_view words) {
     struct Scan {
@@ -557,6 +589,7 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                         para.push_back(InlineMath{ir::MathInline{.tex = std::move(m.tex), .bare = true}});
                 },
                 [&](RawVerbatim& v) { para.push_back(InlineVerbatim{v.delimiter, std::move(v.text)}); },
+                [&](RawElement& e) { para.push_back(InlineElementName{e.element}); },
                 [&](RawRef& ref) {
                     if (!ref.terminated) {
                         diags.push_back({Severity::Error, line, "unterminated \\iref reference"});
@@ -1874,8 +1907,12 @@ ParseResult parse_lines(const std::vector<std::string_view>& lines) {
                     last_kind = *kind;
                 }
                 block.elements.push_back(Element{.kind = *kind, .body = {}, .line = lineno});
-                in_itemize            = false;
-                continuation_next     = false;
+                in_itemize = false;
+                // A `\par` line before the tag says the element has no
+                // paragraph number of its own.
+                const auto before     = lines | std::views::take(i) | std::views::reverse;
+                const auto previous   = std::ranges::find_if_not(before, is_blank);
+                continuation_next     = previous != before.end() && trim(*previous) == "\\par";
                 table_kind            = TableKind::None;
                 std::string_view lead = trim(after);
                 if (!lead.empty()) {

@@ -593,6 +593,9 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
 - Canonical [structure.specifications] order is enforced on output regardless of
   authored order (the ordering lint of §9 notes deviations).
 - `\pnum` and numbering are backend concerns; authors do not write them.
+  An element whose first paragraph is a continuation (`ir::is_continuation`)
+  takes no number, in every backend; a docblock says it with a `\par` line
+  before the tag.
 - Multi-paragraph: blank `//!` line separates paragraphs; next `\tag` ends the
   element. Each is a numbered paragraph of its own. A `\par` line says the
   paragraph after it continues the numbered paragraph before it
@@ -659,7 +662,11 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   read as the importer reads the draft's (`draft_import::parse_code_argument`),
   with `\textit{words}` a span of its own (`Italic`), `\caret` the character
   `^`, `\reflexpr{x}` the characters `^^x` and a `\tcode` inside it its own
-  argument. A dollar sign
+  argument. An element's
+  macro away from the start of a docblock line, `\returns` in a sentence, in a
+  `\item` or in a `\cell`, is that element's name (`ir::ElementNameInline`):
+  LaTeX writes the macro, and the mpark and org backends the element's label
+  and a colon. A dollar sign
   that is text is `\$`. Displayed mathematics is `\[ ... \]`, an
   `ir::MathInline` that is `bare` and holds its brackets (`ir::display_math`).
   Two backticks are the draft's opening quotation mark and text, not an empty
@@ -1928,7 +1935,10 @@ The build assembles the tool from these components, each following the shared CM
   IR has a kind for; anything else is a `RawInline` and a Warning naming the macro and the
   subclause, so no LaTeX reaches the mpark and org backends unreported. Each imported item
   carries `entities` taken from its `\indexlibrary` entries, which is the key the differ pairs
-  items by. `import_from_directory` finds a document's top-level sections by stable name among
+  items by. An `itemdescr` with no `itemdecl` before it ("The expression `m.lock()` ... has
+  the following semantics:") is an item with no declarations and `bare_itemdescr` set, which
+  tells it from running prose: LaTeX writes its `itemdescr` alone, and the differ does not
+  pair it with prose. `import_from_directory` finds a document's top-level sections by stable name among
   a source directory's `*.tex` files, for `generate --baseline-draft`.
 - **Baseline tree** — `include/beman/specgen/baseline_tree.hpp`,
   `src/beman/specgen/baseline_tree.cpp`, Tier A. `--baseline-rev`'s git revision checked out

@@ -176,6 +176,11 @@ struct InlineWriter {
         return backend::draft_phrase(braced);
     }
     std::string operator()(const ir::MathInline& v) const { return backend::draft_math(v); }
+    // The draft's macro, which is an element's name anywhere but at the start
+    // of a line (`write_prose`).
+    std::string operator()(const ir::ElementNameInline& v) const {
+        return std::format("\\{}", ir::element_name(v.element));
+    }
     // The draft's macro, which a docblock reads; which index entry it makes
     // is not wording.
     std::string operator()(const ir::HeaderInline& v) const {
@@ -260,6 +265,10 @@ std::vector<std::string> wrap(std::string_view text, std::string first, std::str
 void write_prose(Sink& sink, std::string_view text, std::size_t indent) {
     const std::string pad(indent, ' ');
     std::string       first = pad + std::exchange(sink.head, {});
+    // With no tag before it on the line, the macro would be read as the tag
+    // that starts an element. `wrap` breaks no line before one.
+    if (first.size() == indent && grammar::element_macro_at(text))
+        sink.finding("element name at the start of a line", text);
     if (first.size() > indent && !text.empty())
         first += ' ';
     std::ranges::copy(wrap(text, std::move(first), pad), std::back_inserter(sink.lines));
@@ -530,6 +539,19 @@ bool continues_a_paragraph(const Block& before, const Block& block) {
 // docblock says whether the second opens a numbered paragraph of its own
 // (design §4.1): two blank lines say it does, and after a list one blank line
 // ends the last item so that prose can go on with the paragraph.
+// The `\par` line before `block`. A paragraph that begins with an element's
+// name takes the tag's line, at the start of a line of its own being where the
+// macro would start an element.
+template <class Block>
+void write_par(Sink& sink, const Block& block, std::size_t indent) {
+    const auto* paragraph = std::get_if<ir::BodyParagraph>(&block);
+    if (paragraph != nullptr && !paragraph->text.empty() &&
+        std::holds_alternative<ir::ElementNameInline>(paragraph->text.front()))
+        sink.head = "\\par";
+    else
+        write_tag(sink, "\\par", indent);
+}
+
 template <class Block>
 std::size_t blanks_between(Sink& sink, const Block& before, const Block& block, bool numbered) {
     const bool prose = is_paragraph(block) || is_equivalent_to(block);
@@ -552,7 +574,7 @@ void write_body(Sink& sink, const std::vector<Block>& body, bool numbered, std::
         if (i > 0) {
             const Block& before = body[static_cast<std::size_t>(i) - 1];
             if (continues_a_paragraph(before, block))
-                write_tag(sink, "\\par", indent);
+                write_par(sink, block, indent);
             else
                 sink.blank(blanks_between(sink, before, block, numbered));
         }
@@ -570,7 +592,7 @@ void write_item_blocks(Sink& sink, const ir::DescriptionBody& blocks, std::size_
         if (paragraph != nullptr && paragraph->continuation)
             sink.finding("paragraph continues a paragraph", "in a list item");
         if (paragraph != nullptr || is_equivalent_to(block))
-            write_tag(sink, "\\par", indent);
+            write_par(sink, block, indent);
         if (i > 0 && is_list(block) && is_list(blocks[static_cast<std::size_t>(i) - 1]))
             sink.finding("list directly after a list");
         std::visit(BlockWriter{sink, indent}, block);
@@ -584,6 +606,9 @@ void write_element(Sink& sink, const ir::DescriptionElement& element) {
         sink.finding("coverage claim", ir::element_name(element.kind));
     if (element.change != ir::Change::Same)
         sink.finding("change mark", ir::element_name(element.kind));
+    // An element with no paragraph number of its own follows a `\par` line.
+    if (!element.body.empty() && ir::is_continuation(element.body.front()))
+        write_tag(sink, "\\par", 0);
     sink.head = std::format("\\{}", ir::element_name(element.kind));
     write_body(sink, element.body, true, 0);
     sink.flush_head(0);
