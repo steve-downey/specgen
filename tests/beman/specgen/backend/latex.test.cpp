@@ -1126,3 +1126,20 @@ TEST_CASE("latex - a grammar and an output block are the draft's environments") 
     CHECK(out.contains("\\begin{ncbnf}\n\\nontermdef{x}\\br\n    \\opt{y}\n\\end{ncbnf}\n"));
     CHECK(out.contains("\\begin{outputblock}\n  a & b\n\\end{outputblock}\n"));
 }
+
+TEST_CASE("latex - a cell's blocks are written in it") {
+    TableCell cell{{TextInline{"Equivalent to"}}};
+    cell.blocks = {AuthoredCode{{"f();", {}}}, Note{.body = {}, .tail = true}};
+    TableCell bare;
+    bare.blocks = {Itemize{{ListItem{{TextInline{"one"}}}}}};
+    Table    table{.environment = "libefftab",
+                   .stable_name = "x.eff",
+                   .caption     = {TextInline{"Cap"}},
+                   .rows        = {{{cell, bare}, TableRule::RowSep}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(latex::render_to_string(item).contains("Equivalent to\n\\begin{codeblock}\nf();\n\\end{codeblock}\n"
+                                                 "\\begin{tailnote}\n\\end{tailnote}\n&\n"
+                                                 "  \\begin{itemize}\n\\item one\n\\end{itemize}\n"
+                                                 "\\\\ \\rowsep\n\\end{libefftab}\n"));
+}

@@ -1117,3 +1117,25 @@ TEST_CASE("org - a grammar and an output block are example blocks") {
     CHECK(out.contains("#+begin_example\nx:\n    y_opt\n#+end_example\n"));
     CHECK(out.contains("#+begin_example\n,* not a headline\n,#+not a keyword\n  as is\n#+end_example\n"));
 }
+
+TEST_CASE("org - a table with a block in a cell is a list, a row to an item") {
+    TableCell cell{{TextInline{"Equivalent to"}}};
+    cell.blocks = {AuthoredCode{{"f();", {}}}};
+    Table    table{.environment = "libefftab",
+                   .stable_name = "x.eff",
+                   .caption     = {TextInline{"Cap"}},
+                   .rows        = {{{{TextInline{"a"}}, cell}, TableRule::RowSep}, {{{TextInline{"b"}}, {}}}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(org::render_to_string(item).contains("<<x.eff>>Table: Cap\n\n"
+                                               "- /Element/: a\n"
+                                               "\n"
+                                               "  /Effect(s) if set/: Equivalent to\n"
+                                               "\n"
+                                               "  #+begin_codeblock\n"
+                                               "  f();\n"
+                                               "  #+end_codeblock\n"
+                                               "- /Element/: b\n"
+                                               "\n"
+                                               "  /Effect(s) if set/:\n"));
+}

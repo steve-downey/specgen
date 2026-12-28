@@ -814,9 +814,9 @@ std::vector<Paragraph> table_headings(const Table& table) {
             headings.resize(std::max(headings.size(), row.cells.size()));
             // substrate generic algorithm: effect walk: each column's heading takes this row's words.
             for (auto&& [heading, cell] : std::views::zip(headings, row.cells)) {
-                if (!heading.empty() && !cell.empty())
+                if (!heading.empty() && !cell.text.empty())
                     heading.emplace_back(TextInline{" "});
-                heading.append_range(cell);
+                heading.append_range(cell.text);
             }
             return headings;
         });
@@ -879,23 +879,41 @@ std::vector<Node> all_marked(std::vector<Node> nodes, Change change) {
 }
 
 namespace {
-// What `walker` finds in a list: for each item, its own paragraph when
+// What `walker` finds in a list item or a table cell: its own paragraph when
 // `Leaf` is a paragraph, then what the same walker finds in the blocks after
-// it. Each walker passes itself, so a list item keeps the caller's choice
-// about informative blocks, and its code is read as a body's is (issue #469).
+// it. Each walker passes itself, so it keeps the caller's choice about
+// informative blocks, and its code is read as a body's is (issue #469).
+template <class Leaf, class Walker>
+std::vector<const Leaf*> item_leaves(const ListItem& item, const Walker& walker) {
+    std::vector<const Leaf*> leaves;
+    if constexpr (std::same_as<Leaf, Paragraph>)
+        leaves.push_back(&item.text);
+    leaves.append_range(
+        item.blocks | std::views::transform([&walker](const BodyBlock& block) { return std::visit(walker, block); }) |
+        std::views::join);
+    return leaves;
+}
+
+// The same for each item of a list.
 template <class Leaf, class Walker>
 std::vector<const Leaf*> list_leaves(const Itemize& list, const Walker& walker) {
-    return list.items | std::views::transform([&walker](const ListItem& item) {
-               std::vector<const Leaf*> leaves;
-               if constexpr (std::same_as<Leaf, Paragraph>)
-                   leaves.push_back(&item.text);
-               leaves.append_range(item.blocks | std::views::transform([&walker](const BodyBlock& block) {
-                                       return std::visit(walker, block);
-                                   }) |
-                                   std::views::join);
-               return leaves;
-           }) |
+    return list.items |
+           std::views::transform([&walker](const ListItem& item) { return item_leaves<Leaf>(item, walker); }) |
            std::views::join | std::ranges::to<std::vector>();
+}
+
+// And for each cell of a table's heading rows and rows.
+template <class Leaf, class Walker>
+std::vector<const Leaf*> table_leaves(const Table& table, const Walker& walker) {
+    const auto cells = [&walker](const TableRow& row) {
+        return row.cells |
+               std::views::transform([&walker](const TableCell& cell) { return item_leaves<Leaf>(cell, walker); }) |
+               std::views::join | std::ranges::to<std::vector>();
+    };
+    std::vector<const Leaf*> leaves =
+        table.header | std::views::transform(cells) | std::views::join | std::ranges::to<std::vector>();
+    leaves.append_range(table.rows | std::views::transform(cells) | std::views::join);
+    return leaves;
 }
 
 struct LeafParagraphs {
@@ -942,11 +960,7 @@ std::vector<const Paragraph*> LeafParagraphs::operator()(const Table1D& t) const
 
 std::vector<const Paragraph*> LeafParagraphs::operator()(const Table& t) const {
     std::vector<const Paragraph*> result{&t.caption};
-    const auto                    cells = [](const TableRow& row) {
-        return row.cells | std::views::transform([](const Paragraph& cell) { return &cell; });
-    };
-    result.append_range(t.header | std::views::transform(cells) | std::views::join);
-    result.append_range(t.rows | std::views::transform(cells) | std::views::join);
+    result.append_range(table_leaves<Paragraph>(t, *this));
     return result;
 }
 
@@ -959,6 +973,11 @@ struct BlockParagraphs : LeafParagraphs {
     using LeafParagraphs::operator();
     bool                          include_informative;
     std::vector<const Paragraph*> operator()(const Itemize& list) const { return list_leaves<Paragraph>(list, *this); }
+    std::vector<const Paragraph*> operator()(const Table& t) const {
+        std::vector<const Paragraph*> result{&t.caption};
+        result.append_range(table_leaves<Paragraph>(t, *this));
+        return result;
+    }
     std::vector<const Paragraph*> operator()(const EquivalentTo&) const;
     std::vector<const Paragraph*> operator()(const Note& note) const;
     std::vector<const Paragraph*> operator()(const Example& example) const;
@@ -979,7 +998,7 @@ struct LeafCode {
     std::vector<const CodeText*> operator()(const AuthoredCode& code) const;
     std::vector<const CodeText*> operator()(const Formula&) const { return {}; }
     std::vector<const CodeText*> operator()(const EnvironmentBlock&) const { return {}; }
-    std::vector<const CodeText*> operator()(const Table&) const { return {}; }
+    std::vector<const CodeText*> operator()(const Table& t) const { return table_leaves<CodeText>(t, *this); }
     // A list item's blocks are a description body's (issue #389).
     std::vector<const CodeText*> operator()(const EquivalentTo& code) const { return {&code.code}; }
     std::vector<const CodeText*> operator()(const Note& note) const { return informative_code(note.body); }
@@ -994,6 +1013,7 @@ struct BlockCode : LeafCode {
     using LeafCode::operator();
     bool                         include_informative;
     std::vector<const CodeText*> operator()(const Itemize& list) const { return list_leaves<CodeText>(list, *this); }
+    std::vector<const CodeText*> operator()(const Table& t) const { return table_leaves<CodeText>(t, *this); }
     std::vector<const CodeText*> operator()(const Note& note) const;
     std::vector<const CodeText*> operator()(const Example& example) const;
 };

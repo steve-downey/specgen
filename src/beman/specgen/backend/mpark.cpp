@@ -415,19 +415,117 @@ std::string pipe_row(const std::vector<std::string>& cells, std::string_view bet
                        between);
 }
 
+// A list item's blocks, or a table cell's.
+std::string render_item_blocks(const ir::DescriptionBody& blocks);
+
+// The lines of a grid table's cell: its text, and its blocks under it as an
+// item's are.
+std::vector<std::string> grid_cell_lines(const ir::TableCell& cell) {
+    std::string text = render_paragraph(cell.text);
+    if (!cell.blocks.empty())
+        text += (text.empty() ? "" : "\n\n") + render_item_blocks(cell.blocks);
+    text.erase(text.find_last_not_of('\n') + 1);
+    return text | std::views::split('\n') |
+           std::views::transform([](auto&& line) { return std::string(line.begin(), line.end()); }) |
+           std::ranges::to<std::vector>();
+}
+
+// The columns a line takes: the characters of its UTF-8.
+std::size_t text_width(std::string_view line) {
+    return static_cast<std::size_t>(
+        std::ranges::count_if(line, [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
+}
+
+using GridRow = std::vector<std::vector<std::string>>;
+
+// A grid table's line between rows.
+std::string grid_rule(const std::vector<std::size_t>& widths, char mark) {
+    return "+" +
+           (widths | std::views::transform([mark](std::size_t width) { return std::string(width + 2, mark) + '+'; }) |
+            std::views::join | std::ranges::to<std::string>()) +
+           '\n';
+}
+
+std::string grid_row(const GridRow& row, const std::vector<std::size_t>& widths) {
+    const std::size_t height = std::ranges::fold_left(
+        row, std::size_t{1}, [](std::size_t most, const auto& cell) { return std::max(most, cell.size()); });
+    return std::views::iota(std::size_t{0}, height) | std::views::transform([&](std::size_t at) {
+               const auto columns =
+                   std::views::zip(row, widths) | std::views::transform([at](const auto& entry) {
+                       const auto& [cell, width] = entry;
+                       const std::string line    = at < cell.size() ? cell[at] : std::string{};
+                       return std::format(" {}{} |", line, std::string(width - text_width(line), ' '));
+                   });
+               return "|" + (columns | std::views::join | std::ranges::to<std::string>()) + '\n';
+           }) |
+           std::views::join | std::ranges::to<std::string>();
+}
+
+// A table with a block in a cell, which a pipe table cannot hold: pandoc's
+// grid table, whose cells hold any block.
+std::string render_grid_table(const ir::Table& table) {
+    const auto lines = [](const std::vector<ir::TableRow>& rows) {
+        return rows | std::views::transform([](const ir::TableRow& row) {
+                   return row.cells | std::views::transform(grid_cell_lines) | std::ranges::to<GridRow>();
+               }) |
+               std::ranges::to<std::vector>();
+    };
+    const std::vector<GridRow> rows = lines(table.rows);
+    const GridRow              headings =
+        ir::table_headings(table) |
+        std::views::transform([](const ir::Paragraph& heading) { return grid_cell_lines(ir::TableCell{heading}); }) |
+        std::ranges::to<GridRow>();
+    const std::size_t columns = rows.empty() ? headings.size() : rows.front().size();
+    const auto        widest  = [](std::size_t width, const GridRow& row, std::size_t column) {
+        return column < row.size()
+                   ? std::ranges::fold_left(
+                         row[column],
+                         width,
+                         [](std::size_t most, const std::string& line) { return std::max(most, text_width(line)); })
+                   : width;
+    };
+    const std::vector<std::size_t> widths =
+        std::views::iota(std::size_t{0}, columns) | std::views::transform([&](std::size_t column) {
+            return std::ranges::fold_left(
+                rows, widest(1, headings, column), [&](std::size_t width, const GridRow& row) {
+                    return widest(width, row, column);
+                });
+        }) |
+        std::ranges::to<std::vector>();
+    std::string out = grid_rule(widths, '-');
+    if (!headings.empty())
+        out += grid_row(headings, widths) + grid_rule(widths, '=');
+    out += rows |
+           std::views::transform([&](const GridRow& row) { return grid_row(row, widths) + grid_rule(widths, '-'); }) |
+           std::views::join | std::ranges::to<std::string>();
+    return out + std::format("\n: [{}]{{#{}}}\n", render_paragraph(table.caption), table.stable_name);
+}
+
+// Whether any cell of the table has a block in it.
+bool has_blocks(const ir::Table& table) {
+    return std::ranges::any_of(table.rows, [](const ir::TableRow& row) {
+        return std::ranges::any_of(row.cells, [](const ir::TableCell& cell) { return !cell.blocks.empty(); });
+    });
+}
+
 // Any other table of the draft, a pipe table of as many columns. Pandoc's has
 // one heading row, so a heading the draft writes over several is read down
 // each column, and a table with no headings has blank ones. The draft's rules
 // between rows have no place in one.
 std::string render_general_table(const ir::Table& table) {
+    if (has_blocks(table))
+        return render_grid_table(table);
     const auto cells = [](const std::vector<ir::Paragraph>& row) {
         return row | std::views::transform(render_table_cell) | std::ranges::to<std::vector>();
+    };
+    const auto texts = [&cells](const std::vector<ir::TableCell>& row) {
+        return cells(row | std::views::transform(&ir::TableCell::text) | std::ranges::to<std::vector>());
     };
     std::vector<std::string> headings = cells(ir::table_headings(table));
     if (headings.empty() && !table.rows.empty())
         headings.resize(table.rows.front().cells.size());
     const std::string rows =
-        table.rows | std::views::transform([&](const ir::TableRow& row) { return pipe_row(cells(row.cells)); }) |
+        table.rows | std::views::transform([&](const ir::TableRow& row) { return pipe_row(texts(row.cells)); }) |
         std::views::join | std::ranges::to<std::string>();
     return std::format("{}{}{}: [{}]{{#{}}}\n",
                        pipe_row(headings),

@@ -655,7 +655,7 @@ TEST_CASE("docblock_writer - a table of any number of columns is read back whole
         return words | std::views::transform([](std::string_view word) {
                    return word.empty() ? ir::Paragraph{} : ir::Paragraph{text(word)};
                }) |
-               std::ranges::to<std::vector>();
+               std::ranges::to<std::vector<ir::TableCell>>();
     };
     const ir::Table ops{.environment     = "floattable",
                         .stable_name     = "x.ops",
@@ -849,4 +849,31 @@ TEST_CASE("docblock_writer - a block holding its own end tag is left out whole a
     // The element keeps its tag where the block was all it held.
     const auto alone = round_trip(described({element(ir::ElementKind::Remarks, {ir::Formula{"x", "\\endformula"}})}));
     CHECK(alone.written.text.contains("\\remarks"));
+}
+
+TEST_CASE("docblock_writer - a table's cell is read back with its blocks") {
+    ir::TableCell cell{text("Equivalent to")};
+    cell.blocks = {ir::AuthoredCode{{"f();", {}}},
+                   ir::BodyParagraph{{text("otherwise.")}},
+                   ir::Itemize{{ir::ListItem{{text("one")}}}},
+                   ir::Note{.body = {ir::BodyParagraph{{text("Once.")}}}},
+                   ir::Example{.body = {ir::AuthoredCode{{"g();", {}}}}}};
+    ir::TableCell bare;
+    bare.blocks = {ir::Itemize{{ir::ListItem{{text("alone")}}}}};
+    const ir::Table table{
+        .environment = "floattable",
+        .stable_name = "x.t",
+        .caption     = {text("Types")},
+        .layout      = "lll",
+        .top         = ir::TableRule::TopLine,
+        .rows        = {{{{text("a")}, cell, bare}, ir::TableRule::RowSep}, {{{text("b")}, {}, {text("c")}}}}};
+    const auto trip =
+        round_trip(described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{{text("See.")}}, table})}));
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    CAPTURE(trip.written.text);
+    CHECK(std::get<ir::Table>(trip.read.elements.at(0).body.at(1)) == table);
+    CHECK(trip.written.text.contains("\\cell Equivalent to\n  \\codeblock\n  f();\n  \\endcodeblock\n"
+                                     "  \\par\n  otherwise.\n"));
 }

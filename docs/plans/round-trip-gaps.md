@@ -308,6 +308,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | A5 small inline forms | 6,604 | 6,821 | 96.8% | 216 |
 | A6 inline code | 6,624 | 6,821 | 97.1% | 194 |
 | A7 grammar and output blocks | 6,638 | 6,821 | 97.3% | 180 |
+| A9 blocks in a table cell, the tailnote among them | 6,647 | 6,821 | 97.4% | 171 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.
@@ -337,3 +338,10 @@ term, `\supercite` and `\textmu`.
 A7 keeps `bnf`, `ncbnf`, `ncrebnf`, `ncsimplebnf` and `outputblock` as
 `ir::EnvironmentBlock`: none is left raw in the 17 clauses. `codeblocktu`, which
 takes a title and holds code, is not one of them.
+
+A9 makes a cell what a list item is, so a `tailnote`, a `tailexample`, a code
+block and a list in a cell are its blocks. A docblock's `\note` in a cell does
+not say the tail form. Left raw: the `multicolfloattable` of the headers table,
+`rand.eng.philox.f` (`\multicolumn` and `\cline`), `filebuf.open.modes`
+(`\multicolumn`), `fs.enum.copy.opts` (several heading groups) and the
+`LibEffTab` of `basic.ios.copyfmt`, whose arguments are of another shape.

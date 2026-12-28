@@ -869,8 +869,9 @@ struct BlockDiffer {
             return std::views::zip_transform(
                        [this](const ir::TableRow& r, const ir::TableRow& s) {
                            return ir::TableRow{std::views::zip_transform(
-                                                   [this](const ir::Paragraph& c, const ir::Paragraph& d) {
-                                                       return diff_paragraph(c, d, options);
+                                                   [this](const ir::TableCell& c, const ir::TableCell& d) {
+                                                       return ir::TableCell{diff_paragraph(c.text, d.text, options),
+                                                                            diff_blocks(c.blocks, d.blocks, options)};
                                                    },
                                                    r.cells,
                                                    s.cells) |
@@ -1117,7 +1118,9 @@ struct BlockChanged {
     bool operator()(const ir::EnvironmentBlock& b) const { return b.change != ir::Change::Same; }
     bool operator()(const ir::Table& b) const {
         const auto row_changed = [](const ir::TableRow& row) {
-            return std::ranges::any_of(row.cells, paragraph_changed);
+            return std::ranges::any_of(row.cells, [](const ir::TableCell& cell) {
+                return paragraph_changed(cell.text) || blocks_changed(cell.blocks);
+            });
         };
         return b.change != ir::Change::Same || paragraph_changed(b.caption) ||
                std::ranges::any_of(b.header, row_changed) || std::ranges::any_of(b.rows, row_changed);
@@ -1356,6 +1359,10 @@ void read_escapes(ir::DescriptionBody& body) {
             // substrate generic algorithm: tree walk: the blocks of each item are a body too.
             for (ir::ListItem& item : b->items)
                 read_escapes(item.blocks);
+        else if (auto* b = std::get_if<ir::Table>(&block))
+            // substrate generic algorithm: tree walk: the blocks of each cell are a body too.
+            for (ir::TableCell& cell : b->rows | std::views::transform(&ir::TableRow::cells) | std::views::join)
+                read_escapes(cell.blocks);
     }
 }
 

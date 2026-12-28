@@ -283,19 +283,31 @@ std::string render_flat_table(const ir::Table1D& table) {
     return out + "\\end{libtab2}\n";
 }
 
+std::string render_item_blocks(const ir::DescriptionBody& blocks);
+
 // A rule of a table as the draft writes it, after `before`; nothing for none.
 std::string render_rule(std::string_view before, ir::TableRule rule) {
     return rule == ir::TableRule::None ? std::string{} : std::format("{}\\{}", before, ir::table_rule_name(rule));
 }
 
 // A row of cells already LaTeX: an `&` ends each but the last, and the rule
-// after the row is on the last one's line.
+// after the row is on the last one's line. A cell that ends a line, as one
+// with a block in it does, needs no space before what follows.
 std::string render_row(const std::vector<std::string>& cells, std::string_view separator, ir::TableRule rule) {
-    std::string row =
-        cells |
-        std::views::transform([](const std::string& cell) { return cell.empty() ? std::string{} : cell + ' '; }) |
-        std::views::join_with("&" + std::string(separator)) | std::ranges::to<std::string>();
+    std::string row = cells | std::views::transform([](const std::string& cell) {
+                          return cell.empty() || cell.ends_with('\n') ? cell : cell + ' ';
+                      }) |
+                      std::views::join_with("&" + std::string(separator)) | std::ranges::to<std::string>();
     return row + "\\\\" + render_rule(" ", rule) + '\n';
+}
+
+// A cell of a row: its text, and its blocks on the lines after it, as the
+// draft writes them in one (issue #367's form for an `\item`).
+std::string render_table_cell(const ir::TableCell& cell) {
+    if (cell.blocks.empty())
+        return render_table_field(cell.text);
+    return (cell.text.empty() ? std::string{} : render_table_field(cell.text) + '\n') +
+           render_item_blocks(cell.blocks);
 }
 
 // The rows of a table's own headings, each cell in the macro of its place.
@@ -304,7 +316,8 @@ std::string render_heading_rows(const ir::Table& table) {
     return table.header | std::views::transform([plain](const ir::TableRow& row) {
                const auto last  = static_cast<std::ptrdiff_t>(row.cells.size()) - 1;
                const auto cells = row.cells | std::views::enumerate | std::views::transform([&](const auto& entry) {
-                                      const auto& [column, cell] = entry;
+                                      const auto& [column, heading] = entry;
+                                      const ir::Paragraph& cell     = heading.text;
                                       if (cell.empty())
                                           return std::string{};
                                       const std::string_view macro = plain            ? "hdstyle"
@@ -329,8 +342,8 @@ std::string render_general_table(const ir::Table& table) {
     const std::string headings     = in_arguments ? std::string{} : render_heading_rows(table);
     const std::string arguments = in_arguments
                                       ? table.header | std::views::transform(&ir::TableRow::cells) | std::views::join |
-                                            std::views::transform([](const ir::Paragraph& cell) {
-                                                return '{' + render_table_field(cell) + '}';
+                                            std::views::transform([](const ir::TableCell& cell) {
+                                                return '{' + render_table_field(cell.text) + '}';
                                             }) |
                                             std::views::join | std::ranges::to<std::string>()
                                       : std::string{};
@@ -351,13 +364,12 @@ std::string render_general_table(const ir::Table& table) {
                            table.continued == ir::TableRule::None ? std::string{}
                                                                   : render_rule("", table.continued) + '\n',
                            headings);
-    out +=
-        table.rows | std::views::transform([](const ir::TableRow& row) {
-            return render_row(row.cells | std::views::transform(render_table_field) | std::ranges::to<std::vector>(),
-                              "\n  ",
-                              row.rule);
-        }) |
-        std::views::join | std::ranges::to<std::string>();
+    out += table.rows | std::views::transform([](const ir::TableRow& row) {
+               return render_row(row.cells | std::views::transform(render_table_cell) | std::ranges::to<std::vector>(),
+                                 "\n  ",
+                                 row.rule);
+           }) |
+           std::views::join | std::ranges::to<std::string>();
     return out + std::format("\\end{{{}}}\n", table.environment);
 }
 

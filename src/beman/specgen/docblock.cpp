@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <expected>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -833,15 +834,33 @@ std::optional<std::string> take_group(std::string_view& text, char open, char cl
     return std::nullopt;
 }
 
+// A docblock's lines, their comment decorations taken off.
+ParseResult parse_lines(const std::vector<std::string_view>& lines);
+
+// The tag that ends a block whose lines are read as they are, which `name`
+// opens; empty where it opens no such block.
+constexpr std::string_view verbatim_end(std::string_view name) {
+    return name == "codeblock"     ? "\\endcodeblock"
+           : name == "formula"     ? "\\endformula"
+           : name == "bnf"         ? "\\endbnf"
+           : name == "outputblock" ? "\\endoutputblock"
+                                   : "";
+}
+
 // `\table{environment}[option]{caption}{label}{layout}` to `\endtable`: a
 // table of any number of columns, read a tag at a time. Its tags are
-// `\column`, `\row` and `\cell`, and the draft's own rules between them.
+// `\column`, `\row` and `\cell`, and the draft's own rules between them. A
+// block written under a `\cell`, its tag indented past it, is the cell's, by
+// the rule that puts one under an `\item`.
 class TableReader {
   public:
     TableReader(std::string_view head, int line, bool opens_paragraph, std::vector<Diagnostic>& diags);
 
-    // A tag of the table's, with the text after it.
-    void tag(std::string_view name, std::string_view after, int line);
+    // Takes `line_text`, a whole line, if it is part of the blocks under the
+    // cell being read.
+    bool block_line(std::string_view line_text, int line);
+    // A tag of the table's, with the text after it, `indent` spaces in.
+    void tag(std::string_view name, std::string_view after, int line, std::size_t indent);
     // A line with no tag, which goes on with the heading or cell before it.
     void text(std::string_view line_text, int line);
     // The table, at `\endtable` or where that is missing.
@@ -852,6 +871,7 @@ class TableReader {
     std::string tag_name() const { return std::format("\\table{{{}}}", table_.environment); }
     void        open_cell(std::vector<TableRow>& rows, std::string_view after, int line);
     void        close_cell();
+    ListItem    read_cell();
     void        check_row(const std::vector<TableRow>& rows, std::string_view cell_tag, int line);
     void        rule(ir::TableRule rule, int line);
 
@@ -862,7 +882,70 @@ class TableReader {
     std::vector<TableRow>*   open_      = nullptr; // where the cell being read goes
     std::vector<std::string> lines_     = {};
     int                      cell_line_ = 0;
+    // The indentation of the cell's tag, and the lines of the blocks under it
+    // with the number of the first.
+    std::size_t                   cell_indent_ = 0;
+    std::vector<std::string_view> blocks_      = {};
+    int                           block_line_  = 0;
+    // The tag ending the code block or other verbatim block being collected.
+    std::string_view block_end_ = {};
 };
+
+bool TableReader::block_line(std::string_view line_text, int line) {
+    if (open_ != &table_.rows)
+        return false;
+    if (!block_end_.empty()) {
+        blocks_.push_back(line_text);
+        if (trim(line_text) == block_end_)
+            block_end_ = {};
+        return true;
+    }
+    const std::string_view text = trim(line_text);
+    if (text.empty()) {
+        if (blocks_.empty())
+            return false;
+        blocks_.push_back(line_text);
+        return true;
+    }
+    if (line_text.find_first_not_of(' ') <= cell_indent_)
+        return false;
+    const auto                                tag  = tag_head()(parse::cursor{text});
+    const std::string_view                    name = tag ? std::string_view{tag->value} : std::string_view{};
+    constexpr std::array<std::string_view, 8> opening{
+        "codeblock", "formula", "bnf", "outputblock", "item", "note", "example", "par"};
+    if (blocks_.empty()) {
+        if (!std::ranges::contains(opening, name))
+            return false;
+        block_line_ = line;
+    }
+    blocks_.push_back(line_text);
+    block_end_ = verbatim_end(name);
+    return true;
+}
+
+// The cell's prose, and the blocks collected under it read as a docblock of
+// their own.
+ListItem TableReader::read_cell() {
+    const std::string joined = lines_ | std::views::join_with(' ') | std::ranges::to<std::string>();
+    // A cell may be empty, as the draft leaves one.
+    const std::string_view content = trim(joined);
+    ListItem               cell{content.empty() ? ProseParagraph{} : parse_inlines(content, cell_line_, *diags_)};
+    if (blocks_.empty())
+        return cell;
+    ParseResult under = parse_lines(std::exchange(blocks_, {}));
+    block_end_        = {};
+    std::ranges::transform(under.diags, std::back_inserter(*diags_), [this](Diagnostic diagnostic) {
+        diagnostic.line += block_line_ - 1;
+        return diagnostic;
+    });
+    cell.blocks = std::move(under.block.leading);
+    // A paragraph under a cell is in no numbered paragraph to continue.
+    // substrate generic algorithm: effect walk: each paragraph among the cell's blocks.
+    for (BodyBlock& block : cell.blocks)
+        if (auto* paragraph = std::get_if<BodyParagraph>(&block))
+            paragraph->continuation = false;
+    return cell;
+}
 
 TableReader::TableReader(std::string_view head, int line, bool opens_paragraph, std::vector<Diagnostic>& diags)
     : diags_(&diags) {
@@ -912,10 +995,7 @@ void TableReader::open_cell(std::vector<TableRow>& rows, std::string_view after,
 void TableReader::close_cell() {
     if (open_ == nullptr)
         return;
-    const std::string joined = lines_ | std::views::join_with(' ') | std::ranges::to<std::string>();
-    // A cell may be empty, as the draft leaves one.
-    const std::string_view content = trim(joined);
-    open_->back().cells.push_back(content.empty() ? ProseParagraph{} : parse_inlines(content, cell_line_, *diags_));
+    open_->back().cells.push_back(read_cell());
     open_ = nullptr;
 }
 
@@ -946,8 +1026,9 @@ void TableReader::rule(ir::TableRule rule, int line) {
         *place = rule;
 }
 
-void TableReader::tag(std::string_view name, std::string_view after, int line) {
+void TableReader::tag(std::string_view name, std::string_view after, int line, std::size_t indent) {
     close_cell();
+    cell_indent_ = indent;
     if (const auto named = ir::table_rule_from_name(name)) {
         if (!after.empty())
             diags_->push_back({Severity::Warning, line, std::format("trailing text after \\{} ignored", name)});
@@ -1040,9 +1121,14 @@ std::string strip_comment_decorations(std::string_view raw) {
 }
 
 ParseResult parse_docblock(std::string_view raw) {
-    ParseResult       result;
-    const std::string text  = strip_comment_decorations(raw);
-    auto              lines = split_lines(text);
+    const std::string text = strip_comment_decorations(raw);
+    return parse_lines(split_lines(text));
+}
+
+namespace {
+
+ParseResult parse_lines(const std::vector<std::string_view>& lines) {
+    ParseResult result;
 
     Docblock& block = result.block;
     auto&     diags = result.diags;
@@ -1410,6 +1496,10 @@ ParseResult parse_docblock(std::string_view raw) {
     for (auto [i, line] : lines | std::views::enumerate) {
         const int lineno = static_cast<int>(i) + 1;
 
+        // A block under a table's cell is read with the cell.
+        if (general_table && general_table->block_line(line, lineno))
+            continue;
+
         if (in_code) {
             if (trim(line) == end_tag)
                 finish_code();
@@ -1465,7 +1555,7 @@ ParseResult parse_docblock(std::string_view raw) {
             const bool             ended   = name == "endtable";
             const bool             missing = ir::element_from_name(name) || name == "endnote" || name == "endexample";
             if (!ended && !missing) {
-                general_table->tag(name, after, lineno);
+                general_table->tag(name, after, lineno, line.find_first_not_of(' '));
                 continue;
             }
             if (missing)
@@ -1978,5 +2068,7 @@ ParseResult parse_docblock(std::string_view raw) {
 
     return result;
 }
+
+} // namespace
 
 } // namespace beman::specgen::grammar

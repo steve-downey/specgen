@@ -1893,14 +1893,14 @@ c & d \\
     REQUIRE(t.header.size() == 2);
     CHECK(t.header[0].rule == ir::TableRule::None);
     CHECK(t.header[1].rule == ir::TableRule::CapSep);
-    CHECK(t.header[1].cells.at(0).empty());
-    CHECK(prose_of(t.header[1].cells.at(1)) == "(octal)");
+    CHECK(t.header[1].cells.at(0).text.empty());
+    CHECK(prose_of(t.header[1].cells.at(1).text) == "(octal)");
     REQUIRE(t.rows.size() == 3);
     CHECK(t.rows[0].rule == ir::TableRule::RowSep);
     CHECK(t.rows[1].rule == ir::TableRule::CapSep);
     CHECK(t.rows[2].rule == ir::TableRule::HLine);
-    CHECK(prose_of(t.rows[0].cells.at(0)) == "add");
-    CHECK(t.rows[1].cells.at(0).empty());
+    CHECK(prose_of(t.rows[0].cells.at(0).text) == "add");
+    CHECK(t.rows[1].cells.at(0).text.empty());
     CHECK(t.rows[2].cells.size() == 3);
     const auto headings = ir::table_headings(t);
     REQUIRE(headings.size() == 3);
@@ -1924,7 +1924,11 @@ c & d \\
   \tcode{a<}\br\tcode{b>} Adds,\br and keeps \verb|{&\\|. \\ \rowsep
 &
   \tcode{2} &
-  As \tcode{a \& b}. \begin{tailnote} Once. \end{tailnote} \\ \capsep
+  As \tcode{a \& b}.
+\begin{tailnote}
+Once.
+\end{tailnote}
+\\ \capsep
 none &
   &
   \\ \hline
@@ -2007,7 +2011,7 @@ more & \tcode{> 0}\\
     const auto& compared = std::get<ir::Table>(leading[4]);
     CHECK(compared.layout == "cc");
     REQUIRE(compared.header.size() == 1);
-    CHECK(prose_of(compared.header.front().cells.at(1)) == "Return Value");
+    CHECK(prose_of(compared.header.front().cells.at(1).text) == "Return Value");
 
     const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
     CHECK(latex.contains("\\begin{libsumtab}[x{2.1in}]{Library summary}{x.summary}\n\\ref{x.a} &\n  Traits &\n"));
@@ -2037,9 +2041,9 @@ TEST_CASE("draft_import - a table is read whole or not at all") {
         const auto& paragraph = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.at(0));
         return std::holds_alternative<ir::RawInline>(paragraph.text.at(0));
     };
-    // A row of another length, a code block or a list in a cell, a row that
-    // does not end, headings that differ on the next page, and a layout whose
-    // columns are not counted.
+    // A row of another length, a code block or a list on a cell's own line, a
+    // row that does not end, headings that differ on the next page, and a
+    // layout whose columns are not counted.
     CHECK(kept_raw("floattable", "{A}{x.a}{ll}\n\\topline\na & b \\\\\na \\\\\n"));
     CHECK(kept_raw("floattable", "{A}{x.a}{ll}\n\\topline\na & \\begin{codeblock}\nint i;\n\\end{codeblock}\n\\\\\n"));
     CHECK(kept_raw("floattable", "{A}{x.a}{ll}\n\\topline\na & \\begin{itemize}\n\\item b\n\\end{itemize}\n\\\\\n"));
@@ -2207,4 +2211,67 @@ a
     CHECK(latex.contains("\\begin{ncbnf}\n\\fmtnontermdef{x-spec}\\br\n    \\opt{fill-and-align} "
                          "\\opt{\\terminal{L}}\n\\end{ncbnf}\n"));
     CHECK(latex.contains("\\begin{outputblock}\n/dir1\n  file1\n\\end{outputblock}\n"));
+}
+
+TEST_CASE("draft_import - a cell's blocks are its own, and written back as they were") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+See \tref{x.t}.
+\begin{floattable}{Types}{x.t}{ll}
+\topline
+\lhdr{Type} & \rhdr{Meaning} \\ \capsep
+\tcode{a} &
+Equivalent to
+\begin{codeblock}
+if (a & b) f("\\");
+\end{codeblock}
+otherwise.
+\\ \rowsep
+\tcode{b} &
+  \begin{itemize}
+  \item one
+  \item two
+  \end{itemize}
+    \\ \rowsep
+\tcode{c} & As said.
+\begin{tailnote}
+Once.
+\end{tailnote}
+& \tcode{d}
+\begin{tailexample}
+\begin{codeblock}
+int i;
+\end{codeblock}
+\end{tailexample}
+\\
+\end{floattable}
+)";
+    // Three cells to the last row make it a table of no shape.
+    CHECK_FALSE(import_sections(tex, Options{{"x"}}).diagnostics.empty());
+    std::string                two(tex);
+    constexpr std::string_view third = "& \\tcode{d}";
+    two.replace(two.find(third), third.size(), "\\tcode{d}");
+    const auto r = import_sections(two, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 2);
+    const auto& t = std::get<ir::Table>(leading[1]);
+    REQUIRE(t.rows.size() == 3);
+    const auto& code = t.rows[0].cells.at(1);
+    CHECK(prose_of(code.text) == "Equivalent to");
+    REQUIRE(code.blocks.size() == 2);
+    CHECK(std::get<ir::AuthoredCode>(code.blocks[0]).code.text == "if (a & b) f(\"\\\\\");");
+    CHECK(prose_of(std::get<ir::BodyParagraph>(code.blocks[1]).text) == "otherwise.");
+    const auto& list = t.rows[1].cells.at(1);
+    CHECK(list.text.empty());
+    CHECK(std::get<ir::Itemize>(list.blocks.at(0)).items.size() == 2);
+    const auto& noted = t.rows[2].cells.at(1);
+    REQUIRE(noted.blocks.size() == 3);
+    CHECK(std::get<ir::Note>(noted.blocks[0]).tail);
+    CHECK(std::get<ir::Example>(noted.blocks[2]).tail);
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("Equivalent to\n\\begin{codeblock}\n"));
+    CHECK(latex.contains("\\begin{tailnote}\nOnce.\n\\end{tailnote}\n"));
+    CHECK(import_sections(latex, Options{{"x"}}).document == r.document);
 }

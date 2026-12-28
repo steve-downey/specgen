@@ -360,6 +360,18 @@ void write_cell(Sink& sink, std::string_view tag, const ir::Paragraph& cell, std
     write_prose(sink, write_paragraph(sink, cell), indent);
 }
 
+// A cell of a `\table`, with its blocks written under it as an item's are.
+void write_general_cell(Sink& sink, const ir::TableCell& cell, std::size_t indent) {
+    write_cell(sink, "\\cell", cell.text, indent);
+    // The reader reads no table inside a cell's.
+    if (std::ranges::any_of(cell.blocks, [](const ir::BodyBlock& block) {
+            return std::holds_alternative<ir::Table>(block) || std::holds_alternative<ir::Table1D>(block) ||
+                   std::holds_alternative<ir::Table2D>(block);
+        }))
+        sink.finding("table in a table cell");
+    write_item_blocks(sink, cell.blocks, indent + kStep);
+}
+
 void write_table(Sink& sink, const ir::Table2D& table, std::size_t indent) {
     if (table.floattable_columns)
         sink.finding("table column layout", *table.floattable_columns);
@@ -417,8 +429,11 @@ void write_table(Sink& sink, const ir::Table& table, std::size_t indent) {
     // substrate generic algorithm: effect walk: the headings of each row, and the rule under it.
     for (const auto& [index, row] : table.header | std::views::enumerate) {
         // substrate generic algorithm: effect walk: a line of markup or more for each heading.
-        for (const ir::Paragraph& cell : row.cells)
-            write_cell(sink, "\\column", cell, indent);
+        for (const ir::TableCell& cell : row.cells) {
+            if (!cell.blocks.empty())
+                sink.finding("block in a table heading");
+            write_cell(sink, "\\column", cell.text, indent);
+        }
         const bool last = index + 1 == std::ranges::ssize(table.header);
         if (!(own && last && row.rule == ir::TableRule::CapSep && !other_repeat))
             write_rule(sink, row.rule, indent);
@@ -429,8 +444,8 @@ void write_table(Sink& sink, const ir::Table& table, std::size_t indent) {
     for (const ir::TableRow& row : table.rows) {
         write_tag(sink, "\\row", indent);
         // substrate generic algorithm: effect walk: a line of markup or more for each cell.
-        for (const ir::Paragraph& cell : row.cells)
-            write_cell(sink, "\\cell", cell, indent);
+        for (const ir::TableCell& cell : row.cells)
+            write_general_cell(sink, cell, indent);
         write_rule(sink, row.rule, indent);
     }
     write_tag(sink, "\\endtable", indent);
@@ -643,8 +658,10 @@ void drop_names_in_leaf(Block& block) {
         drop_names(general->caption);
         const auto drop_in_rows = [](std::vector<ir::TableRow>& rows) {
             // substrate generic algorithm: effect walk: each cell of each row.
-            for (ir::Paragraph& cell : rows | std::views::transform(&ir::TableRow::cells) | std::views::join)
-                drop_names(cell);
+            for (ir::TableCell& cell : rows | std::views::transform(&ir::TableRow::cells) | std::views::join) {
+                drop_names(cell.text);
+                drop_names(cell.blocks);
+            }
         };
         drop_in_rows(general->header);
         drop_in_rows(general->rows);

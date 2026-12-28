@@ -702,8 +702,10 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   (`ir::table_environment`), which the importer, this grammar, the validator
   and the backends all read. A row is a `\row` line and a `\cell` for each
   column; `\topline`, `\rowsep`, `\capsep` and `\hline` are the draft's rules.
+  A cell is what a list item is (`ir::TableCell`): its text, and the blocks
+  written after it, a docblock's indented past the `\cell` line.
   The importer reads a table whole or keeps it as raw LaTeX: one with a cell
-  across several columns, or a code block or a list in a cell, is still raw.
+  across several columns, or with several groups of headings, is still raw.
   The wording diff pairs two of one environment, label and shape cell by cell,
   and otherwise removes the one and adds the other; it does not look at the
   layout or the rules.
