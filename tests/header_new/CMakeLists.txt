@@ -157,3 +157,15 @@ header_new_add_case(
     NAMESPACE beman::gad
     STATUS 0
 )
+
+# Three described constructors the draft does not write in C++, ahead of,
+# between and after two it does, made up for the case: each detached item goes
+# at its place in the draft's order, among the definitions and the section's
+# prose.
+header_new_add_case(
+    detached_order
+    SECTIONS wid
+    SLICES "${slices}/see.below.order.slice"
+    NAMESPACE beman::wid
+    STATUS 0
+)

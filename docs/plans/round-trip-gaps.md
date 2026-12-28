@@ -481,6 +481,11 @@ error.
 `\itemdescr` item already goes where the draft has it. The same rule for
 both.
 
+Built: one pass places both (`split_inline::place_undeclared`). `generate` also
+keeps a detached `\verbatim-itemdecl` item where it is written: before, one with
+in-class order around it came after every member, so the header's new order did
+not reach the wording.
+
 ### D11. `header new` writes a description with no declaration whatever names its section
 
 Step D1 writes one only in a section a class's synopsis leads to, so the

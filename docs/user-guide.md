@@ -371,8 +371,13 @@ implemented. `#include <utility>` is added where the header lacks it. A member
 the draft declares and does not describe is written as a declaration only.
 
 A member the draft describes and does not write in C++ cannot be declared in
-the class. It is written after the class instead, at the end of the section of
-its group, as a detached item with the declaration as the draft's item has it:
+the class. It is written after the class instead, in the section of its group,
+as a detached item with the declaration as the draft's item has it. It goes
+where the draft has it: under the section's `\rSec` header where the draft has
+nothing before it there, and otherwise above the first of the definitions of
+the items the draft has after it, or at the end of the section. `generate`
+keeps a detached item where it is written, ahead of what follows it in the
+header.
 
 ```cpp
 //! \asdraft

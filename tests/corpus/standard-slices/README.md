@@ -13,3 +13,6 @@ the repository checks keep paper files out of the tree.
 
 `bare.itemdescr.slice` is the exception: a class made up for the cases of a
 description with no declaration.
+
+`see.below.order.slice` is another: a class made up for the case of the order
+of the items that are not C++ among the definitions.

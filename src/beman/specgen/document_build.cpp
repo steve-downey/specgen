@@ -179,6 +179,9 @@ struct Frame {
 // everything else the frame holds leads it, ahead of the in-class members
 // injected later too; prose after an item takes the key of what follows it
 // in the header, so it stays before that, and keeps its own offset at the end.
+// A detached item, which has no declaration to be placed by either, takes the
+// key of what follows it too; with nothing after it it keeps its own offset,
+// which is after the in-class members.
 void place_prose(std::vector<GroupCandidate>& pushed) {
     const auto first = std::ranges::find_if(pushed, [](const GroupCandidate& c) { return !c.prose; });
     std::ranges::for_each(pushed.begin(), first, [](GroupCandidate& c) { c.key = 0; });
@@ -186,7 +189,7 @@ void place_prose(std::vector<GroupCandidate>& pushed) {
     // substrate generic algorithm: cursor scan: a backward scan carrying the key of the
     // next non-prose candidate; that key is the loop's state.
     for (GroupCandidate& c : std::ranges::subrange(first, pushed.end()) | std::views::reverse) {
-        if (c.prose)
+        if (c.prose || c.detached)
             c.key = next.value_or(c.key);
         else
             next = c.key;
@@ -365,12 +368,14 @@ BuildResult build_tree(std::span<DocEvent> events) {
                     // collected whether or not the grouping below
                     // folds its content into a primary.
                     diagnostics.append_range(std::move(item.diagnostics));
-                    stack.back().pushed.push_back(GroupCandidate{item.placement_key,
-                                                                 std::move(item.item),
-                                                                 item.wants_join,
-                                                                 std::move(item.group_id),
-                                                                 std::move(item.also_target),
-                                                                 item.grouping_line});
+                    GroupCandidate candidate{item.placement_key,
+                                             std::move(item.item),
+                                             item.wants_join,
+                                             std::move(item.group_id),
+                                             std::move(item.also_target),
+                                             item.grouping_line};
+                    candidate.detached = item.detached;
+                    stack.back().pushed.push_back(std::move(candidate));
                 },
                 [&](SectionProse& prose) {
                     diagnostics.append_range(std::move(prose.diagnostics));

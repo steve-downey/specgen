@@ -295,6 +295,10 @@ struct ItemDecl {
     std::optional<std::string>   group_id      = {};
     std::optional<std::string>   also_target   = {};
     unsigned                     grouping_line = 0;
+    // A detached `\verbatim-itemdecl` item: it has no declaration to be
+    // placed by, and stands where it was written among the frame's items, as
+    // prose does.
+    bool detached = false;
 };
 
 // A raw item that classify() determined carries no structure of its own:
@@ -360,6 +364,8 @@ struct GroupCandidate {
     // build_tree moves to stand where it was written among the items
     // (issue #383).
     bool prose = false;
+    // A detached item (`ItemDecl::detached`), placed as prose is.
+    bool detached = false;
 };
 
 // build_tree()'s return: the document,

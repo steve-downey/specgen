@@ -86,6 +86,11 @@ struct Detached {
     std::string block;  // the lines above, each ended by a newline
     unsigned    line = 0;
     std::string shown; // "<class>: `<declaration>` <what is not C++>", for a report
+    // Which of the drafts it is of, its number among that draft's items
+    // (`DraftSynopsis::item_of`), and that of the first item of its group.
+    std::size_t draft = 0;
+    std::size_t item  = 0;
+    std::size_t begin = 0;
 };
 std::vector<Detached> verbatim_items(std::string_view                  source,
                                      const std::vector<ClassBody>&     classes,
@@ -96,14 +101,10 @@ std::vector<Detached> verbatim_items(std::string_view                  source,
 // describes.
 std::vector<std::size_t> detached_members(const DraftSynopsis& draft, const DraftMembers& members);
 
-// The edits that write each of `items` into `text` at the end of the
-// `// \rSecN[stable]` section of its group, where `text` does not have it
-// yet; a report for each whose section `text` lacks.
-Rewrite place_detached(std::string_view text, const std::vector<Detached>& items);
-
-// The edits that write each of the drafts' descriptions with no declaration
-// (`DraftSynopsis::bare`) into `source` as a detached docblock, a run of
-// running prose as
+// The edits that write into `source` what of the draft's stands after a class
+// and is no definition: each of `items` (`verbatim_items`), and each of the
+// drafts' descriptions with no declaration (`DraftSynopsis::bare`) as a
+// detached docblock, a run of running prose as
 //
 //   //! \asdraft
 //
@@ -112,18 +113,21 @@ Rewrite place_detached(std::string_view text, const std::vector<Detached>& items
 //   //! \itemdescr
 //   //! \asdraft
 //
-// in the `// \rSecN[stable]` section of its subclause: under the section's
-// header where the draft has no item before it there, and otherwise above the
-// first of the definitions, among those of the section, of the items the
-// draft has after it, or at the section's end; and in the draft's order among
-// those the section has. A section that has as many detached docblocks of a
-// kind as the draft has such descriptions up to this one has it already. A
-// report for each `itemdescr` whose section `source` lacks, and one for the
-// prose of such a section.
-Rewrite place_bare(std::string_view                     source,
-                   const std::vector<ClassBody>&        classes,
-                   const std::vector<MemberDefinition>& definitions,
-                   const std::vector<DraftSynopsis>&    drafts);
+// Each goes in the `// \rSecN[stable]` section of its subclause, at its place
+// in the draft's order: under the section's header where the draft has nothing
+// before it there, and otherwise above the first of the definitions, among
+// those of the section, of the items the draft has after it, or at the
+// section's end; and in the draft's order among those the section has.
+//
+// An item the source has, as written, is not written again; and a section that
+// has as many detached docblocks of a kind as the draft has such descriptions
+// up to this one has it already. A report for each item and each `itemdescr`
+// whose section `source` lacks, and one for the prose of such a section.
+Rewrite place_undeclared(std::string_view                     source,
+                         const std::vector<ClassBody>&        classes,
+                         const std::vector<MemberDefinition>& definitions,
+                         const std::vector<DraftSynopsis>&    drafts,
+                         const std::vector<Detached>&         items);
 
 } // namespace beman::specgen::split_inline
 

@@ -72,6 +72,13 @@ struct DraftBare {
     bool        prose = false; // running prose, and no `itemdescr`
 };
 
+// The number (`DraftSynopsis::item_of`) of the first item of the subclause
+// of this stable name.
+struct DraftStart {
+    std::string stable;
+    std::size_t item = 0;
+};
+
 struct DraftSynopsis {
     std::string               name;
     ir::CodeText              code;
@@ -89,6 +96,8 @@ struct DraftSynopsis {
     std::string within = {};
     // Those of the subclauses `items` are of.
     std::vector<DraftBare> bare = {};
+    // Where each of those begins among `items`.
+    std::vector<DraftStart> starts = {};
 };
 
 // The item of the draft's that `draft.items[declaration]` is a declaration of.

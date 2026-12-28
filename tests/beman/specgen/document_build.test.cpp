@@ -779,6 +779,30 @@ TEST_CASE("build_tree - section prose stands where it is written among out-of-li
           std::vector<std::string>{"Leading.", "first();", "inline_member();", "Between.", "second();", "Trailing."});
 }
 
+// A detached `\verbatim-itemdecl` item has no declaration to be placed by
+// either: it takes the place of what follows it, and after everything else
+// where nothing does.
+TEST_CASE("build_tree - a detached item stands where it is written among out-of-line items") {
+    const auto detached = [](unsigned offset, std::string text) {
+        db::ItemDecl out{offset, false, make_item(std::move(text), true)};
+        out.detached = true;
+        return out;
+    };
+    std::vector<db::DocEvent> events;
+    events.emplace_back(db::SectionOpen{100, 3, "demo.cons", "Constructors"});
+    events.emplace_back(detached(110, "leading();"));
+    events.emplace_back(db::ItemDecl{20, false, make_item("first();", true)});
+    events.emplace_back(detached(130, "between();"));
+    events.emplace_back(db::ItemDecl{30, false, make_item("second();", true)});
+    events.emplace_back(detached(150, "trailing();"));
+    const auto result = db::build_tree(events);
+    REQUIRE(result.document.nodes.size() == 1);
+    const auto& children = std::get<ir::Section>(result.document.nodes.front()).children;
+    const auto  label = [](const ir::Node& node) { return std::get<ir::SpecItem>(node).decl.signatures.front().text; };
+    const std::vector<std::string> order = children | std::views::transform(label) | std::ranges::to<std::vector>();
+    CHECK(order == std::vector<std::string>{"leading();", "first();", "between();", "second();", "trailing();"});
+}
+
 TEST_CASE("build_tree - detached prose after a section fence reports its source") {
     std::vector<db::DocEvent> events{
         db::SectionOpen{1, 3, "demo.general", "General"},

@@ -185,10 +185,11 @@ std::string usage_text() {
                        "`//! \\asdraft` above it and the body `{{ std::unreachable(); }}`: a stub to\n"
                        "write over, with `#include <utility>` added where the header lacks it.\n"
                        "One the draft describes and does not write in C++ goes after the class as a\n"
-                       "detached `//! \\asdraft` / `//! \\verbatim-itemdecl` item, at the end of the\n"
-                       "section of its group. A description of the draft's that has no declaration\n"
-                       "goes into its section as a detached `//! \\itemdescr` / `//! \\asdraft` item,\n"
-                       "ahead of the definitions the draft has it ahead of.\n"
+                       "detached `//! \\asdraft` / `//! \\verbatim-itemdecl` item. The sections'\n"
+                       "running prose is written as detached `//! \\asdraft` docblocks, and a\n"
+                       "description of the draft's that has no declaration as a detached\n"
+                       "`//! \\itemdescr` / `//! \\asdraft` item. Each of these goes into its section\n"
+                       "where the draft has it, ahead of the definitions the draft has it ahead of.\n"
                        "\n"
                        "With --reorder, the member functions of a class between two access\n"
                        "specifiers are put into the order of the draft's synopsis, each with the\n"
@@ -279,6 +280,8 @@ void collect_items(const std::vector<ir::Node>& nodes, const std::string& stable
     const std::size_t first     = out.bare.size();
     std::size_t       bare      = 0;
     std::size_t       prose     = 0;
+    if (!stable.empty())
+        out.starts.push_back({stable, begin});
     // substrate generic algorithm: tree walk: collects the items among the nodes, and in the sections among them.
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         std::visit(foundation::overloaded{
@@ -699,20 +702,6 @@ std::optional<std::string> scaffold(std::string_view                            
                 check = split_inline::parse_rewritten(program, path, options, text);
             }
         }
-        // What `--insert` cannot write into a class, because the draft does
-        // not write it in C++, goes after it as a detached item of the
-        // draft's, in the section of its group.
-        if (how.insert) {
-            const split_inline::Rewrite detached =
-                split_inline::place_detached(text, split_inline::verbatim_items(source, classes, drafts));
-            // substrate generic algorithm: effect walk: reports each refusal.
-            std::ranges::for_each(detached.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
-            found += detached.refusals.size();
-            if (!detached.edits.empty()) {
-                text  = split_inline::apply_edits(text, detached.edits);
-                check = split_inline::parse_rewritten(program, path, options, text);
-            }
-        }
         // What the draft describes once is one item here: the definitions
         // of an item's declarations together, under one marker.
         if (check.ast != nullptr && !check.had_error) {
@@ -726,11 +715,18 @@ std::optional<std::string> scaffold(std::string_view                            
                 check = split_inline::parse_rewritten(program, path, options, text);
             }
         }
-        // The draft's descriptions with no declaration go among the
-        // definitions of their sections, as docblocks of their own.
+        // What `--insert` cannot write into a class, because the draft does
+        // not write it in C++, goes after it as a detached item of the
+        // draft's, and so do the draft's descriptions with no declaration:
+        // each among the definitions of its section, at its place in the
+        // draft's order.
         if (how.insert && check.ast != nullptr && !check.had_error) {
-            const split_inline::Rewrite bare = split_inline::place_bare(
-                text, split_inline::class_bodies(*check.ast), split_inline::member_definitions(*check.ast), drafts);
+            const split_inline::Rewrite bare =
+                split_inline::place_undeclared(text,
+                                               split_inline::class_bodies(*check.ast),
+                                               split_inline::member_definitions(*check.ast),
+                                               drafts,
+                                               split_inline::verbatim_items(source, classes, drafts));
             // substrate generic algorithm: effect walk: reports each refusal.
             std::ranges::for_each(bare.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
             found += bare.refusals.size();
