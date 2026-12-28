@@ -1186,3 +1186,15 @@ TEST_CASE("diff - how a caret or a reflection is spelled is not a change") {
     const ir::CodeText marked{"^^x", {ir::Span{0, 3, ir::SpanKind::Reflexpr, ""}}};
     CHECK(ir::without_typesetting(marked) == ir::without_typesetting(ir::CodeText{"^^x", {}}));
 }
+
+TEST_CASE("diff - the macro around a reflection's spans is not a change") {
+    namespace ir = beman::specgen::ir;
+    const ir::CodeText marked{"^^T",
+                              {ir::Span{2, 3, ir::SpanKind::MathVariable, "T"}},
+                              {},
+                              {ir::LayoutHint{0, ir::LayoutHintKind::Reflexpr, false},
+                               ir::LayoutHint{3, ir::LayoutHintKind::ReflexprEnd, false}}};
+    ir::CodeText       characters = marked;
+    characters.hints.clear();
+    CHECK(ir::without_typesetting(marked) == ir::without_typesetting(characters));
+}

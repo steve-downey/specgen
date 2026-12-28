@@ -2587,9 +2587,10 @@ block follows it or nothing does, ends the paragraph before. The
 `\end{itemize}` left over where an item was lifted out of a list is dropped;
 any other list end with no list open is kept as raw LaTeX.
 The draft's line-break hints are kept; see below.
-The LaTeX backend writes `\caret` and `\reflexpr{x}` back; a `\reflexpr`
-whose argument holds a placeholder or mathematics is read as `^^` and its
-argument. A docblock writes the characters, and they read back as characters.
+The LaTeX backend writes `\caret` and `\reflexpr{x}` back, around an argument
+that holds a placeholder or mathematics too. Markdown and org print `^^` and
+the argument, as that code prints anywhere else. A docblock writes the
+characters, and they read back as characters.
 
 The draft's own vocabulary is read too, where the IR has a kind for it. In
 prose:

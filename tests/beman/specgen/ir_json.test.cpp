@@ -1075,6 +1075,25 @@ TEST_CASE("ir_json - an index entry in running text round-trips") {
     CHECK(*parsed == doc);
 }
 
+TEST_CASE("ir_json - the hints around a reflection round-trip by name") {
+    namespace ir = beman::specgen::ir;
+    ir::SpecItem       item;
+    const ir::CodeText code{"^^T",
+                            {ir::Span{2, 3, ir::SpanKind::MathVariable, "T"}},
+                            {},
+                            {ir::LayoutHint{0, ir::LayoutHintKind::Reflexpr, false},
+                             ir::LayoutHint{3, ir::LayoutHintKind::ReflexprEnd, false}}};
+    item.descr.leading = {ir::BodyParagraph{{ir::CodeInline{code}}}};
+    ir::Document document;
+    document.nodes.push_back(ir::Section{"x", "X", {item}});
+    const std::string json = emit_json(document);
+    CHECK(json.contains(R"("kind":"reflexpr")"));
+    CHECK(json.contains(R"("kind":"reflexpr-end")"));
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == document);
+}
+
 TEST_CASE("ir_json - the caret and reflection spans round-trip by name") {
     namespace ir = beman::specgen::ir;
     CHECK(ir::span_kind_name(ir::SpanKind::Caret) == "caret");

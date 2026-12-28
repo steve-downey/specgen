@@ -453,7 +453,8 @@ std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeB
     }
     if (name == "reflexpr") {
         // A span holds no other, so an argument with a macro or mathematics
-        // in it is not one.
+        // in it is not one. In a `\tcode` that is a pair of hints around the
+        // argument instead (`parse_code`).
         const auto arg  = read_braced(s, end);
         const auto code = arg && !arg->inner.contains('$') && !arg->inner.contains('~')
                               ? plain_code_argument(arg->inner)
@@ -820,15 +821,21 @@ ir::CodeText Importer::parse_code(std::string_view raw, bool listing, std::optio
             }
             // A `\tcode` inside code sets nothing the code around it does not,
             // and a `\reflexpr{x}` that is no span is the characters `^^x`.
-            // Either is its argument, read as code.
+            // Either is its argument, read as code, and a reflection keeps a
+            // hint at each end of it for the draft's macro.
             constexpr std::pair<std::string_view, std::string_view> wrappers[]{{"\\tcode", ""}, {"\\reflexpr", "^^"}};
             const auto wrapper = std::ranges::find_if(wrappers, [&](const auto& w) {
                 return raw.substr(i).starts_with(w.first) && raw.substr(i + w.first.size()).starts_with('{');
             });
             if (wrapper != std::end(wrappers)) {
                 if (const auto arg = read_braced(raw, i + wrapper->first.size())) {
+                    const bool reflection = !wrapper->second.empty();
+                    if (reflection)
+                        out.hint(ir::LayoutHintKind::Reflexpr, false);
                     out.text(wrapper->second);
                     out.append(parse_code(arg->inner, false));
+                    if (reflection)
+                        out.hint(ir::LayoutHintKind::ReflexprEnd, false);
                     i = arg->next;
                     continue;
                 }

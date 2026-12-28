@@ -1197,6 +1197,20 @@ TEST_CASE("latex - a caret and a reflection are the draft's macros") {
     CHECK(beman::specgen::backend::draft_span_codeblock(Span{0, 1, SpanKind::Caret, ""}, "^") == "@\\caret{}@");
 }
 
+TEST_CASE("latex - a reflection around spans is the draft's macro around them") {
+    const auto written = [](std::string_view argument) {
+        const auto code = beman::specgen::draft_import::parse_code_argument(argument);
+        REQUIRE(code);
+        return beman::specgen::backend::draft_code_inline({*code});
+    };
+    CHECK(written("\\reflexpr{$P$}") == "\\tcode{\\reflexpr{$P$}}");
+    CHECK(written("parent_of(\\brk{}\\reflexpr{$E$}))") == "\\tcode{parent_of(\\brk{}\\reflexpr{$E$}))}");
+    CHECK(written("\\reflexpr{Z<\\placeholder{TARG-SPLICE}(Args)...>}") ==
+          "\\tcode{\\reflexpr{Z<\\placeholder{TARG-SPLICE}(Args)...>}}");
+    CHECK(written("\\reflexpr{TCls<$V$>}[0]") == "\\tcode{\\reflexpr{TCls<$V$>}[0]}");
+    CHECK(written("\\reflexpr{char}\\&") == "\\tcode{\\reflexpr{char}\\&}");
+}
+
 TEST_CASE("latex - a description with no declaration is its elements and no declaration block") {
     beman::specgen::ir::SpecItem item;
     item.bare_itemdescr = true;

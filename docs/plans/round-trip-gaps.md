@@ -414,6 +414,18 @@ Step C2 keeps 6 of the 17 `\reflexpr`; the other 11 hold mathematics or a
 placeholder, which a span cannot hold, and are read as characters. A span
 that holds spans, so that all 17 come back. A change to the IR's spans.
 
+Built, not as a span holding spans: a `\reflexpr` around plain characters is
+the `Reflexpr` span as before, and one whose argument holds a span or a macro
+is the characters `^^` and the argument's own code between two hints,
+`reflexpr` and `reflexpr-end`, in `CodeText::hints`. Everything that reads code
+as characters and spans is unchanged, the mpark and org backends and the diff
+among them, and so is the JSON of a document with no such argument. All 17 of
+the 17 clauses (all in [meta]) come back from an import as written. Left: in a
+listing's `@...@` escape a `\reflexpr` around spans stays the author's escape
+(the draft has none); code the wording diff rebuilds from tokens has no hints,
+so a changed `\reflexpr` around spans is written as `^^` and its argument; a
+docblock writes the characters.
+
 ### D5. The tail form of a note in a docblock
 
 A `\note` under a list item or in a cell does not record that the draft

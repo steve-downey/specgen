@@ -2176,6 +2176,33 @@ TEST_CASE("draft_import - inline code reads \\caret, \\reflexpr, \\textit and a 
     CHECK_FALSE(draft_import::parse_code_argument("\\reflexpr{\\grammarterm{x}}"));
 }
 
+TEST_CASE("draft_import - a \\reflexpr around spans is its characters between two hints") {
+    const auto hinted = [](std::string_view argument) {
+        const auto code = draft_import::parse_code_argument(argument);
+        REQUIRE(code);
+        return *code;
+    };
+    const ir::CodeText variable = hinted("size_of(\\reflexpr{$T$})");
+    CHECK(variable.text == "size_of(^^T)");
+    CHECK(variable.hints == std::vector{ir::LayoutHint{8, ir::LayoutHintKind::Reflexpr, false},
+                                        ir::LayoutHint{11, ir::LayoutHintKind::ReflexprEnd, false}});
+
+    const ir::CodeText holder = hinted("\\reflexpr{Z<\\placeholder{TARG-SPLICE}(Args)...>}");
+    CHECK(holder.text == "^^Z<TARG-SPLICE(Args)...>");
+    REQUIRE(holder.spans.size() == 1);
+    CHECK(holder.spans[0].kind == ir::SpanKind::Placeholder);
+    CHECK(holder.spans[0].begin == 4);
+
+    const ir::CodeText inner = hinted("f(\\brk{}\\reflexpr{TCls<$V$>})[0]");
+    CHECK(inner.text == "f(^^TCls<V>)[0]");
+    REQUIRE(inner.spans.size() == 1);
+    CHECK(inner.spans[0].kind == ir::SpanKind::MathVariable);
+    REQUIRE(inner.hints.size() == 3);
+    CHECK(inner.hints[0].kind == ir::LayoutHintKind::Break);
+    CHECK(inner.hints[1].kind == ir::LayoutHintKind::Reflexpr);
+    CHECK(inner.hints[2].at == 11);
+}
+
 TEST_CASE("draft_import - a grammar and an output block are kept as written") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum

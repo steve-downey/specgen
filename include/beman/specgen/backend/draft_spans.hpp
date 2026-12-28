@@ -253,6 +253,20 @@ inline std::optional<std::string_view> draft_change_environment(ir::Change chang
         foundation::when<ir::Change::Elided>([] { return std::optional<std::string_view>{}; }));
 }
 
+// Whether a hint's macro is a control word, which a letter would run into.
+inline bool draft_hint_is_control_word(ir::LayoutHintKind kind) {
+    return foundation::table<ir::LayoutHintKind>(foundation::is<ir::LayoutHintKind::Break>(true),
+                                                 foundation::is<ir::LayoutHintKind::Hyphen>(false),
+                                                 foundation::is<ir::LayoutHintKind::LineBreak>(true),
+                                                 foundation::is<ir::LayoutHintKind::NewLine>(true),
+                                                 foundation::is<ir::LayoutHintKind::Tie>(false),
+                                                 foundation::is<ir::LayoutHintKind::CellBreak>(true),
+                                                 foundation::is<ir::LayoutHintKind::MathOpen>(false),
+                                                 foundation::is<ir::LayoutHintKind::ForcedBreak>(false),
+                                                 foundation::is<ir::LayoutHintKind::Reflexpr>(false),
+                                                 foundation::is<ir::LayoutHintKind::ReflexprEnd>(false))[kind];
+}
+
 // One of the draft's line-break hints, as the draft writes it: the macro, and
 // the empty group after it when the source had one; or `~` for a tie. A control word with no
 // group must not run into a letter, so it takes the space TeX would discard;
@@ -270,11 +284,13 @@ inline std::string draft_layout_hint_macro(const ir::LayoutHint& hint, std::stri
                           // subscript closes, and only `draft_code_inline`, which
                           // sees both ends, writes it.
                           foundation::when<ir::LayoutHintKind::MathOpen>([] { return std::string{}; }),
-                          foundation::when<ir::LayoutHintKind::ForcedBreak>([] { return std::string{"\\\\"}; }));
+                          foundation::when<ir::LayoutHintKind::ForcedBreak>([] { return std::string{"\\\\"}; }),
+                          foundation::when<ir::LayoutHintKind::Reflexpr>([] { return std::string{"\\reflexpr{"}; }),
+                          foundation::when<ir::LayoutHintKind::ReflexprEnd>([] { return std::string{"}"}; }));
     // A tie is a character, not a control word: nothing follows it.
     // `\\` is a control symbol: it swallows no space and runs into no letter.
-    if (hint.kind == ir::LayoutHintKind::Tie || hint.kind == ir::LayoutHintKind::MathOpen ||
-        hint.kind == ir::LayoutHintKind::ForcedBreak)
+    // A brace, opening or closing, takes nothing either.
+    if (!draft_hint_is_control_word(hint.kind) && hint.kind != ir::LayoutHintKind::Hyphen)
         return macro;
     if (hint.braced)
         return macro + "{}";
@@ -322,14 +338,12 @@ draft_hinted_text(std::string_view text, const std::vector<ir::LayoutHint>& hint
             continue; // defensive: out of order, or past the end
         out += escape_text(text.substr(pos, hint.at - pos));
         out += draft_layout_hint_macro(hint, text.substr(hint.at));
-        const bool control_word = hint.kind != ir::LayoutHintKind::Hyphen && hint.kind != ir::LayoutHintKind::Tie &&
-                                  hint.kind != ir::LayoutHintKind::MathOpen &&
-                                  hint.kind != ir::LayoutHintKind::CellBreak &&
-                                  hint.kind != ir::LayoutHintKind::ForcedBreak;
-        if (!hint.braced && control_word && hint.at == text.size())
+        // `\br` takes none at the end: the space after one is in the text.
+        if (!hint.braced && draft_hint_is_control_word(hint.kind) && hint.kind != ir::LayoutHintKind::CellBreak &&
+            hint.at == text.size())
             out += ' ';
         // A tie stands in place of the space it is on.
-        pos = hint.at + (ir::tied_space(hint, text) ? 1 : 0);
+        pos = hint.at + ir::hint_width(hint, text);
     }
     out += escape_text(text.substr(pos));
     return out;
