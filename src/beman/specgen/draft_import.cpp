@@ -1507,6 +1507,20 @@ bool inside_prose(const std::vector<std::string>& before, Lines after) {
     return runs_on(before.back()) && runs_on(*next);
 }
 
+// Where the last of `depth` open environments ends, looking from `at`: `open`
+// is another of them beginning, and `close` one ending.
+std::optional<std::size_t>
+past_ends(std::string_view text, std::size_t at, int depth, std::string_view open, std::string_view close) {
+    if (depth == 0)
+        return at;
+    const std::size_t end = text.find(close, at);
+    if (end == std::string_view::npos)
+        return std::nullopt;
+    const std::size_t inner = text.find(open, at);
+    return inner < end ? past_ends(text, inner + open.size(), depth + 1, open, close)
+                       : past_ends(text, end + close.size(), depth - 1, open, close);
+}
+
 // Where the environment that `text` opens at `pos` ends, past its `\end`: its
 // code and lists hold `&` and `\\` that end no cell or row.
 std::optional<std::size_t> environment_span(std::string_view text, std::size_t pos) {
@@ -1516,26 +1530,8 @@ std::optional<std::size_t> environment_span(std::string_view text, std::size_t p
     const auto name = read_braced(text, pos + macro.size());
     if (!name)
         return std::nullopt;
-    const std::string open  = std::format("\\begin{{{}}}", name->inner);
-    const std::string close = std::format("\\end{{{}}}", name->inner);
-    std::size_t       at    = name->next;
-    int               depth = 1;
-    // substrate generic algorithm: cursor scan over the environment's own `\begin`s and `\end`s, each from the one
-    // before.
-    while (depth > 0) {
-        const std::size_t end = text.find(close, at);
-        if (end == std::string_view::npos)
-            return std::nullopt;
-        const std::size_t inner = text.find(open, at);
-        if (inner < end) {
-            ++depth;
-            at = inner + open.size();
-        } else {
-            --depth;
-            at = end + close.size();
-        }
-    }
-    return at;
+    return past_ends(
+        text, name->next, 1, std::format("\\begin{{{}}}", name->inner), std::format("\\end{{{}}}", name->inner));
 }
 
 // The cells of one table row, split at the `&` that is not escaped, not inside
@@ -1967,34 +1963,26 @@ std::optional<EvGeneralTable> parse_general_table(const std::string& name, std::
 // A table's lines joined as prose, but for its environments, whose lines stay
 // lines: a cell's code block and list are read from theirs.
 std::string join_table(Lines lines) {
-    std::string              out;
-    std::vector<std::string> prose;
-    const auto               flush = [&] {
-        out += join_prose(prose);
-        prose.clear();
-    };
-    std::size_t i = 0;
-    // substrate generic algorithm: cursor scan over variable-width input; an environment is taken whole, so the
-    // position is the loop's state.
-    while (i < lines.size()) {
-        const std::optional<std::string> name = begin_name(lines[i]);
-        const std::size_t                end  = name ? environment_end(lines, i, *name) : lines.size();
-        if (!name || *name == "footnote" || end == lines.size()) {
-            prose.push_back(lines[i++]);
-            continue;
-        }
-        flush();
-        out += out.empty() ? "" : "\n";
-        out += lines.subspan(i, end - i) | std::views::join_with('\n') | std::ranges::to<std::string>();
-        // What follows the `\end` on its line goes on with the cell.
-        const std::string_view last  = trim(lines[end]);
-        const std::size_t      close = std::format("\\end{{{}}}", *name).size();
-        out += std::format("\n{}\n", last.substr(0, close));
-        prose.emplace_back(last.substr(close));
-        i = end + 1;
-    }
-    flush();
-    return out;
+    const auto opens = std::ranges::find_if(lines, [](const std::string& line) {
+        const std::optional<std::string> name = begin_name(line);
+        return name.has_value() && *name != "footnote";
+    });
+    if (opens == lines.end())
+        return join_prose(lines);
+    const auto        at   = static_cast<std::size_t>(opens - lines.begin());
+    const std::string name = *begin_name(*opens);
+    const std::size_t end  = environment_end(lines, at, name);
+    if (end == lines.size())
+        return join_prose(lines);
+    std::string out = join_prose(lines.first(at));
+    out += out.empty() ? "" : "\n";
+    out += lines.subspan(at, end - at) | std::views::join_with('\n') | std::ranges::to<std::string>();
+    // What follows the `\end` on its line goes on with the cell.
+    const std::string_view   last  = trim(lines[end]);
+    const std::size_t        close = std::format("\\end{{{}}}", name).size();
+    std::vector<std::string> rest{std::string(last.substr(close))};
+    rest.append_range(lines.subspan(end + 1));
+    return out + std::format("\n{}\n", last.substr(0, close)) + join_table(rest);
 }
 
 // --- scanning a body into events -------------------------------------------------
