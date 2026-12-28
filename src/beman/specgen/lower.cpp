@@ -81,6 +81,20 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                        },
                        [](const grammar::InlineMath& m) -> ir::Inline { return m.read; },
                        [](const grammar::InlineHeader& h) -> ir::Inline { return h.header; },
+                       // The footnote's inlines are lowered as a paragraph's
+                       // are; the grammar holds none that a footnote cannot.
+                       [](const grammar::InlineFootnote& f) -> ir::Inline {
+                           const auto words =
+                               f.content | std::views::transform([](const grammar::FootnoteProse& prose) {
+                                   return std::visit([](const auto& v) -> grammar::ProseInline { return v; }, prose);
+                               }) |
+                               std::ranges::to<grammar::ProseParagraph>();
+                           return ir::FootnoteInline{lower_paragraph(words) |
+                                                     std::views::transform([](const ir::Inline& inline_) {
+                                                         return ir::footnote_piece(inline_).value();
+                                                     }) |
+                                                     std::ranges::to<std::vector>()};
+                       },
                        [](const grammar::InlineRange& r) -> ir::Inline {
                            return ir::RangeInline{r.kind, r.first, r.last};
                        },

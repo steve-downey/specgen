@@ -146,6 +146,28 @@ TEST_CASE("docblock_writer - the prose macros the grammar reads are written as i
     CHECK(trip.same);
 }
 
+TEST_CASE("docblock_writer - a footnote is written in the draft's inline form and read back") {
+    const ir::FootnoteInline note{{ir::CodeInline{{"reserve()", {}}},
+                                   ir::TextInline{" uses "},
+                                   ir::CodeInline{{"T{x{}}", {}}},
+                                   ir::TextInline{", "},
+                                   ir::CodeInline{{"}", {}}},
+                                   ir::TextInline{" and "},
+                                   ir::TermInline{{ir::TextInline{"p"}}, ir::TermRole::Italic},
+                                   ir::RefInline{"x.y"},
+                                   ir::TextInline{"."}}};
+    const auto               trip = round_trip(
+        described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{{text("Text."), note, text(" More.")}}})}));
+    std::string one_line = trip.written.text;
+    std::ranges::replace(one_line, '\n', ' ');
+    CHECK(one_line == "\\remarks Text.\\footnote{`reserve()` uses `T{x{}}`, `}` and \\textit{p}\\iref{x.y}.} More.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    const auto& paragraph = std::get<ir::BodyParagraph>(trip.read.elements.front().body.front()).text;
+    CHECK(std::get<ir::FootnoteInline>(paragraph.at(1)) == note);
+}
+
 TEST_CASE("docblock_writer - a long paragraph is broken where the reader joins it") {
     std::string words;
     for (int i = 0; i < 60; ++i)
@@ -395,11 +417,11 @@ TEST_CASE("docblock_writer - what a docblock cannot say is a finding, and is not
         CHECK(constructs(trip.written) == std::vector<std::string>{"raw LaTeX"});
         CHECK_FALSE(trip.same_given_names);
     }
-    SECTION("a footnote") {
-        const auto trip = round_trip(described({element(
-            ir::ElementKind::Remarks,
-            {ir::BodyParagraph{{text("Text"), ir::FootnoteInline{{ir::TextInline{"Aside."}}}, text(".")}}})}));
-        CHECK(constructs(trip.written) == std::vector<std::string>{"footnote"});
+    SECTION("a footnote whose braces do not balance") {
+        const auto trip = round_trip(described(
+            {element(ir::ElementKind::Remarks,
+                     {ir::BodyParagraph{{text("Text."), ir::FootnoteInline{{ir::TextInline{"A } alone."}}}}}})}));
+        CHECK(constructs(trip.written) == std::vector<std::string>{"unbalanced brace in a footnote"});
         CHECK_FALSE(trip.same_given_names);
     }
     SECTION("mathematics that no span marks") {

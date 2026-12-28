@@ -1710,6 +1710,49 @@ See \IsoC{}, 7.1.4.
                          "\\tcode{allocate()}\\iref{x}.\\end{footnote} And more."));
 }
 
+TEST_CASE("draft_import - a footnote in the inline form is the same inline, and a list in one stays raw") {
+    constexpr std::string_view tex     = R"(\rSec3[x]{X}
+\pnum
+Throws.\footnote{Of \tcode{T\{\}}.} More.
+
+\pnum
+Fails.
+\begin{footnote}
+\begin{itemize}
+\item one
+\end{itemize}
+\end{footnote}
+)";
+    const auto                 r       = import_sections(tex, Options{{"x"}});
+    const auto&                leading = item_at(only_section(r), 0).descr.leading;
+    const auto&                para    = std::get<ir::BodyParagraph>(leading.at(0)).text;
+    REQUIRE(para.size() == 3);
+    const auto& note = std::get<ir::FootnoteInline>(para.at(1));
+    REQUIRE(note.content.size() == 3);
+    CHECK(std::get<ir::CodeInline>(note.content.at(1)).code.text == "T{}");
+    const auto& raw = std::get<ir::BodyParagraph>(leading.at(1)).text;
+    CHECK(std::get<ir::RawInline>(raw.back()).latex.starts_with("\\begin{footnote}"));
+    CHECK(has_diag(r, Severity::Warning, "a footnote holding what a footnote cannot is kept as raw LaTeX"));
+}
+
+TEST_CASE("draft_import - an index entry in a footnote does not cut the footnote in two") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+Text.
+\begin{footnote}
+See
+\indexlibraryglobal{endl}%
+\tcode{endl}.
+\end{footnote}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    CHECK(only_section(r).children.size() == 1);
+    const auto& raw = std::get<ir::RawInline>(para.back()).latex;
+    CHECK(raw.starts_with("\\begin{footnote}"));
+    CHECK(raw.ends_with("\\end{footnote}"));
+}
+
 TEST_CASE("draft_import - a formula is a block, and \\eqref a reference to one") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum

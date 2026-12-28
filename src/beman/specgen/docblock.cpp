@@ -204,7 +204,8 @@ constexpr std::string_view macro_prefixes[]{"\\placeholder{",   "\\cv{",
                                             "\\libheaderref{",  "\\libdeprheaderref{",
                                             "\\libheaderrefx{", "\\Cpp{",
                                             "\\textit{",        "\\xrefc{",
-                                            "\\supercite{",     "\\eqref{"};
+                                            "\\supercite{",     "\\eqref{",
+                                            "\\footnote{"};
 
 // The macros that take a second argument, directly after the first.
 bool takes_two_arguments(std::string_view macro) {
@@ -316,7 +317,20 @@ auto macro_run() {
             cur = cur.bump();
             return true;
         };
-        RawMacro macro{std::string(prefix.substr(1, prefix.size() - 2)), {}, argument()};
+        // A footnote's argument is a run of prose, whose code and mathematics
+        // may hold a brace of their own.
+        const auto footnote_argument = [&]() -> bool {
+            const auto        close = footnote_close(cur.remaining());
+            const std::size_t taken = close.value_or(cur.remaining().size());
+            body                    = cur.remaining().substr(0, taken);
+            // substrate generic algorithm: cursor scan: consume the argument and its closing brace while
+            // preserving the cursor's source-position accounting.
+            for (std::size_t i = 0; i < taken + (close ? 1 : 0); ++i)
+                cur = cur.bump();
+            return close.has_value();
+        };
+        const std::string name{prefix.substr(1, prefix.size() - 2)};
+        RawMacro          macro{name, {}, name == "footnote" ? footnote_argument() : argument()};
         macro.body = body;
         if (macro.terminated && takes_two_arguments(macro.macro) && !cur.empty() && cur.peek() == '{') {
             cur              = cur.bump();
@@ -343,6 +357,30 @@ auto math_run() {
 // over shared-prefix spellings (foundation DIVERGENCES
 // OBS-4). Once a branch matches its delimiter it always succeeds.
 auto inline_segment() { return code_run() | math_run() | ref_run() | macro_run() | text_run(); }
+
+} // namespace
+
+std::optional<std::size_t> footnote_close(std::string_view words) {
+    int depth = 1;
+    // substrate generic algorithm: cursor scan: a span of code or mathematics, and an escape, are stepped over
+    // whole, so the position is the loop's state.
+    for (std::size_t at = 0; at < words.size(); ++at) {
+        const char c = words[at];
+        if (c == '\\') {
+            ++at;
+        } else if (c == '`' || c == '$') {
+            if (const std::size_t end = words.find(c, at + 1); end != std::string_view::npos)
+                at = end;
+        } else if (c == '{') {
+            ++depth;
+        } else if (c == '}' && --depth == 0) {
+            return at;
+        }
+    }
+    return std::nullopt;
+}
+
+namespace {
 
 // Parse backticked code spans in an assembled paragraph string.
 ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagnostic>& diags) {
@@ -409,6 +447,24 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                         para.push_back(InlinePhrase{*ir::phrase_from_macro(m.macro)});
                     } else if (m.body.empty()) {
                         diags.push_back({Severity::Error, line, "\\" + m.macro + " requires an argument"});
+                    } else if (m.macro == "footnote") {
+                        InlineFootnote note;
+                        // substrate generic algorithm: effect walk: each inline of the footnote into it, or a
+                        // diagnostic.
+                        for (const ProseInline& piece : parse_inlines(trim(m.body), line, diags))
+                            std::visit(
+                                [&](const auto& v) {
+                                    // type dispatch: a trait sorts every alternative into a footnote's inline or
+                                    // not, and the else branch takes the rest, so no alternative can be missed.
+                                    if constexpr (std::is_constructible_v<FootnoteProse, decltype(v)>)
+                                        note.content.emplace_back(v);
+                                    else
+                                        diags.push_back({Severity::Error,
+                                                         line,
+                                                         "\\footnote cannot hold a \\tref or another footnote"});
+                                },
+                                piece);
+                        para.push_back(std::move(note));
                     } else if (m.macro == "bigoh") {
                         if (const auto macro = ir::unportable_math_macro(m.body))
                             diags.push_back({Severity::Error,

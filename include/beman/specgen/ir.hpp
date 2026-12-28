@@ -602,8 +602,8 @@ RangeFrame range_frame(RangeKind);
 // what a reader of the paragraph's code and words sees.
 CodeText range_code(const RangeInline&);
 
-// A footnote (issue #401): the draft's `\begin{footnote}...\end{footnote}`,
-// which it writes inside running text, so its words belong to the paragraph it
+// A footnote (issue #401): the draft's `\begin{footnote}...\end{footnote}`
+// (or `\footnote{...}`), which it writes inside running text, so its words belong to the paragraph it
 // interrupts. What it says is prose of the kinds that hold no prose of their
 // own; a footnote holding anything else is kept as raw LaTeX.
 using FootnotePiece = std::variant<TextInline,
@@ -674,6 +674,10 @@ inline PlainInline plain_inline(const FootnotePiece& piece) {
     return std::visit([](const auto& v) -> PlainInline { return v; }, piece);
 }
 using Paragraph = std::vector<Inline>;
+
+// `piece` as a piece of a footnote, or nothing for a kind a footnote cannot
+// hold: a table reference, raw LaTeX, a changed run or another footnote.
+std::optional<FootnotePiece> footnote_piece(const Inline& piece);
 
 // The inline kinds that hold no other inline. A term, a footnote and a changed
 // run are the three that do, and what they hold is prose of the paragraph they

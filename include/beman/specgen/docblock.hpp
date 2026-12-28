@@ -84,19 +84,41 @@ struct InlineRange {
     ir::CodeText  first;
     ir::CodeText  last;
 }; // \range{a}{b} and its kin: the bounds are read as the draft reads a \tcode's argument
-using ProseInline    = std::variant<InlineText,
-                                    InlineCode,
-                                    InlineRef,
-                                    InlinePlaceholder,
-                                    InlineOldConcept,
-                                    InlineConcept,
-                                    InlineTableRef,
-                                    InlineTerm,
-                                    InlinePhrase,
-                                    InlineKeyword,
-                                    InlineRange,
-                                    InlineMath,
-                                    InlineHeader>;
+// The inlines a `\footnote{...}` holds: those of prose less the two a footnote
+// cannot, a table reference and another footnote (`ir::FootnotePiece`).
+using FootnoteProse = std::variant<InlineText,
+                                   InlineCode,
+                                   InlineRef,
+                                   InlinePlaceholder,
+                                   InlineOldConcept,
+                                   InlineConcept,
+                                   InlineTerm,
+                                   InlinePhrase,
+                                   InlineKeyword,
+                                   InlineRange,
+                                   InlineMath,
+                                   InlineHeader>;
+struct InlineFootnote {
+    std::vector<FootnoteProse> content;
+}; // \footnote{...}: the draft's footnote, in running text
+using ProseInline = std::variant<InlineText,
+                                 InlineCode,
+                                 InlineRef,
+                                 InlinePlaceholder,
+                                 InlineOldConcept,
+                                 InlineConcept,
+                                 InlineTableRef,
+                                 InlineTerm,
+                                 InlinePhrase,
+                                 InlineKeyword,
+                                 InlineRange,
+                                 InlineMath,
+                                 InlineHeader,
+                                 InlineFootnote>;
+// Where the brace that closes a `\footnote{` is, in `words`, the text after
+// that brace: braces balance, and those in a code span, in `$...$` or escaped
+// with a backslash do not count. Nothing where the footnote does not end.
+std::optional<std::size_t> footnote_close(std::string_view words);
 using ProseParagraph = std::vector<ProseInline>;
 
 struct Table2DRow {

@@ -637,6 +637,27 @@ TEST_CASE("docblock - a term and a fixed phrase are inline kinds, as the importe
     CHECK(argued.diags.front().message == "\\ntbs takes no argument");
 }
 
+TEST_CASE("docblock - a footnote holds prose, its braces balanced") {
+    const auto r = parse_docblock("//! \\remarks Text.\\footnote{Of `T{}` and `}`, $x_{1}$,\n"
+                                  "//! \\textit{p\\placeholder{q}} \\{ .} More.\n");
+    CHECK(r.ok());
+    const ProseParagraph& para = paragraph(r.block.elements.front());
+    REQUIRE(para.size() == 3);
+    const auto& note = std::get<InlineFootnote>(para.at(1));
+    CHECK(std::get<InlineCode>(note.content.at(1)).code == "T{}");
+    CHECK(std::get<InlineCode>(note.content.at(3)).code == "}");
+    CHECK(std::get<InlineTerm>(note.content.at(7)).body == "p\\placeholder{q}");
+    CHECK(std::get<InlineText>(para.at(2)).text == " More.");
+
+    const auto nested = parse_docblock("//! \\remarks A.\\footnote{B.\\footnote{C.} See \\tref{t}.}\n");
+    REQUIRE(nested.diags.size() == 2);
+    CHECK(nested.diags.front().message == "\\footnote cannot hold a \\tref or another footnote");
+
+    const auto open = parse_docblock("//! \\remarks A.\\footnote{B.\n");
+    REQUIRE(open.diags.size() == 1);
+    CHECK(open.diags.front().message == "unterminated \\footnote macro");
+}
+
 TEST_CASE("docblock - iref is prose markup outside backticks") {
     auto r = parse_docblock("//! \\remarks \\iref{class.union.general} follows `\\iref{literal}`.\n");
     CHECK(r.ok());

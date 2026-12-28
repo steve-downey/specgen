@@ -200,3 +200,4 @@ Descriptions that read back as written, of the 17 library clauses.
 | After | Read back | Of | Percent | Raw LaTeX left in |
 |---|---|---|---|---|
 | The general table block (baseline) | 6,276 | 6,866 | 91.4% | 325 |
+| A1 footnotes | 6,355 | 6,866 | 92.6% | 325 |

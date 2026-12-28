@@ -319,12 +319,18 @@ ir::Paragraph ProseLeafRewriter<Block>::paragraph(ir::Paragraph p) const {
                // AST when it was extracted, and is left alone.
                if (auto* code = std::get_if<ir::CodeInline>(&piece); code != nullptr && code->code.spans.empty())
                    code->code = rename_expos_uses(code->code.text, spellings, taken);
-               // The code in a term is prose's code too (issue #355).
-               if (auto* term = std::get_if<ir::TermInline>(&piece))
-                   std::ranges::for_each(term->content, [this](ir::TermPiece& p) {
+               // The code in a term is prose's code too (issue #355), and so
+               // is the code in a footnote.
+               const auto rename = [this](auto& pieces) {
+                   // substrate generic algorithm: effect walk: each code piece of a term or a footnote.
+                   for (auto& p : pieces)
                        if (auto* code = std::get_if<ir::CodeInline>(&p); code != nullptr && code->code.spans.empty())
                            code->code = rename_expos_uses(code->code.text, spellings, taken);
-                   });
+               };
+               if (auto* term = std::get_if<ir::TermInline>(&piece))
+                   rename(term->content);
+               if (auto* note = std::get_if<ir::FootnoteInline>(&piece))
+                   rename(note->content);
                return piece;
            }) |
            std::ranges::to<ir::Paragraph>();
