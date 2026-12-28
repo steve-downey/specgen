@@ -1398,6 +1398,8 @@ backticks too, and each backend writes them in its own form:
 | `\range{a}{b}` | the range [a, b); `\crange` is [a, b], `\brange` (a, b], `\orange` (a, b) |
 | `\countedrange{p}{n}` | the range p + [0, n) |
 | `$...$` | mathematics, as LaTeX; a dollar sign that is text is `\$` |
+| `\[ ... \]` | displayed mathematics, as LaTeX |
+| ` ``words'' ` | the draft's quotation marks; one backtick opens code, and is text as ``\` `` |
 | `\bigoh{x}` | the order of `x`, with the draft's script O |
 | `\libheader{x}`, `\libheaderdef{x}`, `\libnoheader{x}` | the header `<x>`; the three differ in the index entry the draft makes |
 | `\libheaderref{x}`, `\libdeprheaderref{x}`, `\libheaderrefx{x}{sec}` | the header `<x>` and a reference to its synopsis: [x.syn], [depr.x.syn], or `sec` |
@@ -1411,6 +1413,14 @@ backticks too, and each backend writes them in its own form:
 | `\xrefc{7.24.6}` | a reference to ISO C, "See also: ISO C, 7.24.6" |
 | `\supercite{key}` | a citation of the bibliography's entry `key` |
 | `\footnote{text}` | a footnote on what precedes it |
+
+Two backticks together are never a code span: they open a quotation, which the
+draft closes with two apostrophes. The LaTeX backend writes both as they are,
+and the mpark and org backends write each as `"`. Displayed mathematics is
+written `$$...$$` by the mpark backend and `\[...\]` by the org backend. A
+backslash that is not a macro's cannot be written. The importer keeps the
+draft's forced line break, `\\`, beside the text as it does `\-` and `\brk{}`,
+so a docblock does not say it, and drops the spacing macro `\@`.
 
 A footnote's text is prose: it holds what a paragraph holds, code spans and the
 macros above included, less `\tref` and another footnote. Its braces balance;
@@ -1463,6 +1473,8 @@ after `\par`. A code block, for one, as the draft writes an item that ends "equi
 //!   \endcodeblock
 //! \item Otherwise, no effect.
 ```
+
+An `\item` may have no text of its own, only a block indented under it.
 
 A further paragraph of an item is a `\par` line indented past the `\item`, and
 its text under it. Without the `\par`, a line after an item is more of the

@@ -1259,3 +1259,11 @@ TEST_CASE("mpark - a table of any number of columns is a pipe table") {
     item.descr.leading = {table};
     CHECK(mpark::render_to_string(item).contains("|  |  |  |\n|---|---|---|\n"));
 }
+
+TEST_CASE("mpark - the draft's quotation marks and displayed mathematics") {
+    SpecItem item;
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{
+        {TextInline{"The ``as if'' rule, a ` and "},
+         beman::specgen::ir::MathInline{.tex = "\\[ a \\cdot b \\]", .bare = true}}}};
+    CHECK(mpark::render_to_string(item).contains("The \"as if\" rule, a \\` and $$ a \\cdot b $$"));
+}

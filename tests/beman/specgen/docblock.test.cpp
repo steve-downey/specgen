@@ -1560,3 +1560,22 @@ TEST_CASE("docblock - a malformed table says what is wrong with it") {
     CHECK(only("\\table{libefftab}{Cap}{x.t}\n\\column A\n" + row + "\\endtable\n") ==
           "\\table{libefftab} has headings of its own, and takes no \\column");
 }
+
+TEST_CASE("docblock - two backticks are a quotation mark, one opens code, and \\` is a backtick") {
+    const auto parsed = parse_docblock("//! \\remarks A ``b'' and \\` with ```c`'' \\[ x \\] here.\n");
+    CHECK(parsed.diags.empty());
+    const ProseParagraph& words = paragraph(parsed.block.elements.at(0));
+    REQUIRE(words.size() == 5);
+    CHECK(std::get<InlineText>(words.at(0)).text == "A ``b'' and ` with ``");
+    CHECK(std::get<InlineCode>(words.at(1)).code == "c");
+    CHECK(std::get<InlineText>(words.at(2)).text == "'' ");
+    CHECK(std::get<ir::MathInline>(std::get<InlineMath>(words.at(3)).read).tex == "\\[ x \\]");
+}
+
+TEST_CASE("docblock - an \\item with no text takes a block under it, and needs one") {
+    CHECK(parse_docblock("//! \\effects\n//! \\item\n//!   \\codeblock\n//!   x();\n//!   \\endcodeblock\n")
+              .diags.empty());
+    const auto bare = parse_docblock("//! \\effects\n//! \\item\n//! \\returns x.\n");
+    REQUIRE(bare.diags.size() == 1);
+    CHECK(bare.diags.front().message == "\\item requires content");
+}

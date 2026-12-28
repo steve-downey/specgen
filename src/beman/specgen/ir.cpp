@@ -118,7 +118,8 @@ inline constexpr auto kLayoutHintNames =
                                       foundation::is<LayoutHintKind::NewLine>("newline"sv),
                                       foundation::is<LayoutHintKind::Tie>("tie"sv),
                                       foundation::is<LayoutHintKind::CellBreak>("br"sv),
-                                      foundation::is<LayoutHintKind::MathOpen>("math-open"sv));
+                                      foundation::is<LayoutHintKind::MathOpen>("math-open"sv),
+                                      foundation::is<LayoutHintKind::ForcedBreak>("forced-break"sv));
 inline constexpr auto kTableRuleNames = foundation::table<TableRule>(foundation::is<TableRule::None>("none"sv),
                                                                      foundation::is<TableRule::TopLine>("topline"sv),
                                                                      foundation::is<TableRule::RowSep>("rowsep"sv),

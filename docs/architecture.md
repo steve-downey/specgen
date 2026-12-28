@@ -647,7 +647,12 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   set (`ir::unportable_math_macro`); `\bigoh{x}` is one too. A library
   header is the draft's macro for one, `\libheader{x}` and its kin, an
   `ir::HeaderInline`. A dollar sign
-  that is text is `\$`. A footnote is the draft's `\footnote{...}`, an
+  that is text is `\$`. Displayed mathematics is `\[ ... \]`, an
+  `ir::MathInline` that is `bare` and holds its brackets (`ir::display_math`).
+  Two backticks are the draft's opening quotation mark and text, not an empty
+  code span; one backtick that is text is ``\` ``. The LaTeX backend writes
+  quotation marks as they are and the other two write `"`
+  (`backend::quotation_marks`). A footnote is the draft's `\footnote{...}`, an
   `ir::FootnoteInline` whose words are read as a paragraph's are, less a
   table reference and another footnote; its closing brace is the one that
   balances, braces in a code span, in `$...$` and escaped ones not counted
@@ -1273,7 +1278,8 @@ have no independent item description.
   Code the diff does change is rebuilt from tokens and comes out with no hints.
   Prose has the same hints, in the same shape: a hint table on `TextInline` for running text,
   and on `PlaceholderInline`, `OldConceptRef` and `ConceptRef` for a hint inside the name
-  (`\oldconcept{Unary\-Type\-Trait}`), with offsets into the text or the name. A hint that
+  (`\oldconcept{Unary\-Type\-Trait}`), with offsets into the text or the name. The draft's
+  forced break in running text, `\\`, is a hint there too (`LayoutHintKind::ForcedBreak`). A hint that
   sits between two other inlines is a `TextInline` with a hint and no text. The diff cuts a
   text's hints along with its words (`ir::text_piece`, `ir::append_text`), so a paragraph it
   rebuilds keeps the hints in and beside the words it keeps. The draft's tie (`~`) is a hint

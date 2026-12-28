@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <format>
+#include <functional>
 #include <iterator>
 #include <ranges>
 #include <string>
@@ -61,17 +62,25 @@ struct Sink {
 
 // --- prose -------------------------------------------------------------------
 
-// Text as a docblock's prose reads it back. A backtick opens a code span and
-// a prose macro's name opens the macro, and the grammar has no way to write
-// either as text.
+// Text as a docblock's prose reads it back. A prose macro's name opens the
+// macro, and the grammar has no way to write a backslash as text.
 std::string write_text(Sink& sink, std::string_view text) {
-    if (text.contains('`'))
-        sink.finding("backtick in prose", text);
     if (text.contains('\\'))
         sink.finding("backslash in prose", text);
-    // A dollar sign opens mathematics, and is text as `\$`.
-    return text | std::views::transform([](char c) { return c == '$' ? std::string("\\$") : std::string(1, c); }) |
-           std::views::join | std::ranges::to<std::string>();
+    // A dollar sign opens mathematics, and is text as `\$`. One backtick opens
+    // code, and is text as `\``; two are the draft's quotation mark and text as
+    // they are.
+    const auto write_run = [](auto&& run) {
+        const std::string_view same(run.begin(), run.end());
+        if (same.starts_with('`'))
+            return std::string(same.substr(0, same.size() / 2 * 2)) + (same.size() % 2 == 0 ? "" : "\\`");
+        if (same.starts_with('$'))
+            return same | std::views::transform([](char) { return std::string_view("\\$"); }) | std::views::join |
+                   std::ranges::to<std::string>();
+        return std::string(same);
+    };
+    return text | std::views::chunk_by(std::ranges::equal_to{}) | std::views::transform(write_run) | std::views::join |
+           std::ranges::to<std::string>();
 }
 
 std::string listing_text(const ir::CodeText& code);
@@ -95,6 +104,9 @@ std::string write_code(Sink& sink, const ir::CodeInline& code) {
         sink.finding("mathematics", code.code.text);
     if (code.code.text.contains('`'))
         sink.finding("backtick in inline code", code.code.text);
+    // Two backticks together are a quotation mark.
+    if (code.code.text.empty())
+        sink.finding("empty inline code");
     if (const ir::CodeText plain = ir::without_typesetting(code.code); !plain.spans.empty() && !code.mathematics) {
         const std::string escaped = listing_text(code.code);
         ir::CodeText      read    = draft_import::parse_listing(escaped);
@@ -280,7 +292,7 @@ void write_list(Sink& sink, const ir::Itemize& list, std::size_t indent) {
     // substrate generic algorithm: tree walk: an item's blocks hold lists of their own.
     for (const ir::ListItem& item : list.items) {
         const std::string text = write_paragraph(sink, item.text);
-        if (text.empty())
+        if (text.empty() && item.blocks.empty())
             sink.finding("list item without text");
         sink.head = "\\item";
         write_prose(sink, text, indent);

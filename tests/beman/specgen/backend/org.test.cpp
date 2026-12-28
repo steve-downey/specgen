@@ -1076,3 +1076,12 @@ TEST_CASE("org - a table of any number of columns is an org table") {
     item.descr.leading = {table};
     CHECK(org::render_to_string(item).contains("requirements\n| ~a\\vert{}b~ | none |  |\n"));
 }
+
+TEST_CASE("org - the draft's quotation marks and displayed mathematics") {
+    SpecItem item;
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{
+        {TextInline{"The ``as if'' rule, a ` and "},
+         beman::specgen::ir::MathInline{.tex = "\\[ a \\cdot b \\]", .bare = true}}}};
+    CHECK(org::render_to_string(item).contains(
+        "The \"as if\" rule, a ` and @@latex:\\[ a \\cdot b \\]@@@@html:\\[ a \\cdot b \\]@@"));
+}

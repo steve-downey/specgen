@@ -22,16 +22,29 @@ namespace {
 
 using beman::specgen::foundation::overloaded;
 
+std::string replace_all(std::string_view text, std::string_view from, std::string_view to) {
+    return text | std::views::split(from) | std::views::join_with(to) | std::ranges::to<std::string>();
+}
+
 // A term's words, backticks marking the code in them, as text and code pieces.
 // The code's names are raw until the front end resolves them, as a code
 // inline's are.
 std::vector<ir::TermPiece> term_pieces(std::string_view body) {
     std::vector<ir::TermPiece> out;
     bool                       code = false;
+    // A backtick that is text, one of a quotation mark's two or an escaped
+    // one, is put aside while the others split the words.
+    constexpr char    quote   = '\x01';
+    constexpr char    escaped = '\x02';
+    const std::string marked =
+        replace_all(replace_all(body, "``", std::string(1, quote)), "\\`", std::string(1, escaped));
     // substrate generic algorithm: cursor scan: a split on backticks that alternates the
     // kind of each piece.
-    for (const auto part : body | std::views::split('`')) {
-        const std::string piece(std::string_view(part.begin(), part.end()));
+    for (const auto part : marked | std::views::split('`')) {
+        const std::string piece =
+            replace_all(replace_all(std::string_view(part.begin(), part.end()), std::string_view(&quote, 1), "``"),
+                        std::string_view(&escaped, 1),
+                        "`");
         if (code)
             out.emplace_back(ir::CodeInline{ir::CodeText{piece, {}}});
         else if (!piece.empty())
