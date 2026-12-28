@@ -33,18 +33,19 @@ std::optional<std::string>
 exact_width_sentinel(const std::string& text, const std::set<std::string>& taken, std::size_t width, unsigned n) {
     if (width == 0)
         return std::nullopt;
-    // substrate generic algorithm: awaiting rewrite: try letters until one yields a candidate
-    // absent from the text -- a search whose subject is the text, not a range
-    // that already exists.
-    for (const char filler : std::string_view("ZQXJVWKY")) {
+    const auto candidate_of = [&](char filler) {
         std::string candidate = std::format("{}{}", filler, n);
         if (candidate.size() > width)
             candidate.resize(width);
         candidate.resize(width, filler);
-        if (!taken.contains(candidate) && text.find(candidate) == std::string::npos)
-            return candidate;
-    }
-    return std::nullopt;
+        return candidate;
+    };
+    const auto absent = [&](const std::string& candidate) {
+        return !taken.contains(candidate) && text.find(candidate) == std::string::npos;
+    };
+    const auto candidates = std::string_view("ZQXJVWKY") | std::views::transform(candidate_of);
+    const auto found      = std::ranges::find_if(candidates, absent);
+    return found != candidates.end() ? std::optional<std::string>{*found} : std::nullopt;
 }
 
 } // namespace

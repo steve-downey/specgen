@@ -2452,8 +2452,8 @@ TreeResult import_from_directory(const std::filesystem::path& directory, std::sp
     std::ranges::sort(files);
 
     std::map<std::string, ir::Node> found;
-    // substrate generic algorithm: awaiting rewrite: each file claims the names it declares among those still
-    // unclaimed.
+    // substrate generic algorithm: scatter: each file claims, by name, the sections it declares
+    // that no earlier file has.
     for (const auto& file : files) {
         const std::optional<std::string> tex = read_text(file);
         if (!tex)
@@ -2467,9 +2467,7 @@ TreeResult import_from_directory(const std::filesystem::path& directory, std::sp
         Result imported = import_sections(*tex, {.sections = here, .source_name = file.string()});
         result.sources.push_back(file.string());
         result.diagnostics.append_range(std::move(imported.diagnostics));
-        // substrate generic algorithm: awaiting rewrite: pairs each name with the node imported for it.
-        for (auto&& [name, node] : std::views::zip(here, imported.document.nodes))
-            found.emplace(name, std::move(node));
+        found.insert_range(std::views::zip(here, imported.document.nodes | std::views::as_rvalue));
     }
     // substrate generic algorithm: effect walk: assembles the result in the order the names came.
     for (const std::string& name : names) {

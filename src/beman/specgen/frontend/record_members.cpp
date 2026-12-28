@@ -24,8 +24,10 @@
 #include <llvm/ADT/StringRef.h>
 #include <llvm/Support/Casting.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <ranges>
 #include <string_view>
 #include <vector>
 
@@ -128,20 +130,15 @@ unsigned spliced_tail_begin(const clang::FunctionDecl* fn, const clang::Stmt* bo
     if (ctor == nullptr)
         return body_begin;
 
-    clang::SourceLocation first_init;
-    // substrate generic algorithm: awaiting rewrite: a min-fold over the written initializers'
-    // locations — CXXConstructorDecl::inits() is a pointer range, and the
-    // written/implicit split plus the location projection has no std::ranges
-    // name that reads better than the fold itself.
-    for (const clang::CXXCtorInitializer* init : ctor->inits()) {
-        if (!init->isWritten())
-            continue;
-        const clang::SourceLocation loc = init->getSourceRange().getBegin();
-        if (first_init.isInvalid() || sm.getDecomposedLoc(loc).second < sm.getDecomposedLoc(first_init).second)
-            first_init = loc;
-    }
-    if (first_init.isInvalid())
+    // The written initializer that starts first.
+    auto written =
+        ctor->inits() | std::views::filter(&clang::CXXCtorInitializer::isWritten) |
+        std::views::transform([](const clang::CXXCtorInitializer* init) { return init->getSourceRange().getBegin(); });
+    const auto first = std::ranges::min_element(
+        written, {}, [&](clang::SourceLocation loc) { return sm.getDecomposedLoc(loc).second; });
+    if (first == written.end())
         return body_begin;
+    const clang::SourceLocation first_init = *first;
 
     const auto [init_file, init_begin] = sm.getDecomposedLoc(first_init);
     bool                  invalid      = false;

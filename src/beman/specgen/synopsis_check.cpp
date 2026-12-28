@@ -476,25 +476,28 @@ struct ElsewherePair {
 // unpaired looks further out.
 std::vector<ElsewherePair>
 pair_elsewhere(const std::vector<Decl>& synopsis, std::vector<std::size_t> unpaired, const Elsewhere& elsewhere) {
-    std::vector<ElsewherePair> out;
-    // substrate generic algorithm: awaiting rewrite: a fold over the levels, nearest first, whose
-    // state is the declarations still unpaired.
-    for (const std::vector<ir::CodeText>& level : elsewhere) {
-        if (unpaired.empty())
-            break;
+    // The pairs found so far, and the declarations still unpaired.
+    struct Pairing {
+        std::vector<ElsewherePair> pairs;
+        std::vector<std::size_t>   unpaired;
+    };
+    const auto pair_level = [&](Pairing state, const std::vector<ir::CodeText>& level) {
+        if (state.unpaired.empty())
+            return state;
         const std::vector<Decl> items =
             level | std::views::transform(declarations) | std::views::join | std::ranges::to<std::vector>();
-        const std::vector<Decl> waiting = unpaired |
+        const std::vector<Decl> waiting = state.unpaired |
                                           std::views::transform([&](std::size_t i) { return synopsis[i]; }) |
                                           std::ranges::to<std::vector>();
         const diff::Matching    pairing = pair_up(waiting, items);
-        out.append_range(pairing.pairs | std::views::transform([&](const auto& pair) {
-                             return ElsewherePair{unpaired[pair.first], items[pair.second]};
-                         }));
-        unpaired = pairing.only_a | std::views::transform([&](std::size_t i) { return unpaired[i]; }) |
-                   std::ranges::to<std::vector>();
-    }
-    return out;
+        state.pairs.append_range(pairing.pairs | std::views::transform([&](const auto& pair) {
+                                     return ElsewherePair{state.unpaired[pair.first], items[pair.second]};
+                                 }));
+        state.unpaired = pairing.only_a | std::views::transform([&](std::size_t i) { return state.unpaired[i]; }) |
+                         std::ranges::to<std::vector>();
+        return state;
+    };
+    return std::ranges::fold_left(elsewhere, Pairing{{}, std::move(unpaired)}, pair_level).pairs;
 }
 
 } // namespace

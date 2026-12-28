@@ -285,6 +285,24 @@ TEST_CASE("draft_edit - an item the paper adds goes after the one before it, and
     CHECK_FALSE(out.contains("The result."));
 }
 
+// An item ahead of every node the draft also has goes before the first of them.
+TEST_CASE("draft_edit - an item the paper adds ahead of every pair goes before the first") {
+    ir::Document paper = imported();
+    ir::SpecItem added;
+    added.decl.signatures.push_back({"void clear();", {}});
+    ir::DescriptionElement effects;
+    effects.kind = ir::ElementKind::Effects;
+    effects.body = {ir::BodyParagraph{{ir::TextInline{"Clears it."}}}};
+    added.descr.elements.push_back(std::move(effects));
+    children(paper).insert(children(paper).begin(), added);
+
+    const draft_edit::Plan plan = draft_edit::plan(imported(), paper, read_draft);
+    CHECK(plan.findings.empty());
+    CHECK(applied(plan).starts_with("\\rSec2[w]{Wrapper}\n\n\\begin{itemdecl}\nvoid clear();\n\\end{itemdecl}\n\n"
+                                    "\\begin{itemdescr}\n\\pnum\n\\effects\nClears it.\n\\end{itemdescr}\n\n"
+                                    "\\begin{codeblock}\n"));
+}
+
 TEST_CASE("draft_edit - a change it cannot place is an error, and nothing is placed for it") {
     ir::Document paper = imported();
     auto&        item  = std::get<ir::SpecItem>(children(paper)[1]);

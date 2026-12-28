@@ -1275,21 +1275,28 @@ std::optional<ConjunctPolarity>
 find_subject(const ir::Paragraph& input, const std::string& subject, const Bindings& bindings) {
     const auto paragraph  = unmarked_paragraph(input);
     const auto normalized = predicate_subject(subject, bindings);
-    // substrate generic algorithm: awaiting rewrite: recognize a relation spanning two code inlines and the prose
-    // between them.
-    for (std::size_t pos = 0; pos + 2 < paragraph.size(); ++pos) {
-        const auto* left     = std::get_if<ir::CodeInline>(&paragraph[pos]);
-        const auto* relation = std::get_if<ir::TextInline>(&paragraph[pos + 1]);
-        const auto* right    = std::get_if<ir::CodeInline>(&paragraph[pos + 2]);
+    // Three pieces in a row that state the subject as a relation between two
+    // types, and with what polarity.
+    const auto same_type = [&](const auto& pieces) -> std::optional<ConjunctPolarity> {
+        const auto& [first, middle, last] = pieces;
+        const auto* left                  = std::get_if<ir::CodeInline>(&first);
+        const auto* relation              = std::get_if<ir::TextInline>(&middle);
+        const auto* right                 = std::get_if<ir::CodeInline>(&last);
         if (left == nullptr || relation == nullptr || right == nullptr)
-            continue;
+            return std::nullopt;
         const bool positive = relation->text == " is the same type as ";
         const bool negative = relation->text == " is not the same type as ";
-        if ((positive || negative) &&
-            predicate_subject(std::format("is_same_v<{},{}>", left->code.text, right->code.text), bindings) ==
+        if (!(positive || negative) ||
+            predicate_subject(std::format("is_same_v<{},{}>", left->code.text, right->code.text), bindings) !=
                 normalized)
-            return positive ? ConjunctPolarity::Positive : ConjunctPolarity::Negative;
-    }
+            return std::nullopt;
+        return positive ? ConjunctPolarity::Positive : ConjunctPolarity::Negative;
+    };
+    auto relations = paragraph | std::views::adjacent<3> | std::views::transform(same_type);
+    if (const auto stated = std::ranges::find_if(
+            relations, [](const std::optional<ConjunctPolarity>& polarity) { return polarity.has_value(); });
+        stated != relations.end())
+        return *stated;
     const auto is_named = [&](const ir::LeafInline& piece) {
         const auto* code = std::get_if<ir::CodeInline>(&piece);
         return code != nullptr && predicate_subject(code->code.text, bindings) == normalized;
