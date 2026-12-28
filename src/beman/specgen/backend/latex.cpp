@@ -150,8 +150,14 @@ struct PieceRenderer {
         return std::format("\\{}", ir::element_name(v.element));
     }
 
-    // An index entry, as the draft wrote it; `render_paragraph` ends its line.
-    std::string operator()(const ir::IndexInline& v) const { return v.latex + "%\n"; }
+    // An index entry, as the draft wrote it, and what ends it: its line, unless
+    // something follows it there. `render_paragraph` starts its line.
+    std::string operator()(const ir::IndexInline& v) const {
+        std::string out = v.space_after ? v.latex + ' ' : v.latex;
+        if (!v.before_text)
+            out += v.no_percent ? "\n" : "%\n";
+        return out;
+    }
 
     // A header, as the draft's macro for it, which indexes and links it.
     std::string operator()(const ir::HeaderInline& v) const { return ir::header_macro_text(v); }
@@ -163,14 +169,9 @@ struct PieceRenderer {
     std::string operator()(const ir::RangeInline& v) const { return backend::draft_range(v); }
 
     // A footnote, as the draft writes one, in running text (issue #401).
-    std::string operator()(const ir::FootnoteInline& v) const {
-        return "\\begin{footnote}" +
-               (v.content | std::views::transform([this](const ir::FootnotePiece& piece) {
-                    return std::visit(overloaded{*this}, ir::plain_inline(piece));
-                }) |
-                std::views::join | std::ranges::to<std::string>()) +
-               "\\end{footnote}";
-    }
+    // Defined below, after `render_paragraph`, which lays out the index
+    // entries in one.
+    std::string operator()(const ir::FootnoteInline& v) const;
 
     // A changed run of prose (the wording diff's mark): the draft's own
     // `\added{...}` / `\removed{...}` from macros.tex, around the run
@@ -216,10 +217,19 @@ std::string PieceRenderer::operator()(const ir::ChangedInline& run) const {
            std::views::join | std::ranges::to<std::string>();
 }
 
+// Whether the break or space an index entry ends with stands for a space that
+// the text after it has too.
+bool ends_with_the_space(const ir::Inline& piece) {
+    const auto* entry = std::get_if<ir::IndexInline>(&piece);
+    return entry != nullptr && !entry->before_text && (entry->no_percent || entry->space_after);
+}
+
 // An index entry takes a line of its own, as the draft writes one: the space
 // before it becomes the line's break, which TeX reads as the same space, and
 // the `%` after it takes the break that follows. An entry at the end of a
-// paragraph starts a line too; one set against a word stays there.
+// paragraph starts a line too; one set against a word stays there. One the
+// source had in the middle of a line, or laid out otherwise, says so
+// (`ir::IndexInline`).
 std::string render_paragraph(const ir::Paragraph& para) {
     const auto is_index = [](const ir::Inline& piece) { return std::holds_alternative<ir::IndexInline>(piece); };
     const auto last     = std::ranges::find_last_if_not(para, is_index);
@@ -227,14 +237,41 @@ std::string render_paragraph(const ir::Paragraph& para) {
     return std::ranges::fold_left(
         std::views::enumerate(para), std::string{}, [&](std::string out, const auto& placed) {
             const auto& [at, piece] = placed;
-            if (is_index(piece) && !out.empty() && out.back() != '\n') {
+            const auto* entry       = std::get_if<ir::IndexInline>(&piece);
+            if (entry != nullptr && !entry->after_text && !out.empty() && out.back() != '\n') {
                 if (out.back() == ' ')
                     out.back() = '\n';
+                else if (entry->own_line)
+                    out += "%\n";
                 else if (at >= words)
                     out += '\n';
             }
-            return out + std::visit(overloaded{PieceRenderer{}}, piece);
+            std::string written = std::visit(overloaded{PieceRenderer{}}, piece);
+            if (at > 0 && ends_with_the_space(para[static_cast<std::size_t>(at) - 1]) && written.starts_with(' '))
+                written.erase(0, 1);
+            return out + written;
         });
+}
+
+std::string PieceRenderer::operator()(const ir::FootnoteInline& v) const {
+    const ir::Paragraph words =
+        v.content | std::views::transform([](const ir::FootnotePiece& piece) {
+            return std::visit([](const auto& p) -> ir::Inline { return p; }, ir::plain_inline(piece));
+        }) |
+        std::ranges::to<ir::Paragraph>();
+    // A footnote's words run on as written, unless an index entry among them
+    // says how its source line stood.
+    const auto laid_out = [](const ir::Inline& piece) {
+        const auto* entry = std::get_if<ir::IndexInline>(&piece);
+        return entry != nullptr && *entry != ir::IndexInline{entry->latex};
+    };
+    const std::string body = std::ranges::any_of(words, laid_out)
+                                 ? render_paragraph(words)
+                                 : words | std::views::transform([](const ir::Inline& p) {
+                                       return std::visit(overloaded{PieceRenderer{}}, p);
+                                   }) | std::views::join |
+                                       std::ranges::to<std::string>();
+    return "\\begin{footnote}" + body + "\\end{footnote}";
 }
 
 // `text` ending its line, which a paragraph that ends in an index entry has
@@ -477,11 +514,14 @@ std::string render_item_blocks(const ir::DescriptionBody& blocks);
 // An item's blocks follow its paragraph with no blank line between them, as
 // the draft writes a code block inside an `\item` (issue #367).
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::Itemize& list) const {
-    const std::string items =
-        list.items | std::views::transform([](const ir::ListItem& item) {
-            return end_line("\\item " + render_paragraph(item.text)) + render_item_blocks(item.blocks);
-        }) |
-        std::views::join | std::ranges::to<std::string>();
+    const std::string items = list.items | std::views::transform([](const ir::ListItem& item) {
+                                  const auto* first =
+                                      item.text.empty() ? nullptr : std::get_if<ir::IndexInline>(&item.text.front());
+                                  const bool below = first != nullptr && first->own_line;
+                                  return end_line((below ? "\\item\n" : "\\item ") + render_paragraph(item.text)) +
+                                         render_item_blocks(item.blocks);
+                              }) |
+                              std::views::join | std::ranges::to<std::string>();
     return {"\\begin{itemize}\n" + items + "\\end{itemize}\n", list.opens_paragraph, false};
 }
 
@@ -552,9 +592,17 @@ std::pair<std::string, std::string> above_the_label(const ir::BodyBlock& block, 
     const auto* paragraph = std::get_if<ir::BodyParagraph>(&block);
     if (paragraph == nullptr || paragraph->change == ir::Change::Elided)
         return {std::string{}, std::move(rendered)};
-    const ir::Paragraph& text  = paragraph->text;
-    const auto           words = std::ranges::find_if_not(
-        text, [](const ir::Inline& piece) { return std::holds_alternative<ir::IndexInline>(piece); });
+    const ir::Paragraph& text = paragraph->text;
+    // An entry that shares its line with the text stays with it, and one the
+    // source had below the macro stays below.
+    const auto entries =
+        std::ranges::subrange(text.begin(), std::ranges::find_if_not(text, [](const ir::Inline& piece) {
+                                  const auto* entry = std::get_if<ir::IndexInline>(&piece);
+                                  return entry != nullptr && !entry->below_label;
+                              }));
+    const auto ends_line = std::ranges::find_last_if(
+        entries, [](const ir::Inline& piece) { return !std::get<ir::IndexInline>(piece).before_text; });
+    const auto words = ends_line.empty() ? text.begin() : std::next(ends_line.begin());
     if (words == text.begin() || words == text.end())
         return {std::string{}, std::move(rendered)};
     return {render_paragraph(ir::Paragraph(text.begin(), words)),

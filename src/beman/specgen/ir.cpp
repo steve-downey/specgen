@@ -1428,7 +1428,15 @@ struct TypesettingRemover {
         return v;
     }
     PlainInline operator()(ElementNameInline v) const { return v; }
-    PlainInline operator()(IndexInline v) const { return v; }
+    PlainInline operator()(IndexInline v) const {
+        return IndexInline{.latex       = std::move(v.latex),
+                           .own_line    = false,
+                           .after_text  = false,
+                           .before_text = false,
+                           .no_percent  = false,
+                           .space_after = false,
+                           .below_label = false};
+    }
     PlainInline operator()(MathInline v) const {
         v.bare = false;
         return v;

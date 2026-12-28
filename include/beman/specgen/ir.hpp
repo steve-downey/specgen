@@ -824,11 +824,24 @@ struct ElementNameInline {
 // One of the draft's index macros standing in running text,
 // `\indextext{block (execution)}`: the macro as written, its name and its
 // arguments. It makes an index entry and prints nothing, so it is not wording:
-// a writer of draft LaTeX writes it back, `%` and a new line after it, the
-// other backends write nothing, and the wording diff compares without it. The
-// entries that stand with a declaration are `ItemDecl::index`.
+// a writer of draft LaTeX writes it back, the other backends write nothing,
+// and the wording diff compares without it. The entries that stand with a
+// declaration are `ItemDecl::index`.
+//
+// The other members say how the source laid it out, so that LaTeX written from
+// an import is the draft's there; they are typesetting. All unset is the
+// common layout, a line of its own ending in `%`: the space before the entry
+// becomes its line's break, and an entry set against a word stays there
+// unless it ends the paragraph. The importer sets only what departs from that.
+// A docblock does not say any of them.
 struct IndexInline {
     std::string latex;
+    bool        own_line    = false; // starts a line where the common layout would not
+    bool        after_text  = false; // follows something on its line
+    bool        before_text = false; // something follows it on its line
+    bool        no_percent  = false; // ends its line with no `%`
+    bool        space_after = false; // a space after it that the text does not have
+    bool        below_label = false; // heads an element's words below its macro, not above it
 
     friend bool operator==(const IndexInline&, const IndexInline&) = default;
 };

@@ -537,6 +537,19 @@ Step C1 writes every kept index line with a `%` and on a line of its own.
 Whether it had the `%`, and whether it stood in the middle of a line, are
 recorded, so that LaTeX written from an import is the draft's there.
 
+Built: `ir::IndexInline` records what departs from the common layout (a line of
+its own, ended with `%`, above an element's macro): `own_line`, `after_text`,
+`before_text`, `no_percent`, `space_after` and `below_label`, each a JSON key
+omitted when unset, so a document without them renders as before. Measured over
+the 17 clauses, import to LaTeX, of 686 kept entries: 65 differed from the
+source in `%` or in where they stood on their line and 9 more had moved from
+below their element's macro to above it; now 1 is counted, `\indexlibraryglobal{locale}`
+in [re.regex.locale], which is the measure pairing an item's entry and not a
+kept one, and none has moved across a macro. A docblock says none of the
+flags: an item read back from one is in the common layout. Left: a comment
+after an entry's `%` is dropped; entries in a table cell or an `\mbox` argument
+have the common layout.
+
 ### D15. Raw LaTeX of several lines shows in every output of the Markdown
 
 Step B4 writes it as a pandoc raw block, which reaches LaTeX and is absent
@@ -660,6 +673,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | D1 a header's `\itemdescr` | 6,761 | 6,842 | 98.8% | 78 |
 | D2, D3 and D5 to D7 | 6,761 | 6,842 | 98.8% | 78 |
 | D8 to D11, D13 and D17 | 6,761 | 6,842 | 98.8% | 78 |
+| D4 and D14 reflections and index layout | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.

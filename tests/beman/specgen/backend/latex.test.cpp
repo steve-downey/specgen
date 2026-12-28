@@ -1220,3 +1220,12 @@ TEST_CASE("latex - a description with no declaration is its elements and no decl
     item.descr.elements = {throws};
     CHECK(latex::render_to_string(item) == "\\begin{itemdescr}\n\\pnum\n\\throws\nNothing.\n\\end{itemdescr}\n");
 }
+
+TEST_CASE("latex - an index entry with no layout takes a line of its own with its percent sign") {
+    namespace ir = beman::specgen::ir;
+    ir::SpecItem item;
+    item.descr.leading = {
+        ir::BodyParagraph{{ir::TextInline{"a "}, ir::IndexInline{"\\indextext{x}"}, ir::TextInline{"b"}}}};
+    const std::string out = latex::render_to_string(item);
+    CHECK(out.contains("a\n\\indextext{x}%\nb"));
+}

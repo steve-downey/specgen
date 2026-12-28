@@ -2583,7 +2583,11 @@ are dropped, and `\par` is read as the paragraph break it is. The
 `\indexlibrary...` entries of an item are written with its `itemdecl`; an
 index macro in running text is kept in the text where it stood, and one that
 stood alone between two blocks heads the paragraph that follows, or, where a
-block follows it or nothing does, ends the paragraph before. The
+block follows it or nothing does, ends the paragraph before. How the draft laid
+such an entry out is kept too (with or without `%`, in the middle of a line,
+above or below an element's macro), so the LaTeX backend writes it as the draft
+did; a docblock does not say that, and an item written through one comes back
+in the common layout. The
 `\end{itemize}` left over where an item was lifted out of a list is dropped;
 any other list end with no list open is kept as raw LaTeX.
 The draft's line-break hints are kept; see below.

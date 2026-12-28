@@ -674,7 +674,11 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   and a colon. An index macro, `\indextext{x}` and its family, is an entry kept
   as written (`ir::IndexInline`, `ir::index_macro_length`): LaTeX writes it on
   a line of its own with its `%` (above the element's macro where it heads an
-  element's first paragraph), mpark and org write nothing
+  element's first paragraph) unless the importer recorded that the source laid
+  it out otherwise -- mid-line, ahead of text on its line, with no `%`, or
+  below the element's macro (the flags of `ir::IndexInline`, JSON keys omitted
+  when unset; typesetting, which `ir::without_typesetting` strips and a
+  docblock does not say) -- mpark and org write nothing
   (`ir::without_index`), and the wording diff compares without it, keeping
   the current revision's entries. A dollar sign
   that is text is `\$`. Displayed mathematics is `\[ ... \]`, an

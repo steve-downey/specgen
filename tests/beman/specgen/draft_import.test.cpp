@@ -2121,11 +2121,12 @@ int x;
     const auto                 r   = import_sections(tex, Options{{"x"}});
     CHECK(r.diagnostics.empty());
     const std::string rendered = backend::latex::render_to_string(r.document);
-    CHECK(rendered.contains("The\n\\indexlibraryglobal{numeric_limits}%\n\\tcode{numeric_limits} template.\n"
-                            "\\indextext{unspecified}%\nIts values:"));
+    CHECK(rendered.contains("The\n\\indexlibraryglobal{numeric_limits}%\n\\tcode{numeric_limits} template. "
+                            "\\indextext{unspecified}\n"));
     CHECK(rendered.contains("Its values:"));
-    CHECK(rendered.contains("\\item \\indexlibraryglobal{round_indeterminate}%\n\\tcode{round_indeterminate} if so;"));
-    CHECK(rendered.contains("\\item \\indextext{end-of-file}%\nend-of-file."));
+    CHECK(
+        rendered.contains("\\item\n\\indexlibraryglobal{round_indeterminate}%\n\\tcode{round_indeterminate} if so;"));
+    CHECK(rendered.contains("\\item \\indextext{end-of-file}end-of-file."));
     CHECK_FALSE(rendered.contains("\\vspace"));
     const auto& leading = item_at(only_section(r), 0).descr.leading;
     REQUIRE(leading.size() == 3);
@@ -2702,4 +2703,56 @@ N.
     // With a note next, the entry ends the paragraph before.
     CHECK(latex.contains("It is.\n\\indextext{d}%\n"));
     CHECK(import_sections(latex, Options{{"demo.idx"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - an index line comes back as the draft laid it out") {
+    constexpr std::string_view tex = R"(\rSec2[demo.lay]{Layout}
+
+\indexlibraryglobal{f}%
+\begin{itemdecl}
+void f();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\indextext{above}%
+\effects
+\indextext{below}%
+Plain.
+\indextext{bare}
+Then\indextext{set against}
+a word, \indextext{mid} line, \indextext{tight}of one.
+\indextext{a}\indextext{b}%
+One%
+\indextext{joined}%
+word.
+\begin{footnote}
+See
+\indextext{noted}%
+this.
+\end{footnote}
+
+\pnum
+\returns
+\indextext{head}The value.
+\begin{itemize}
+\item
+\indextext{low}%
+Below the item.
+\item \indextext{same}Beside it.
+\end{itemize}
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.lay"}});
+    CHECK(r.diagnostics.empty());
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 2});
+    CAPTURE(latex);
+    CHECK(latex.contains("\\pnum\n\\indextext{above}%\n\\effects\n\\indextext{below}%\nPlain.\n"
+                         "\\indextext{bare}\nThen\\indextext{set against}\n"
+                         "a word, \\indextext{mid} line, \\indextext{tight}of one.\n"
+                         "\\indextext{a}\\indextext{b}%\nOne%\n\\indextext{joined}%\nword."));
+    CHECK(latex.contains("\\begin{footnote}See\n\\indextext{noted}%\nthis.\\end{footnote}"));
+    CHECK(latex.contains("\\returns\n\\indextext{head}The value.\n"));
+    CHECK(latex.contains("\\item\n\\indextext{low}%\nBelow the item.\n"));
+    CHECK(latex.contains("\\item \\indextext{same}Beside it.\n"));
 }

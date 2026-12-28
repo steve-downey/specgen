@@ -561,7 +561,13 @@ struct json_descriptor<ElementNameInline> {
 
 template <>
 struct json_descriptor<IndexInline> {
-    static constexpr auto members = std::tuple{field("latex", &IndexInline::latex)};
+    static constexpr auto members = std::tuple{field("latex", &IndexInline::latex),
+                                               defaulted_field("own-line", &IndexInline::own_line),
+                                               defaulted_field("after-text", &IndexInline::after_text),
+                                               defaulted_field("before-text", &IndexInline::before_text),
+                                               defaulted_field("no-percent", &IndexInline::no_percent),
+                                               defaulted_field("space", &IndexInline::space_after),
+                                               defaulted_field("below-label", &IndexInline::below_label)};
 };
 
 template <>

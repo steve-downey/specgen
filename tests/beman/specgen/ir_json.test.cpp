@@ -1101,3 +1101,25 @@ TEST_CASE("ir_json - the caret and reflection spans round-trip by name") {
     CHECK(ir::span_kind_from_name("caret") == ir::SpanKind::Caret);
     CHECK(ir::span_kind_from_name("reflexpr") == ir::SpanKind::Reflexpr);
 }
+
+TEST_CASE("ir_json - an index entry's layout round-trips, and says nothing where it is the common one") {
+    namespace ir = beman::specgen::ir;
+    ir::IndexInline entry{"\\indextext{x}"};
+    entry.own_line    = true;
+    entry.after_text  = true;
+    entry.before_text = true;
+    entry.no_percent  = true;
+    entry.space_after = true;
+    entry.below_label = true;
+    ir::SpecItem item;
+    item.descr.leading = {ir::BodyParagraph{{entry, ir::IndexInline{"\\indextext{y}"}}}};
+    ir::Document document;
+    document.nodes.push_back(ir::Section{"x", "X", {item}});
+    const std::string json = emit_json(document);
+    CHECK(json.contains(R"({"t":"index","latex":"\\indextext{y}"})"));
+    CHECK(json.contains(R"("below-label":true)"));
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == document);
+    CHECK(ir::without_typesetting(ir::PlainInline{entry}) == ir::PlainInline{ir::IndexInline{entry.latex}});
+}

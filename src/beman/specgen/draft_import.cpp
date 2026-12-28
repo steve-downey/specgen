@@ -78,6 +78,16 @@ std::vector<std::string> split_lines(std::string_view text) {
 struct ProseLine {
     std::string_view text;
     bool             space_after = true; // what follows on a later line is a word apart
+    bool             comment     = false;
+};
+
+// Where one source line stands in the prose joined from it, and how it ended.
+struct SourceLine {
+    std::size_t begin   = 0;
+    std::size_t end     = 0;
+    bool        comment = false; // a `%` ended it
+    bool        spaced  = false; // ... with a space written before it
+    bool        below   = false; // stood below the element's macro the prose follows
 };
 
 ProseLine strip_comment(std::string_view line) {
@@ -90,10 +100,10 @@ ProseLine strip_comment(std::string_view line) {
         }
         if (line[i] == '%') {
             const bool spaced = i > 0 && std::isspace(static_cast<unsigned char>(line[i - 1])) != 0;
-            return {trim(line.substr(0, i)), spaced};
+            return {trim(line.substr(0, i)), spaced, true};
         }
     }
-    return {trim(line), true};
+    return {trim(line), true, false};
 }
 
 // Prose lines joined into one string: a line break is a space unless the
@@ -101,7 +111,7 @@ ProseLine strip_comment(std::string_view line) {
 // comment and nothing else, says nothing and changes nothing: TeX skips the
 // spaces that open a line, so `a`, `% note`, `b` reads `a b` and `a%`,
 // `% note`, `b` reads `ab`.
-std::string join_prose(Lines lines) {
+std::string join_prose(Lines lines, std::vector<SourceLine>* sources = nullptr) {
     std::string out;
     bool        space = false;
     // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
@@ -111,8 +121,11 @@ std::string join_prose(Lines lines) {
             continue;
         if (space && !out.empty())
             out += ' ';
+        const std::size_t begin = out.size();
         out += line.text;
         space = line.space_after;
+        if (sources != nullptr)
+            sources->push_back({begin, out.size(), line.comment, line.comment && line.space_after});
     }
     return out;
 }
@@ -214,8 +227,10 @@ struct Importer {
     // Set by parse_code when it met a macro the span vocabulary lacks: the text
     // it returned has that macro as written, which the LaTeX backend would
     // escape, so a caller that can keep the whole run as raw LaTeX should.
-    bool                met_unknown_macro = false;
-    ir::Paragraph       parse_prose(std::string_view text);
+    bool met_unknown_macro = false;
+    // `lines`, where the text was joined from source lines, says how an index
+    // entry in it was laid out.
+    ir::Paragraph       parse_prose(std::string_view text, const std::vector<SourceLine>& lines = {});
     ir::InformativeBody parse_informative(Lines lines);
     // An informative body, or a list item's blocks, which hold a note or an
     // example too (issue #389).
@@ -918,7 +933,43 @@ std::optional<std::size_t> verb_end(std::string_view s, std::size_t pos) {
 
 ir::Inline code_inline_of(ir::CodeText code) { return ir::CodeInline{std::move(code)}; }
 
-ir::Paragraph Importer::parse_prose(std::string_view text) {
+// The lines of `lines` that stand in the `size` bytes of their text from
+// `from`, counted from there. One that began before it has no beginning.
+std::vector<SourceLine> lines_within(const std::vector<SourceLine>& lines, std::size_t from, std::size_t size) {
+    return lines | std::views::filter([&](const SourceLine& l) { return l.end > from && l.begin < from + size; }) |
+           std::views::transform([&](SourceLine l) {
+               l.begin = l.begin < from ? std::string::npos : l.begin - from;
+               l.end -= from;
+               return l;
+           }) |
+           std::ranges::to<std::vector>();
+}
+
+// The index macro at [begin, end) of `text`, with its layout among the source
+// `lines` the text was joined from; with none to go by, the common layout.
+ir::IndexInline
+index_layout(std::string_view text, std::size_t begin, std::size_t end, const std::vector<SourceLine>& lines) {
+    ir::IndexInline entry{std::string(text.substr(begin, end - begin))};
+    if (lines.empty())
+        return entry;
+    const bool starts = std::ranges::contains(lines, begin, &SourceLine::begin);
+    entry.after_text  = !starts;
+    // A line that follows a `%` with no space before it joins the text, and
+    // the common layout sets an entry there against its word.
+    entry.own_line = starts && begin > 0 && text[begin - 1] != ' ';
+    entry.below_label =
+        std::ranges::any_of(lines, [&](const SourceLine& l) { return l.below && l.begin <= begin && begin < l.end; });
+    const auto line = std::ranges::find(lines, end, &SourceLine::end);
+    if (line == lines.end()) {
+        entry.before_text = true;
+    } else {
+        entry.no_percent  = !line->comment;
+        entry.space_after = line->spaced;
+    }
+    return entry;
+}
+
+ir::Paragraph Importer::parse_prose(std::string_view text, const std::vector<SourceLine>& lines) {
     ir::Paragraph  out;
     ir::TextInline pending;
     // A hint with no text beside it -- between two macros, say -- is still kept,
@@ -936,9 +987,18 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
     // holding anything else, or one that does not end, is kept as written.
     const auto footnote = [&](std::optional<std::string_view> words, std::string_view written) {
         std::vector<std::optional<ir::FootnotePiece>> pieces;
-        if (words)
-            pieces =
-                parse_prose(trim(*words)) | std::views::transform(ir::footnote_piece) | std::ranges::to<std::vector>();
+        if (words) {
+            const std::string_view inner = trim(*words);
+            ir::Paragraph          read  = parse_prose(
+                inner, lines_within(lines, static_cast<std::size_t>(inner.data() - text.data()), inner.size()));
+            // A footnote's words run on as written, so an entry that had a
+            // line of its own says so.
+            // substrate generic algorithm: effect walk: marks each entry of the footnote's words.
+            for (ir::Inline& piece : read)
+                if (auto* entry = std::get_if<ir::IndexInline>(&piece); entry != nullptr && !lines.empty())
+                    entry->own_line = entry->own_line || !entry->after_text;
+            pieces = read | std::views::transform(ir::footnote_piece) | std::ranges::to<std::vector>();
+        }
         if (!words || !std::ranges::all_of(pieces, &std::optional<ir::FootnotePiece>::has_value)) {
             raw(written, "a footnote holding what a footnote cannot is kept as raw LaTeX");
             return;
@@ -1061,12 +1121,22 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             // With a space before it, the one after it would be a second.
             const auto last = std::ranges::find_last_if_not(
                 out, [](const ir::Inline& piece) { return std::holds_alternative<ir::IndexInline>(piece); });
-            const auto* words  = last.empty() ? nullptr : std::get_if<ir::TextInline>(&last.front());
-            const bool  spaced = last.empty() || (words != nullptr && words->text.ends_with(' '));
-            out.push_back(ir::IndexInline{std::string(text.substr(i, *length))});
+            const auto*     words  = last.empty() ? nullptr : std::get_if<ir::TextInline>(&last.front());
+            const bool      spaced = last.empty() || (words != nullptr && words->text.ends_with(' '));
+            ir::IndexInline entry  = index_layout(text, i, i + *length, lines);
+            // An entry right after another starts its line as that one left it.
+            entry.own_line = entry.own_line && (out.empty() || !std::holds_alternative<ir::IndexInline>(out.back()));
+            // Below the macro is said only of the entries that head the words.
+            entry.below_label = entry.below_label && std::ranges::all_of(out, [](const ir::Inline& piece) {
+                                    return std::holds_alternative<ir::IndexInline>(piece);
+                                });
             i += *length;
+            const std::size_t at = i;
             if (spaced)
                 i = std::min(text.find_first_not_of(' ', i), text.size());
+            // A space dropped from the middle of a line is written back.
+            entry.space_after = entry.space_after || (entry.before_text && i > at);
+            out.push_back(std::move(entry));
             continue;
         }
 
@@ -1329,7 +1399,7 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             i = stop;
         } else if (name == "footnote" && arg) {
             // The same footnote in the draft's inline form.
-            footnote(arg->inner, text.substr(i, arg->next - i));
+            footnote(text.substr(end + 1, arg->inner.size()), text.substr(i, arg->next - i));
             i = arg->next;
         } else if (name == "linebreak" || name == "nolinebreak") {
             // What is left of the layout macros once the hints are read: the
@@ -1370,7 +1440,8 @@ struct EvPnum {
     bool                           numbered = true;
 };
 struct EvProse {
-    std::string text;
+    std::string             text;
+    std::vector<SourceLine> lines;
 };
 // One `\item`: its lines, the text after `\item` first. A nested
 // environment's lines are all there, so a nested list's own items stay with
@@ -1445,14 +1516,21 @@ ir::ListItem Importer::parse_item(const EvItem& item) {
     // block, a nested list, a note, an example or more prose, is read as the
     // item's blocks. A footnote is running text, and does not end it (issue
     // #401).
-    const Lines lines(item.lines);
-    const auto  first = std::ranges::find_if(lines, [](const std::string& line) {
+    const Lines             lines(item.lines);
+    const auto              first = std::ranges::find_if(lines, [](const std::string& line) {
         const std::optional<std::string> name = begin_name(line);
         return name.has_value() && *name != "footnote";
     });
-    const auto  split = static_cast<std::size_t>(first - lines.begin());
-    return ir::ListItem{parse_prose(join_prose(lines.first(split))),
-                        parse_body<ir::DescriptionBody>(lines.subspan(split))};
+    const auto              split = static_cast<std::size_t>(first - lines.begin());
+    std::vector<SourceLine> sources;
+    const std::string       joined = join_prose(lines.first(split), &sources);
+    ir::Paragraph           words  = parse_prose(joined, sources);
+    // The first line is what stood after `\item`: with nothing there, an entry
+    // that begins the item had a line of its own below it.
+    auto* entry = words.empty() ? nullptr : std::get_if<ir::IndexInline>(&words.front());
+    if (entry != nullptr && !item.lines.empty() && strip_comment(item.lines.front()).text.empty())
+        entry->own_line = true;
+    return ir::ListItem{std::move(words), parse_body<ir::DescriptionBody>(lines.subspan(split))};
 }
 
 // The index of the line closing the environment `name` opened at `open`.
@@ -2080,11 +2158,20 @@ std::string join_table(Lines lines) {
 // element, as it does in a description and not in a list item or a note.
 void scan_events(Importer& imp, Lines lines, std::vector<Event>& events, bool elements) {
     std::vector<std::string> prose;
-    const auto               flush = [&] {
-        const std::string text = join_prose(prose);
+    // Where an element's macro has been read and its prose not yet, how many of
+    // the lines held stood above the macro.
+    std::optional<std::size_t> above_macro;
+    const auto                 flush = [&] {
+        std::vector<SourceLine> sources;
+        const std::string       text = join_prose(prose, &sources);
+        if (const auto above = std::exchange(above_macro, std::nullopt)) {
+            const std::size_t from = join_prose(Lines(prose).first(*above)).size();
+            // substrate generic algorithm: effect walk: marks each line that stood below the macro.
+            std::ranges::for_each(sources, [&](SourceLine& l) { l.below = l.begin >= from; });
+        }
         prose.clear();
         if (!text.empty())
-            events.push_back(EvProse{text});
+            events.push_back(EvProse{text, std::move(sources)});
     };
 
     std::size_t i = 0;
@@ -2125,6 +2212,8 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events, bool el
                 pnum.tag = tag;
             }
             events.push_back(pnum);
+            if (pnum.tag)
+                above_macro = prose.size();
             if (!rest.empty())
                 prose.push_back(rest);
             ++i;
@@ -2149,6 +2238,7 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events, bool el
             if (const auto tag = element_tag(t, rest)) {
                 flush();
                 events.push_back(EvPnum{tag, false});
+                above_macro = 0;
                 if (!rest.empty())
                     prose.push_back(rest);
                 ++i;
@@ -2451,7 +2541,8 @@ Body Importer::parse_body(Lines lines) {
         std::visit(
             overloaded{[&](const EvPnum&) {},
                        [&](const EvProse& e) {
-                           if (ir::Paragraph words = parse_prose(e.text); !words.empty() && !index.hold(words))
+                           if (ir::Paragraph words = parse_prose(e.text, e.lines);
+                               !words.empty() && !index.hold(words))
                                body.push_back(ir::BodyParagraph{index.lead(std::move(words)), false});
                        },
                        [&](const EvItemize& e) {
@@ -2530,7 +2621,7 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
                     }
                 },
                 [&](const EvProse& e) {
-                    ir::Paragraph words = parse_prose(e.text);
+                    ir::Paragraph words = parse_prose(e.text, e.lines);
                     // Index entries alone leave what a `\pnum` or a tag said
                     // to what comes after them.
                     if (index.hold(words)) {

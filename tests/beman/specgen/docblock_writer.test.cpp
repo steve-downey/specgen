@@ -1041,3 +1041,16 @@ TEST_CASE("docblock_writer - a tail note and a tail example keep their form unde
     CHECK(trip.written.text.contains("\\tailnote Once.\n  \\endtailnote"));
     CHECK(trip.written.text.contains("\\tailexample Twice.\n  \\endtailexample"));
 }
+
+TEST_CASE("docblock_writer - how an index entry was laid out is not said") {
+    ir::IndexInline entry{"\\indextext{x}"};
+    entry.before_text = true;
+    entry.no_percent  = true;
+    const auto written =
+        write_description(described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{entry, text("Now.")}}})}));
+    CHECK(written.findings.empty());
+    CHECK(written.text ==
+          write_description(described({element(ir::ElementKind::Effects,
+                                               {ir::BodyParagraph{{ir::IndexInline{entry.latex}, text("Now.")}}})}))
+              .text);
+}
