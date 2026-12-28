@@ -1175,3 +1175,16 @@ TEST_CASE("org - an index entry prints nothing") {
     plain.descr.leading.pop_back();
     CHECK(org::render_to_string(item) == org::render_to_string(plain));
 }
+
+TEST_CASE("org - a caret and a reflection print their characters") {
+    namespace ir = beman::specgen::ir;
+    const ir::CodeText code{"^^int ^ x",
+                            {ir::Span{0, 5, ir::SpanKind::Reflexpr, ""}, ir::Span{6, 7, ir::SpanKind::Caret, ""}}};
+    const auto         rendered = [](const ir::CodeText& text) {
+        ir::Document document;
+        document.nodes.push_back(ir::Synopsis{.code = text});
+        return beman::specgen::backend::org::render_to_string(document);
+    };
+
+    CHECK(rendered(code).contains("^^int ^ x"));
+}

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 #include <beman/specgen/backend/latex.hpp>
+#include <beman/specgen/backend/draft_spans.hpp>
+#include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/backend/latex.hpp> // Re-inclusion verification
 
 #include <beman/specgen/body_test.hpp>
@@ -1172,4 +1174,25 @@ TEST_CASE("latex - an index entry takes a line of its own") {
     const std::string out = latex::render_to_string(item);
     CHECK(out.contains("Blocks on\n\\indextext{block}%\nthe object.\n\\indextext{end}%\n"));
     CHECK_FALSE(out.contains("\\indextext{end}%\n\n"));
+}
+
+TEST_CASE("latex - a caret and a reflection are the draft's macros") {
+    using beman::specgen::ir::Span;
+    using beman::specgen::ir::SpanKind;
+    const auto written = [](std::string_view argument) {
+        const auto code = beman::specgen::draft_import::parse_code_argument(argument);
+        REQUIRE(code);
+        return beman::specgen::backend::draft_code_inline({*code});
+    };
+
+    // As the draft writes them, the space and the empty group included.
+    CHECK(written("\\caret\\caret E") == "\\tcode{\\caret\\caret E}");
+    CHECK(written("\\caret{} y") == "\\tcode{\\caret{} y}");
+    CHECK(written("operator\\caret=") == "\\tcode{operator\\caret=}");
+    CHECK(written("\\caret") == "\\tcode{\\caret}");
+    CHECK(written("\\reflexpr{x}") == "\\tcode{\\reflexpr{x}}");
+
+    const beman::specgen::ir::CodeText listing{"^^int", {Span{0, 5, SpanKind::Reflexpr, ""}}};
+    CHECK(beman::specgen::backend::draft_span_codeblock(listing.spans[0], listing.text) == "@\\reflexpr{int}@");
+    CHECK(beman::specgen::backend::draft_span_codeblock(Span{0, 1, SpanKind::Caret, ""}, "^") == "@\\caret{}@");
 }

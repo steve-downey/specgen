@@ -440,6 +440,26 @@ std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeB
         return named(ir::SpanKind::Placeholder, written(name == "placeholdernc"));
     if (name == "cvqual")
         return named(ir::SpanKind::CvQualifier);
+    if (name == "caret") {
+        out.span(ir::SpanKind::Caret, "", "^");
+        // The empty group, or the space TeX discards after a control word.
+        if (s.substr(end).starts_with("{}"))
+            return end + 2;
+        const std::size_t next = std::min(s.find_first_not_of(' ', end), s.size());
+        return next;
+    }
+    if (name == "reflexpr") {
+        // A span holds no other, so an argument with a macro or mathematics
+        // in it is not one.
+        const auto arg  = read_braced(s, end);
+        const auto code = arg && !arg->inner.contains('$') && !arg->inner.contains('~')
+                              ? plain_code_argument(arg->inner)
+                              : std::nullopt;
+        if (!code || code->empty())
+            return std::nullopt;
+        out.span(ir::SpanKind::Reflexpr, "", "^^" + *code);
+        return arg->next;
+    }
     if (name == "textit") {
         // Words in italic among code, `\textit{function}(a, b)`.
         const auto arg  = read_braced(s, end);
@@ -787,8 +807,16 @@ ir::CodeText Importer::parse_code(std::string_view raw, bool listing, std::optio
                 ++i;
                 continue;
             }
+            // The draft's macros for a caret and a reflection are spans over
+            // their characters.
+            if (raw.substr(i).starts_with("\\caret") || raw.substr(i).starts_with("\\reflexpr{")) {
+                if (const auto after = code_macro(raw, i, out)) {
+                    i = *after;
+                    continue;
+                }
+            }
             // A `\tcode` inside code sets nothing the code around it does not,
-            // and `\reflexpr{x}` is the draft's macro for the characters `^^x`.
+            // and a `\reflexpr{x}` that is no span is the characters `^^x`.
             // Either is its argument, read as code.
             constexpr std::pair<std::string_view, std::string_view> wrappers[]{{"\\tcode", ""}, {"\\reflexpr", "^^"}};
             const auto wrapper = std::ranges::find_if(wrappers, [&](const auto& w) {

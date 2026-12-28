@@ -1178,3 +1178,11 @@ TEST_CASE("diff - an index entry is not a change, and the current revision's ent
     CHECK(std::ranges::count_if(para,
                                 [](const Inline& piece) { return std::holds_alternative<IndexInline>(piece); }) == 1);
 }
+
+TEST_CASE("diff - how a caret or a reflection is spelled is not a change") {
+    namespace ir = beman::specgen::ir;
+    CHECK_FALSE(ir::is_wording(ir::Span{0, 1, ir::SpanKind::Caret, ""}));
+    CHECK_FALSE(ir::is_wording(ir::Span{0, 3, ir::SpanKind::Reflexpr, ""}));
+    const ir::CodeText marked{"^^x", {ir::Span{0, 3, ir::SpanKind::Reflexpr, ""}}};
+    CHECK(ir::without_typesetting(marked) == ir::without_typesetting(ir::CodeText{"^^x", {}}));
+}

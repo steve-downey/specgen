@@ -2136,7 +2136,20 @@ TEST_CASE("draft_import - inline code reads \\caret, \\reflexpr, \\textit and a 
     const auto caret = draft_import::parse_code_argument("x \\caret{} y; operator\\caret= \\caret\\caret E");
     REQUIRE(caret);
     CHECK(caret->text == "x ^ y; operator^= ^^E");
-    CHECK(caret->spans.empty());
+    REQUIRE(caret->spans.size() == 4);
+    CHECK(std::ranges::all_of(caret->spans, [](const ir::Span& span) { return span.kind == ir::SpanKind::Caret; }));
+
+    const auto plain = draft_import::parse_code_argument("f(\\reflexpr{std::vector<int>})");
+    REQUIRE(plain);
+    CHECK(plain->text == "f(^^std::vector<int>)");
+    REQUIRE(plain->spans.size() == 1);
+    CHECK(plain->spans[0] == ir::Span{2, 20, ir::SpanKind::Reflexpr, ""});
+
+    const auto listed = draft_import::parse_listing("x = @\\caret{}@y; z = @\\reflexpr{int}@;");
+    CHECK(listed.text == "x = ^y; z = ^^int;");
+    REQUIRE(listed.spans.size() == 2);
+    CHECK(listed.spans[0].kind == ir::SpanKind::Caret);
+    CHECK(listed.spans[1].kind == ir::SpanKind::Reflexpr);
 
     const auto reflected = draft_import::parse_code_argument("size_of(\\reflexpr{$T$})");
     REQUIRE(reflected);

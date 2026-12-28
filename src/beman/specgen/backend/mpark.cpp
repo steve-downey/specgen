@@ -146,7 +146,10 @@ std::string escape_span(const ir::Span& span, std::string_view spelling) {
         // A predefined macro's name and verbatim characters are their text.
         foundation::when<ir::SpanKind::Mname>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::Verbatim>([&] { return std::string(spelling); }),
-        foundation::when<ir::SpanKind::Italic>([&] { return '$' + span.payload + '$'; }));
+        foundation::when<ir::SpanKind::Italic>([&] { return '$' + span.payload + '$'; }),
+        // The characters the draft has macros for are their text.
+        foundation::when<ir::SpanKind::Caret>([&] { return std::string(spelling); }),
+        foundation::when<ir::SpanKind::Reflexpr>([&] { return std::string(spelling); }));
 }
 
 // Code text is the author's own tokens; it is never re-escaped, and in this
@@ -190,7 +193,10 @@ std::string escape_span_in_run(const ir::Span& span, std::string_view spelling) 
         // A predefined macro's name and verbatim characters are their text.
         foundation::when<ir::SpanKind::Mname>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::Verbatim>([&] { return std::string(spelling); }),
-        foundation::when<ir::SpanKind::Italic>([&] { return '*' + span.payload + '*'; }));
+        foundation::when<ir::SpanKind::Italic>([&] { return '*' + span.payload + '*'; }),
+        // The characters the draft has macros for are their text.
+        foundation::when<ir::SpanKind::Caret>([&] { return std::string(spelling); }),
+        foundation::when<ir::SpanKind::Reflexpr>([&] { return std::string(spelling); }));
 }
 
 // A changed run of code in the framework's embedded-Markdown form:

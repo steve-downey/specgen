@@ -59,6 +59,8 @@ enum class SpanKind {
     Verbatim,          // payload = the delimiter of characters taken as they are (the draft's \verb|x|); the text
                        // is what stands between them
     Italic,            // payload = words in italic among code (the draft's \textit in \tcode)
+    Caret,             // the character "^" the draft writes as \caret
+    Reflexpr,          // the text "^^x", which the draft writes as \reflexpr{x}
 };
 
 } // namespace beman::specgen::ir
@@ -76,6 +78,7 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::SpanKind::Macro,        beman::specgen::ir::SpanKind::Keyword,
     beman::specgen::ir::SpanKind::ExposConcept, beman::specgen::ir::SpanKind::Mname,
     beman::specgen::ir::SpanKind::Verbatim,     beman::specgen::ir::SpanKind::Italic,
+    beman::specgen::ir::SpanKind::Caret,        beman::specgen::ir::SpanKind::Reflexpr,
 };
 
 namespace beman::specgen::ir {
@@ -145,7 +148,11 @@ struct Span {
 // name, `\libglobal{x}` printing `x`: the draft writes it on some heads and not
 // others, and a name is the same name with or without its entry, so the
 // wording diff and `--apply-to-draft` read it as the name alone (issue #354).
-constexpr bool is_wording(const Span& span) { return span.kind != SpanKind::LibraryIndex; }
+// `\caret` and `\reflexpr{x}` likewise say how the draft spells characters the
+// text already holds.
+constexpr bool is_wording(const Span& span) {
+    return span.kind != SpanKind::LibraryIndex && span.kind != SpanKind::Caret && span.kind != SpanKind::Reflexpr;
+}
 
 // A run of changed bytes in a CodeText: a second table beside `spans` rather
 // than two more `SpanKind`s, because a change run *contains* semantic spans

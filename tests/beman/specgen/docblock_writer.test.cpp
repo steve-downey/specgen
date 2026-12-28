@@ -952,3 +952,14 @@ TEST_CASE("docblock_writer - an index entry is the draft's macro, read back wher
         trip.written.text.contains("\\effects \\indextext{block (execution)}Blocks \\indexlibraryglobal{wait}here."));
     CHECK(trip.read.elements == descr.elements);
 }
+
+TEST_CASE("docblock_writer - a caret and a reflection are written as their characters") {
+    const ir::CodeInline code{ir::CodeText{
+        "^^x ^ y", {ir::Span{0, 3, ir::SpanKind::Reflexpr, ""}, ir::Span{4, 5, ir::SpanKind::Caret, ""}}}};
+    const auto           descr = described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{code}}})});
+    const auto           trip  = round_trip(descr);
+    CAPTURE(trip.written.text);
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.written.text.contains("`^^x ^ y`"));
+    CHECK(trip.diagnostics.empty());
+}

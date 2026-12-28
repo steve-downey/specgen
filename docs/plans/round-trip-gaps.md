@@ -311,6 +311,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | A9 blocks in a table cell, the tailnote among them | 6,647 | 6,821 | 97.4% | 171 |
 | A8 unpaired descriptions and element names | 6,761 | 6,842 | 98.8% | 78 |
 | C1 index lines in running text | 6,761 | 6,842 | 98.8% | 78 |
+| C2 `\caret` and `\reflexpr` | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.
@@ -362,3 +363,8 @@ or heads the next where there is none; one that stood mid-line is written back
 on a line of its own, and one without its `%` gains it. Not kept, being no
 running text: the lines before a synopsis or a heading, the item-level ones the
 importer has no kind for, and those among the rows of a table.
+
+C2 keeps `\caret` and `\reflexpr{x}` as the span kinds `Caret` and `Reflexpr`,
+which are not wording. Of the 17 `\reflexpr` in the 17 clauses, 6 are plain and
+keep the macro; 11 hold mathematics or a placeholder, which a span cannot, and
+are still read as `^^` and the argument. A docblock does not say either span.

@@ -12,6 +12,7 @@
 #include <beman/specgen/ir.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <format>
 #include <functional>
@@ -151,7 +152,15 @@ inline std::string draft_span_macro(const ir::Span& span, std::string_view spell
         foundation::when<ir::SpanKind::Verbatim>(
             [&] { return std::format("\\verb{0}{1}{0}", span.payload, spelling); }),
         foundation::when<ir::SpanKind::Italic>(
-            [&] { return "\\textit{" + draft_escape_code_text(span.payload) + '}'; }));
+            [&] { return "\\textit{" + draft_escape_code_text(span.payload) + '}'; }),
+        foundation::when<ir::SpanKind::Caret>([&] { return std::string{"\\caret"}; }),
+        // The argument is what follows the two carets. A span a diff has cut
+        // short of them is its characters.
+        foundation::when<ir::SpanKind::Reflexpr>([&] {
+            if (!spelling.starts_with("^^"))
+                return draft_escape_code_text(spelling);
+            return "\\reflexpr{" + draft_escape_code_text(spelling.substr(2)) + '}';
+        }));
 }
 
 // Outside a codeblock we are already in LaTeX, so the macro is written
@@ -177,6 +186,10 @@ inline std::string draft_span_prose(const ir::Span& span, std::string_view spell
 // code renders as, the run having opened the escape already
 // (docs/plans/wording-diff.md). A Ref is the bare `\ref` either way.
 inline std::string draft_span_escaped(const ir::Span& span, std::string_view spelling) {
+    // Nothing after it here says where its name ends, so it takes the empty
+    // group, as the draft writes `@\caret{}@`.
+    if (span.kind == ir::SpanKind::Caret)
+        return "\\caret{}";
     return draft_span_macro(span, spelling);
 }
 
@@ -401,6 +414,15 @@ inline std::string draft_code_argument(const ir::CodeText& code) {
     };
     const auto write_span = [&](const ir::Span& span, std::string_view spelling) {
         std::string macro = draft_span_prose(span, spelling);
+        // A control word takes a space before a letter, which TeX discards,
+        // and an empty group before a space, which it would discard too.
+        if (span.kind == ir::SpanKind::Caret && span.end < code.text.size()) {
+            const char next = code.text[span.end];
+            if (std::isalpha(static_cast<unsigned char>(next)) != 0)
+                macro += ' ';
+            else if (next == ' ')
+                macro += "{}";
+        }
         if (is_suffix(span.kind) && open != Open::Nothing) {
             // The mathematics is open: no `$` of its own, and the code's group closes first.
             if (open == Open::Code && grouped && span.kind == ir::SpanKind::Subscript && span.payload.size() == 1)
@@ -470,7 +492,7 @@ inline std::string draft_code_inline(const ir::CodeInline& v) {
                kind != ir::SpanKind::Optional && kind != ir::SpanKind::MathVariable &&
                kind != ir::SpanKind::Subscript && kind != ir::SpanKind::Ellipsis &&
                kind != ir::SpanKind::CodeSubscript && kind != ir::SpanKind::Math && kind != ir::SpanKind::Ordinal &&
-               kind != ir::SpanKind::Italic;
+               kind != ir::SpanKind::Italic && kind != ir::SpanKind::Caret && kind != ir::SpanKind::Reflexpr;
     };
     const bool        whole_span = v.code.spans.size() == 1 && v.code.spans.front().begin == 0 &&
                                    v.code.spans.front().end == v.code.text.size() &&

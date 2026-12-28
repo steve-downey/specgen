@@ -90,7 +90,8 @@ std::string escape_span(const ir::Span& span, std::string_view spelling) {
     // does not model.
     if (span.kind == ir::SpanKind::LibraryIndex || span.kind == ir::SpanKind::ConceptName ||
         span.kind == ir::SpanKind::ConceptDefinition || span.kind == ir::SpanKind::Macro ||
-        span.kind == ir::SpanKind::Keyword || span.kind == ir::SpanKind::Mname || span.kind == ir::SpanKind::Verbatim)
+        span.kind == ir::SpanKind::Keyword || span.kind == ir::SpanKind::Mname ||
+        span.kind == ir::SpanKind::Verbatim || span.kind == ir::SpanKind::Caret || span.kind == ir::SpanKind::Reflexpr)
         return std::string(spelling);
     return backend::draft_span_codeblock(span, spelling);
 }
@@ -266,7 +267,9 @@ std::string html_span(const ir::Span& span, std::string_view spelling) {
         foundation::when<ir::SpanKind::Keyword>([&] { return html_escape(spelling); }),
         foundation::when<ir::SpanKind::Mname>([&] { return html_escape(spelling); }),
         foundation::when<ir::SpanKind::Verbatim>([&] { return html_escape(spelling); }),
-        foundation::when<ir::SpanKind::Italic>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }));
+        foundation::when<ir::SpanKind::Italic>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }),
+        foundation::when<ir::SpanKind::Caret>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Reflexpr>([&] { return html_escape(spelling); }));
 }
 
 std::string html_code_inline(const ir::CodeInline& v) {

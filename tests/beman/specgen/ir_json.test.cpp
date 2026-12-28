@@ -1074,3 +1074,11 @@ TEST_CASE("ir_json - an index entry in running text round-trips") {
     REQUIRE(parsed.has_value());
     CHECK(*parsed == doc);
 }
+
+TEST_CASE("ir_json - the caret and reflection spans round-trip by name") {
+    namespace ir = beman::specgen::ir;
+    CHECK(ir::span_kind_name(ir::SpanKind::Caret) == "caret");
+    CHECK(ir::span_kind_name(ir::SpanKind::Reflexpr) == "reflexpr");
+    CHECK(ir::span_kind_from_name("caret") == ir::SpanKind::Caret);
+    CHECK(ir::span_kind_from_name("reflexpr") == ir::SpanKind::Reflexpr);
+}

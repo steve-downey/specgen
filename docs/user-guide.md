@@ -2460,6 +2460,9 @@ are dropped, and `\par` is read as the paragraph break it is. The
 index macro in running text is kept in the text where it stood, and one that
 stood alone between two blocks ends the paragraph before them.
 The draft's line-break hints are kept; see below.
+The LaTeX backend writes `\caret` and `\reflexpr{x}` back; a `\reflexpr`
+whose argument holds a placeholder or mathematics is read as `^^` and its
+argument. A docblock writes the characters, and they read back as characters.
 
 The draft's own vocabulary is read too, where the IR has a kind for it. In
 prose:
@@ -2478,6 +2481,7 @@ prose:
 | `\term{x}`, `\defn{x}` | a term, used or defined | `*x*` | italic |
 | `\Fundescx{X}` | an element named in running text | `*X*` | italic |
 | `\indextext{x}` and the other index macros | an index entry, kept as written | nothing | nothing |
+| `\caret`, `\reflexpr{x}` in code | the characters `^` and `^^x`, with the macro noted | the characters | the characters |
 | `\returns` and the other element macros, away from where an element starts | the element's name | `*Returns*:` | italic label and a colon |
 | `\impldef{index}` | "implementation-defined", indexed | the words | the words |
 | `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |

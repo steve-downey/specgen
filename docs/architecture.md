@@ -660,8 +660,10 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   `\oldconceptname{X}`, `\newoldconcept{X}` and `\defnnewoldconcept{X}` are
   forms of a named requirement (`ir::OldConceptForm`). `\tcode{x}` is code
   read as the importer reads the draft's (`draft_import::parse_code_argument`),
-  with `\textit{words}` a span of its own (`Italic`), `\caret` the character
-  `^`, `\reflexpr{x}` the characters `^^x` and a `\tcode` inside it its own
+  with `\textit{words}` a span of its own (`Italic`), `\caret` a span over the
+  character `^` (`Caret`), `\reflexpr{x}` a span over `^^x` (`Reflexpr`; where
+  the argument holds a span of its own, the characters `^^` and that code) --
+  neither is wording (`ir::is_wording`) -- and a `\tcode` inside it its own
   argument. An element's
   macro away from the start of a docblock line, `\returns` in a sentence, in a
   `\item` or in a `\cell`, is that element's name (`ir::ElementNameInline`):
