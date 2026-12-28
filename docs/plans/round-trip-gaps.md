@@ -496,6 +496,25 @@ Step C1 writes every kept index line with a `%` and on a line of its own.
 Whether it had the `%`, and whether it stood in the middle of a line, are
 recorded, so that LaTeX written from an import is the draft's there.
 
+### D15. Raw LaTeX of several lines shows in every output of the Markdown
+
+Step B4 writes it as a pandoc raw block, which reaches LaTeX and is absent
+from HTML. It is a fenced `latex` code block, so that every output shows
+the source.
+
+### D16. The pandoc run is a test where pandoc is found
+
+Step B4's run is commands in `docs/building.md`. A ctest renders the
+corpus's Markdown goldens through pandoc and fails on a warning; it is
+skipped where pandoc is absent.
+
+### D17. Fewer `\itemdescr` items than the draft is reported
+
+Under `generate --inherit-draft` a section with more of them than the draft
+has a diagnostic and one with fewer has none. A Warning names the section
+and how many of the draft's the header lacks; its wording is a first cut
+for the owner.
+
 ## Rulings: ninth round, 2026-12-28
 
 - The marker for a detached description with no declaration: `//! \itemdescr`,
@@ -549,6 +568,17 @@ only by `\br` or a blank line).
 
 Changed: D12 (*number the formulas*), D13 (*dry run reports as if
 written*), D14 (*exact LaTeX layout*).
+
+## Rulings: fourteenth round, 2026-12-28
+
+Changed: D15 (*show it in HTML too*), D16 (*a ctest that runs when pandoc
+is found*), D17 (*report fewer than the draft*).
+
+Left as they are: the message for a detached description with no
+declaration, which does not name `\itemdescr`; and the 1,660 of the
+draft's 8,145 library index macros that stand outside running text (before
+a synopsis, before an `itemdecl`, among a table's rows, around headings)
+and are lost on import (*not now*).
 
 ## Not work: awaiting the owner
 
