@@ -673,8 +673,9 @@ std::vector<std::string> body_blocks(const ir::DescriptionBody& body, std::optio
                 // line. A block that is not prose has no line to share with
                 // it -- a fenced div or a code fence starts its own -- so
                 // with no label to stand on, the number is a line by itself.
-                const std::string_view number =
-                    prefix.empty() && !rendered.inline_label ? "[#]{.pnum}\n\n" : "[#]{.pnum} ";
+                const std::string_view number = first && kind && ir::is_continuation(block) ? ""
+                                                : prefix.empty() && !rendered.inline_label  ? "[#]{.pnum}\n\n"
+                                                                                            : "[#]{.pnum} ";
                 out.push_back(wrap_div(change, std::string(number) + prefix + rendered.text));
             } else {
                 out.back() += '\n' + wrap_div(change, rendered.text);

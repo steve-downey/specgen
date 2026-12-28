@@ -757,6 +757,7 @@ std::vector<std::string> body_blocks(const ir::DescriptionBody&     body,
     struct Numbered {
         std::string text;
         ir::Change  change;
+        bool        numbered = true;
     };
     auto blocks = std::ranges::fold_left(
         body, std::vector<Numbered>{}, [&](std::vector<Numbered> out, const ir::BodyBlock& block) {
@@ -768,15 +769,17 @@ std::vector<std::string> body_blocks(const ir::DescriptionBody&     body,
             } else if (first || rendered.starts_paragraph) {
                 const std::string prefix =
                     first && kind ? label + (rendered.inline_label ? ": " : ":\n\n") : std::string{};
-                out.push_back(Numbered{prefix + rendered.text, change});
+                out.push_back(
+                    Numbered{prefix + rendered.text, change, !(first && kind && ir::is_continuation(block))});
             } else {
                 out.back().text += '\n' + wrap_block(change, rendered.text);
             }
             return out;
         });
     return blocks | std::views::transform([](Numbered& b) {
-               return b.change == ir::Change::Elided ? std::move(b.text)
-                                                     : wrap_block(b.change, wrap_pnum(std::move(b.text)));
+               if (b.change == ir::Change::Elided)
+                   return std::move(b.text);
+               return wrap_block(b.change, b.numbered ? wrap_pnum(std::move(b.text)) : std::move(b.text));
            }) |
            std::ranges::to<std::vector>();
 }

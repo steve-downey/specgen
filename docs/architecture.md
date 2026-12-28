@@ -593,6 +593,9 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
 - Canonical [structure.specifications] order is enforced on output regardless of
   authored order (the ordering lint of §9 notes deviations).
 - `\pnum` and numbering are backend concerns; authors do not write them.
+  An element whose first paragraph is a continuation (`ir::is_continuation`)
+  takes no number, in every backend; a docblock says it with a `\par` line
+  before the tag.
 - Multi-paragraph: blank `//!` line separates paragraphs; next `\tag` ends the
   element. Each is a numbered paragraph of its own. A `\par` line says the
   paragraph after it continues the numbered paragraph before it

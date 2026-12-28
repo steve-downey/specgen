@@ -531,7 +531,9 @@ std::vector<std::string> body_blocks(const ir::DescriptionBody& body, std::optio
             if (change == ir::Change::Elided) {
                 out.push_back(rendered.text);
             } else if (first || rendered.starts_paragraph) {
-                out.push_back(wrap_block(change, "\\pnum\n" + (first ? label : std::string{}) + rendered.text));
+                const bool numbered = !(first && kind && ir::is_continuation(block));
+                out.push_back(wrap_block(
+                    change, (numbered ? "\\pnum\n" : "") + (first ? label : std::string{}) + rendered.text));
             } else {
                 out.back() += wrap_block(change, rendered.text);
             }

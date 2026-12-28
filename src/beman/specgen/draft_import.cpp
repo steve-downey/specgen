@@ -1305,8 +1305,11 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
 
 // --- blocks -------------------------------------------------------------------
 
+// A `\pnum` and the element's macro after it, or, `numbered` unset, an
+// element's macro that no `\pnum` numbers.
 struct EvPnum {
     std::optional<ir::ElementKind> tag;
+    bool                           numbered = true;
 };
 struct EvProse {
     std::string text;
@@ -1987,7 +1990,9 @@ std::string join_table(Lines lines) {
 
 // --- scanning a body into events -------------------------------------------------
 
-void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
+// `elements` says that an element's macro at the start of a line starts that
+// element, as it does in a description and not in a list item or a note.
+void scan_events(Importer& imp, Lines lines, std::vector<Event>& events, bool elements) {
     std::vector<std::string> prose;
     const auto               flush = [&] {
         const std::string text = join_prose(prose);
@@ -2039,6 +2044,24 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
         if (only_index_entries(t)) {
             ++i; // an index entry is not content
             continue;
+        }
+        // The list an item was lifted out of ends before the item, so its
+        // `\end`, left over after it, says nothing.
+        if (t.starts_with("\\end{itemize}")) {
+            if (const std::string_view rest = trim(t.substr(std::string_view("\\end{itemize}").size())); !rest.empty())
+                prose.push_back(std::string(rest));
+            ++i;
+            continue;
+        }
+        if (std::string rest; elements) {
+            if (const auto tag = element_tag(t, rest)) {
+                flush();
+                events.push_back(EvPnum{tag, false});
+                if (!rest.empty())
+                    prose.push_back(rest);
+                ++i;
+                continue;
+            }
         }
         // `\par` ends a paragraph and begins the next, which no `\pnum` numbers.
         if (starts_with_command(t, "\\par")) {
@@ -2253,7 +2276,7 @@ ir::InformativeBody Importer::parse_informative(Lines lines) { return parse_body
 template <class Body>
 Body Importer::parse_body(Lines lines) {
     std::vector<Event> events;
-    scan_events(*this, lines, events);
+    scan_events(*this, lines, events, false);
     Body body;
     // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     for (const Event& event : events) {
@@ -2299,7 +2322,7 @@ Body Importer::parse_body(Lines lines) {
 
 ir::ItemDescr Importer::parse_description(Lines lines) {
     std::vector<Event> events;
-    scan_events(*this, lines, events);
+    scan_events(*this, lines, events, true);
     ir::ItemDescr        descr;
     ir::DescriptionBody* target   = &descr.leading;
     bool                 new_para = false;
@@ -2323,7 +2346,7 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
         std::visit(
             overloaded{
                 [&](const EvPnum& e) {
-                    new_para = true;
+                    new_para = e.numbered;
                     fresh    = true;
                     if (e.tag) {
                         descr.elements.push_back(ir::DescriptionElement{.kind = *e.tag, .body = {}});

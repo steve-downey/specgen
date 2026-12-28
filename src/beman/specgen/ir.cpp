@@ -868,6 +868,11 @@ struct OpensParagraph {
 
 bool opens_paragraph(const BodyBlock& block) { return std::visit(foundation::overloaded{OpensParagraph{}}, block); }
 
+bool is_continuation(const BodyBlock& block) {
+    const auto* paragraph = std::get_if<BodyParagraph>(&block);
+    return paragraph != nullptr && paragraph->continuation;
+}
+
 Node with_change(Node node, Change change) {
     return std::visit(foundation::overloaded{WithChange{change}}, std::move(node));
 }

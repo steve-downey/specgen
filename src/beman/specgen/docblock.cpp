@@ -1874,8 +1874,12 @@ ParseResult parse_lines(const std::vector<std::string_view>& lines) {
                     last_kind = *kind;
                 }
                 block.elements.push_back(Element{.kind = *kind, .body = {}, .line = lineno});
-                in_itemize            = false;
-                continuation_next     = false;
+                in_itemize = false;
+                // A `\par` line before the tag says the element has no
+                // paragraph number of its own.
+                const auto before     = lines | std::views::take(i) | std::views::reverse;
+                const auto previous   = std::ranges::find_if_not(before, is_blank);
+                continuation_next     = previous != before.end() && trim(*previous) == "\\par";
                 table_kind            = TableKind::None;
                 std::string_view lead = trim(after);
                 if (!lead.empty()) {

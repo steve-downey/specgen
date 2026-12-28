@@ -1225,6 +1225,11 @@ Change block_change(const InformativeBlock&);
 // docblock sets it with two blank lines before the block (issue #340).
 bool opens_paragraph(const BodyBlock&);
 
+// Whether an element whose body begins with `block` has no paragraph number of
+// its own: the block is prose marked a continuation, which the draft writes as
+// an element's macro with no `\pnum` before it.
+bool is_continuation(const BodyBlock& block);
+
 struct DescriptionElement {
     ElementKind     kind = ElementKind::Effects;
     DescriptionBody body;

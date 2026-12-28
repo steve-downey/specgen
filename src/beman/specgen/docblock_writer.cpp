@@ -584,6 +584,9 @@ void write_element(Sink& sink, const ir::DescriptionElement& element) {
         sink.finding("coverage claim", ir::element_name(element.kind));
     if (element.change != ir::Change::Same)
         sink.finding("change mark", ir::element_name(element.kind));
+    // An element with no paragraph number of its own follows a `\par` line.
+    if (!element.body.empty() && ir::is_continuation(element.body.front()))
+        write_tag(sink, "\\par", 0);
     sink.head = std::format("\\{}", ir::element_name(element.kind));
     write_body(sink, element.body, true, 0);
     sink.flush_head(0);

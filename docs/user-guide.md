@@ -1373,6 +1373,16 @@ It is needed only between two paragraphs of prose: prose after a list, a code
 block, a formula, a table, a note or an example continues its paragraph
 already, unless two blank lines say otherwise.
 
+The draft also writes an element's macro with no `\pnum` before it, so the
+element has no paragraph number of its own. A `\par` line before the tag says
+so:
+
+```cpp
+//! Components do not change `errno`.
+//! \par
+//! \recommended Implementations should not either.
+```
+
 Inside backticks, an escape the draft's listings use is the span it stands
 for, as it is in a `\codeblock`: `` `@\exposid{val}@.reset()` `` names an
 exposition-only member the header does not declare, `` `@\placeholder{T}@&` ``

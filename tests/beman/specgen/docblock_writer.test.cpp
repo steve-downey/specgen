@@ -877,3 +877,16 @@ TEST_CASE("docblock_writer - a table's cell is read back with its blocks") {
     CHECK(trip.written.text.contains("\\cell Equivalent to\n  \\codeblock\n  f();\n  \\endcodeblock\n"
                                      "  \\par\n  otherwise.\n"));
 }
+
+TEST_CASE("docblock_writer - an element with no paragraph number follows a \\par line") {
+    const auto descr = described({element(ir::ElementKind::Mandates, {ir::BodyParagraph{{text("One.")}, true}}),
+                                  element(ir::ElementKind::Effects, {ir::BodyParagraph{{text("Two.")}}}),
+                                  element(ir::ElementKind::Returns, {ir::BodyParagraph{{text("Three.")}, true}})},
+                                 {ir::BodyParagraph{{text("Before.")}}});
+    const auto trip  = round_trip(descr);
+    CHECK(trip.written.text == "Before.\n\\par\n\\mandates One.\n\\effects Two.\n\\par\n\\returns Three.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    CHECK(ir::is_continuation(trip.read.elements.at(2).body.at(0)));
+}

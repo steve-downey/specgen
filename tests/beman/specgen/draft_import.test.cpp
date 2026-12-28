@@ -2351,3 +2351,52 @@ Always.
     CHECK(prose_of(std::get<ir::BodyParagraph>(item.descr.elements[0].body.at(0)).text) == "Blocks.");
     CHECK(item.descr.elements[1].kind == ir::ElementKind::Remarks);
 }
+
+TEST_CASE("draft_import - an element's macro that no \\pnum numbers starts an element") {
+    constexpr std::string_view tex = R"(\rSec2[demo.nop]{Unnumbered}
+
+\pnum
+Components do not change \tcode{errno}.
+
+\recommended
+Implementations should not either.
+
+\begin{itemize}
+\item
+The class has a member:
+\begin{itemdecl}
+void f();
+\end{itemdecl}
+
+\begin{itemdescr}
+% about missing pnum
+ \mandates
+It works.
+ \effects
+Works.
+\end{itemdescr}
+\end{itemize}
+
+\pnum
+After.
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.nop"}});
+    CHECK(r.diagnostics.empty());
+    const auto& s = only_section(r);
+    REQUIRE(s.children.size() == 3);
+    const auto& general = item_at(s, 0).descr;
+    REQUIRE(general.elements.size() == 1);
+    CHECK(general.elements[0].kind == ir::ElementKind::Recommended);
+    CHECK(ir::is_continuation(general.elements[0].body.at(0)));
+    const auto& lifted = item_at(s, 1).descr;
+    REQUIRE(lifted.elements.size() == 2);
+    CHECK(lifted.elements[0].kind == ir::ElementKind::Mandates);
+    CHECK(lifted.elements[1].kind == ir::ElementKind::Effects);
+    CHECK(prose_of(std::get<ir::BodyParagraph>(item_at(s, 2).descr.leading.at(0)).text) == "After.");
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("\n\n\\recommended\nImplementations"));
+    CHECK(latex.contains("\\begin{itemdescr}\n\\mandates\nIt works.\n"));
+    CHECK_FALSE(latex.contains("\\pnum\n\\recommended"));
+    CHECK(import_sections(latex, Options{{"demo.nop"}}).document == r.document);
+}

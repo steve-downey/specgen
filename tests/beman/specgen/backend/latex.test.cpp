@@ -1143,3 +1143,13 @@ TEST_CASE("latex - a cell's blocks are written in it") {
                                                  "  \\begin{itemize}\n\\item one\n\\end{itemize}\n"
                                                  "\\\\ \\rowsep\n\\end{libefftab}\n"));
 }
+
+TEST_CASE("latex - an element with no paragraph number of its own takes none") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.elements = {{beman::specgen::ir::ElementKind::Mandates,
+                            {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"One."}}}}},
+                           {beman::specgen::ir::ElementKind::Returns,
+                            {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Two."}}, true}}}};
+    const auto out      = latex::render_to_string(item);
+    CHECK(out.contains("\\pnum\n\\mandates\nOne.\n\n\\returns\nTwo.\n"));
+}
