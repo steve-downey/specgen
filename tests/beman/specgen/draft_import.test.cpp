@@ -2121,11 +2121,12 @@ int x;
     const auto                 r   = import_sections(tex, Options{{"x"}});
     CHECK(r.diagnostics.empty());
     const std::string rendered = backend::latex::render_to_string(r.document);
-    CHECK(rendered.contains("The\n\\indexlibraryglobal{numeric_limits}%\n\\tcode{numeric_limits} template.\n"
-                            "\\indextext{unspecified}%\nIts values:"));
+    CHECK(rendered.contains("The\n\\indexlibraryglobal{numeric_limits}%\n\\tcode{numeric_limits} template. "
+                            "\\indextext{unspecified}\n"));
     CHECK(rendered.contains("Its values:"));
-    CHECK(rendered.contains("\\item \\indexlibraryglobal{round_indeterminate}%\n\\tcode{round_indeterminate} if so;"));
-    CHECK(rendered.contains("\\item \\indextext{end-of-file}%\nend-of-file."));
+    CHECK(
+        rendered.contains("\\item\n\\indexlibraryglobal{round_indeterminate}%\n\\tcode{round_indeterminate} if so;"));
+    CHECK(rendered.contains("\\item \\indextext{end-of-file}end-of-file."));
     CHECK_FALSE(rendered.contains("\\vspace"));
     const auto& leading = item_at(only_section(r), 0).descr.leading;
     REQUIRE(leading.size() == 3);
@@ -2174,6 +2175,33 @@ TEST_CASE("draft_import - inline code reads \\caret, \\reflexpr, \\textit and a 
     // Italic words holding a macro, and a wrapper holding one with no kind, stay raw.
     CHECK_FALSE(draft_import::parse_code_argument("\\textit{\\impldef{x}}"));
     CHECK_FALSE(draft_import::parse_code_argument("\\reflexpr{\\grammarterm{x}}"));
+}
+
+TEST_CASE("draft_import - a \\reflexpr around spans is its characters between two hints") {
+    const auto hinted = [](std::string_view argument) {
+        const auto code = draft_import::parse_code_argument(argument);
+        REQUIRE(code);
+        return *code;
+    };
+    const ir::CodeText variable = hinted("size_of(\\reflexpr{$T$})");
+    CHECK(variable.text == "size_of(^^T)");
+    CHECK(variable.hints == std::vector{ir::LayoutHint{8, ir::LayoutHintKind::Reflexpr, false},
+                                        ir::LayoutHint{11, ir::LayoutHintKind::ReflexprEnd, false}});
+
+    const ir::CodeText holder = hinted("\\reflexpr{Z<\\placeholder{TARG-SPLICE}(Args)...>}");
+    CHECK(holder.text == "^^Z<TARG-SPLICE(Args)...>");
+    REQUIRE(holder.spans.size() == 1);
+    CHECK(holder.spans[0].kind == ir::SpanKind::Placeholder);
+    CHECK(holder.spans[0].begin == 4);
+
+    const ir::CodeText inner = hinted("f(\\brk{}\\reflexpr{TCls<$V$>})[0]");
+    CHECK(inner.text == "f(^^TCls<V>)[0]");
+    REQUIRE(inner.spans.size() == 1);
+    CHECK(inner.spans[0].kind == ir::SpanKind::MathVariable);
+    REQUIRE(inner.hints.size() == 3);
+    CHECK(inner.hints[0].kind == ir::LayoutHintKind::Break);
+    CHECK(inner.hints[1].kind == ir::LayoutHintKind::Reflexpr);
+    CHECK(inner.hints[2].at == 11);
 }
 
 TEST_CASE("draft_import - a grammar and an output block are kept as written") {
@@ -2675,4 +2703,56 @@ N.
     // With a note next, the entry ends the paragraph before.
     CHECK(latex.contains("It is.\n\\indextext{d}%\n"));
     CHECK(import_sections(latex, Options{{"demo.idx"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - an index line comes back as the draft laid it out") {
+    constexpr std::string_view tex = R"(\rSec2[demo.lay]{Layout}
+
+\indexlibraryglobal{f}%
+\begin{itemdecl}
+void f();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\indextext{above}%
+\effects
+\indextext{below}%
+Plain.
+\indextext{bare}
+Then\indextext{set against}
+a word, \indextext{mid} line, \indextext{tight}of one.
+\indextext{a}\indextext{b}%
+One%
+\indextext{joined}%
+word.
+\begin{footnote}
+See
+\indextext{noted}%
+this.
+\end{footnote}
+
+\pnum
+\returns
+\indextext{head}The value.
+\begin{itemize}
+\item
+\indextext{low}%
+Below the item.
+\item \indextext{same}Beside it.
+\end{itemize}
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.lay"}});
+    CHECK(r.diagnostics.empty());
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 2});
+    CAPTURE(latex);
+    CHECK(latex.contains("\\pnum\n\\indextext{above}%\n\\effects\n\\indextext{below}%\nPlain.\n"
+                         "\\indextext{bare}\nThen\\indextext{set against}\n"
+                         "a word, \\indextext{mid} line, \\indextext{tight}of one.\n"
+                         "\\indextext{a}\\indextext{b}%\nOne%\n\\indextext{joined}%\nword."));
+    CHECK(latex.contains("\\begin{footnote}See\n\\indextext{noted}%\nthis.\\end{footnote}"));
+    CHECK(latex.contains("\\returns\n\\indextext{head}The value.\n"));
+    CHECK(latex.contains("\\item\n\\indextext{low}%\nBelow the item.\n"));
+    CHECK(latex.contains("\\item \\indextext{same}Beside it.\n"));
 }

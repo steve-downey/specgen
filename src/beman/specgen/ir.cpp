@@ -126,7 +126,9 @@ inline constexpr auto kLayoutHintNames =
                                       foundation::is<LayoutHintKind::Tie>("tie"sv),
                                       foundation::is<LayoutHintKind::CellBreak>("br"sv),
                                       foundation::is<LayoutHintKind::MathOpen>("math-open"sv),
-                                      foundation::is<LayoutHintKind::ForcedBreak>("forced-break"sv));
+                                      foundation::is<LayoutHintKind::ForcedBreak>("forced-break"sv),
+                                      foundation::is<LayoutHintKind::Reflexpr>("reflexpr"sv),
+                                      foundation::is<LayoutHintKind::ReflexprEnd>("reflexpr-end"sv));
 inline constexpr auto kTableRuleNames = foundation::table<TableRule>(foundation::is<TableRule::None>("none"sv),
                                                                      foundation::is<TableRule::TopLine>("topline"sv),
                                                                      foundation::is<TableRule::RowSep>("rowsep"sv),
@@ -1426,7 +1428,15 @@ struct TypesettingRemover {
         return v;
     }
     PlainInline operator()(ElementNameInline v) const { return v; }
-    PlainInline operator()(IndexInline v) const { return v; }
+    PlainInline operator()(IndexInline v) const {
+        return IndexInline{.latex       = std::move(v.latex),
+                           .own_line    = false,
+                           .after_text  = false,
+                           .before_text = false,
+                           .no_percent  = false,
+                           .space_after = false,
+                           .below_label = false};
+    }
     PlainInline operator()(MathInline v) const {
         v.bare = false;
         return v;

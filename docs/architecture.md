@@ -664,16 +664,21 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   read as the importer reads the draft's (`draft_import::parse_code_argument`),
   with `\textit{words}` a span of its own (`Italic`), `\caret` a span over the
   character `^` (`Caret`), `\reflexpr{x}` a span over `^^x` (`Reflexpr`; where
-  the argument holds a span of its own, the characters `^^` and that code) --
-  neither is wording (`ir::is_wording`) -- and a `\tcode` inside it its own
-  argument. An element's
+  the argument holds a span or a macro of its own, `\reflexpr{$T$}`, the
+  characters `^^` and that code between a pair of hints, `LayoutHintKind::Reflexpr`
+  and `ReflexprEnd`) -- neither is wording (`ir::is_wording`,
+  `ir::without_typesetting`) -- and a `\tcode` inside it its own argument. An element's
   macro away from the start of a docblock line, `\returns` in a sentence, in a
   `\item` or in a `\cell`, is that element's name (`ir::ElementNameInline`):
   LaTeX writes the macro, and the mpark and org backends the element's label
   and a colon. An index macro, `\indextext{x}` and its family, is an entry kept
   as written (`ir::IndexInline`, `ir::index_macro_length`): LaTeX writes it on
   a line of its own with its `%` (above the element's macro where it heads an
-  element's first paragraph), mpark and org write nothing
+  element's first paragraph) unless the importer recorded that the source laid
+  it out otherwise -- mid-line, ahead of text on its line, with no `%`, or
+  below the element's macro (the flags of `ir::IndexInline`, JSON keys omitted
+  when unset; typesetting, which `ir::without_typesetting` strips and a
+  docblock does not say) -- mpark and org write nothing
   (`ir::without_index`), and the wording diff compares without it, keeping
   the current revision's entries. A dollar sign
   that is text is `\$`. Displayed mathematics is `\[ ... \]`, an
@@ -1324,6 +1329,11 @@ have no independent item description.
   name and not the LaTeX. Only a backend writing draft LaTeX reads any of this: the shared
   span walk (`backend/code_spans.hpp`) takes a hint writer that defaults to writing nothing,
   and writes a hint between the pieces of escaped text or into a span's payload.
+  One pair of hints is not about line breaking: `Reflexpr` and `ReflexprEnd`
+  stand around a `\reflexpr` whose argument holds spans, which no span can
+  (spans do not nest). A writer of draft LaTeX writes `\reflexpr{` in place of
+  the two carets at the first (`ir::hint_width`) and `}` at the second; every
+  other consumer reads the carets and the argument's own spans.
 - **Where imported code came from** is beside it too: `CodeText::origin`, a shared
   `CodeSource` holding the file and, for each byte of the text, the range of the file it stands
   for (a span read from an `@...@` escape stands for the whole escape). It compares equal to

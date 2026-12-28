@@ -12,6 +12,7 @@
 #include <beman/specgen/backend/element_label.hpp>
 
 #include <beman/specgen/body_test.hpp>
+#include <beman/specgen/draft_import.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -1431,6 +1432,20 @@ TEST_CASE("mpark - a caret and a reflection print their characters") {
     };
 
     CHECK(rendered(code).contains("^^int ^ x"));
+}
+
+TEST_CASE("mpark - a reflection around spans prints its carets and its spans") {
+    const auto code = beman::specgen::draft_import::parse_code_argument("\\reflexpr{$T$}");
+    REQUIRE(code);
+    beman::specgen::ir::CodeText characters = *code;
+    characters.hints.clear();
+    const auto rendered = [](const beman::specgen::ir::CodeText& text) {
+        beman::specgen::ir::SpecItem item;
+        item.descr.leading = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::CodeInline{text}}}};
+        return beman::specgen::backend::mpark::render_to_string(item);
+    };
+    CHECK(rendered(*code) == rendered(characters));
+    CHECK(rendered(*code).contains("^^"));
 }
 
 TEST_CASE("mpark - a description with no declaration is its elements and no declaration block") {

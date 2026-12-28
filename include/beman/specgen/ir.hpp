@@ -180,6 +180,8 @@ enum class LayoutHintKind {
     CellBreak,   // \br: break here, in a table cell
     MathOpen,    // $\tcode{: the code from here to the subscript after it is inside that subscript's mathematics
     ForcedBreak, // \\\\: end the line here
+    Reflexpr,    // \reflexpr{: stands for the two carets here, around an argument that holds spans
+    ReflexprEnd, // the brace that closes it
 };
 
 } // namespace beman::specgen::ir
@@ -194,12 +196,14 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::LayoutHintKind::CellBreak,
     beman::specgen::ir::LayoutHintKind::MathOpen,
     beman::specgen::ir::LayoutHintKind::ForcedBreak,
+    beman::specgen::ir::LayoutHintKind::Reflexpr,
+    beman::specgen::ir::LayoutHintKind::ReflexprEnd,
 };
 
 namespace beman::specgen::ir {
 
-std::string_view layout_hint_name(
-    LayoutHintKind); // "brk", "hyphen", "linebreak", "newline", "tie", "br", "math-open", "forced-break"
+// "brk", "hyphen", "linebreak", "newline", "tie", "br", "math-open", "forced-break", "reflexpr", "reflexpr-end"
+std::string_view              layout_hint_name(LayoutHintKind);
 std::optional<LayoutHintKind> layout_hint_from_name(std::string_view);
 
 // One hint, between two bytes of a text -- a CodeText's, a TextInline's, or the
@@ -222,6 +226,14 @@ std::optional<LayoutHintKind> layout_hint_from_name(std::string_view);
 // is also the one hint with a meaning outside LaTeX, and the other backends
 // write a tie in running text as their own no-break space.
 //
+// `Reflexpr` and `ReflexprEnd` are a pair, around the draft's `\reflexpr{x}`
+// where the argument holds spans (`\reflexpr{$T$}`), which a
+// `SpanKind::Reflexpr` span cannot: spans do not nest. The text has the two
+// carets and the argument, with the argument's own spans and hints, so what
+// does not write draft LaTeX reads characters and the spans as anywhere else.
+// `Reflexpr`, like a tie, stands for bytes: the carets at `at`. Code in a
+// listing has neither, the writers of one not writing a hint outside a span.
+//
 // `MathOpen` is not about line breaking at all, and is here because it is
 // typesetting of the same standing: a spelling the draft chose that changes
 // nothing a reader sees. A subscript on code is written `T$_i$` or
@@ -242,6 +254,16 @@ struct LayoutHint {
 // writes it in place of.
 constexpr bool tied_space(const LayoutHint& hint, std::string_view text) {
     return hint.kind == LayoutHintKind::Tie && hint.at < text.size() && text[hint.at] == ' ';
+}
+
+// How many bytes of `text` a writer that writes the hint puts it in place of:
+// a tie's space, or the carets `\reflexpr{` prints.
+constexpr std::size_t hint_width(const LayoutHint& hint, std::string_view text) {
+    if (tied_space(hint, text))
+        return 1;
+    return hint.kind == LayoutHintKind::Reflexpr && hint.at <= text.size() && text.substr(hint.at).starts_with("^^")
+               ? 2
+               : 0;
 }
 
 // Where a code text was read from: the draft source file, and for each byte
@@ -802,11 +824,24 @@ struct ElementNameInline {
 // One of the draft's index macros standing in running text,
 // `\indextext{block (execution)}`: the macro as written, its name and its
 // arguments. It makes an index entry and prints nothing, so it is not wording:
-// a writer of draft LaTeX writes it back, `%` and a new line after it, the
-// other backends write nothing, and the wording diff compares without it. The
-// entries that stand with a declaration are `ItemDecl::index`.
+// a writer of draft LaTeX writes it back, the other backends write nothing,
+// and the wording diff compares without it. The entries that stand with a
+// declaration are `ItemDecl::index`.
+//
+// The other members say how the source laid it out, so that LaTeX written from
+// an import is the draft's there; they are typesetting. All unset is the
+// common layout, a line of its own ending in `%`: the space before the entry
+// becomes its line's break, and an entry set against a word stays there
+// unless it ends the paragraph. The importer sets only what departs from that.
+// A docblock does not say any of them.
 struct IndexInline {
     std::string latex;
+    bool        own_line    = false; // starts a line where the common layout would not
+    bool        after_text  = false; // follows something on its line
+    bool        before_text = false; // something follows it on its line
+    bool        no_percent  = false; // ends its line with no `%`
+    bool        space_after = false; // a space after it that the text does not have
+    bool        below_label = false; // heads an element's words below its macro, not above it
 
     friend bool operator==(const IndexInline&, const IndexInline&) = default;
 };

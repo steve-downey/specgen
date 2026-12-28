@@ -15,6 +15,7 @@
 #include <beman/specgen/backend/element_label.hpp>
 
 #include <beman/specgen/body_test.hpp>
+#include <beman/specgen/draft_import.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -1235,6 +1236,16 @@ TEST_CASE("org - a caret and a reflection print their characters") {
     };
 
     CHECK(rendered(code).contains("^^int ^ x"));
+}
+
+TEST_CASE("org - a reflection around spans is the draft's macro in LaTeX and carets elsewhere") {
+    const auto code = beman::specgen::draft_import::parse_code_argument("\\reflexpr{$T$}");
+    REQUIRE(code);
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading    = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::CodeInline{*code}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("\\reflexpr{$T$}"));
+    CHECK(out.contains("^^"));
 }
 
 TEST_CASE("org - a description with no declaration is its elements and no declaration block") {

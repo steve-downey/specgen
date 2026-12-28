@@ -966,6 +966,23 @@ TEST_CASE("docblock_writer - a caret and a reflection are written as their chara
     CHECK(trip.diagnostics.empty());
 }
 
+TEST_CASE("docblock_writer - a reflection around spans is written as its characters") {
+    const ir::CodeText marked{"^^T",
+                              {ir::Span{2, 3, ir::SpanKind::MathVariable, "T"}},
+                              {},
+                              {ir::LayoutHint{0, ir::LayoutHintKind::Reflexpr, false},
+                               ir::LayoutHint{3, ir::LayoutHintKind::ReflexprEnd, false}}};
+    ir::CodeText       characters = marked;
+    characters.hints.clear();
+    const auto written = [](const ir::CodeText& code) {
+        const ir::CodeInline inline_code{code};
+        return write_description(described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{inline_code}}})}))
+            .text;
+    };
+    CHECK(written(marked) == written(characters));
+    CHECK_FALSE(written(marked).contains("reflexpr"));
+}
+
 TEST_CASE("docblock_writer - an item with no declaration is written after \\itemdescr") {
     ir::SpecItem item;
     item.descr = described({element(ir::ElementKind::Throws, {ir::BodyParagraph{{text("Nothing.")}}})},
@@ -1023,4 +1040,17 @@ TEST_CASE("docblock_writer - a tail note and a tail example keep their form unde
     CHECK(trip.same);
     CHECK(trip.written.text.contains("\\tailnote Once.\n  \\endtailnote"));
     CHECK(trip.written.text.contains("\\tailexample Twice.\n  \\endtailexample"));
+}
+
+TEST_CASE("docblock_writer - how an index entry was laid out is not said") {
+    ir::IndexInline entry{"\\indextext{x}"};
+    entry.before_text = true;
+    entry.no_percent  = true;
+    const auto written =
+        write_description(described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{entry, text("Now.")}}})}));
+    CHECK(written.findings.empty());
+    CHECK(written.text ==
+          write_description(described({element(ir::ElementKind::Effects,
+                                               {ir::BodyParagraph{{ir::IndexInline{entry.latex}, text("Now.")}}})}))
+              .text);
 }
