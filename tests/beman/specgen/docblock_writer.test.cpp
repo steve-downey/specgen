@@ -986,3 +986,13 @@ TEST_CASE("docblock_writer - an item with no declaration is written after \\item
     item.descr = {};
     CHECK(docblock_writer::write_item(item).text == "\\itemdescr");
 }
+
+TEST_CASE("docblock_writer - an element headed by an index entry reads back with it at the head") {
+    const auto trip = round_trip(described(
+        {element(ir::ElementKind::Effects,
+                 {ir::BodyParagraph{{ir::IndexInline{"\\indextext{block (execution)}"}, text("Blocks.")}}})}));
+    CHECK(trip.written.text == "\\effects \\indextext{block (execution)}Blocks.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}

@@ -43,6 +43,7 @@
 #include <optional>
 #include <ranges>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -544,6 +545,22 @@ std::string render_item_blocks(const ir::DescriptionBody& blocks) {
            std::views::join | std::ranges::to<std::string>();
 }
 
+// The index entries that head an element's first paragraph stand above its
+// macro, as the draft writes them: they, and the rest of the paragraph.
+// `rendered` is `block` as written whole, which it stays where nothing heads it.
+std::pair<std::string, std::string> above_the_label(const ir::BodyBlock& block, std::string rendered) {
+    const auto* paragraph = std::get_if<ir::BodyParagraph>(&block);
+    if (paragraph == nullptr || paragraph->change == ir::Change::Elided)
+        return {std::string{}, std::move(rendered)};
+    const ir::Paragraph& text  = paragraph->text;
+    const auto           words = std::ranges::find_if_not(
+        text, [](const ir::Inline& piece) { return std::holds_alternative<ir::IndexInline>(piece); });
+    if (words == text.begin() || words == text.end())
+        return {std::string{}, std::move(rendered)};
+    return {render_paragraph(ir::Paragraph(text.begin(), words)),
+            end_line(render_paragraph(ir::Paragraph(words, text.end())))};
+}
+
 std::vector<std::string> body_blocks(const ir::DescriptionBody& body, std::optional<ir::ElementKind> kind);
 
 std::vector<std::string> body_blocks(const ir::DescriptionBody& body, std::optional<ir::ElementKind> kind) {
@@ -560,9 +577,12 @@ std::vector<std::string> body_blocks(const ir::DescriptionBody& body, std::optio
             if (change == ir::Change::Elided) {
                 out.push_back(rendered.text);
             } else if (first || rendered.starts_paragraph) {
-                const bool numbered = !(first && kind && ir::is_continuation(block));
+                const bool  numbered = !(first && kind && ir::is_continuation(block));
+                std::string head;
+                if (first && kind)
+                    std::tie(head, rendered.text) = above_the_label(block, std::move(rendered.text));
                 out.push_back(wrap_block(
-                    change, (numbered ? "\\pnum\n" : "") + (first ? label : std::string{}) + rendered.text));
+                    change, (numbered ? "\\pnum\n" : "") + head + (first ? label : std::string{}) + rendered.text));
             } else {
                 out.back() += wrap_block(change, rendered.text);
             }

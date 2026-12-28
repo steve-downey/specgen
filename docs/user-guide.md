@@ -1532,7 +1532,9 @@ One of the draft's index macros in running text, `\indextext{block (execution)}`
 the draft writes it, at the place its entry belongs, the start of a line
 included. It prints nothing: the LaTeX backend writes it back on a line of its
 own, ended with `%`, the mpark and org backends leave it out, and the wording
-diff does not count it.
+diff does not count it. Entries that head an element's first paragraph are
+written after the tag, `\effects \indextext{x}Blocks ...`, and the LaTeX
+backend puts them above the element's macro, where the draft has them.
 
 These are the macros `specgen import` reads from the draft's own text (see
 [Reading the working draft's LaTeX](#reading-the-working-drafts-latex) for how
@@ -2533,7 +2535,8 @@ a paragraph, `\vspace` and an empty `\mbox{}`
 are dropped, and `\par` is read as the paragraph break it is. The
 `\indexlibrary...` entries of an item are written with its `itemdecl`; an
 index macro in running text is kept in the text where it stood, and one that
-stood alone between two blocks ends the paragraph before them. The
+stood alone between two blocks heads the paragraph that follows, or, where a
+block follows it or nothing does, ends the paragraph before. The
 `\end{itemize}` left over where an item was lifted out of a list is dropped;
 any other list end with no list open is kept as raw LaTeX.
 The draft's line-break hints are kept; see below.

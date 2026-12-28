@@ -2352,6 +2352,21 @@ struct HeldIndex {
     }
 };
 
+// Whether a paragraph of text is the next thing after the paragraph numbers at
+// `at`: index entries held there head it. A block, or "Equivalent to:" and its
+// code, is none, and neither is the description's end.
+bool heads_a_paragraph(const std::vector<Event>& events, std::size_t at) {
+    const auto next = std::ranges::find_if_not(events | std::views::drop(at), [](const Event& event) {
+        const auto* prose = std::get_if<EvProse>(&event);
+        return std::holds_alternative<EvPnum>(event) || (prose != nullptr && past_index_entries(prose->text).empty());
+    });
+    if (next == events.end())
+        return false;
+    const auto* prose = std::get_if<EvProse>(&*next);
+    return prose != nullptr && !(past_index_entries(prose->text) == "Equivalent to:" &&
+                                 std::next(next) != events.end() && std::holds_alternative<EvCode>(*std::next(next)));
+}
+
 // Whether a description read from loose text says anything a reader sees.
 bool says_something(const ir::ItemDescr& descr) {
     const auto printed = [](const ir::BodyBlock& block) {
@@ -2491,9 +2506,11 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
     while (k < events.size()) {
         const Event& event     = events[k++];
         const bool   was_fresh = std::exchange(fresh, false);
-        // What stands before a new paragraph number or a block ends the
-        // paragraph before it.
-        if (!std::holds_alternative<EvProse>(event))
+        // Index entries before a paragraph number head the paragraph it
+        // numbers. Before a block, or with no paragraph to head, they end the
+        // paragraph before them.
+        if (!std::holds_alternative<EvProse>(event) &&
+            !(std::holds_alternative<EvPnum>(event) && heads_a_paragraph(events, k)))
             index.settle(*target);
         std::visit(
             overloaded{

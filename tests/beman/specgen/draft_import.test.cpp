@@ -2554,7 +2554,7 @@ f();
     CHECK(std::holds_alternative<ir::EquivalentTo>(body[3]));
 
     const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
-    CHECK(latex.contains("\\effects\n\\indextext{block (execution)}%\nThe call blocks on\n"
+    CHECK(latex.contains("\\pnum\n\\indextext{block (execution)}%\n\\effects\nThe call blocks on\n"
                          "\\indexlibrarymember{wait}{demo}%\nthe object.\n\\indextext{a stray}%\n"));
     CHECK(latex.contains("\\indextext{another}%\nThen it returns.\n\\indextext{equivalence}%\n"));
     CHECK(import_sections(latex, Options{{"demo.idx"}}).document == r.document);
@@ -2635,4 +2635,44 @@ One.
     const auto& text               = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.at(0)).text;
     CHECK(std::ranges::any_of(text,
                               [](const ir::Inline& piece) { return std::holds_alternative<ir::RawInline>(piece); }));
+}
+
+TEST_CASE("draft_import - index lines before a paragraph number head its paragraph") {
+    constexpr std::string_view tex = R"(\rSec2[demo.idx]{Index}
+
+\pnum
+The first.
+
+\indextext{a}%
+
+\pnum
+The second.
+
+\indextext{b}%
+
+\pnum
+\returns
+Nothing.
+
+\indextext{c}%
+\expects
+It is.
+
+\indextext{d}%
+
+\pnum
+\begin{note}
+N.
+\end{note}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.idx"}});
+    CHECK(r.diagnostics.empty());
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("The first.\n\n\\pnum\n\\indextext{a}%\nThe second.\n"));
+    CHECK(latex.contains("\\pnum\n\\indextext{b}%\n\\returns\nNothing."));
+    // An element that no `\pnum` numbers has them above its macro too.
+    CHECK(latex.contains("\\indextext{c}%\n\\expects\nIt is."));
+    // With a note next, the entry ends the paragraph before.
+    CHECK(latex.contains("It is.\n\\indextext{d}%\n"));
+    CHECK(import_sections(latex, Options{{"demo.idx"}}).document == r.document);
 }

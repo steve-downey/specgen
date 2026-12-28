@@ -397,6 +397,17 @@ Step C1 puts an index line that stands between two blocks, or before a
 import has it before the `\pnum`. It heads the following paragraph, as in
 the draft.
 
+Built: such an entry heads the paragraph that follows, and the LaTeX backend
+writes the entries that head an element's first paragraph above its macro.
+Where a block follows (a code block, a list, a note, "Equivalent to:") or the
+description ends, it ends the paragraph before, as C1 had it. Measured over
+the 17 clauses, import to LaTeX: index lines written directly before a `\pnum`
+fell from 7 to 5, each as the draft has it (four on the line after their
+paragraph's text, one before a note), and index lines written below an
+element's macro from 31 to none. Still moved: 19 `\indexlibrary...` lines
+after the `\pnum` of a subclause's prose are read as the next `itemdecl`'s
+index entries, and are written above it.
+
 ### D4. A `\reflexpr` whose argument holds a span
 
 Step C2 keeps 6 of the 17 `\reflexpr`; the other 11 hold mathematics or a
@@ -480,7 +491,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | B3 the report of `conform --reorder` | 6,761 | 6,842 | 98.8% | 78 |
 | B4 output through pandoc | 6,761 | 6,842 | 98.8% | 78 |
 | D1 a header's `\itemdescr` | 6,761 | 6,842 | 98.8% | 78 |
-| D2 unmatched list ends | 6,761 | 6,842 | 98.8% | 78 |
+| D2 and D3 list ends and index lines | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.
