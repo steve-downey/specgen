@@ -1229,8 +1229,17 @@ TEST_CASE("mpark - a formula is display mathematics") {
     item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
                           Formula{"x.sum", "S = \\sum_i \\tcode{g.min()} \\cdot R^i"}};
     const auto out     = mpark::render_to_string(item);
+    CHECK(out.contains("As [(x.sum)](#eq:x.sum)\n"));
+    CHECK(out.contains("[]{#eq:x.sum}$$S = \\sum_i \\mathtt{g.min()} \\cdot R^i$$\n"));
+}
+
+TEST_CASE("mpark - a reference to a formula the document does not hold is a subclause's") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
+                          Formula{"x.other", "S"}};
+    const auto out     = mpark::render_to_string(item);
     CHECK(out.contains("As [x.sum](){.sref}\n"));
-    CHECK(out.contains("$$S = \\sum_i \\mathtt{g.min()} \\cdot R^i$$\n"));
+    CHECK(out.contains("[]{#eq:x.other}$$S$$\n"));
 }
 
 TEST_CASE("mpark - a table of any number of columns is a pipe table") {

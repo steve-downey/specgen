@@ -47,6 +47,7 @@
 #include <beman/specgen/backend/code_spans.hpp>
 #include <beman/specgen/backend/draft_spans.hpp>
 #include <beman/specgen/backend/element_label.hpp>
+#include <beman/specgen/backend/equation_refs.hpp>
 #include <beman/specgen/backend/indent_lines.hpp>
 #include <beman/specgen/backend/iref_spacing.hpp>
 #include <beman/specgen/backend/render_fold.hpp>
@@ -375,6 +376,15 @@ bool under_new_root(std::string_view name, std::span<const std::string> new_root
     });
 }
 
+// A formula's anchor in the HTML export, under the draft's own label for the
+// equation, `eq:` and the formula's label, which the draft's environment
+// defines for LaTeX; and a reference to it. An org target would be exported
+// under an identifier of the exporter's choosing.
+std::string equation_anchor(std::string_view label) { return std::format("<a id=\"eq:{}\"></a>", label); }
+std::string equation_link(std::string_view label) {
+    return std::format("@@latex:\\eqref{{{0}}}@@@@html:<a href=\"#eq:{0}\">({0})</a>@@", label);
+}
+
 // Dispatches one Inline (a Paragraph's Piece) to its org rendering. Four
 // alternatives (decision visitation-rules' >3 rule), so a named visitor
 // struct, mirroring the PieceRenderer in each of the other two backends.
@@ -414,7 +424,18 @@ struct PieceRenderer {
     // the IR still distinguishes it from authored prose and C++ punctuation.
     // A bare reference, the draft's `\ref{x}`, is the same link without the
     // parentheses around it.
+    //
+    // The draft's `\eqref` is written per export: the macro for LaTeX, and for
+    // HTML a link to the formula's anchor (`resolve_equation_refs` sees to one
+    // whose formula is elsewhere).
     std::string operator()(const ir::RefInline& v) const {
+        if (v.equation)
+            return equation_link(v.stable_name);
+        return reference(v);
+    }
+
+    // A reference as a link to a subclause.
+    std::string reference(const ir::RefInline& v) const {
         const std::string target =
             (under_new_root(v.stable_name, new_roots) ? "#" : "https://eel.is/c++draft/") + v.stable_name;
         const std::string link =
@@ -729,10 +750,14 @@ struct LeafBodyRenderer {
     // A formula: the draft's environment in the LaTeX export, and MathJax's
     // display mathematics, the draft's own macros rewritten, in the HTML one.
     RenderedBodyBlock operator()(const ir::Formula& formula) const {
+        const std::string anchor = formula.label.empty() || formula.change == ir::Change::Removed
+                                       ? std::string{}
+                                       : equation_anchor(formula.label) + '\n';
         return {std::format("#+begin_export latex\n\\begin{{formula}}{{{}}}\n{}\n\\end{{formula}}\n#+end_export\n"
-                            "#+begin_export html\n\\[{}\\]\n#+end_export\n",
+                            "#+begin_export html\n{}\\[{}\\]\n#+end_export\n",
                             formula.label,
                             formula.tex,
+                            anchor,
                             html_escape(ir::portable_math(formula.tex))),
                 formula.opens_paragraph,
                 false};
@@ -1046,6 +1071,16 @@ std::string render_node_to_string(const ir::Node& node, const RenderCtx& ctx, st
         Seeded{&node, ctx});
 }
 
+// The references of a rendered fragment to formulas it does not hold, written
+// as a reference to a subclause is.
+std::string resolve_equation_refs(std::string text, std::span<const std::string> new_roots) {
+    return backend::unlink_unanchored(
+        std::move(text), "@@latex:\\eqref{", '}', equation_anchor, equation_link, [new_roots](std::string_view label) {
+            return PieceRenderer{new_roots}.reference(
+                ir::RefInline{.stable_name = std::string(label), .equation = true});
+        });
+}
+
 } // namespace
 
 std::string render_to_string(const ir::Document& doc, const Options& options) {
@@ -1072,14 +1107,16 @@ std::string render_to_string(const ir::Document& doc, const Options& options) {
                     options.new_roots));
         }) |
         std::ranges::to<std::vector>();
-    return number_added_pnums(rendered | std::views::join_with('\n') | std::ranges::to<std::string>());
+    return number_added_pnums(resolve_equation_refs(
+        rendered | std::views::join_with('\n') | std::ranges::to<std::string>(), options.new_roots));
 }
 
 std::string render_to_string(const ir::SpecItem& item, const Options& options) {
     const ir::Change change = options.paper_mode ? ir::Change::Added : item.change;
     ir::SpecItem     copy   = item;
     copy.change             = ir::Change::Same;
-    return number_added_pnums(wrap_block(change, render_item(copy, options.new_roots)));
+    return number_added_pnums(
+        wrap_block(change, resolve_equation_refs(render_item(copy, options.new_roots), options.new_roots)));
 }
 
 } // namespace beman::specgen::backend::org

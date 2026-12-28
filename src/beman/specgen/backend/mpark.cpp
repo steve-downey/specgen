@@ -33,6 +33,7 @@
 
 #include <beman/specgen/backend/code_spans.hpp>
 #include <beman/specgen/backend/element_label.hpp>
+#include <beman/specgen/backend/equation_refs.hpp>
 #include <beman/specgen/backend/indent_lines.hpp>
 #include <beman/specgen/backend/iref_spacing.hpp>
 #include <beman/specgen/backend/render_fold.hpp>
@@ -295,6 +296,22 @@ std::string markdown_grammar(const std::vector<ir::GrammarLine>& lines) {
            std::views::join | std::ranges::to<std::string>();
 }
 
+// --- formulas ---------------------------------------------------------------
+
+// A formula's anchor, and a reference to it, by the draft's own label for the
+// equation, `eq:` and the formula's label, which no section's name can be.
+std::string equation_anchor(std::string_view label) { return std::format("[]{{#eq:{}}}", label); }
+std::string equation_link(std::string_view label) { return std::format("[({0})](#eq:{0})", label); }
+
+// The references of a rendered fragment to formulas it does not hold, written
+// as a reference to a subclause is.
+std::string resolve_equation_refs(std::string text) {
+    return backend::unlink_unanchored(
+        std::move(text), "](#eq:", ')', equation_anchor, equation_link, [](std::string_view label) {
+            return sref_link(label);
+        });
+}
+
 // --- prose ------------------------------------------------------------------
 
 // Dispatches one Inline (a Paragraph's Piece) to its markdown rendering. Four
@@ -331,9 +348,14 @@ struct PieceRenderer {
     // reads as the bracketed stable name and nothing more. A bare reference is
     // the draft's `\ref{x}`, the number alone, so it is the same link without
     // the parentheses: "Within subclause [x], ...".
+    //
+    // The draft's `\eqref` is a link to its formula, the label in parentheses
+    // (`resolve_equation_refs` sees to one whose formula is elsewhere).
     std::string operator()(const ir::RefInline& v) const {
+        if (v.equation)
+            return equation_link(v.stable_name);
         const std::string link = sref_link(v.stable_name);
-        return v.bare || v.equation ? link : '(' + link + ')';
+        return v.bare ? link : '(' + link + ')';
     }
 
     // A library concept name. The draft's \libconcept sets the code font and
@@ -642,9 +664,14 @@ struct LeafBodyRenderer {
                 false};
     }
     // A formula is pandoc's display mathematics, the draft's own macros
-    // rewritten as they are in a sentence.
+    // rewritten as they are in a sentence, behind the anchor its label gives
+    // it. A formula the wording diff removes takes none: the one that replaces
+    // it has the same label.
     RenderedBodyBlock operator()(const ir::Formula& formula) const {
-        return {std::format("$${}$$\n", ir::portable_math(formula.tex)), formula.opens_paragraph, false};
+        const std::string anchor = formula.label.empty() || formula.change == ir::Change::Removed
+                                       ? std::string{}
+                                       : equation_anchor(formula.label);
+        return {std::format("{}$${}$$\n", anchor, ir::portable_math(formula.tex)), formula.opens_paragraph, false};
     }
     RenderedBodyBlock operator()(const ir::Table& t) const {
         return {render_general_table(t), t.opens_paragraph, false};
@@ -1247,7 +1274,7 @@ std::string render_to_string(const ir::Document& doc, const Options& options) {
                                 std::ranges::to<std::string>());
         }) |
         std::views::join_with('\n') | std::ranges::to<std::string>();
-    out = drop_sref_for_new_root(out, options.new_roots);
+    out = drop_sref_for_new_root(resolve_equation_refs(std::move(out)), options.new_roots);
     // Renumbered once, over the joined document, so the added-paragraph run
     // ascends across every wording div in it rather than restarting inside
     // each (issue #57). Rendering a fragment renders a document, so this is
@@ -1259,7 +1286,7 @@ std::string render_to_string(const ir::SpecItem& item, const Options& options) {
     const ir::Change change = options.paper_mode ? ir::Change::Added : item.change;
     ir::SpecItem     copy   = item;
     copy.change             = ir::Change::Same;
-    const std::string text  = drop_sref_for_new_root(render_item(copy), options.new_roots);
+    const std::string text  = drop_sref_for_new_root(resolve_equation_refs(render_item(copy)), options.new_roots);
     return at_code_size_for(widest_code_line(item), renumber_added(wrap_div(change, wrap_wording(text))));
 }
 

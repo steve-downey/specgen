@@ -201,6 +201,14 @@ prints the label in parentheses; today it links as a subclause reference
 would, to nowhere. In pandoc Markdown an anchor span before the `$$`; in org
 a target (`<<...>>`) and an internal link.
 
+Done: the id is `eq:` and the label, the draft's own label for the equation.
+Markdown has a span before the `$$` and a link. Org does not use a target and an
+internal link: its HTML export gives a target an id of its own choosing and no
+Emacs was at hand to check one, so the reference is written per export, the
+draft's `\eqref{label}` for LaTeX and an HTML link to an anchor in the
+formula's HTML block. A reference to a formula the rendered document does not
+hold is written as before.
+
 ### B2. Small defects recorded in merged pull requests
 
 - The wording diff of a lone formula replacing a lone formula shows only the

@@ -10,6 +10,7 @@ target_sources(
                 draft_edit.hpp
                 draft_spans.hpp
                 element_label.hpp
+                equation_refs.hpp
                 indent_lines.hpp
                 iref_spacing.hpp
                 render_fold.hpp

@@ -1753,7 +1753,13 @@ lines precede it, and indented past an `\item` it is that item's. The LaTeX
 backend writes the environment and `\eqref`; mpark writes pandoc's display
 mathematics (`$$...$$`) and org MathJax's (`\[...\]`) beside the environment
 for its LaTeX export, with the draft's own macros rewritten as they are in
-`$...$`; both write the reference as a bare one.
+`$...$`. Each links `\eqref{label}` to its formula, the label in parentheses,
+under the id `eq:label`: mpark writes an empty span `[]{#eq:label}` before the
+mathematics and `[(label)](#eq:label)`; org writes an HTML anchor in the
+formula's HTML block, and for the reference the draft's `\eqref{label}` for
+LaTeX beside an HTML link. A reference to a formula the rendered document does
+not hold, as one in another `--split` fragment, is written as a reference to a
+subclause is.
 
 `\bnf{ncbnf}` / `\endbnf` is a grammar, the draft's environment of the name in
 braces (`ncbnf`, `ncrebnf`, `ncsimplebnf` or `bnf`), and `\outputblock` /
