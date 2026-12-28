@@ -1474,6 +1474,13 @@ prints as the element's label and a colon:
 A further paragraph that begins with an element's name stands on the line of
 its `\par`, `\par \expects ...`, where the name does not start the line.
 
+One of the draft's index macros in running text, `\indextext{block (execution)}`,
+`\indexlibraryglobal{x}` and the rest of the `\index...` family, is written as
+the draft writes it, at the place its entry belongs, the start of a line
+included. It prints nothing: the LaTeX backend writes it back on a line of its
+own, ended with `%`, the mpark and org backends leave it out, and the wording
+diff does not count it.
+
 These are the macros `specgen import` reads from the draft's own text (see
 [Reading the working draft's LaTeX](#reading-the-working-drafts-latex) for how
 each prints), so a sentence typed here and the same sentence inherited from the
@@ -2447,9 +2454,11 @@ wrote comes back as the same wording: `\rSecN`, `\pnum`, the element tags,
 at the `;`; an `itemdescr` with no `itemdecl` before it is an item with no
 declaration, and is written back so), `codeblock`, `itemize`, `note` and `example`, and the inline
 macros the IR has a kind for. The exceptions are layout only: line breaks inside
-a paragraph, `\index...` entries other than the `\indexlibrary...` ones of an
-item, any index entry inside running text, `\vspace` and an empty `\mbox{}`
-are dropped, and `\par` is read as the paragraph break it is.
+a paragraph, `\vspace` and an empty `\mbox{}`
+are dropped, and `\par` is read as the paragraph break it is. The
+`\indexlibrary...` entries of an item are written with its `itemdecl`; an
+index macro in running text is kept in the text where it stood, and one that
+stood alone between two blocks ends the paragraph before them.
 The draft's line-break hints are kept; see below.
 
 The draft's own vocabulary is read too, where the IR has a kind for it. In
@@ -2468,6 +2477,7 @@ prose:
 | `\tref{t}` | a reference to a table | a link to its caption | a link |
 | `\term{x}`, `\defn{x}` | a term, used or defined | `*x*` | italic |
 | `\Fundescx{X}` | an element named in running text | `*X*` | italic |
+| `\indextext{x}` and the other index macros | an index entry, kept as written | nothing | nothing |
 | `\returns` and the other element macros, away from where an element starts | the element's name | `*Returns*:` | italic label and a colon |
 | `\impldef{index}` | "implementation-defined", indexed | the words | the words |
 | `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
@@ -2637,8 +2647,8 @@ specification; mpark and org write it as any such table.
 Any other table of the draft, a `floattable`, a `libsumtab`, one of the
 `libreqtab` or `libefftab` families, is the `\table` of [the docblock
 grammar](#notes-examples-and-authored-code), with its environment, arguments and
-rules kept, and the LaTeX backend writes it back. Index entries among its rows
-are dropped, and `\br`, which breaks a line in a cell, is a line-break hint. A
+rules kept, and the LaTeX backend writes it back. Index entries on lines of
+their own among its rows are dropped, and `\br`, which breaks a line in a cell, is a line-break hint. A
 table is read whole or kept whole as raw LaTeX: one with a cell across several
 columns (`\multicolumn`), a code block or a list in a cell, or headings a
 later page does not repeat is kept. A

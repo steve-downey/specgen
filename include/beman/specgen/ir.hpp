@@ -769,6 +769,22 @@ struct ElementNameInline {
     friend bool operator==(const ElementNameInline&, const ElementNameInline&) = default;
 };
 
+// One of the draft's index macros standing in running text,
+// `\indextext{block (execution)}`: the macro as written, its name and its
+// arguments. It makes an index entry and prints nothing, so it is not wording:
+// a writer of draft LaTeX writes it back, `%` and a new line after it, the
+// other backends write nothing, and the wording diff compares without it. The
+// entries that stand with a declaration are `ItemDecl::index`.
+struct IndexInline {
+    std::string latex;
+
+    friend bool operator==(const IndexInline&, const IndexInline&) = default;
+};
+
+// How long the index macro that `text` begins with is, its arguments and all,
+// or nothing where `text` does not begin with one that ends.
+std::optional<std::size_t> index_macro_length(std::string_view text);
+
 // A footnote (issue #401): the draft's `\begin{footnote}...\end{footnote}`
 // (or `\footnote{...}`), which it writes inside running text, so its words belong to the paragraph it
 // interrupts. What it says is prose of the kinds that hold no prose of their
@@ -784,7 +800,8 @@ using FootnotePiece = std::variant<TextInline,
                                    RangeInline,
                                    MathInline,
                                    HeaderInline,
-                                   ElementNameInline>;
+                                   ElementNameInline,
+                                   IndexInline>;
 struct FootnoteInline {
     std::vector<FootnotePiece> content;
 
@@ -810,7 +827,8 @@ using PlainInline = std::variant<TextInline,
                                  MathInline,
                                  HeaderInline,
                                  FootnoteInline,
-                                 ElementNameInline>;
+                                 ElementNameInline,
+                                 IndexInline>;
 
 // A marked run of prose: the wording diff's `[...]{.add}` / `\added{...}`.
 // One mark covers the whole run, so a backend writes one span per run rather
@@ -837,6 +855,7 @@ using Inline = std::variant<TextInline,
                             HeaderInline,
                             FootnoteInline,
                             ElementNameInline,
+                            IndexInline,
                             ChangedInline>;
 
 // One piece of a footnote as an inline of a run, which every kind of piece is.
@@ -883,6 +902,12 @@ std::vector<LeafInline> leaf_inlines(const Paragraph&);
 std::string inline_text(const LeafInline&);
 std::string inline_text(const PlainInline&);
 std::string paragraph_text(const Paragraph&);
+// Whether a paragraph is index entries and nothing else, which prints nothing.
+bool is_index_only(const Paragraph&);
+// A paragraph without its index entries: the text on each side of one joined,
+// and no space left at the end where the entry was. What a backend that has no
+// index prints.
+Paragraph without_index(const Paragraph&);
 
 // A piece of wording with the draft's typesetting taken off: the choice
 // between a macro and its no-italic-correction twin, and the line-break
@@ -1238,6 +1263,14 @@ Change block_change(const InformativeBlock&);
 // inherited wording keeps the draft's paragraph numbers (issue #321), and a
 // docblock sets it with two blank lines before the block (issue #340).
 bool opens_paragraph(const BodyBlock&);
+
+// Whether a block of a body prints anything where no index is built: all but a
+// paragraph of index entries alone.
+template <class Block>
+bool prints(const Block& block) {
+    const auto* paragraph = std::get_if<BodyParagraph>(&block);
+    return paragraph == nullptr || !is_index_only(paragraph->text);
+}
 
 // Whether an element whose body begins with `block` has no paragraph number of
 // its own: the block is prose marked a continuation, which the draft writes as

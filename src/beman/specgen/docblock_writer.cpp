@@ -176,6 +176,8 @@ struct InlineWriter {
         return backend::draft_phrase(braced);
     }
     std::string operator()(const ir::MathInline& v) const { return backend::draft_math(v); }
+    // The draft's macro, as it was written, which the reader takes back.
+    std::string operator()(const ir::IndexInline& v) const { return v.latex; }
     // The draft's macro, which is an element's name anywhere but at the start
     // of a line (`write_prose`).
     std::string operator()(const ir::ElementNameInline& v) const {

@@ -934,3 +934,21 @@ TEST_CASE("docblock_writer - an element's name is the draft's macro, never at th
         write_description(described({}, {ir::BodyParagraph{{name(ir::ElementKind::Returns), text(" element.")}}}));
     CHECK(constructs(lost) == std::vector<std::string>{"element name at the start of a line"});
 }
+
+TEST_CASE("docblock_writer - an index entry is the draft's macro, read back where it was") {
+    const auto entry = [](std::string_view latex) -> ir::Inline { return ir::IndexInline{std::string(latex)}; };
+    const auto descr =
+        described({element(ir::ElementKind::Effects,
+                           {ir::BodyParagraph{{entry("\\indextext{block (execution)}"),
+                                               text("Blocks "),
+                                               entry("\\indexlibraryglobal{wait}"),
+                                               text("here.")}},
+                            ir::BodyParagraph{{entry("\\indextext{number!subnormal}"), text("And again.")}}})});
+    const auto trip = round_trip(descr);
+    CAPTURE(trip.written.text);
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(
+        trip.written.text.contains("\\effects \\indextext{block (execution)}Blocks \\indexlibraryglobal{wait}here."));
+    CHECK(trip.read.elements == descr.elements);
+}

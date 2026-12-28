@@ -1162,3 +1162,14 @@ TEST_CASE("latex - an element's name is its macro's words") {
          beman::specgen::ir::TextInline{" element."}}}};
     CHECK(latex::render_to_string(item).contains("The \\returns element.\n"));
 }
+
+TEST_CASE("latex - an index entry takes a line of its own") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading    = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Blocks on "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{block}"},
+                                                                beman::specgen::ir::TextInline{"the object. "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{end}"}}}};
+    const std::string out = latex::render_to_string(item);
+    CHECK(out.contains("Blocks on\n\\indextext{block}%\nthe object.\n\\indextext{end}%\n"));
+    CHECK_FALSE(out.contains("\\indextext{end}%\n\n"));
+}

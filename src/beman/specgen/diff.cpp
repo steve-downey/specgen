@@ -131,6 +131,7 @@ struct PlainTokenizer {
     std::vector<ProseToken> operator()(const ir::TermInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::PhraseInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::ElementNameInline& v) const { return {v}; }
+    std::vector<ProseToken> operator()(const ir::IndexInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::RangeInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::MathInline& v) const { return {v}; }
     // A header is the code it prints as, and the reference after it.
@@ -159,6 +160,28 @@ std::vector<ProseToken> prose_tokens(const ir::Paragraph& paragraph) {
            std::views::join | std::ranges::to<std::vector>();
 }
 
+// Whether a token is an index entry, which is not wording: the comparison
+// leaves it out, and a paragraph built from a comparison takes the current
+// revision's entries where they stood, unmarked.
+bool is_index_token(const ProseToken& token) { return std::holds_alternative<ir::IndexInline>(token); }
+
+// A paragraph's tokens apart from its index entries, each entry beside the
+// number of tokens that stand before it.
+struct Indexed {
+    std::vector<ProseToken>                         words;
+    std::vector<std::pair<std::size_t, ProseToken>> entries;
+};
+
+Indexed without_index_tokens(const std::vector<ProseToken>& tokens) {
+    return std::ranges::fold_left(tokens, Indexed{}, [](Indexed out, const ProseToken& token) {
+        if (is_index_token(token))
+            out.entries.emplace_back(out.words.size(), token);
+        else
+            out.words.push_back(token);
+        return out;
+    });
+}
+
 // A token's key for the similarity measure: what it says (`ir::inline_text`),
 // with its kind in front so a word and a code inline of the same spelling stay
 // distinct. The kind is the token's alternative in its variant, so no two
@@ -172,7 +195,8 @@ std::string token_key(const ProseToken& token) {
 }
 
 std::vector<std::string> token_keys(const std::vector<ProseToken>& tokens) {
-    return tokens | std::views::transform(token_key) | std::ranges::to<std::vector>();
+    return tokens | std::views::filter([](const ProseToken& token) { return !is_index_token(token); }) |
+           std::views::transform(token_key) | std::ranges::to<std::vector>();
 }
 
 bool similar_paragraphs(const ir::Paragraph& a, const ir::Paragraph& b, const Options& options) {
@@ -209,14 +233,16 @@ void append_inline(ir::Paragraph& out, ir::PlainInline piece) { append_widened(o
 
 // The paragraph a token script spells: kept tokens as plain inlines, each
 // change run as one marked run -- deletions first, then insertions, which is
-// the order `join_islands` leaves a change run in.
-ir::Paragraph assemble_paragraph(const std::vector<ProseToken>& a,
-                                 const std::vector<ProseToken>& b,
-                                 const std::vector<Edit>&       script) {
+// the order `join_islands` leaves a change run in. `b`'s index entries go
+// before the token of `b`'s they stood before.
+ir::Paragraph
+assemble_paragraph(const std::vector<ProseToken>& a, const Indexed& current, const std::vector<Edit>& script) {
+    const std::vector<ProseToken>& b = current.words;
     struct State {
         ir::Paragraph                out;
         std::optional<ir::Change>    open;
         std::vector<ir::PlainInline> run;
+        std::size_t                  entry = 0; // the next of `current.entries` to place
     };
     const auto flush = [](State& s) {
         if (s.open && !s.run.empty())
@@ -224,7 +250,20 @@ ir::Paragraph assemble_paragraph(const std::vector<ProseToken>& a,
         s.run.clear();
         s.open.reset();
     };
+    // The entries that stand before the `upto`th token, each outside any mark.
+    const auto place = [&](State& s, std::size_t upto) {
+        // substrate generic algorithm: effect walk: each entry due, after the run it would interrupt.
+        for (const auto& [before, entry] : current.entries | std::views::drop(s.entry)) {
+            if (before > upto)
+                break;
+            flush(s);
+            append_inline(s.out, entry);
+            ++s.entry;
+        }
+    };
     State state = std::ranges::fold_left(script, State{}, [&](State s, const Edit& e) {
+        if (e.op != Op::Delete)
+            place(s, e.b);
         const ir::Change change = e.op == Op::Keep     ? ir::Change::Same
                                   : e.op == Op::Delete ? ir::Change::Removed
                                                        : ir::Change::Added;
@@ -239,6 +278,7 @@ ir::Paragraph assemble_paragraph(const std::vector<ProseToken>& a,
         append_plain(s.run, e.op == Op::Delete ? a[e.a] : b[e.b]);
         return s;
     });
+    place(state, b.size());
     flush(state);
     return std::move(state.out);
 }
@@ -313,24 +353,31 @@ ir::Paragraph settle_whitespace(ir::Paragraph in) {
 ir::Paragraph diff_paragraph(const ir::Paragraph& a, const ir::Paragraph& b, const Options& options) {
     if (a == b)
         return b;
-    const std::vector<ProseToken> ta = prose_tokens(a);
-    const std::vector<ProseToken> tb = prose_tokens(b);
+    const Indexed ta = without_index_tokens(prose_tokens(a));
+    const Indexed tb = without_index_tokens(prose_tokens(b));
     return settle_whitespace(
-        assemble_paragraph(ta, tb, join_islands(edit_script(ta, tb, same_prose), options.island)));
+        assemble_paragraph(ta.words, tb, join_islands(edit_script(ta.words, tb.words, same_prose), options.island)));
 }
 
 // A whole paragraph marked, as one run holding everything it says.
 ir::Paragraph marked_paragraph(const ir::Paragraph& paragraph, ir::Change change) {
-    const std::vector<ir::PlainInline> run =
-        std::ranges::fold_left(prose_tokens(paragraph),
-                               std::vector<ir::PlainInline>{},
-                               [](std::vector<ir::PlainInline> so_far, const ProseToken& t) {
-                                   append_plain(so_far, t);
-                                   return so_far;
-                               });
+    // An added paragraph keeps its index entries, ahead of the mark; a removed
+    // one's go with it.
+    const Indexed                      tokens = without_index_tokens(prose_tokens(paragraph));
+    const std::vector<ir::PlainInline> run    = std::ranges::fold_left(
+        tokens.words, std::vector<ir::PlainInline>{}, [](std::vector<ir::PlainInline> so_far, const ProseToken& t) {
+            append_plain(so_far, t);
+            return so_far;
+        });
+    ir::Paragraph out;
+    if (change == ir::Change::Added)
+        // substrate generic algorithm: effect walk: each entry of the added paragraph.
+        for (const auto& entry : tokens.entries)
+            append_inline(out, entry.second);
     if (run.empty())
-        return {};
-    return settle_whitespace({ir::ChangedInline{change, std::move(run)}});
+        return out;
+    out.append_range(settle_whitespace({ir::ChangedInline{change, std::move(run)}}));
+    return out;
 }
 
 // --- code tokens --------------------------------------------------------------

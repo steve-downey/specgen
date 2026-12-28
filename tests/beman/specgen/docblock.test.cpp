@@ -1720,3 +1720,14 @@ TEST_CASE("docblock - an element's macro starts an element only at the start of 
     const auto& item = std::get<Itemize>(body.at(1)).items.at(0).text;
     CHECK(std::get<InlineElementName>(item.at(0)).element == beman::specgen::ir::ElementKind::Mandates);
 }
+
+TEST_CASE("docblock - an index macro is an inline, at the start of a line too") {
+    const auto r = parse_docblock("//! \\effects\n"
+                                  "//! \\indextext{block (execution)} Blocks \\indexlibrarymember{a}{b}here.\n");
+    CHECK(r.diags.empty());
+    REQUIRE(r.block.elements.size() == 1);
+    const auto& para = std::get<BodyParagraph>(r.block.elements.at(0).body.at(0)).text;
+    REQUIRE(para.size() == 4);
+    CHECK(std::get<InlineIndex>(para.at(0)).latex == "\\indextext{block (execution)}");
+    CHECK(std::get<InlineIndex>(para.at(2)).latex == "\\indexlibrarymember{a}{b}");
+}

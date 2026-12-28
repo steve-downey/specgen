@@ -1050,11 +1050,12 @@ std::vector<const Paragraph*> body_paragraphs(const DescriptionBody& body, bool 
            std::views::join | std::ranges::to<std::vector>();
 }
 std::map<std::string, std::string> let_bindings(const DescriptionBody& leading) {
-    const auto found = body_paragraphs(leading, false) |
-                       std::views::transform([](const Paragraph* paragraph) { return let_sentence(*paragraph); }) |
-                       std::views::filter([](const auto& bindings) { return bindings.has_value(); }) |
-                       std::views::transform([](const auto& bindings) { return *bindings; }) | std::views::join |
-                       std::ranges::to<std::vector>();
+    const auto found =
+        body_paragraphs(leading, false) |
+        std::views::transform([](const Paragraph* paragraph) { return let_sentence(without_index(*paragraph)); }) |
+        std::views::filter([](const auto& bindings) { return bindings.has_value(); }) |
+        std::views::transform([](const auto& bindings) { return *bindings; }) | std::views::join |
+        std::ranges::to<std::vector>();
     std::map<std::string, std::string> out;
     std::ranges::for_each(found, [&](const auto& b) {
         if (std::ranges::count(found, b.first, &std::pair<std::string, std::string>::first) == 1)
@@ -1064,13 +1065,14 @@ std::map<std::string, std::string> let_bindings(const DescriptionBody& leading) 
 }
 
 std::set<std::string> let_names(const DescriptionBody& leading) {
-    const auto introduced = [](const Paragraph* paragraph) -> std::vector<std::string> {
-        if (const auto bindings = let_sentence(*paragraph))
+    const auto introduced = [](const Paragraph* source) -> std::vector<std::string> {
+        const Paragraph paragraph = without_index(*source);
+        if (const auto bindings = let_sentence(paragraph))
             return *bindings | std::views::keys | std::ranges::to<std::vector<std::string>>();
-        if (paragraph->size() < 2)
+        if (paragraph.size() < 2)
             return {};
-        const auto* let  = std::get_if<TextInline>(&(*paragraph)[0]);
-        const auto* name = std::get_if<CodeInline>(&(*paragraph)[1]);
+        const auto* let  = std::get_if<TextInline>(&paragraph[0]);
+        const auto* name = std::get_if<CodeInline>(&paragraph[1]);
         if (let == nullptr || name == nullptr || let->text != "Let ")
             return {};
         return {name->code.text};
@@ -1184,6 +1186,7 @@ struct TypesettingRemover {
         return v;
     }
     PlainInline operator()(ElementNameInline v) const { return v; }
+    PlainInline operator()(IndexInline v) const { return v; }
     PlainInline operator()(MathInline v) const {
         v.bare = false;
         return v;
@@ -1234,6 +1237,8 @@ struct Leaves {
     Result operator()(const PhraseInline& v) const { return {v}; }
     Result operator()(const MathInline& v) const { return {v}; }
     Result operator()(const ElementNameInline& v) const { return {v}; }
+    // An index entry is not seen.
+    Result operator()(const IndexInline&) const { return {}; }
     // A header is the code it prints as, and the reference after it.
     Result operator()(const HeaderInline& v) const {
         Result leaves{CodeInline{header_code(v)}};
@@ -1296,6 +1301,76 @@ std::vector<LeafInline> leaf_inlines(const Paragraph& paragraph) {
 std::string inline_text(const LeafInline& leaf) { return std::visit(LeafText{}, leaf); }
 std::string inline_text(const PlainInline& piece) { return leaves_text(leaf_inlines(piece)); }
 std::string paragraph_text(const Paragraph& paragraph) { return leaves_text(leaf_inlines(paragraph)); }
+
+std::optional<std::size_t> index_macro_length(std::string_view text) {
+    if (!text.starts_with("\\index"))
+        return std::nullopt;
+    const auto name_end = std::ranges::find_if_not(
+        text.substr(1), [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; });
+    const auto name = static_cast<std::size_t>(name_end - text.begin());
+    // Where the group that opens at `at` ends: its braces balance, and an
+    // escaped character is no brace.
+    const auto group_end = [text](std::size_t at, char open, char close) -> std::optional<std::size_t> {
+        if (at >= text.size() || text[at] != open)
+            return std::nullopt;
+        struct Scan {
+            int                        depth   = 0;
+            bool                       escaped = false;
+            std::optional<std::size_t> end     = std::nullopt;
+        };
+        const auto step = [open, close](Scan scan, const auto& placed) {
+            const auto [offset, c] = placed;
+            if (scan.end)
+                return scan;
+            if (scan.escaped)
+                scan.escaped = false;
+            else if (c == '\\')
+                scan.escaped = true;
+            else if (c == open)
+                ++scan.depth;
+            else if (c == close && --scan.depth == 0)
+                scan.end = static_cast<std::size_t>(offset) + 1;
+            return scan;
+        };
+        const Scan scan = std::ranges::fold_left(std::views::enumerate(text.substr(at)), Scan{}, step);
+        return scan.end ? std::optional{at + *scan.end} : std::nullopt;
+    };
+    // `\index[libraryindex]{...}` names its index first.
+    const std::size_t          options = group_end(name, '[', ']').value_or(name);
+    std::optional<std::size_t> end     = group_end(options, '{', '}');
+    // substrate generic algorithm: effect walk: each further argument moves the end along.
+    for (auto next = end; next; next = group_end(*end, '{', '}'))
+        end = next;
+    return end;
+}
+
+bool is_index_only(const Paragraph& paragraph) {
+    return !paragraph.empty() && std::ranges::all_of(paragraph, [](const Inline& piece) {
+        return std::holds_alternative<IndexInline>(piece);
+    });
+}
+
+Paragraph without_index(const Paragraph& paragraph) {
+    const auto is_index = [](const Inline& piece) { return std::holds_alternative<IndexInline>(piece); };
+    if (std::ranges::none_of(paragraph, is_index))
+        return paragraph;
+    Paragraph out = std::ranges::fold_left(paragraph, Paragraph{}, [&](Paragraph so_far, const Inline& piece) {
+        if (is_index(piece))
+            return so_far;
+        const auto* text = std::get_if<TextInline>(&piece);
+        auto*       last = so_far.empty() ? nullptr : std::get_if<TextInline>(&so_far.back());
+        if (text != nullptr && last != nullptr)
+            append_text(*last, *text);
+        else
+            so_far.push_back(piece);
+        return so_far;
+    });
+    // The space before an entry at the end separated nothing from the text.
+    if (auto* last = out.empty() ? nullptr : std::get_if<TextInline>(&out.back());
+        last != nullptr && is_index(paragraph.back()) && last->hints.empty())
+        last->text.erase(last->text.find_last_not_of(' ') + 1);
+    return out;
+}
 
 bool has_description(const ItemDescr& d) { return !d.leading.empty() || !d.elements.empty(); }
 

@@ -39,6 +39,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -148,6 +149,9 @@ struct PieceRenderer {
         return std::format("\\{}", ir::element_name(v.element));
     }
 
+    // An index entry, as the draft wrote it; `render_paragraph` ends its line.
+    std::string operator()(const ir::IndexInline& v) const { return v.latex + "%\n"; }
+
     // A header, as the draft's macro for it, which indexes and links it.
     std::string operator()(const ir::HeaderInline& v) const { return ir::header_macro_text(v); }
 
@@ -211,11 +215,33 @@ std::string PieceRenderer::operator()(const ir::ChangedInline& run) const {
            std::views::join | std::ranges::to<std::string>();
 }
 
+// An index entry takes a line of its own, as the draft writes one: the space
+// before it becomes the line's break, which TeX reads as the same space, and
+// the `%` after it takes the break that follows. An entry at the end of a
+// paragraph starts a line too; one set against a word stays there.
 std::string render_paragraph(const ir::Paragraph& para) {
-    return para | std::views::transform([](const ir::Inline& piece) {
-               return std::visit(overloaded{PieceRenderer{}}, piece);
-           }) |
-           std::views::join | std::ranges::to<std::string>();
+    const auto is_index = [](const ir::Inline& piece) { return std::holds_alternative<ir::IndexInline>(piece); };
+    const auto last     = std::ranges::find_last_if_not(para, is_index);
+    const auto words    = last.empty() ? 0 : std::ranges::distance(para.begin(), last.begin()) + 1;
+    return std::ranges::fold_left(
+        std::views::enumerate(para), std::string{}, [&](std::string out, const auto& placed) {
+            const auto& [at, piece] = placed;
+            if (is_index(piece) && !out.empty() && out.back() != '\n') {
+                if (out.back() == ' ')
+                    out.back() = '\n';
+                else if (at >= words)
+                    out += '\n';
+            }
+            return out + std::visit(overloaded{PieceRenderer{}}, piece);
+        });
+}
+
+// `text` ending its line, which a paragraph that ends in an index entry has
+// done already: a second break would end the paragraph.
+std::string end_line(std::string text) {
+    if (!text.ends_with('\n'))
+        text += '\n';
+    return text;
 }
 
 std::string render_table_field(const ir::Paragraph& paragraph) {
@@ -439,7 +465,7 @@ struct LeafBodyRenderer {
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::BodyParagraph& p) const {
     if (p.change == ir::Change::Elided)
         return {"[\\ldots]\n", false, false};
-    return {render_paragraph(p.text) + '\n', !p.continuation, true};
+    return {end_line(render_paragraph(p.text)), !p.continuation, true};
 }
 
 std::string render_informative_body(const ir::InformativeBody& body);
@@ -452,7 +478,7 @@ std::string render_item_blocks(const ir::DescriptionBody& blocks);
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::Itemize& list) const {
     const std::string items =
         list.items | std::views::transform([](const ir::ListItem& item) {
-            return "\\item " + render_paragraph(item.text) + '\n' + render_item_blocks(item.blocks);
+            return end_line("\\item " + render_paragraph(item.text)) + render_item_blocks(item.blocks);
         }) |
         std::views::join | std::ranges::to<std::string>();
     return {"\\begin{itemize}\n" + items + "\\end{itemize}\n", list.opens_paragraph, false};

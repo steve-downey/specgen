@@ -1158,3 +1158,20 @@ TEST_CASE("org - an element's name is its macro's words") {
          beman::specgen::ir::TextInline{" element."}}}};
     CHECK(org::render_to_string(item).contains("The /Returns/: element."));
 }
+
+TEST_CASE("org - an index entry prints nothing") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading    = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Blocks on "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{block}"},
+                                                                beman::specgen::ir::TextInline{"the object. "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{end}"}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("Blocks on the object.\n"));
+    CHECK_FALSE(out.contains("indextext"));
+    // A paragraph that is entries alone is not one.
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Text."}}},
+                          beman::specgen::ir::BodyParagraph{{beman::specgen::ir::IndexInline{"\\indextext{x}"}}}};
+    beman::specgen::ir::SpecItem plain = item;
+    plain.descr.leading.pop_back();
+    CHECK(org::render_to_string(item) == org::render_to_string(plain));
+}

@@ -318,6 +318,8 @@ struct PieceRenderer {
     }
 
     // An element's name is its label, as the draft's macro prints it.
+    // An index entry prints nothing (`render_paragraph` takes it out).
+    std::string operator()(const ir::IndexInline&) const { return {}; }
     std::string operator()(const ir::ElementNameInline& v) const {
         return std::format("*{}*:", backend::element_label(v.element));
     }
@@ -376,8 +378,9 @@ std::string PieceRenderer::operator()(const ir::ChangedInline& run) const {
 }
 
 std::string render_paragraph(const ir::Paragraph& para) {
-    return backend::join_with_iref_spacing(
-        para, [](const ir::Inline& piece) { return std::visit(overloaded{PieceRenderer{}}, piece); });
+    return backend::join_with_iref_spacing(ir::without_index(para), [](const ir::Inline& piece) {
+        return std::visit(overloaded{PieceRenderer{}}, piece);
+    });
 }
 
 std::string render_table_cell(const ir::Paragraph& paragraph) {
@@ -625,7 +628,8 @@ RenderedBodyBlock LeafBodyRenderer::operator()(const ir::AuthoredCode& code) con
 }
 
 std::string render_informative_body(const ir::InformativeBody& body) {
-    return body | std::views::transform([](const ir::InformativeBlock& block) {
+    return body | std::views::filter(ir::prints<ir::InformativeBlock>) |
+           std::views::transform([](const ir::InformativeBlock& block) {
                return wrap_div(ir::block_change(block), std::visit(overloaded{LeafBodyRenderer{false}}, block).text);
            }) |
            std::views::join_with('\n') | std::ranges::to<std::string>();
@@ -648,7 +652,8 @@ RenderedBodyBlock BodyRenderer::operator()(const ir::Example& example) const {
 }
 
 std::string render_item_blocks(const ir::DescriptionBody& blocks) {
-    return blocks | std::views::transform([](const ir::BodyBlock& block) {
+    return blocks | std::views::filter(ir::prints<ir::BodyBlock>) |
+           std::views::transform([](const ir::BodyBlock& block) {
                return wrap_div(ir::block_change(block),
                                std::visit(overloaded{BodyRenderer{LeafBodyRenderer{false}}}, block).text);
            }) |
@@ -660,7 +665,9 @@ std::vector<std::string> body_blocks(const ir::DescriptionBody& body, std::optio
 std::vector<std::string> body_blocks(const ir::DescriptionBody& body, std::optional<ir::ElementKind> kind) {
     const std::string label  = kind ? std::format("*{}*", backend::element_label(*kind)) : std::string{};
     auto              blocks = std::ranges::fold_left(
-        body, std::vector<std::string>{}, [&](std::vector<std::string> out, const ir::BodyBlock& block) {
+        body | std::views::filter(ir::prints<ir::BodyBlock>),
+        std::vector<std::string>{},
+        [&](std::vector<std::string> out, const ir::BodyBlock& block) {
             auto       rendered = std::visit(overloaded{BodyRenderer{}}, block);
             const bool first    = out.empty();
             // A marked block (the wording diff's) closes in its div alone:

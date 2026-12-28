@@ -70,6 +70,7 @@ using beman::specgen::ir::ImplementationRecord;
 using beman::specgen::ir::index_kind_from_name;
 using beman::specgen::ir::index_kind_name;
 using beman::specgen::ir::IndexEntry;
+using beman::specgen::ir::IndexInline;
 using beman::specgen::ir::Inline;
 using beman::specgen::ir::ItemDecl;
 using beman::specgen::ir::ItemDescr;
@@ -559,6 +560,11 @@ struct json_descriptor<ElementNameInline> {
 };
 
 template <>
+struct json_descriptor<IndexInline> {
+    static constexpr auto members = std::tuple{field("latex", &IndexInline::latex)};
+};
+
+template <>
 struct json_descriptor<PhraseInline> {
     static constexpr auto members = std::tuple{
         enum_field("phrase", &PhraseInline::phrase, ir::phrase_name, ir::phrase_from_name, "phrase"),
@@ -610,7 +616,8 @@ struct json_descriptor<FootnotePiece> {
                                               alt<RangeInline>("range"),
                                               alt<MathInline>("math"),
                                               alt<HeaderInline>("header"),
-                                              alt<ElementNameInline>("element-name"));
+                                              alt<ElementNameInline>("element-name"),
+                                              alt<IndexInline>("index"));
 };
 
 template <>
@@ -638,7 +645,8 @@ struct json_descriptor<PlainInline> {
                                               alt<MathInline>("math"),
                                               alt<HeaderInline>("header"),
                                               alt<FootnoteInline>("footnote"),
-                                              alt<ElementNameInline>("element-name"));
+                                              alt<ElementNameInline>("element-name"),
+                                              alt<IndexInline>("index"));
 };
 
 template <>
@@ -668,7 +676,8 @@ struct json_descriptor<Inline> {
                                               alt<HeaderInline>("header"),
                                               alt<FootnoteInline>("footnote"),
                                               alt<ChangedInline>("changed"),
-                                              alt<ElementNameInline>("element-name"));
+                                              alt<ElementNameInline>("element-name"),
+                                              alt<IndexInline>("index"));
 };
 
 template <>

@@ -2121,11 +2121,11 @@ int x;
     const auto                 r   = import_sections(tex, Options{{"x"}});
     CHECK(r.diagnostics.empty());
     const std::string rendered = backend::latex::render_to_string(r.document);
-    CHECK(rendered.contains("The \\tcode{numeric_limits} template.\n"));
+    CHECK(rendered.contains("The\n\\indexlibraryglobal{numeric_limits}%\n\\tcode{numeric_limits} template.\n"
+                            "\\indextext{unspecified}%\nIts values:"));
     CHECK(rendered.contains("Its values:"));
-    CHECK(rendered.contains("\\tcode{round_indeterminate} if so;"));
-    CHECK(rendered.contains("end-of-file."));
-    CHECK_FALSE(rendered.contains("\\indextext"));
+    CHECK(rendered.contains("\\item \\indexlibraryglobal{round_indeterminate}%\n\\tcode{round_indeterminate} if so;"));
+    CHECK(rendered.contains("\\item \\indextext{end-of-file}%\nend-of-file."));
     CHECK_FALSE(rendered.contains("\\vspace"));
     const auto& leading = item_at(only_section(r), 0).descr.leading;
     REQUIRE(leading.size() == 3);
@@ -2496,4 +2496,88 @@ It is.
     CHECK(latex.contains("in the \\returns element"));
     CHECK(latex.contains("\\expects \\tcode{T} is complete."));
     CHECK(import_sections(latex, Options{{"demo.name"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - an index line in running text is kept where it stands") {
+    constexpr std::string_view tex = R"(\rSec2[demo.idx]{Index}
+
+\pnum
+\indextext{block (execution)}%
+\effects
+The call blocks on
+\indexlibrarymember{wait}{demo}%
+the object.
+
+\indextext{a stray}%
+
+\begin{codeblock}
+int x;
+\end{codeblock}
+
+\indextext{another}%
+Then it returns.
+
+\pnum
+\indextext{equivalence}%
+Equivalent to:
+\begin{codeblock}
+f();
+\end{codeblock}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.idx"}});
+    CHECK(r.diagnostics.empty());
+    const auto& descr = item_at(only_section(r), 0).descr;
+    REQUIRE(descr.elements.size() == 1);
+    const auto& body = descr.elements[0].body;
+    REQUIRE(body.size() == 4);
+    const auto& first = std::get<ir::BodyParagraph>(body[0]).text;
+    REQUIRE(first.size() == 5);
+    CHECK(std::get<ir::IndexInline>(first[0]).latex == "\\indextext{block (execution)}");
+    CHECK(std::get<ir::TextInline>(first[1]).text == "The call blocks on ");
+    CHECK(std::get<ir::IndexInline>(first[2]).latex == "\\indexlibrarymember{wait}{demo}");
+    // With a block after it, the entry ends the paragraph before.
+    CHECK(std::get<ir::IndexInline>(first[4]).latex == "\\indextext{a stray}");
+    CHECK(std::holds_alternative<ir::AuthoredCode>(body[1]));
+    CHECK(std::holds_alternative<ir::EquivalentTo>(body[3]));
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("\\effects\n\\indextext{block (execution)}%\nThe call blocks on\n"
+                         "\\indexlibrarymember{wait}{demo}%\nthe object.\n\\indextext{a stray}%\n"));
+    CHECK(latex.contains("\\indextext{another}%\nThen it returns.\n\\indextext{equivalence}%\n"));
+    CHECK(import_sections(latex, Options{{"demo.idx"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - index lines alone between items are no description") {
+    constexpr std::string_view tex     = R"(\rSec2[demo.idx]{Index}
+
+\indextext{alone}%
+
+\rSec3[demo.idx.sub]{Sub}
+
+\pnum
+Text.
+)";
+    const auto                 r       = import_sections(tex, Options{{"demo.idx"}});
+    const auto&                section = only_section(r);
+    REQUIRE(section.children.size() == 1);
+    CHECK(std::holds_alternative<ir::Section>(section.children[0]));
+}
+
+TEST_CASE("draft_import - an index line before prose no item takes it from heads the prose") {
+    constexpr std::string_view tex      = R"(\rSec2[demo.head]{Head}
+
+\pnum
+The first.
+
+\indexlibraryglobal{x}%
+\indexlibraryglobal{y}%
+\pnum
+The second.
+)";
+    const auto                 r        = import_sections(tex, Options{{"demo.head"}});
+    const auto&                section  = only_section(r);
+    const auto                 rendered = beman::specgen::backend::latex::render_to_string(r.document);
+
+    REQUIRE_FALSE(section.children.empty());
+    CHECK(rendered.contains("\\pnum\n\\indexlibraryglobal{x}%\n\\indexlibraryglobal{y}%\nThe second."));
 }

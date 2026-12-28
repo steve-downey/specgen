@@ -1061,3 +1061,16 @@ TEST_CASE("ir_json - an element's name round-trips, in a changed run too") {
     REQUIRE(parsed.has_value());
     CHECK(*parsed == doc);
 }
+
+TEST_CASE("ir_json - an index entry in running text round-trips") {
+    using beman::specgen::ir::IndexInline;
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{IndexInline{"\\indextext{x}"}, TextInline{"Text."}}}};
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const std::string json = emit_json(doc);
+    CHECK(json.find(R"({"t":"index","latex":"\\indextext{x}"})") != std::string::npos);
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc);
+}
