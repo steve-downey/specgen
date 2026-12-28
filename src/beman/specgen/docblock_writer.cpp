@@ -153,11 +153,16 @@ struct InlineWriter {
         const ir::RangeInline plain = std::get<ir::RangeInline>(ir::without_typesetting(ir::PlainInline{v}));
         return backend::draft_range(plain);
     }
+    // The draft's inline form, which is read back as far as its braces
+    // balance.
     std::string operator()(const ir::FootnoteInline& v) const {
-        sink.finding("footnote");
-        return v.content |
-               std::views::transform([this](const ir::FootnotePiece& piece) { return std::visit(*this, piece); }) |
-               std::views::join | std::ranges::to<std::string>();
+        const std::string words =
+            v.content |
+            std::views::transform([this](const ir::FootnotePiece& piece) { return std::visit(*this, piece); }) |
+            std::views::join | std::ranges::to<std::string>();
+        if (grammar::footnote_close(words + "}") != words.size())
+            sink.finding("unbalanced brace in a footnote", words);
+        return std::format("\\footnote{{{}}}", words);
     }
     std::string operator()(const ir::ChangedInline& v) const {
         sink.finding("change mark");

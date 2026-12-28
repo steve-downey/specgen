@@ -29,6 +29,19 @@
 
 namespace beman::specgen::ir {
 
+std::optional<FootnotePiece> footnote_piece(const Inline& piece) {
+    return std::visit(
+        [](const auto& v) -> std::optional<FootnotePiece> {
+            // type dispatch: a trait sorts every alternative into a footnote piece or not, and the else branch
+            // takes the rest, so no alternative can be missed.
+            if constexpr (std::is_constructible_v<FootnotePiece, decltype(v)>)
+                return FootnotePiece{v};
+            else
+                return std::nullopt;
+        },
+        piece);
+}
+
 namespace {
 
 using namespace std::string_view_literals;

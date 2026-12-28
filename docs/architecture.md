@@ -641,7 +641,12 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   set (`ir::unportable_math_macro`); `\bigoh{x}` is one too. A library
   header is the draft's macro for one, `\libheader{x}` and its kin, an
   `ir::HeaderInline`. A dollar sign
-  that is text is `\$`. They are the ones the draft importer reads, into the same
+  that is text is `\$`. A footnote is the draft's `\footnote{...}`, an
+  `ir::FootnoteInline` whose words are read as a paragraph's are, less a
+  table reference and another footnote; its closing brace is the one that
+  balances, braces in a code span, in `$...$` and escaped ones not counted
+  (`grammar::footnote_close`, which the docblock writer checks itself against).
+  They are the ones the draft importer reads, into the same
   kinds, so authored and inherited text of one sentence are one IR. A macro not
   in that list stays text.
 - `\lib2dtab2[stable.name]{caption}` starts a two-dimensional table on the

@@ -446,11 +446,11 @@ draft has:
 //! \effects Equivalent to: `return @\exposid{thunk-ptr}@(@\exposid{bound-entity}@, std::forward<ArgTypes>(args)...);`
 ```
 
-What a docblock cannot say at all, a footnote for one, is reported, in one
+What a docblock cannot say at all, a note in a list item for one, is reported, in one
 line an item with the line of its docblock, and the nearest thing is written:
 
 ```text
-specgen header expand: function_ref.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: a docblock cannot say all of it, so the nearest thing is written: footnote
+specgen header expand: function_ref.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: a docblock cannot say all of it, so the nearest thing is written: list item holds a block
 ```
 
 The draft's line-break hints are typesetting and are not carried.
@@ -1396,6 +1396,13 @@ backticks too, and each backend writes them in its own form:
 | `\Cpp{}` | "C++" |
 | `\xrefc{7.24.6}` | a reference to ISO C, "See also: ISO C, 7.24.6" |
 | `\supercite{key}` | a citation of the bibliography's entry `key` |
+| `\footnote{text}` | a footnote on what precedes it |
+
+A footnote's text is prose: it holds what a paragraph holds, code spans and the
+macros above included, less `\tref` and another footnote. Its braces balance;
+one in a code span, in `$...$` or written `\{` does not count. The mark stands
+where the macro does, so write it against the word it annotates:
+`fails.\footnote{Or aborts.}`.
 
 These are the macros `specgen import` reads from the draft's own text (see
 [Reading the working draft's LaTeX](#reading-the-working-drafts-latex) for how
@@ -2456,8 +2463,9 @@ A `tailnote` (the draft's note at the end of an item or a table cell) is a
 note, which the LaTeX backend writes back as a `tailnote`. A footnote is part
 of the running text it interrupts, in a paragraph or an item, and each backend
 writes it in its own form: the draft's `footnote` environment, pandoc's
-`^[...]`, org's `[fn::...]`. A footnote holding a macro the IR has no kind for
-(`\IsoC`, say) is kept as raw LaTeX, as the macro would be. A list item holding a
+`^[...]`, org's `[fn::...]`. The draft's `\footnote{...}` is read as the same. A
+footnote holding what one cannot, a list or a macro the IR has no kind for
+(`\IsoC`, say), is kept whole as raw LaTeX. A list item holding a
 numbered (`enumerate`) list is still kept as raw LaTeX. A `floattable` in the shape of a `lib2dtab2` (a row-heading column
 and two data columns, `\chdr` and `\rhdr` over them and `\lhdr` on each row,
 as [expected.object.swap] has) is read as the same two-dimensional table, and

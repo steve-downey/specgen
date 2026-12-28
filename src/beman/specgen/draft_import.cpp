@@ -839,6 +839,26 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
         report(Severity::Warning, std::move(why));
         out.push_back(ir::RawInline{std::string(latex)});
     };
+    // A footnote, whose words are prose of the kinds a footnote holds; one
+    // holding anything else, or one that does not end, is kept as written.
+    const auto footnote = [&](std::optional<std::string_view> words, std::string_view written) {
+        std::vector<std::optional<ir::FootnotePiece>> pieces;
+        if (words)
+            pieces =
+                parse_prose(trim(*words)) | std::views::transform(ir::footnote_piece) | std::ranges::to<std::vector>();
+        if (!words || !std::ranges::all_of(pieces, &std::optional<ir::FootnotePiece>::has_value)) {
+            raw(written, "a footnote holding what a footnote cannot is kept as raw LaTeX");
+            return;
+        }
+        // The draft's footnote sets its mark against the word before it.
+        const auto at_end = [&](const ir::LayoutHint& hint) { return hint.at >= pending.text.size(); };
+        // substrate generic algorithm: cursor scan: trims the spaces at the end of the pending text.
+        while (pending.text.ends_with(' ') && std::ranges::none_of(pending.hints, at_end))
+            pending.text.pop_back();
+        flush();
+        out.push_back(ir::FootnoteInline{pieces | std::views::transform([](const auto& piece) { return *piece; }) |
+                                         std::ranges::to<std::vector>()});
+    };
 
     std::size_t i = 0;
     // substrate generic algorithm: cursor scan: a left-to-right scan that consumes a
@@ -1092,42 +1112,18 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             out.push_back(ir::RefInline{.stable_name = arg->inner, .bare = name == "ref"});
             i = arg->next;
         } else if (name == "begin" && arg && arg->inner == "footnote") {
-            // A footnote (issue #401), whose words are prose of the kinds a
-            // footnote holds; one holding anything else is kept as written.
+            // A footnote (issue #401), in the draft's environment form.
             constexpr std::string_view closing = "\\end{footnote}";
             const std::size_t          close   = text.find(closing, arg->next);
-            const std::size_t          stop  = close == std::string_view::npos ? text.size() : close + closing.size();
-            const ir::Paragraph        words = close == std::string_view::npos
-                                                   ? ir::Paragraph{}
-                                                   : parse_prose(trim(text.substr(arg->next, close - arg->next)));
-            std::vector<ir::FootnotePiece> content;
-            const bool                     plain =
-                close != std::string_view::npos && std::ranges::all_of(words, [&](const ir::Inline& piece) {
-                    return std::visit(
-                        [&](const auto& v) {
-                            // type dispatch: a trait sorts every alternative into a footnote piece or not, and the
-                            // else branch takes the rest, so no alternative can be missed.
-                            if constexpr (std::is_constructible_v<ir::FootnotePiece, decltype(v)>) {
-                                content.emplace_back(v);
-                                return true;
-                            } else {
-                                return false;
-                            }
-                        },
-                        piece);
-                });
-            if (plain) {
-                // The draft's footnote sets its mark against the word before it.
-                const auto at_end = [&](const ir::LayoutHint& hint) { return hint.at >= pending.text.size(); };
-                // substrate generic algorithm: cursor scan: trims the spaces at the end of the pending text.
-                while (pending.text.ends_with(' ') && std::ranges::none_of(pending.hints, at_end))
-                    pending.text.pop_back();
-                flush();
-                out.push_back(ir::FootnoteInline{std::move(content)});
-            } else {
-                raw(text.substr(i, stop - i), "a footnote holding what a footnote cannot is kept as raw LaTeX");
-            }
+            const std::size_t          stop = close == std::string_view::npos ? text.size() : close + closing.size();
+            footnote(close == std::string_view::npos ? std::nullopt
+                                                     : std::optional{text.substr(arg->next, close - arg->next)},
+                     text.substr(i, stop - i));
             i = stop;
+        } else if (name == "footnote" && arg) {
+            // The same footnote in the draft's inline form.
+            footnote(arg->inner, text.substr(i, arg->next - i));
+            i = arg->next;
         } else if (name == "linebreak" || name == "nolinebreak") {
             // What is left of the layout macros once the hints are read: the
             // two that say how much a break is wanted (`\linebreak[2]`,
@@ -2284,9 +2280,10 @@ std::vector<ir::Node> Importer::parse_region(Lines lines) {
                 i = end + 1;
                 continue;
             }
-            if (ir::table_environment(*name) != nullptr) {
-                // A table is taken whole: the draft indexes a row's entity at
-                // the row, and the entry does not end the prose it is in.
+            if (*name == "footnote" || ir::table_environment(*name) != nullptr) {
+                // A table or a footnote is taken whole: the draft indexes an
+                // entity at a row, or inside a footnote, and the entry does not
+                // end the prose it is in.
                 const std::size_t end = std::min(environment_end(lines, i, *name), lines.size() - 1);
                 if (loose.empty())
                     loose_begin = i;
