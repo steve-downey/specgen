@@ -1,19 +1,12 @@
 // include/beman/specgen/pairing.hpp                                  -*-C++-*-
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
-// Which node of one list is the same thing as which node of another
-// (issue #452). The differ's marks, the description an `\asdraft` item
-// inherits and the edit a paper makes to the draft's source each need the
-// answer, and each used to work it out for itself: the threshold written
-// three times, the names an item declares sorted three times, and the pairs
-// claimed best first in one place and first come in the other two, so that an
-// overload set could pair one way for the marks and another for the
-// description. This is the one place.
-//
-// A caller owns the rules of who may pair -- they differ, and for reasons --
-// and brings them as a predicate. What is here is the part that must not
-// differ: the claim table, the order claims are made in, how alike two
+// What every reader of a pair shares (issue #452): the claim table and the
+// order claims are made in, the names an item declares, how alike two
 // declarations read, and how alike they must read to pair by reading alone.
+// Which node pairs with which is diff::pair_nodes (diff.hpp), the one pairing
+// behind the differ's marks, the description an `\asdraft` item inherits and
+// the edit a paper makes to the draft's source; it is built from these.
 
 #ifndef BEMAN_SPECGEN_PAIRING_HPP
 #define BEMAN_SPECGEN_PAIRING_HPP
@@ -57,29 +50,9 @@ class Claims {
     const std::vector<std::optional<std::size_t>>& of_a() const { return of_a_; }
     const std::vector<std::optional<std::size_t>>& of_b() const { return of_b_; }
 
-    bool free(std::size_t i, std::size_t j) const { return !of_a_[i] && !of_b_[j]; }
-    bool paired(std::size_t i, std::size_t j) const { return of_a_[i] == j; }
-    // No pair for it: a member that something else has taken.
-    void withdraw_b(std::size_t j) { taken_b_.push_back(j); }
-    bool taken_b(std::size_t j) const { return of_b_[j].has_value() || std::ranges::contains(taken_b_, j); }
-
     void claim(std::size_t i, std::size_t j) {
         of_a_[i] = j;
         of_b_[j] = i;
-    }
-
-    // Each unpaired member of the first sequence, in order, claims the first
-    // unpaired member of the second that `matches(i, j)`.
-    template <class Matches>
-    void first_come(Matches matches) {
-        std::ranges::for_each(std::views::iota(std::size_t{0}, of_a_.size()), [&](std::size_t i) {
-            if (of_a_[i])
-                return;
-            const auto js    = std::views::iota(std::size_t{0}, of_b_.size());
-            const auto found = std::ranges::find_if(js, [&](std::size_t j) { return !taken_b(j) && matches(i, j); });
-            if (found != js.end())
-                claim(i, *found);
-        });
     }
 
     // Every pair of unpaired members that `score(i, j)` gives a score, which
@@ -99,34 +72,21 @@ class Claims {
                                                             std::views::iota(std::size_t{0}, of_b_.size())),
                               [&](const auto& pair) {
                                   const auto [i, j] = pair;
-                                  if (of_a_[i] || taken_b(j))
+                                  if (of_a_[i] || of_b_[j])
                                       return;
                                   if (const std::optional<double> s = score(i, j))
                                       candidates.push_back({i, j, *s});
                               });
         std::ranges::stable_sort(candidates, std::greater<>{}, &Candidate::score);
         std::ranges::for_each(candidates, [&](const Candidate& c) {
-            if (!of_a_[c.i] && !taken_b(c.j))
+            if (!of_a_[c.i] && !of_b_[c.j])
                 claim(c.i, c.j);
-        });
-    }
-
-    // The same, of the pairs that are `eligible(i, j)` and score at least
-    // `minimum` (more than it, when `above`).
-    template <class Eligible, class Score>
-    void best_first(Eligible eligible, Score score, double minimum, bool above = false) {
-        best_first([&](std::size_t i, std::size_t j) -> std::optional<double> {
-            if (!eligible(i, j))
-                return std::nullopt;
-            const double s = score(i, j);
-            return (above ? s > minimum : s >= minimum) ? std::optional(s) : std::nullopt;
         });
     }
 
   private:
     std::vector<std::optional<std::size_t>> of_a_;
     std::vector<std::optional<std::size_t>> of_b_;
-    std::vector<std::size_t>                taken_b_;
 };
 
 } // namespace beman::specgen::pairing
