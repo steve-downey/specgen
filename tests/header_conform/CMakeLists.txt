@@ -122,3 +122,14 @@ header_conform_add_case(
     SECTIONS acc.pod
     SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/access_written/acc.slice"
 )
+# `--insert` over a subclause with two descriptions that no declaration stands
+# before, made up for the case: each written as a detached `\itemdescr` item,
+# the first under the section's header and the second above the header's own
+# definition, which the draft has it ahead of.
+header_conform_add_case(
+    bare_itemdescr
+    INSERT
+    STATUS 0
+    SECTIONS gad
+    SLICES "${slices}/bare.itemdescr.slice"
+)

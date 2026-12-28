@@ -4,9 +4,11 @@
 #include <beman/specgen/docblock_writer.hpp>
 #include <beman/specgen/docblock_writer.hpp> // Re-inclusion verification
 
+#include <beman/specgen/docblock.hpp>
 #include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/foundation/overloaded.hpp>
 #include <beman/specgen/ir.hpp>
+#include <beman/specgen/lower.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -962,4 +964,25 @@ TEST_CASE("docblock_writer - a caret and a reflection are written as their chara
     CHECK(trip.written.findings.empty());
     CHECK(trip.written.text.contains("`^^x ^ y`"));
     CHECK(trip.diagnostics.empty());
+}
+
+TEST_CASE("docblock_writer - an item with no declaration is written after \\itemdescr") {
+    ir::SpecItem item;
+    item.descr = described({element(ir::ElementKind::Throws, {ir::BodyParagraph{{text("Nothing.")}}})},
+                           {ir::BodyParagraph{{text("The expression is well-formed.")}}});
+
+    CHECK(docblock_writer::write_item(item).text == write_description(item.descr).text);
+
+    item.bare_itemdescr                    = true;
+    const docblock_writer::Written written = docblock_writer::write_item(item);
+    CHECK(written.findings.empty());
+    CHECK(written.text == "\\itemdescr\n" + write_description(item.descr).text);
+
+    const auto read = grammar::parse_docblock(docblock_writer::decorate(written.text));
+    CHECK(read.diags.empty());
+    CHECK(read.block.markers.itemdescr);
+    CHECK(lowering::lower(read.block).descr == item.descr);
+
+    item.descr = {};
+    CHECK(docblock_writer::write_item(item).text == "\\itemdescr");
 }

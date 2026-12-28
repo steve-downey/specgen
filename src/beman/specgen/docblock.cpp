@@ -1534,6 +1534,10 @@ ParseResult parse_lines(const std::vector<std::string_view>& lines) {
         }
     };
 
+    // Where the docblock's first line that says something is, which is where
+    // `\itemdescr` goes.
+    const auto first_said = std::ranges::find_if_not(lines, is_blank) - lines.begin();
+
     // substrate generic algorithm: cursor scan: multi-way stateful sequencing across
     // lines, not a fold. It threads five pieces of state (para_lines,
     // para_line, last_rank, block.leading, block.elements) and
@@ -2032,6 +2036,8 @@ ParseResult parse_lines(const std::vector<std::string_view>& lines) {
                     block.markers.synopsis_here = block.leading.size();
                 if (!trim(after).empty())
                     diags.push_back({Severity::Warning, lineno, "trailing text after \\synopsis-here ignored"});
+            } else if (name == "itemdescr" && i != first_said) {
+                diags.push_back({Severity::Error, lineno, "\\itemdescr is the first line of its docblock"});
             } else if (const MarkerInfo* info = find_marker(name)) {
                 flush_item();
                 flush_paragraph();
@@ -2104,6 +2110,15 @@ ParseResult parse_lines(const std::vector<std::string_view>& lines) {
         diags.push_back({Severity::Error, 0, "\\group and \\also are mutually exclusive"});
     if (block.markers.impdef && block.markers.seebelow)
         diags.push_back({Severity::Error, 0, "\\impdef and \\seebelow are mutually exclusive"});
+    if (Markers alone; block.markers.itemdescr) {
+        alone.itemdescr = true;
+        alone.asdraft   = block.markers.asdraft;
+        if (block.markers != alone || block.verbatim_itemdecl)
+            diags.push_back({Severity::Error,
+                             0,
+                             "\\itemdescr is a description with no declaration, so the only marker beside it "
+                             "is \\asdraft"});
+    }
     if (block.markers.asdraft && (block.markers.omit || block.markers.merge || block.markers.elsewhere))
         diags.push_back({Severity::Error,
                          0,

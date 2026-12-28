@@ -1,0 +1,49 @@
+\begin{codeblock}
+namespace std {
+  class @\libglobal{gadget}@ {
+  public:
+    // \ref{gad.ctor}, constructors
+    gadget();
+    explicit gadget(int n);
+  };
+}
+\end{codeblock}
+
+\rSec3[gad.ctor]{Constructors}
+
+\begin{itemdescr}
+\pnum
+The header's own words.
+
+\pnum
+\remarks
+Every constructor of \tcode{gadget} is like this.
+\end{itemdescr}
+
+\indexlibraryctor{gadget}%
+\begin{itemdecl}
+gadget();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Makes a gadget.
+\end{itemdescr}
+
+\begin{itemdescr}
+\pnum
+\expects
+\tcode{n} is positive.
+\end{itemdescr}
+
+\indexlibraryctor{gadget}%
+\begin{itemdecl}
+explicit gadget(int n);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Makes a gadget of \tcode{n} parts.
+\end{itemdescr}

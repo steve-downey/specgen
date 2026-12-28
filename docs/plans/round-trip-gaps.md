@@ -368,6 +368,18 @@ By the ninth round's rulings:
   `itemdecl` and is tested; what Markdown and org write has not been looked
   at.
 
+Built: the `//! \itemdescr` docblock, `docblock_writer::write_item`,
+`generate --inherit-draft` and `--baseline-draft` pairing by order,
+`header expand`, `header new` and `conform --insert`, and tests of the three
+backends. A blank line under the docblock makes it its own; directly on a
+declaration it is an error.
+
+Not built: `header new` and `conform --insert` write no running prose, so the
+sentence before such a description ("The following element applies to all
+functions in [indirect.ctor]:") reaches the output only where the header adds
+a detached `//! \asdraft` for the section's prose. A description in a
+subclause that no class's synopsis names is not written either.
+
 ## Rulings: ninth round, 2026-12-28
 
 - The marker for a detached description with no declaration: `//! \itemdescr`,
@@ -403,6 +415,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | B1 `\eqref` links | 6,761 | 6,842 | 98.8% | 78 |
 | B3 the report of `conform --reorder` | 6,761 | 6,842 | 98.8% | 78 |
 | B4 output through pandoc | 6,761 | 6,842 | 98.8% | 78 |
+| D1 a header's `\itemdescr` | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.

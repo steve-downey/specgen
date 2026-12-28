@@ -387,6 +387,23 @@ not C++, the whole item is detached: all its declarations are in the one
 `\verbatim-itemdecl`, and those that are C++ are declared in the class with
 neither a stub nor a marker, since the item after the class describes them.
 
+A description of the draft's that has no declaration, in a section of one of
+the class's groups, is written as a detached item too, with `--insert`:
+
+```cpp
+//! \itemdescr
+//! \asdraft
+```
+
+It goes under the section's `\rSec` header where the draft has no item before
+it there, and otherwise above the first of the definitions of the items the
+draft has after it, or at the end of the section. A section that already has as
+many `\itemdescr` docblocks as the draft has such descriptions up to this one
+has it. One whose section the header lacks is reported and not written. The
+draft's running prose before such a description ("The following element applies
+to all functions in ...") is prose of its own, which the header takes with a
+detached `//! \asdraft` that the command does not write.
+
 `--reorder`, with `-o` or `--in-place`, puts the member functions of each class
 into the order of the draft's synopsis, members within a group included, which
 `header tidy`'s table of groups cannot give. A member the draft has under
@@ -424,7 +441,8 @@ specgen header expand function_ref.hpp --draft ~/draft/source func.wrap.ref.inv 
 
 A name is the stable name of a section, for every `\asdraft` item in it and in
 its subsections, or the name an item declares (`operator=`); `--all` is every
-marked item of the header. It writes with `-o <file>` or `--in-place`. An item
+marked item of the header. An `\itemdescr` item declares no name, so a section
+or `--all` selects it. It writes with `-o <file>` or `--in-place`. An item
 pairs with the draft's as it does for `generate --inherit-draft`, and the
 `//! \asdraft` line of its docblock becomes the description of the draft's
 item as docblock markup:
@@ -437,7 +455,8 @@ item as docblock markup:
 
 The description is the draft's alone: what the header derives for the item,
 from a requires-clause say, it derives again. A docblock with markup of its
-own beside `\asdraft`, other than a `\verbatim-itemdecl` after it, is the
+own beside `\asdraft`, other than an `\itemdescr` above it or a
+`\verbatim-itemdecl` after it, is the
 author's wording over the draft's, and is reported and left; so is an item the
 draft's subclauses have no pair for, and one whose description says nothing.
 The class's own description and an `\asdraft-synopsis` are not expanded.
@@ -574,7 +593,9 @@ there, when the sections make several headers, is a usage error.
 
 What the draft does not write in C++ is not written as C++. A member with
 `see below` or a placeholder in it goes after the class as a detached
-`//! \asdraft` / `//! \verbatim-itemdecl` item when the draft describes it, and
+`//! \asdraft` / `//! \verbatim-itemdecl` item when the draft describes it (a
+description of the draft's with no declaration is a `//! \itemdescr` /
+`//! \asdraft` item), and
 is reported when it does not. A declaration that is C++ and does not parse in
 the class, because it names a type the draft leaves to the implementation or
 a member that was not written, is treated the same, with what Clang said of
@@ -1358,6 +1379,34 @@ the entire description, or lead into labelled requirements. Blank decorated
 lines separate its numbered paragraphs. Classes can carry the same prose;
 `\at` routes their description independently of the synopsis.
 
+### A description with no declaration
+
+The draft has `itemdescr`s that no `itemdecl` stands before: "The following
+element applies to all functions in [indirect.ctor]:" and then its *Throws*, or
+the requirements on an expression such as `m.lock()`. A header writes one as a
+docblock of its own whose first line is `\itemdescr`, followed by the usual
+prose and element tags, or by `\asdraft` to take the draft's:
+
+```cpp
+// \rSec3[indirect.ctor]{Constructors}
+
+//! \itemdescr
+//! \throws Nothing unless `allocator_traits<Allocator>::allocate` or
+//! `allocator_traits<Allocator>::construct` throws.
+```
+
+It stands in the section where it is written, among the section's items in the
+order of the header, and every backend writes its description with no
+declaration block. A blank line under the docblock makes it its own: Clang
+would otherwise give a lone comment to the declaration below it, and an
+`\itemdescr` directly above a declaration is an error. `\itemdescr` anywhere
+but on the first line is an error, and so is any marker beside it but
+`\asdraft`. One outside every section is the error that detached prose is.
+
+`\itemdescr` with `\asdraft` takes the draft's description with no declaration
+of the same section by order: the first of the header's section is the draft's
+first, the second its second, whether or not the header words the first itself.
+
 Text after a tag begins the element's first paragraph. A blank decorated line
 separates paragraphs, and the next tag ends the current element. Backticks mark
 code. Use `\iref{stable.name}` outside backticks for a reference in prose; it
@@ -2027,7 +2076,9 @@ class move_only_function<R(ArgTypes...)> { /* ... */ };
 ```
 
 A description with no declaration pairs with a baseline description with no
-declaration of the same section, in order. `\asdraft` pairs members and
+declaration of the same section, in order; the draft's `itemdescr`s with no
+`itemdecl` ([above](#a-description-with-no-declaration)) pair with the header's
+`\itemdescr` ones, and running prose with running prose. `\asdraft` pairs members and
 descriptions only; the synopsis is a separate request, below.
 `--emit-ir` with no baseline keeps the marker in the IR (`as_draft`, and
 `covers` for the claims), and `render --from-ir` with `--baseline-ir` resolves
@@ -2772,7 +2823,9 @@ where it is written among the section's items: a paragraph between the
 out-of-line members, which otherwise take their order from the class.
 A detached block outside every section reports an error. Inside a bounded
 header synopsis, detached prose follows the assembled synopsis alongside the
-classes' own descriptions. Labelled description elements require a declaration.
+classes' own descriptions. Labelled description elements require a
+declaration, or `\itemdescr`
+([A description with no declaration](#a-description-with-no-declaration)).
 
 ## Explicit constraint coverage
 

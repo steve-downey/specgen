@@ -237,11 +237,15 @@ void resolve_nodes(std::vector<ir::Node>&                     current,
         std::ranges::to<std::vector>();
     // What asks to inherit pairs first, so that nothing else takes its pair; a
     // description beside a synopsis pairs by that synopsis's declaration in the
-    // walk below instead.
+    // walk below instead. A description with no declaration pairs by its place
+    // among those of its section, so every one of them takes part, the ones
+    // the document words itself too: an `\asdraft` one after them takes the
+    // baseline's of the same place.
     const std::vector<bool> pairs_now = std::views::zip(current, asked) | std::views::transform([](const auto& entry) {
                                             const auto& [node, ask] = entry;
                                             const auto* item        = std::get_if<ir::SpecItem>(&node);
-                                            return ask && (item == nullptr || !item->describes_synopsis);
+                                            return (ask && (item == nullptr || !item->describes_synopsis)) ||
+                                                   (item != nullptr && item->bare_itemdescr);
                                         }) |
                                         std::ranges::to<std::vector>();
     const std::vector<std::optional<std::size_t>> inherited = diff::pair_nodes(baseline, current, {}, pairs_now);

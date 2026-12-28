@@ -145,3 +145,15 @@ header_new_add_case(
     OPTIONS --modules
     FILES a.hpp b.hpp beman.cyc.a_b.cppm beman.cyc.cppm
 )
+
+# A subclause with two descriptions that no declaration stands before, made up
+# for the case: each goes into its section as a detached `\itemdescr` item,
+# under the section's header where nothing is before it, and otherwise above
+# the definition it is ahead of.
+header_new_add_case(
+    bare_itemdescr
+    SECTIONS gad
+    SLICES "${slices}/bare.itemdescr.slice"
+    NAMESPACE beman::gad
+    STATUS 0
+)

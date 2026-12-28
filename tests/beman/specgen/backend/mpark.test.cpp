@@ -1431,3 +1431,13 @@ TEST_CASE("mpark - a caret and a reflection print their characters") {
 
     CHECK(rendered(code).contains("^^int ^ x"));
 }
+
+TEST_CASE("mpark - a description with no declaration is its elements and no declaration block") {
+    beman::specgen::ir::SpecItem item;
+    item.bare_itemdescr = true;
+    beman::specgen::ir::DescriptionElement throws;
+    throws.kind         = beman::specgen::ir::ElementKind::Throws;
+    throws.body         = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Nothing."}}}};
+    item.descr.elements = {throws};
+    CHECK(mpark::render_to_string(item) == "::: wording\n\n[#]{.pnum} *Throws*: Nothing.\n\n:::\n");
+}
