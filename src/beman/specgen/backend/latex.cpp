@@ -483,9 +483,16 @@ RenderedBodyBlock BodyRenderer::operator()(const ir::Example& example) const {
         false};
 }
 
+// A blank line stands before a further paragraph that follows the item's text
+// or another paragraph, which would otherwise run on from it.
 std::string render_item_blocks(const ir::DescriptionBody& blocks) {
-    return blocks | std::views::transform([](const ir::BodyBlock& block) {
-               return wrap_block(ir::block_change(block), std::visit(overloaded{BodyRenderer{}}, block).text);
+    return blocks | std::views::enumerate | std::views::transform([&](const auto& numbered) {
+               const auto& [index, block] = numbered;
+               const bool apart           = std::holds_alternative<ir::BodyParagraph>(block) &&
+                                            (index == 0 || std::holds_alternative<ir::BodyParagraph>(
+                                                               blocks[static_cast<std::size_t>(index) - 1]));
+               return std::string(apart ? "\n" : "") +
+                      wrap_block(ir::block_change(block), std::visit(overloaded{BodyRenderer{}}, block).text);
            }) |
            std::views::join | std::ranges::to<std::string>();
 }

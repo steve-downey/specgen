@@ -619,8 +619,12 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   Another `\item` after the blank continues that list; prose after the blank
   resumes the same numbered paragraph. A later `\item` starts another list.
   An `\item` indented past the one before it opens a list inside that item
-  (issue #390), and a `\codeblock` goes to the deepest item it is indented past
-  (issue #367); the grammar's `ListItem::blocks` holds both, in order.
+  (issue #390). Every other block goes to the deepest item its tag is indented
+  past (issue #367): a `\codeblock`, a `\formula`, a `\note`, an `\example`, a
+  table, and a `\par` with its paragraph; the grammar's `ListItem::blocks` is a
+  body that holds them in order. A note or an example under an item reads its
+  lists apart from the ones around it, and is the one place where one may stand
+  inside another: under an item of a list in a note.
   Two consecutive blank decorated lines after the list start a new numbered
   paragraph when prose follows. A further blank in resumed prose also starts
   a new numbered paragraph.
@@ -681,8 +685,7 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   and the backends all read. A row is a `\row` line and a `\cell` for each
   column; `\topline`, `\rowsep`, `\capsep` and `\hline` are the draft's rules.
   The importer reads a table whole or keeps it as raw LaTeX: one with a cell
-  across several columns, or a code block or a list in a cell, is still raw, as
-  is a table in a list item.
+  across several columns, or a code block or a list in a cell, is still raw.
   The wording diff pairs two of one environment, label and shape cell by cell,
   and otherwise removes the one and adds the other; it does not look at the
   layout or the rules.

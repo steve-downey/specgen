@@ -1090,3 +1090,16 @@ TEST_CASE("latex - a table is the draft's environment, with its arguments, headi
     CHECK(plain.contains("{x.req}\n{p{1in}ll}\n\\topline\n\\hdstyle{Expression} & \\hdstyle{Operational}"));
     CHECK_FALSE(plain.contains("\\endhead"));
 }
+
+TEST_CASE("latex - further paragraphs of an item stand apart from its text and from each other") {
+    SpecItem           item;
+    DescriptionElement effects;
+    effects.kind = ElementKind::Effects;
+    effects.body.push_back(
+        Itemize{{beman::specgen::ir::ListItem{{TextInline{"one."}},
+                                              {beman::specgen::ir::BodyParagraph{{TextInline{"two."}}},
+                                               beman::specgen::ir::BodyParagraph{{TextInline{"three."}}}}}}});
+    item.descr.elements.push_back(std::move(effects));
+
+    CHECK(latex::render_to_string(item).contains("\\item one.\n\ntwo.\n\nthree.\n\\end{itemize}\n"));
+}

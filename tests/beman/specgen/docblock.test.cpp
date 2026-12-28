@@ -1334,7 +1334,7 @@ TEST_CASE("docblock - a code block indented under an item is the item's, and the
     REQUIRE(list.items[0].blocks.size() == 1);
     // The indentation the code shares with its `\codeblock` line is the
     // docblock's layout, not the code's.
-    CHECK(std::get<beman::specgen::ir::CodeText>(list.items[0].blocks[0]).text == "f();");
+    CHECK(std::get<AuthoredCode>(list.items[0].blocks[0]).code.text == "f();");
     CHECK(list.items[1].blocks.empty());
     CHECK(std::get<AuthoredCode>(body[1]).code.text == "g();");
 }
@@ -1363,10 +1363,44 @@ TEST_CASE("docblock - an item indented past the item before it opens a list insi
     const auto& inner = std::get<Itemize>(list.items[0].blocks[0]);
     REQUIRE(inner.items.size() == 2);
     REQUIRE(inner.items[0].blocks.size() == 1);
-    CHECK(std::holds_alternative<beman::specgen::ir::CodeText>(inner.items[0].blocks[0]));
+    CHECK(std::holds_alternative<AuthoredCode>(inner.items[0].blocks[0]));
     REQUIRE(inner.items[1].blocks.size() == 1);
     CHECK(std::get<Itemize>(inner.items[1].blocks[0]).items.size() == 1);
     CHECK(list.items[1].blocks.empty());
+}
+
+TEST_CASE("docblock - a block indented past an item is the item's, and one that is not ends the list") {
+    const auto r = parse_docblock("//! \\effects\n"
+                                  "//! \\item One:\n"
+                                  "//!   \\par\n"
+                                  "//!   A further paragraph\n"
+                                  "//! over two lines.\n"
+                                  "//!\n"
+                                  "//!   \\note A note.\n"
+                                  "//!   \\endnote\n"
+                                  "//!   \\libtab2[tab:y]{Constants}\n"
+                                  "//!   \\column Constant\n"
+                                  "//!   \\column Meaning\n"
+                                  "//!   \\row `none`\n"
+                                  "//!   \\cell Nothing.\n"
+                                  "//!   \\endlibtab2\n"
+                                  "//! \\item Two.\n"
+                                  "//! \\note Not the item's.\n"
+                                  "//! \\endnote\n");
+    REQUIRE(r.diags.empty());
+    const auto& body = r.block.elements.front().body;
+    REQUIRE(body.size() == 2);
+    const auto& list = std::get<Itemize>(body[0]);
+    REQUIRE(list.items.size() == 2);
+    const auto& blocks = list.items[0].blocks;
+    REQUIRE(blocks.size() == 3);
+    const auto& further = std::get<BodyParagraph>(blocks[0]);
+    CHECK(std::get<InlineText>(further.text.front()).text == "A further paragraph over two lines.");
+    CHECK_FALSE(further.continuation);
+    CHECK(std::holds_alternative<Note>(blocks[1]));
+    CHECK(std::get<Table1D>(blocks[2]).rows.size() == 1);
+    CHECK(list.items[1].blocks.empty());
+    CHECK(std::holds_alternative<Note>(body[1]));
 }
 
 TEST_CASE("docblock - a formula is a block between its tags, and \\eqref refers to one") {

@@ -110,6 +110,9 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
            std::ranges::to<ir::Paragraph>();
 }
 
+// A body, of an element or of a list item.
+ir::DescriptionBody lower_body(const grammar::DescriptionBody& body);
+
 template <class Block>
 struct LeafBodyLowerer {
     Block operator()(const grammar::BodyParagraph&) const;
@@ -129,23 +132,11 @@ Block LeafBodyLowerer<Block>::operator()(const grammar::BodyParagraph& p) const 
 }
 template <class Block>
 Block LeafBodyLowerer<Block>::operator()(const grammar::Itemize& list) const {
-    return ir::Itemize{
-        list.items | std::views::transform([](const grammar::ListItem& item) {
-            return ir::ListItem{
-                lower_paragraph(item.text),
-                item.blocks | std::views::transform([](const grammar::ItemBlock& block) {
-                    return std::visit(
-                        foundation::overloaded{
-                            [](const ir::CodeText& code) { return ir::BodyBlock{ir::AuthoredCode{code}}; },
-                            [](const grammar::Formula& formula) {
-                                return ir::BodyBlock{ir::Formula{formula.label, formula.tex}};
-                            },
-                            [](const grammar::Itemize& nested) { return LeafBodyLowerer<ir::BodyBlock>{}(nested); }},
-                        block);
-                }) | std::ranges::to<std::vector>()};
-        }) | std::ranges::to<std::vector>(),
-        ir::Change::Same,
-        list.opens_paragraph};
+    return ir::Itemize{list.items | std::views::transform([](const grammar::ListItem& item) {
+                           return ir::ListItem{lower_paragraph(item.text), lower_body(item.blocks)};
+                       }) | std::ranges::to<std::vector>(),
+                       ir::Change::Same,
+                       list.opens_paragraph};
 }
 template <class Block>
 Block LeafBodyLowerer<Block>::operator()(const grammar::Table2D& table) const {
@@ -222,13 +213,17 @@ ir::BodyBlock BodyLowerer::operator()(const grammar::Example& example) const {
     return ir::Example{lower_informative_body(example.body), ir::Change::Same, example.opens_paragraph};
 }
 
+ir::DescriptionBody lower_body(const grammar::DescriptionBody& body) {
+    return body | std::views::transform([](const grammar::BodyBlock& block) {
+               return std::visit(overloaded{BodyLowerer{}}, block);
+           }) |
+           std::ranges::to<ir::DescriptionBody>();
+}
+
 ir::DescriptionElement lower_element(const grammar::Element& element) {
-    return ir::DescriptionElement{.kind    = element.kind,
-                                  .body    = element.body | std::views::transform([](const grammar::BodyBlock& block) {
-                                              return std::visit(overloaded{BodyLowerer{}}, block);
-                                             }) |
-                                             std::ranges::to<ir::DescriptionBody>(),
-                                  .derived = false,
+    return ir::DescriptionElement{.kind      = element.kind,
+                                  .body      = lower_body(element.body),
+                                  .derived   = false,
                                   .conjuncts = {},
                                   .coverage  = element.coverage | std::views::transform(lower_paragraph) |
                                                std::ranges::to<std::vector>()};
@@ -254,10 +249,7 @@ std::string exposid_name(std::string_view identifier) {
 Lowered lower(const grammar::Docblock& block) {
     Lowered out;
 
-    out.descr.leading = block.leading | std::views::transform([](const grammar::BodyBlock& block) {
-                            return std::visit(overloaded{BodyLowerer{}}, block);
-                        }) |
-                        std::ranges::to<ir::DescriptionBody>();
+    out.descr.leading = lower_body(block.leading);
 
     out.descr.elements = block.elements | std::views::transform(lower_element) | std::ranges::to<std::vector>();
 

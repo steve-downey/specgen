@@ -195,9 +195,6 @@ struct Itemize {
     bool opens_paragraph = false;
 };
 
-// What an `\item` holds after its prose, written under it: a `\codeblock`
-// (issue #367) or a list of `\item`s (issue #390), each indented past the
-// `\item` line.
 // `\formula{label}` ... `\endformula`: a displayed formula, its lines the
 // mathematics as the draft writes it.
 struct Formula {
@@ -206,14 +203,6 @@ struct Formula {
     // Set where the block opens a numbered paragraph of its own: two blank
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
-};
-
-using ItemBlock = std::variant<ir::CodeText, Itemize, Formula>;
-
-// One `\item`: its prose, and the blocks written under it, in order.
-struct ListItem {
-    ProseParagraph         text;
-    std::vector<ItemBlock> blocks = {};
 };
 
 struct AuthoredCode {
@@ -238,6 +227,15 @@ struct Example {
 };
 using BodyBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Note, Example, Formula, Table>;
 using DescriptionBody = std::vector<BodyBlock>;
+
+// One `\item`: its prose, and the blocks written under it, in order. A block
+// is under the item when its tag is indented past the `\item` line: a
+// `\codeblock` (issue #367), a list of `\item`s (issue #390), a `\formula`, a
+// note, an example, a table, or a further paragraph after `\par`.
+struct ListItem {
+    ProseParagraph  text;
+    DescriptionBody blocks = {};
+};
 
 struct Element {
     ir::ElementKind             kind = ir::ElementKind::Effects;
