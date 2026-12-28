@@ -9,5 +9,6 @@ include_guard(GLOBAL)
 # query this compiler.
 set(CMAKE_C_COMPILER gcc-16)
 set(CMAKE_CXX_COMPILER g++-16)
+set(GCOV_EXECUTABLE "gcov-16" CACHE STRING "GCOV executable")
 
 include("${CMAKE_CURRENT_LIST_DIR}/gcc-flags.cmake")

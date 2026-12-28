@@ -5,6 +5,7 @@ include_guard(GLOBAL)
 
 set(CMAKE_C_COMPILER clang-16)
 set(CMAKE_CXX_COMPILER clang++-16)
+set(GCOV_EXECUTABLE "llvm-cov-16 gcov" CACHE STRING "GCOV executable")
 
 set(CMAKE_CXX_FLAGS
     "-std=c++20 \
