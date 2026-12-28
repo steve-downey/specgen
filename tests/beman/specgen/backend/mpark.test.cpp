@@ -95,8 +95,9 @@ TEST_CASE("mpark - a term is italic and a fixed phrase is its words") {
                                          PhraseInline{Phrase::Citation, "blas1"},
                                          TextInline{". "},
                                          PhraseInline{Phrase::IsoC, "7.24.6"}}}};
-    CHECK(mpark::render_to_string(item).contains("An implementation-defined NTBS is a *valid `T`* in the *Effects* of "
-                                                 "C++[blas1]. See also: ISO C, 7.24.6"));
+    CHECK(mpark::render_to_string(item).contains(
+        "An implementation-defined [ntbs]{.smallcaps} is a *valid `T`* in the *Effects* of "
+        "C++[blas1]. See also: ISO C, 7.24.6"));
 }
 
 TEST_CASE("mpark - spans use the framework's embedded-Markdown convention") {
@@ -1440,4 +1441,10 @@ TEST_CASE("mpark - a description with no declaration is its elements and no decl
     throws.body         = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Nothing."}}}};
     item.descr.elements = {throws};
     CHECK(mpark::render_to_string(item) == "::: wording\n\n[#]{.pnum} *Throws*: Nothing.\n\n:::\n");
+}
+
+TEST_CASE("mpark - an NTMBS is in small capitals") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{PhraseInline{Phrase::Ntmbs}}}};
+    CHECK(mpark::render_to_string(item).contains("[ntmbs]{.smallcaps}"));
 }

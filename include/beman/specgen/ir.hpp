@@ -760,8 +760,8 @@ bool phrase_prints_argument(Phrase);
 // A phrase as words, its argument with them where it is printed:
 // "See also: ISO C, 7.24.6", "[blas1]".
 std::string phrase_text(const PhraseInline&);
-// The part of a phrase the draft sets in small capitals, a logical operator's
-// or a Unicode character's name, for a backend whose format has them: the text
+// The part of a phrase the draft sets in small capitals, a logical operator's,
+// a Unicode character's name or `\ntbs` and `\ntmbs`, for a backend whose format has them: the text
 // before it, as `phrase_text` prints it, and the words in lower case, which is
 // what small capitals are made of. None for any other phrase.
 struct SmallCapitals {

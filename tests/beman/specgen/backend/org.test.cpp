@@ -55,7 +55,7 @@ TEST_CASE("org - a term and a fixed phrase are the draft's macros, and italic wo
     CHECK(out.contains("@@latex:\\Cpp{}@@@@html:C++@@@@latex:\\supercite{blas1}@@@@html:[blas1]@@. "
                        "@@latex:\\xrefc{7.24.6}@@@@html:See also: ISO C, 7.24.6@@"));
     CHECK(out.contains("An @@latex:\\impldef{what}@@@@html:implementation-defined@@ "));
-    CHECK(out.contains("@@latex:\\ntbs{}@@@@html:NTBS@@"));
+    CHECK(out.contains("@@latex:\\ntbs{}@@@@html:<span style=\"font-variant: small-caps\">ntbs</span>@@"));
     CHECK(out.contains("@@latex:\\term{valid \\tcode{T}}@@@@html:<i>valid <code>T</code></i>@@"));
     CHECK(out.contains("@@latex:\\Fundescx{Effects}@@@@html:<i>Effects</i>@@"));
 }
@@ -1245,4 +1245,11 @@ TEST_CASE("org - a description with no declaration is its elements and no declar
     throws.body         = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Nothing."}}}};
     item.descr.elements = {throws};
     CHECK(org::render_to_string(item) == "#+begin_pnum\n/Throws/: Nothing.\n#+end_pnum\n");
+}
+
+TEST_CASE("org - an NTMBS is in small capitals in HTML and the draft's macro in LaTeX") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{PhraseInline{Phrase::Ntmbs}}}};
+    CHECK(org::render_to_string(item).contains(
+        "@@latex:\\ntmbs{}@@@@html:<span style=\"font-variant: small-caps\">ntmbs</span>@@"));
 }

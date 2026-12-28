@@ -2576,7 +2576,7 @@ prose:
 | `\caret`, `\reflexpr{x}` in code | the characters `^` and `^^x`, with the macro noted | the characters | the characters |
 | `\returns` and the other element macros, away from where an element starts | the element's name | `*Returns*:` | italic label and a colon |
 | `\impldef{index}` | "implementation-defined", indexed | the words | the words |
-| `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
+| `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | `[ntbs]{.smallcaps}`, `[ntmbs]{.smallcaps}` | a small-capitals span in HTML |
 | `\Cpp{}` | "C++" | `C++` | `C++` |
 | `\ldots`, `\IsoFloatUndated`, `\textregistered` | an ellipsis, "ISO/IEC 60559", a mark | `...`, the words, `®` | the same |
 | `\ucode{4dc0}`, `\uname{x}`, `\unicode{4dc0}{x}` | a code point, a name in small capitals, both | `U+4DC0`, `[x]{.smallcaps}`, `U+4DC0 [x]{.smallcaps}` | the same, the name in a small-capitals span in HTML |

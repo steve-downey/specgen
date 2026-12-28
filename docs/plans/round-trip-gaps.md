@@ -428,6 +428,10 @@ header. No existing docblock or golden moves.
 
 As step C5 did for `\logop` and `\uname`.
 
+Built: both are in small capitals in Markdown and in org's HTML, the draft's
+macro in LaTeX and org's LaTeX snippet. They are all of the `\NTS` family the
+draft defines: `\ntwcs` and its kin are commented out in `macros.tex`.
+
 ### D7. `conform` after a move to `private`
 
 A member `conform --reorder` moves to `private` is reported as missing by
