@@ -2275,3 +2275,49 @@ int i;
     CHECK(latex.contains("\\begin{tailnote}\nOnce.\n\\end{tailnote}\n"));
     CHECK(import_sections(latex, Options{{"x"}}).document == r.document);
 }
+
+TEST_CASE("draft_import - an index line before a description stays with its own item") {
+    // The draft indexes some entities between an `\end{itemdecl}` and its
+    // `\begin{itemdescr}` ([bit.rotate]).
+    constexpr std::string_view tex = R"(\rSec2[demo.rot]{Rotating}
+
+\indexlibraryglobal{rotl}%
+\begin{itemdecl}
+template<class T> constexpr T rotl(T x, int s) noexcept;
+\end{itemdecl}
+\indextext{rotate!left}%
+% a comment
+\indexlibraryglobal{__rotl}%
+
+\begin{itemdescr}
+\pnum
+\returns
+The left.
+\end{itemdescr}
+
+\indexlibraryglobal{rotr}%
+\begin{itemdecl}
+template<class T> constexpr T rotr(T x, int s) noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+The right.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.rot"}});
+    CHECK(r.diagnostics.empty());
+    const auto& s = only_section(r);
+    REQUIRE(s.children.size() == 2);
+    const auto& left = item_at(s, 0);
+    REQUIRE(left.decl.index.size() == 2);
+    CHECK(left.decl.index[0].name == "rotl");
+    CHECK(left.decl.index[1].name == "__rotl");
+    CHECK(left.decl.entities == std::vector<std::string>{"rotl", "__rotl"});
+    REQUIRE(left.descr.elements.size() == 1);
+    const auto& right = item_at(s, 1);
+    REQUIRE(right.decl.index.size() == 1);
+    CHECK(right.decl.index[0].name == "rotr");
+    REQUIRE(right.descr.elements.size() == 1);
+}

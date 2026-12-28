@@ -2553,20 +2553,27 @@ std::vector<ir::Node> Importer::parse_region(Lines lines) {
                 const std::size_t first = pending.empty() ? i : pending_begin;
                 item.decl.signatures    = split_signatures(lines.subspan(i + 1, std::min(end, lines.size()) - i - 1));
                 item.decl.index         = std::exchange(pending, {});
-                item.decl.entities      = declared_entities(item.decl.index);
                 std::size_t next        = end + 1;
-                std::size_t probe       = next;
-                // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's
-                // state.
-                while (probe < lines.size() && trim(lines[probe]).empty())
-                    ++probe;
+                // The description is the next thing that says anything: the
+                // draft indexes some entities between the two ([bit.rotate]),
+                // and those entries are this item's.
+                const Lines after = lines.subspan(std::min(next, lines.size()));
+                const auto  said  = std::ranges::find_if_not(
+                    after, [](const std::string& l) { return past_index_entries(l).empty(); });
+                const std::size_t probe = lines.size() - static_cast<std::size_t>(after.end() - said);
                 if (probe < lines.size() && begin_name(lines[probe]) == std::optional<std::string>{"itemdescr"}) {
+                    item.decl.index.append_range(
+                        lines.subspan(next, probe - next) |
+                        std::views::transform([](const std::string& l) { return parse_index(l); }) |
+                        std::views::filter([](const auto& entry) { return entry.has_value(); }) |
+                        std::views::transform([](const auto& entry) { return *entry; }));
                     const std::size_t dend = environment_end(lines, probe, "itemdescr");
                     item.descr = parse_description(lines.subspan(probe + 1, std::min(dend, lines.size()) - probe - 1));
                     item.descr_origin = node_origin(lines, probe + 1, std::min(dend, lines.size()));
                     next              = dend + 1;
                 }
-                item.origin = node_origin(lines, first, std::min(next, lines.size()));
+                item.decl.entities = declared_entities(item.decl.index);
+                item.origin        = node_origin(lines, first, std::min(next, lines.size()));
                 nodes.push_back(std::move(item));
                 i = next;
                 continue;
