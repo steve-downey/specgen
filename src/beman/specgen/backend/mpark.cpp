@@ -301,12 +301,15 @@ std::string markdown_grammar(const std::vector<ir::GrammarLine>& lines) {
 // A formula's anchor, and a reference to it, by the draft's own label for the
 // equation, `eq:` and the formula's label, which no section's name can be.
 std::string equation_anchor(std::string_view label) { return std::format("[]{{#eq:{}}}", label); }
-std::string equation_link(std::string_view label) { return std::format("[({0})](#eq:{0})", label); }
+std::string equation_link(std::string_view label, std::string_view shown) {
+    return std::format("[({})](#eq:{})", shown, label);
+}
 
-// The references of a rendered fragment to formulas it does not hold, written
-// as a reference to a subclause is.
+// A rendered fragment with its formulas numbered and its references to them
+// completed; one to a formula it does not hold is written as a reference to a
+// subclause is.
 std::string resolve_equation_refs(std::string text) {
-    return backend::unlink_unanchored(
+    return backend::resolve_formulas(
         std::move(text), "](#eq:", ')', equation_anchor, equation_link, [](std::string_view label) {
             return sref_link(label);
         });
@@ -349,11 +352,12 @@ struct PieceRenderer {
     // the draft's `\ref{x}`, the number alone, so it is the same link without
     // the parentheses: "Within subclause [x], ...".
     //
-    // The draft's `\eqref` is a link to its formula, the label in parentheses
-    // (`resolve_equation_refs` sees to one whose formula is elsewhere).
+    // The draft's `\eqref` is a link to its formula, its number in parentheses
+    // (`resolve_equation_refs` puts the number in, and sees to one whose
+    // formula is elsewhere).
     std::string operator()(const ir::RefInline& v) const {
         if (v.equation)
-            return equation_link(v.stable_name);
+            return equation_link(v.stable_name, v.stable_name);
         const std::string link = sref_link(v.stable_name);
         return v.bare ? link : '(' + link + ')';
     }
@@ -679,13 +683,19 @@ struct LeafBodyRenderer {
     }
     // A formula is pandoc's display mathematics, the draft's own macros
     // rewritten as they are in a sentence, behind the anchor its label gives
-    // it. A formula the wording diff removes takes none: the one that replaces
-    // it has the same label.
+    // it, and tagged with its number. One with no label is numbered too, as the
+    // draft's environment, an `equation`, numbers it. A formula the wording
+    // diff removes takes neither anchor nor number: the one that replaces it
+    // has the same label.
     RenderedBodyBlock operator()(const ir::Formula& formula) const {
         const std::string anchor = formula.label.empty() || formula.change == ir::Change::Removed
                                        ? std::string{}
                                        : equation_anchor(formula.label);
-        return {std::format("{}$${}$$\n", anchor, ir::portable_math(formula.tex)), formula.opens_paragraph, false};
+        const std::string tex    = ir::portable_math(formula.tex);
+        return {std::format(
+                    "{}$${}$$\n", anchor, formula.change == ir::Change::Removed ? tex : backend::tagged_formula(tex)),
+                formula.opens_paragraph,
+                false};
     }
     RenderedBodyBlock operator()(const ir::Table& t) const {
         return {render_general_table(t), t.opens_paragraph, false};

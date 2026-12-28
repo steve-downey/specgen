@@ -522,6 +522,14 @@ formulas of the rendered document, print `(1)`, `(2)` beside each, and
 print that number in each reference. The numbers are the document's own:
 they differ from the Standard's wherever the document is part of a clause.
 
+Built: `\tag{n}` at the end of the mathematics in Markdown and in org's HTML
+block, and `(n)` as each reference's text; LaTeX and org's LaTeX snippets are
+unchanged. A formula with an empty label is numbered, as the draft's
+`equation` numbers it, and has no anchor; one the wording diff removes is not
+numbered. Each `--split` fragment and each document of a paper written whole
+starts at 1, and a reference across them keeps the label, as before. Left:
+pandoc's HTML with no mathematics option drops the tag.
+
 ### D13. A dry run of `conform` reports as if written
 
 Step B3 reports the header as given when nothing is written. Without `-o`

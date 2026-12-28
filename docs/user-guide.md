@@ -1855,13 +1855,20 @@ lines precede it, and indented past an `\item` it is that item's. The LaTeX
 backend writes the environment and `\eqref`; mpark writes pandoc's display
 mathematics (`$$...$$`) and org MathJax's (`\[...\]`) beside the environment
 for its LaTeX export, with the draft's own macros rewritten as they are in
-`$...$`. Each links `\eqref{label}` to its formula, the label in parentheses,
-under the id `eq:label`: mpark writes an empty span `[]{#eq:label}` before the
-mathematics and `[(label)](#eq:label)`; org writes an HTML anchor in the
-formula's HTML block, and for the reference the draft's `\eqref{label}` for
-LaTeX beside an HTML link. A reference to a formula the rendered document does
-not hold, as one in another `--split` fragment, is written as a reference to a
-subclause is.
+`$...$`. Both number the formulas of the rendered document in order, 1, 2,
+and so on, with `\tag{n}` at the end of the mathematics, which sets `(n)` to
+the formula's right, and each links `\eqref{label}` to its formula, printing
+that number in parentheses, under the id `eq:label`: mpark writes an empty span
+`[]{#eq:label}` before the mathematics and `[(1)](#eq:label)`; org writes an
+HTML anchor in the formula's HTML block, and for the reference the draft's
+`\eqref{label}` for LaTeX beside an HTML link. The numbers are the document's
+own, so they differ from the Standard's wherever the document is part of a
+clause: each `--split` fragment, and each document of a paper written whole,
+starts at 1. A reference to a formula the rendered document does not hold, as
+one in another fragment, is written as a reference to a subclause is, with the
+label. A formula with no label is numbered too, as the draft's environment
+numbers it. Pandoc shows the number with `--mathjax`, `--katex` and in LaTeX;
+its HTML output with no mathematics option drops it.
 
 `\bnf{ncbnf}` / `\endbnf` is a grammar, the draft's environment of the name in
 braces (`ncbnf`, `ncrebnf`, `ncsimplebnf` or `bnf`), and `\outputblock` /

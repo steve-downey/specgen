@@ -381,8 +381,8 @@ bool under_new_root(std::string_view name, std::span<const std::string> new_root
 // defines for LaTeX; and a reference to it. An org target would be exported
 // under an identifier of the exporter's choosing.
 std::string equation_anchor(std::string_view label) { return std::format("<a id=\"eq:{}\"></a>", label); }
-std::string equation_link(std::string_view label) {
-    return std::format("@@latex:\\eqref{{{0}}}@@@@html:<a href=\"#eq:{0}\">({0})</a>@@", label);
+std::string equation_link(std::string_view label, std::string_view shown) {
+    return std::format("@@latex:\\eqref{{{0}}}@@@@html:<a href=\"#eq:{0}\">({1})</a>@@", label, shown);
 }
 
 // Dispatches one Inline (a Paragraph's Piece) to its org rendering. Four
@@ -426,11 +426,12 @@ struct PieceRenderer {
     // parentheses around it.
     //
     // The draft's `\eqref` is written per export: the macro for LaTeX, and for
-    // HTML a link to the formula's anchor (`resolve_equation_refs` sees to one
-    // whose formula is elsewhere).
+    // HTML a link to the formula's anchor printing its number
+    // (`resolve_equation_refs` puts the number in, and sees to one whose
+    // formula is elsewhere).
     std::string operator()(const ir::RefInline& v) const {
         if (v.equation)
-            return equation_link(v.stable_name);
+            return equation_link(v.stable_name, v.stable_name);
         return reference(v);
     }
 
@@ -748,17 +749,21 @@ struct LeafBodyRenderer {
                 false};
     }
     // A formula: the draft's environment in the LaTeX export, and MathJax's
-    // display mathematics, the draft's own macros rewritten, in the HTML one.
+    // display mathematics, the draft's own macros rewritten, in the HTML one,
+    // tagged with its number. The LaTeX export numbers its own. One with no
+    // label is numbered too, as the draft's environment numbers it; one the
+    // wording diff removes is not.
     RenderedBodyBlock operator()(const ir::Formula& formula) const {
         const std::string anchor = formula.label.empty() || formula.change == ir::Change::Removed
                                        ? std::string{}
                                        : equation_anchor(formula.label) + '\n';
+        const std::string tex    = html_escape(ir::portable_math(formula.tex));
         return {std::format("#+begin_export latex\n\\begin{{formula}}{{{}}}\n{}\n\\end{{formula}}\n#+end_export\n"
                             "#+begin_export html\n{}\\[{}\\]\n#+end_export\n",
                             formula.label,
                             formula.tex,
                             anchor,
-                            html_escape(ir::portable_math(formula.tex))),
+                            formula.change == ir::Change::Removed ? tex : backend::tagged_formula(tex)),
                 formula.opens_paragraph,
                 false};
     }
@@ -1071,10 +1076,11 @@ std::string render_node_to_string(const ir::Node& node, const RenderCtx& ctx, st
         Seeded{&node, ctx});
 }
 
-// The references of a rendered fragment to formulas it does not hold, written
-// as a reference to a subclause is.
+// A rendered fragment with its formulas numbered and its references to them
+// completed; one to a formula it does not hold is written as a reference to a
+// subclause is.
 std::string resolve_equation_refs(std::string text, std::span<const std::string> new_roots) {
-    return backend::unlink_unanchored(
+    return backend::resolve_formulas(
         std::move(text), "@@latex:\\eqref{", '}', equation_anchor, equation_link, [new_roots](std::string_view label) {
             return PieceRenderer{new_roots}.reference(
                 ir::RefInline{.stable_name = std::string(label), .equation = true});
