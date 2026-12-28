@@ -437,8 +437,11 @@ re-aligned: run `clang-format` over the header afterwards. The out-of-line
 definitions are not moved: `header tidy` puts them in declaration order.
 
 With `--insert` or `--reorder` the report leaves out what writing the header
-resolved, so a member they write or put where the draft has it is not listed.
-Otherwise, and when nothing can be written, it is of the header as given.
+resolves, so a member they write or put where the draft has it is not listed,
+and the exit status follows the report. Without `-o` and `--in-place` the run
+is the same and writes nothing: it says what would remain. Without `--insert`
+and `--reorder`, and when nothing can be written, the report is of the header
+as given.
 
 ```text
 specgen header conform: function_ref.hpp: function_ref<R(ArgTypes...)>: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not

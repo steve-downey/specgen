@@ -103,7 +103,7 @@ constexpr foundation::option<Arguments> kOptions[]{
      "write <header> with the draft's `\\ref` group\n"
      "headings and `\\asdraft` markers to <file>; `-` is standard\n"
      "output. Without this or --in-place only the report\n"
-     "is made",
+     "is made, and nothing is written",
      [](Arguments& a, std::string_view value) -> Set {
          a.output = value;
          return {};
@@ -119,9 +119,8 @@ constexpr foundation::option<Arguments> kOptions[]{
     {"--insert",
      "",
      "",
-     "with -o or --in-place, also write into each class\n"
-     "the public member functions the draft declares and\n"
-     "it does not",
+     "also write into each class the public member\n"
+     "functions the draft declares and it does not",
      [](Arguments& a, std::string_view) -> Set {
          a.insert = true;
          return {};
@@ -129,8 +128,8 @@ constexpr foundation::option<Arguments> kOptions[]{
     {"--reorder",
      "",
      "",
-     "with -o or --in-place, also put each class's member\n"
-     "functions into the order of the draft's synopsis",
+     "also put each class's member functions into the\n"
+     "order of the draft's synopsis",
      [](Arguments& a, std::string_view) -> Set {
          a.reorder = true;
          return {};
@@ -199,6 +198,10 @@ std::string usage_text() {
                        "written. Before that, a member the draft gives another access goes to the\n"
                        "first part of the class with that access, or to one written for it.\n"
                        "\n"
+                       "With --insert or --reorder, the report and the exit status are of what would\n"
+                       "remain after the header is written: what writing it resolves is left out,\n"
+                       "with -o or --in-place and without. Without them nothing is written.\n"
+                       "\n"
                        "options:\n"
                        "{}"
                        "\n"
@@ -242,10 +245,6 @@ std::expected<Arguments, int> parse_arguments(const std::vector<std::string>& ar
         return usage_error("--in-place and -o name two destinations; give one");
     if (args.in_place)
         args.output = args.header;
-    if (args.insert && args.output.empty())
-        return usage_error("--insert writes the header; give -o <file> or --in-place");
-    if (args.reorder && args.output.empty())
-        return usage_error("--reorder writes the header; give -o <file> or --in-place");
     return args;
 }
 
@@ -864,12 +863,12 @@ int conform_command(const std::vector<std::string>& argv) {
     const std::vector<std::string>         given =
         differences(args.header, synopses_of(built->result.document), synopses_of(whole->result.document), theirs);
     // The report is of the header as given, less, when its members are written
-    // or moved, what that resolved.
+    // or moved, what that resolves, whether or not the result goes anywhere.
     const bool rewrites = args.insert || args.reorder;
     if (!rewrites)
         print_reports(given);
     std::size_t found = draft.missing.size() + (rewrites ? 0 : given.size());
-    if (args.output.empty())
+    if (args.output.empty() && !rewrites)
         return found == 0 ? 0 : 1;
 
     // The scaffold: the draft's group headings and `\asdraft` markers, into
@@ -904,7 +903,9 @@ int conform_command(const std::vector<std::string>& argv) {
     if (!written)
         return 1;
     const std::string& text = *written;
-    if (args.output == "-") {
+    if (args.output.empty()) {
+        // A run that only says what writing the header would leave.
+    } else if (args.output == "-") {
         std::print(stdout, "{}", text);
     } else if (std::ofstream out(args.output, std::ios::binary | std::ios::trunc);
                !(out.write(text.data(), static_cast<std::streamsize>(text.size())))) {

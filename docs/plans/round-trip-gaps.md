@@ -516,6 +516,9 @@ Step B3 reports the header as given when nothing is written. Without `-o`
 or `--in-place`, `--reorder` and `--insert` report what would remain after
 the rewrite, so that a dry run tells the real run's report and exit status.
 
+Built: the two "give -o <file> or --in-place" usage errors are gone; without an
+output the rewrite is computed and reported, and not written. Left: nothing.
+
 ### D14. An index line comes back as the draft laid it out
 
 Step C1 writes every kept index line with a `%` and on a line of its own.

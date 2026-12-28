@@ -6,7 +6,8 @@
 # compared with, and the report, which is the command's standard error.
 
 # header_conform_add_case(<case> SECTIONS <stable-name>... SLICES <file>...
-#                         [STATUS <n>] [SCAFFOLD] [INSERT] [REORDER] [INPUT <path>])
+#                         [STATUS <n>] [SCAFFOLD] [INSERT] [REORDER] [DRY]
+#                         [INPUT <path>])
 #
 # Registers `header_conform.<case>`: `cases/<case>/input.hpp` against the
 # SECTIONS of the draft pieces SLICES, the report compared with
@@ -15,12 +16,13 @@
 # runs the command with `-o -` and compares what it writes with
 # `cases/<case>/expected.hpp`, and requires a second run over that file to
 # write it again; INSERT is SCAFFOLD with `--insert`, and REORDER with
-# `--reorder`. INPUT is another case's
+# `--reorder`. DRY, with INSERT or REORDER, gives the option and no `-o`:
+# nothing is written, and the report alone is compared. INPUT is another case's
 # header.
 function(header_conform_add_case case)
     cmake_parse_arguments(
         ARG
-        "SCAFFOLD;INSERT;REORDER"
+        "SCAFFOLD;INSERT;REORDER;DRY"
         "STATUS;INPUT"
         "SECTIONS;SLICES"
         ${ARGN}
@@ -42,6 +44,10 @@ function(header_conform_add_case case)
     endif()
     if(ARG_REORDER)
         list(APPEND scaffold "-DEXTRA_OPTIONS=--reorder")
+    endif()
+    if(ARG_DRY)
+        list(REMOVE_AT scaffold 0)
+        list(APPEND scaffold "-DDRY=ON")
     endif()
     add_test(
         NAME header_conform.${case}
@@ -93,6 +99,17 @@ header_conform_add_case(
     SECTIONS func.wrap.ref
     SLICES "${slices}/func.wrap.ref.slice"
 )
+# The same without an output: the report and the status of the written run,
+# and nothing written.
+header_conform_add_case(
+    function_ref_insert_dry
+    INSERT
+    DRY
+    INPUT
+        "${CMAKE_CURRENT_SOURCE_DIR}/cases/function_ref_insert/input.hpp"
+    SECTIONS func.wrap.ref
+    SLICES "${slices}/func.wrap.ref.slice"
+)
 # `--reorder`: the class's members into the order of the draft's synopsis,
 # the heading of each group above its first; the header's own member with
 # the one above it.
@@ -111,6 +128,16 @@ header_conform_add_case(
     access_reorder
     REORDER
     STATUS 0
+    SECTIONS acc.box
+    SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/access_reorder/acc.slice"
+)
+# Without an output too: what the reorder would put right is not reported.
+header_conform_add_case(
+    access_reorder_dry
+    REORDER
+    DRY
+    STATUS 0
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/cases/access_reorder/input.hpp"
     SECTIONS acc.box
     SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/access_reorder/acc.slice"
 )
