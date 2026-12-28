@@ -29,6 +29,8 @@ inline void attached() {}
 //! \itemdescr
 //! \effects-equiv
 
+//! \itemdescr
+
 } // namespace demo
 
 #endif // BEMAN_SPECGEN_CORPUS_SPEC_ITEMDESCR_DIAGNOSTICS_HPP

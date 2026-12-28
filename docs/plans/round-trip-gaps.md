@@ -470,6 +470,11 @@ that the commands write no section for is not written and not reported.
 Step D1 accepts it and renders an empty description. It says nothing and is
 a mistake; the message is a first cut for the owner.
 
+Built: an Error, `\itemdescr with nothing after it describes nothing; follow it
+with \asdraft or the description`. Left: the docblock writer still writes a lone
+`\itemdescr` for an item whose description is empty, which now reads back as this
+error.
+
 ### D10. A detached `\verbatim-itemdecl` item goes at its place in the draft's order
 
 `conform --insert` and `header new` put it at its section's end; an

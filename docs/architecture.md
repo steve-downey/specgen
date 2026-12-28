@@ -900,7 +900,7 @@ The markers are enumerated in a single registry shared by the grammar and the fr
   wording, a section's prose), which pairs with one in the baseline section in order.
 - `\itemdescr` — the first line of a docblock of its own: an item with an empty declaration
   (`SpecItem::bare_itemdescr`), the draft's `itemdescr` with no `itemdecl`. Beside it stand
-  prose and elements, or `\asdraft`, and no other marker. `classify` makes it a
+  prose and elements, or `\asdraft`, one of the two, and no other marker. `classify` makes it a
   `SectionProse` event that carries the whole item, so it is placed as detached prose is.
   `attached_raw_comment` does not give a declaration an `\itemdescr` docblock that a blank
   line separates from it; directly on a declaration it is an Error. `diff::pair_nodes`

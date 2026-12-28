@@ -1411,7 +1411,8 @@ declaration block. A blank line under the docblock makes it its own: Clang
 would otherwise give a lone comment to the declaration below it, and an
 `\itemdescr` directly above a declaration is an error. `\itemdescr` anywhere
 but on the first line is an error, and so is any marker beside it but
-`\asdraft`. One outside every section is the error that detached prose is.
+`\asdraft`, and so is an `\itemdescr` with neither `\asdraft` nor a
+description after it. One outside every section is the error that detached prose is.
 
 `\itemdescr` with `\asdraft` takes the draft's description with no declaration
 of the same section by order: the first of the header's section is the draft's

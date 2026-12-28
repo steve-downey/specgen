@@ -2139,6 +2139,12 @@ ParseResult parse_lines(const std::vector<std::string_view>& lines) {
                              0,
                              "\\itemdescr is a description with no declaration, so the only marker beside it "
                              "is \\asdraft"});
+        else if (!alone.asdraft && block.leading.empty() && block.elements.empty() && block.kind_covers.empty() &&
+                 std::ranges::none_of(diags, [](const Diagnostic& d) { return d.severity == Severity::Error; }))
+            diags.push_back({Severity::Error,
+                             0,
+                             "\\itemdescr with nothing after it describes nothing; follow it with \\asdraft or the "
+                             "description"});
     }
     if (block.markers.asdraft && (block.markers.omit || block.markers.merge || block.markers.elsewhere))
         diags.push_back({Severity::Error,

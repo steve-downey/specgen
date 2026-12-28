@@ -1001,6 +1001,9 @@ TEST_CASE("docblock - marker registry: every entry parses and round-trips") {
         input += "\n";
         if (entry.spelling == "covers")
             input = "\\constraints\n" + input;
+        // It needs a description, or `\\asdraft`, after it.
+        if (entry.spelling == "itemdescr")
+            input += "Words.\n";
 
         auto r = parse_docblock(input);
         CHECK(!has_diag(r, Severity::Error, "unknown tag"));
@@ -1742,6 +1745,14 @@ TEST_CASE("docblock - \\itemdescr is the first line of a docblock with no declar
     CHECK(inherited.diags.empty());
     CHECK(inherited.block.markers.itemdescr);
     CHECK(inherited.block.markers.asdraft);
+
+    for (const std::string_view nothing : {"//! \\itemdescr\n", "//! \\itemdescr\n//!\n"}) {
+        const auto empty = parse_docblock(nothing);
+        REQUIRE(empty.diags.size() == 1);
+        CHECK(empty.diags.front().severity == Severity::Error);
+        CHECK(empty.diags.front().message ==
+              "\\itemdescr with nothing after it describes nothing; follow it with \\asdraft or the description");
+    }
 
     const auto late = parse_docblock("//! Words.\n//! \\itemdescr\n");
     REQUIRE(late.diags.size() == 1);
