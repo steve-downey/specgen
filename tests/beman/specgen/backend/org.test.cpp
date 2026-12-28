@@ -1082,6 +1082,6 @@ TEST_CASE("org - the draft's quotation marks and displayed mathematics") {
     item.descr.leading = {beman::specgen::ir::BodyParagraph{
         {TextInline{"The ``as if'' rule, a ` and "},
          beman::specgen::ir::MathInline{.tex = "\\[ a \\cdot b \\]", .bare = true}}}};
-    CHECK(org::render_to_string(item).contains(
-        "The \"as if\" rule, a ` and @@latex:\\[ a \\cdot b \\]@@@@html:\\[ a \\cdot b \\]@@"));
+    CHECK(org::render_to_string(item).contains("The @@latex:``@@@@html:\"@@as if@@latex:''@@@@html:\"@@ rule, a ` and "
+                                               "@@latex:\\[ a \\cdot b \\]@@@@html:\\[ a \\cdot b \\]@@"));
 }

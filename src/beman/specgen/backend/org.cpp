@@ -317,8 +317,12 @@ struct PieceRenderer {
     // wording inside a code inline, where they are protected, and an escaper
     // guessing at authored prose would corrupt more than it saved. The
     // draft's tie is written as org's entity for a no-break space, which
-    // exports to `~` in LaTeX and to `&nbsp;` in HTML.
-    std::string operator()(const ir::TextInline& v) const { return backend::tied_text(v, "\\nbsp{}"); }
+    // exports to `~` in LaTeX and to `&nbsp;` in HTML. Its quotation marks are
+    // export snippets, the draft's own pair for LaTeX, which sets them as
+    // opening and closing marks, and `"` for HTML.
+    std::string operator()(const ir::TextInline& v) const {
+        return backend::tied_text(v, "\\nbsp{}", "@@latex:``@@@@html:\"@@", "@@latex:''@@@@html:\"@@");
+    }
 
     // A code inline. Org-native when org can express it, and a LaTeX export
     // snippet when it cannot -- which is a span (org's code markup is
