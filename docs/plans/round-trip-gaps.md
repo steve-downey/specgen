@@ -243,6 +243,30 @@ that is available, over a fixture with a formula, an `\eqref`, and tables of
 several environments. Report what could not be run, and anything the
 converters reject.
 
+Run, 2026-12-28: the 17 library clauses, each imported whole and rendered by
+the mpark backend, converted by pandoc 3.1.3 to HTML and to LaTeX. Pandoc
+printed nothing for any. The captions count the tables that came out, grid
+tables among them; the grammars came out as line blocks; the 45 references to a
+formula in [numerics] and [utilities] reach their anchors.
+
+Found and fixed in mpark: a term holding italics opened bold (`**Cpp17X* into
+`X`*`), so it takes `_` outside; `$ 2^{w-1} $` is no mathematics to pandoc, so
+the spaces inside the dollars go; raw LaTeX of several lines was a code span,
+which a blank line ends and a `%` then comments out, so it is a raw block.
+
+Found and left: the raw LaTeX the importer keeps prints as text in part where
+it took a macro without its arguments (`\newcommand` in [text], `\hspace*` in a
+table of [meta]); a reference to a table kept raw, or to one of another clause,
+has no anchor to reach. Org writes raw LaTeX of several lines as an
+`@@latex:...@@` snippet, which a blank line breaks.
+
+Not run: there is no Emacs, so no org output was exported, and no TeX engine,
+so neither the LaTeX backend's output nor pandoc's was compiled. The
+mpark/wg21 framework is not installed, so what its filter does, the `@...@`
+and `$...$` inside code and the paragraph numbers, is unchecked. No ctest was
+added: no test here is skipped for a missing tool, and CI has no pandoc.
+[building.md](../building.md) has the commands.
+
 ## Part C: changes the owner asked for
 
 Eighth round, 2026-12-28. After A8 and A9, before part B.
@@ -339,6 +363,9 @@ Descriptions that read back as written, of the 17 library clauses.
 | C1 index lines in running text | 6,761 | 6,842 | 98.8% | 78 |
 | C2 `\caret` and `\reflexpr` | 6,761 | 6,842 | 98.8% | 78 |
 | C3 to C5 typeset grammars and small capitals | 6,761 | 6,842 | 98.8% | 78 |
+| B1 `\eqref` links | 6,761 | 6,842 | 98.8% | 78 |
+| B3 the report of `conform --reorder` | 6,761 | 6,842 | 98.8% | 78 |
+| B4 output through pandoc | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.

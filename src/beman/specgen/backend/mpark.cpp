@@ -383,19 +383,28 @@ struct PieceRenderer {
     }
 
     // Draft LaTeX kept as written: pandoc's raw inline, the one form that
-    // carries it through to a LaTeX build and is ignored by any other.
-    std::string operator()(const ir::RawInline& v) const { return '`' + v.latex + "`{=latex}"; }
+    // carries it through to a LaTeX build and is ignored by any other. A code
+    // span ends at a blank line and makes spaces of its line breaks, so LaTeX
+    // of several lines, an environment, is a raw block.
+    std::string operator()(const ir::RawInline& v) const {
+        if (!v.latex.contains('\n'))
+            return '`' + v.latex + "`{=latex}";
+        const std::string fence(std::max(3uz, backtick_run(v.latex) + 1), '`');
+        return std::format("\n\n{0}{{=latex}}\n{1}\n{0}\n\n", fence, v.latex);
+    }
 
     // A term, italic as the draft sets it, its code in backticks; a fixed
     // phrase, as the words it prints (issue #355).
+    // Italics inside italics are marked with `_` outside, since `**x* y*`
+    // opens bold.
     std::string operator()(const ir::TermInline& v) const {
-        const std::string_view mark = v.role == ir::TermRole::Bold ? "**" : v.role == ir::TermRole::Box ? "" : "*";
-        return std::format("{0}{1}{0}",
-                           mark,
-                           v.content | std::views::transform([this](const ir::TermPiece& piece) {
-                               return std::visit([this](const auto& p) { return (*this)(p); }, piece);
-                           }) | std::views::join |
-                               std::ranges::to<std::string>());
+        const std::string      content = v.content | std::views::transform([this](const ir::TermPiece& piece) {
+                                        return std::visit([this](const auto& p) { return (*this)(p); }, piece);
+                                         }) |
+                                         std::views::join | std::ranges::to<std::string>();
+        const std::string_view italic  = content.contains('*') ? "_" : "*";
+        const std::string_view mark = v.role == ir::TermRole::Bold ? "**" : v.role == ir::TermRole::Box ? "" : italic;
+        return std::format("{0}{1}{0}", mark, content);
     }
     // An engine's state is its name in the code font and a subscript, and a
     // name the draft sets in small capitals is in them.
@@ -424,7 +433,12 @@ struct PieceRenderer {
     std::string operator()(const ir::MathInline& v) const {
         if (const auto display = ir::display_math(v))
             return "$$" + ir::portable_math(*display) + "$$";
-        return '$' + ir::portable_math(v.tex) + '$';
+        // Pandoc reads no mathematics between dollars with a space inside
+        // them.
+        const std::string tex   = ir::portable_math(v.tex);
+        const std::size_t first = tex.find_first_not_of(" \n");
+        const std::size_t last  = tex.find_last_not_of(" \n");
+        return '$' + (first == std::string::npos ? tex : tex.substr(first, last + 1 - first)) + '$';
     }
 
     // A range is the code it prints as: `[first, last)`. The framework has no

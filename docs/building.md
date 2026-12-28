@@ -245,6 +245,26 @@ package gcovr brings with it.
   `docs/let-paragraph/rendered/` are published as committed.
   The repository's Pages source must be set to "GitHub Actions" once.
 
+## Output through pandoc
+
+No test converts the generated output with the tools that read it: CI has
+neither pandoc nor Emacs. To check the Markdown by hand, render a clause of the
+draft and convert it, from a build of the tool and the draft's `source`
+directory:
+
+```sh
+specgen import draft/source/numerics.tex --section numerics -o numerics.json
+specgen render --from-ir numerics.json --backend mpark > numerics.md
+pandoc -f markdown -t html --mathjax numerics.md -o numerics.html
+pandoc -f markdown -t latex numerics.md -o numerics.latex
+```
+
+Pandoc should print nothing. In the HTML, outside code and mathematics, look
+for backslashes, `@@`, `$`, `**` and `{=latex}` left as text, and for an
+`href="#x"` with no `id="x"`; a reference to a table of another clause has none.
+Plain pandoc does not read the `@...@` and `$...$` that the mpark/wg21 filter
+reads inside code.
+
 ## Release binary
 
 Every push to `main` publishes a GitHub Release carrying a portable driver,
