@@ -915,6 +915,20 @@ TEST_CASE("docblock_writer - an element's name is the draft's macro, never at th
     CHECK(trip.written.text.contains("\\cell \\expects it holds."));
     CHECK_FALSE(trip.written.text.contains("\n\\returns"));
 
+    // A further paragraph that begins with one stands on the `\par` line.
+    const auto further = round_trip(
+        described({element(ir::ElementKind::Remarks,
+                           {ir::BodyParagraph{{text("One.")}},
+                            ir::BodyParagraph{{name(ir::ElementKind::Expects), text(" two.")}, true},
+                            ir::Itemize{{ir::ListItem{{text("Three:")},
+                                                      ir::DescriptionBody{ir::BodyParagraph{
+                                                          {name(ir::ElementKind::Mandates), text(" four.")}}}}}}})}));
+    CAPTURE(further.written.text);
+    CHECK(further.written.findings.empty());
+    CHECK(further.same);
+    CHECK(further.written.text.contains("\\par \\expects two."));
+    CHECK(further.written.text.contains("  \\par \\mandates four."));
+
     // Where a paragraph would begin its line with one, the docblock cannot say it.
     const auto lost =
         write_description(described({}, {ir::BodyParagraph{{name(ir::ElementKind::Returns), text(" element.")}}}));

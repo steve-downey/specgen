@@ -539,6 +539,19 @@ bool continues_a_paragraph(const Block& before, const Block& block) {
 // docblock says whether the second opens a numbered paragraph of its own
 // (design §4.1): two blank lines say it does, and after a list one blank line
 // ends the last item so that prose can go on with the paragraph.
+// The `\par` line before `block`. A paragraph that begins with an element's
+// name takes the tag's line, at the start of a line of its own being where the
+// macro would start an element.
+template <class Block>
+void write_par(Sink& sink, const Block& block, std::size_t indent) {
+    const auto* paragraph = std::get_if<ir::BodyParagraph>(&block);
+    if (paragraph != nullptr && !paragraph->text.empty() &&
+        std::holds_alternative<ir::ElementNameInline>(paragraph->text.front()))
+        sink.head = "\\par";
+    else
+        write_tag(sink, "\\par", indent);
+}
+
 template <class Block>
 std::size_t blanks_between(Sink& sink, const Block& before, const Block& block, bool numbered) {
     const bool prose = is_paragraph(block) || is_equivalent_to(block);
@@ -561,7 +574,7 @@ void write_body(Sink& sink, const std::vector<Block>& body, bool numbered, std::
         if (i > 0) {
             const Block& before = body[static_cast<std::size_t>(i) - 1];
             if (continues_a_paragraph(before, block))
-                write_tag(sink, "\\par", indent);
+                write_par(sink, block, indent);
             else
                 sink.blank(blanks_between(sink, before, block, numbered));
         }
@@ -579,7 +592,7 @@ void write_item_blocks(Sink& sink, const ir::DescriptionBody& blocks, std::size_
         if (paragraph != nullptr && paragraph->continuation)
             sink.finding("paragraph continues a paragraph", "in a list item");
         if (paragraph != nullptr || is_equivalent_to(block))
-            write_tag(sink, "\\par", indent);
+            write_par(sink, block, indent);
         if (i > 0 && is_list(block) && is_list(blocks[static_cast<std::size_t>(i) - 1]))
             sink.finding("list directly after a list");
         std::visit(BlockWriter{sink, indent}, block);

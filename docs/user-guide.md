@@ -1471,6 +1471,9 @@ prints as the element's label and a colon:
 //! \item \mandates The expression is well-formed.
 ```
 
+A further paragraph that begins with an element's name stands on the line of
+its `\par`, `\par \expects ...`, where the name does not start the line.
+
 These are the macros `specgen import` reads from the draft's own text (see
 [Reading the working draft's LaTeX](#reading-the-working-drafts-latex) for how
 each prints), so a sentence typed here and the same sentence inherited from the
