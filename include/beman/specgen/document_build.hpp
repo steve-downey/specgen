@@ -326,6 +326,10 @@ struct SectionProse {
     // A detached `\asdraft` and nothing else: the section's prose is the
     // baseline's (docs/plans/draft-import.md), so `body` is empty.
     bool as_draft = false;
+    // A detached `\itemdescr` docblock: the whole item, a description with no
+    // declaration, which stands among the section's items as prose does.
+    // `body` and `as_draft` are unused beside it.
+    std::optional<beman::specgen::ir::SpecItem> item = std::nullopt;
 };
 
 // classify()'s output (decision document-build-stages): a closed variant naming no

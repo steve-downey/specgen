@@ -3755,6 +3755,38 @@ add_test(
         "${CMAKE_CURRENT_BINARY_DIR}/warnings_as_errors.draft_without_flag.tex"
 )
 
+# `\itemdescr` (docs/plans/round-trip-gaps.md, D1): a docblock of its own that
+# is a description with no declaration. Under `--inherit-draft` the second of
+# a section's takes the draft's second, the first being worded here; what it
+# refuses, and the blank line that makes it its own, are the diagnose case.
+specgen_add_golden(
+    inherit_itemdescr
+    MODE generate
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_itemdescr.hpp"
+    INHERIT_DRAFT_SLICE
+        "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/bare.itemdescr.slice"
+)
+specgen_add_golden(
+    inherit_itemdescr_wording
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/inherit_itemdescr/expected.json"
+)
+specgen_add_golden(
+    inherit_itemdescr_wording
+    BACKEND mpark
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/inherit_itemdescr/expected.json"
+)
+specgen_add_golden(
+    inherit_itemdescr_wording
+    BACKEND org
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/inherit_itemdescr/expected.json"
+)
+specgen_add_golden(
+    itemdescr_diagnostics
+    MODE diagnose
+    EXPECT_EXIT 1
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_itemdescr_diagnostics.hpp"
+)
+
 # Regeneration is wholesale and lands in the diff, never silent.
 add_custom_target(
     goldens

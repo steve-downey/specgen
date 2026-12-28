@@ -751,6 +751,14 @@ Written write_description(const ir::ItemDescr& descr) {
                    std::move(sink.findings)};
 }
 
+Written write_item(const ir::SpecItem& item) {
+    Written written = write_description(item.descr);
+    if (item.bare_itemdescr)
+        written.text =
+            written.text.empty() ? std::string("\\itemdescr") : std::format("\\itemdescr\n{}", written.text);
+    return written;
+}
+
 std::string decorate(std::string_view markup, std::string_view indent) {
     if (markup.empty())
         return {};

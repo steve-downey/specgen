@@ -120,6 +120,9 @@ docblock_diagnostics(const clang::RawComment*                rc,
 // docblock stands directly before the declaration, the docblock is the
 // answer, so an implementation note after a member does not cost it its
 // `\expos` or `\omit`.
+//
+// Another is not the declaration's at all: an `\itemdescr` docblock with a
+// blank line under it, a description of its own.
 const clang::RawComment* attached_raw_comment(const clang::Decl* decl);
 
 // Does `decl` carry a `//!`/`/*!` docblock of its own? The two-step the

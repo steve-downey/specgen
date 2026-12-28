@@ -381,10 +381,11 @@ BuildResult build_tree(std::span<DocEvent> events) {
                                                std::move(prose.file)});
                         return;
                     }
-                    ir::ItemDescr description;
-                    description.leading = std::move(prose.body);
-                    ir::SpecItem own{{}, std::move(description)};
-                    own.as_draft = prose.as_draft;
+                    ir::SpecItem own = std::move(prose.item).value_or(ir::SpecItem{});
+                    if (!own.bare_itemdescr) {
+                        own.descr.leading = std::move(prose.body);
+                        own.as_draft      = prose.as_draft;
+                    }
                     GroupCandidate candidate{prose.offset, std::move(own), false};
                     candidate.prose = true;
                     stack.back().pushed.push_back(std::move(candidate));

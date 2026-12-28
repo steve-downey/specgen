@@ -339,10 +339,119 @@ First cuts signed off as built:
 First cuts changed: C1 to C5 above. Asked where they go in the order of
 work: *after A8 and A9, before part B*.
 
+## Part D: gaps left by the steps above
+
+### D1. A header cannot say a description with no declaration
+
+Step A8 reads the draft's `itemdescr` with no `itemdecl` as an item with an
+empty declaration, on the import side only. They are requirements on an
+expression (the mutex requirements: "The expression `m.lock()` is well-formed
+and has the following semantics:"), wording for a whole subclause
+([indirect.ctor], [polymorphic.ctor]: "The following element applies to all
+functions in ..."), and a few whose declaration is given by a code block or a
+list: 21 in the 17 clauses. A header has no form for one: a detached docblock
+with elements is an error, a detached `\asdraft` takes only running prose,
+and `\verbatim-itemdecl` needs a declaration's text. So `header new` and
+`conform --insert` leave them out, and `header new` of `indirect` meets one.
+
+By the ninth round's rulings:
+
+- A detached docblock that begins `//! \itemdescr` is an item with an empty
+  declaration. Its prose and elements follow, or `//! \asdraft`.
+- Where a section has several, an `\itemdescr` with `\asdraft` takes the
+  draft's by order within the section, the first the first.
+- `header new` and `conform --insert` write them; `header expand` writes the
+  draft's description over the `\asdraft`; `generate --inherit-draft` pairs
+  them by the same order.
+- Tests pin what each of the three backends writes for such an item, imported
+  and from a header. LaTeX from an import is `\begin{itemdescr}` with no
+  `itemdecl` and is tested; what Markdown and org write has not been looked
+  at.
+
+Built: the `//! \itemdescr` docblock, `docblock_writer::write_item`,
+`generate --inherit-draft` and `--baseline-draft` pairing by order,
+`header expand`, `header new` and `conform --insert`, and tests of the three
+backends. A blank line under the docblock makes it its own; directly on a
+declaration it is an error.
+
+Not built: `header new` and `conform --insert` write no running prose, so the
+sentence before such a description ("The following element applies to all
+functions in [indirect.ctor]:") reaches the output only where the header adds
+a detached `//! \asdraft` for the section's prose. A description in a
+subclause that no class's synopsis names is not written either.
+
+### D2. An unmatched `\end{itemize}` is kept, not dropped
+
+Step A8 drops any list end with no list open. Only the one after the lifted
+`emplace-deref` in [range.nonprop.cache] is dropped; any other stays raw
+LaTeX, so that the census shows it.
+
+### D3. An index line heads the paragraph it precedes
+
+Step C1 puts an index line that stands between two blocks, or before a
+`\pnum`, on the end of the preceding paragraph, so LaTeX written from an
+import has it before the `\pnum`. It heads the following paragraph, as in
+the draft.
+
+### D4. A `\reflexpr` whose argument holds a span
+
+Step C2 keeps 6 of the 17 `\reflexpr`; the other 11 hold mathematics or a
+placeholder, which a span cannot hold, and are read as characters. A span
+that holds spans, so that all 17 come back. A change to the IR's spans.
+
+### D5. The tail form of a note in a docblock
+
+A `\note` under a list item or in a cell does not record that the draft
+wrote `tailnote` (or `tailexample`), so LaTeX from a header says `note`. A
+docblock records it.
+
+### D6. `\ntbs` and `\ntmbs` in small capitals
+
+As step C5 did for `\logop` and `\uname`.
+
+### D7. `conform` after a move to `private`
+
+A member `conform --reorder` moves to `private` is reported as missing by
+the next plain `conform`, because the synopsis extracted from the header
+drops private members. `conform` sees it.
+
+## Rulings: ninth round, 2026-12-28
+
+- The marker for a detached description with no declaration: `//! \itemdescr`,
+  *fine*.
+- Which of several in a section an `\asdraft` takes: *by order within the
+  section*.
+- The gap from a header is added to the gaps to be closed: D1.
+
+## Rulings: tenth round, 2026-12-28
+
+First cuts signed off as built:
+
+- A table with a block in a cell: a pandoc grid table in Markdown; in org a
+  caption line and a list, an item a row.
+- An element's name in text or a cell prints as the element's label with its
+  colon.
+- An element with no paragraph number is a `\par` line before its tag, and a
+  continuing paragraph that begins with an element's name is on the `\par`
+  line.
+- A `codeblock` straight after a description with no declaration is a
+  synopsis.
+- org's HTML for grammars, output blocks and `\eqref` is written directly,
+  per export.
+- A docblock writes code holding `\caret` or `\reflexpr` in plain backticks.
+- The table block's JSON name, `general-table`.
+
+First cuts changed: D2 to D7 above.
+
 ## Not work: awaiting the owner
 
-The table block's JSON name, `general-table`, which the eighth round did not
-ask about, and landing `header-commands` on `main`.
+Landing `header-commands` on `main`.
+
+## Not verified
+
+The org output has not been exported by Emacs, and no generated LaTeX has
+been compiled: the machine the steps ran on has neither. The Markdown of the
+17 library clauses has been through pandoc 3.1.3 (step B4).
 
 ## Census
 
@@ -366,6 +475,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | B1 `\eqref` links | 6,761 | 6,842 | 98.8% | 78 |
 | B3 the report of `conform --reorder` | 6,761 | 6,842 | 98.8% | 78 |
 | B4 output through pandoc | 6,761 | 6,842 | 98.8% | 78 |
+| D1 a header's `\itemdescr` | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.

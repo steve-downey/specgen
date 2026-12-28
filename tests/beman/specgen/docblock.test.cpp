@@ -1731,3 +1731,29 @@ TEST_CASE("docblock - an index macro is an inline, at the start of a line too") 
     CHECK(std::get<InlineIndex>(para.at(0)).latex == "\\indextext{block (execution)}");
     CHECK(std::get<InlineIndex>(para.at(2)).latex == "\\indexlibrarymember{a}{b}");
 }
+
+TEST_CASE("docblock - \\itemdescr is the first line of a docblock with no declaration") {
+    const auto r = parse_docblock("//!\n//! \\itemdescr\n//! \\effects None.\n");
+    CHECK(r.diags.empty());
+    CHECK(r.block.markers.itemdescr);
+    REQUIRE(r.block.elements.size() == 1);
+
+    const auto inherited = parse_docblock("//! \\itemdescr\n//! \\asdraft\n");
+    CHECK(inherited.diags.empty());
+    CHECK(inherited.block.markers.itemdescr);
+    CHECK(inherited.block.markers.asdraft);
+
+    const auto late = parse_docblock("//! Words.\n//! \\itemdescr\n");
+    REQUIRE(late.diags.size() == 1);
+    CHECK(late.diags.front().message == "\\itemdescr is the first line of its docblock");
+    CHECK(late.diags.front().line == 2);
+    CHECK_FALSE(late.block.markers.itemdescr);
+
+    constexpr std::string_view only = "\\itemdescr is a description with no declaration, so the only marker beside "
+                                      "it is \\asdraft";
+    for (const std::string_view other : {"\\omit", "\\effects-equiv", "\\verbatim-itemdecl\n//! int f();"}) {
+        const auto bad = parse_docblock(std::format("//! \\itemdescr\n//! {}\n", other));
+        CAPTURE(other);
+        CHECK(std::ranges::any_of(bad.diags, [&](const Diagnostic& d) { return d.message == only; }));
+    }
+}

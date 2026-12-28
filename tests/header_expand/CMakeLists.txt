@@ -53,3 +53,12 @@ header_expand_add_case(
     INPUT "${scaffolded}"
     SLICES "${slices}/func.wrap.ref.slice"
 )
+# Two descriptions with no declaration in one section: each `\asdraft` under an
+# `\itemdescr` takes the draft's of the same place among them. The header is
+# the one `header conform --insert` writes of the made-up [gad].
+header_expand_add_case(
+    bare_itemdescr
+    INPUT
+        "${PROJECT_SOURCE_DIR}/tests/header_conform/cases/bare_itemdescr/expected.hpp"
+    SLICES "${slices}/bare.itemdescr.slice"
+)

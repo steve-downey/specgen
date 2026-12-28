@@ -23,6 +23,7 @@
 #ifndef BEMAN_SPECGEN_SPLIT_INLINE_INSERT_MEMBERS_HPP
 #define BEMAN_SPECGEN_SPLIT_INLINE_INSERT_MEMBERS_HPP
 
+#include <beman/specgen/split_inline/definition_order.hpp>
 #include <beman/specgen/split_inline/group_headings.hpp>
 #include <beman/specgen/split_inline/group_order.hpp>
 #include <beman/specgen/split_inline/rewrite.hpp>
@@ -99,6 +100,23 @@ std::vector<std::size_t> detached_members(const DraftSynopsis& draft, const Draf
 // `// \rSecN[stable]` section of its group, where `text` does not have it
 // yet; a report for each whose section `text` lacks.
 Rewrite place_detached(std::string_view text, const std::vector<Detached>& items);
+
+// The edits that write each of the drafts' descriptions with no declaration
+// (`DraftSynopsis::bare`) into `source` as a detached docblock,
+//
+//   //! \itemdescr
+//   //! \asdraft
+//
+// in the `// \rSecN[stable]` section of its subclause: under the section's
+// header where the draft has no item before it there, and otherwise above the
+// first of the definitions, among those of the section, of the items the
+// draft has after it, or at the section's end. A section that has as many
+// `//! \itemdescr` lines as the draft has such descriptions up to this one
+// has it already. A report for each whose section `source` lacks.
+Rewrite place_bare(std::string_view                     source,
+                   const std::vector<ClassBody>&        classes,
+                   const std::vector<MemberDefinition>& definitions,
+                   const std::vector<DraftSynopsis>&    drafts);
 
 } // namespace beman::specgen::split_inline
 

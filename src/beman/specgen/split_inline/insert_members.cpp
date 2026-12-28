@@ -6,6 +6,7 @@
 #include <beman/specgen/docblock_writer.hpp>
 
 #include <beman/specgen/ir.hpp>
+#include <beman/specgen/split_inline/definition_order.hpp>
 #include <beman/specgen/split_inline/draft_marks.hpp>
 #include <beman/specgen/split_inline/edits.hpp>
 #include <beman/specgen/split_inline/group_headings.hpp>
@@ -128,6 +129,52 @@ bool is_public(std::string_view synopsis, std::string_view name, std::size_t ope
             return line == "private:" || line == "protected:" ? false : is;
         });
 }
+
+// The `// \rSec` sections of a header's text.
+class Sections {
+  public:
+    explicit Sections(std::string_view text)
+        : text_(text), lines_(line_starts(text, 0, static_cast<unsigned>(text.size()))) {}
+
+    // Where the header line of the section of `stable` is, where the text has
+    // one.
+    std::optional<unsigned> header(std::string_view stable) const {
+        const std::string name  = std::format("[{}]", stable);
+        const auto        found = std::ranges::find_if(lines_, [&](std::size_t at) {
+            return opens(at, "// \\rSec") && text_.substr(at, text_.find('\n', at) - at).contains(name);
+        });
+        return stable.empty() || found == lines_.end() ? std::nullopt : std::optional<unsigned>(*found);
+    }
+
+    // Where the section of `stable` ends: at the next section's header, or at
+    // what closes the namespace or the header's guard.
+    std::optional<unsigned> end(std::string_view stable) const {
+        const std::optional<unsigned> at = header(stable);
+        if (!at)
+            return std::nullopt;
+        // The brace that closes what the header is in: the first one after
+        // it that none after it opens.
+        int               depth  = 0;
+        const auto        after  = std::views::iota(std::size_t{*at}, text_.size());
+        const auto        closer = std::ranges::find_if(after, [&](std::size_t i) {
+            depth += text_[i] == '{' ? 1 : text_[i] == '}' ? -1 : 0;
+            return depth < 0;
+        });
+        const std::size_t closed = closer == after.end() ? text_.size() : *closer;
+        const auto next = std::find_if(std::ranges::upper_bound(lines_, *at), lines_.end(), [&](std::size_t line) {
+            return line > closed || opens(line, "// \\rSec") || opens(line, "#endif");
+        });
+        // The line the closing brace is on, when that comes first.
+        const std::size_t stop = next == lines_.end() ? text_.size() : *next;
+        return static_cast<unsigned>(stop > closed ? *std::prev(std::ranges::upper_bound(lines_, closed)) : stop);
+    }
+
+  private:
+    bool opens(std::size_t at, std::string_view with) const { return text_.substr(at).starts_with(with); }
+
+    std::string_view      text_;
+    std::vector<unsigned> lines_;
+};
 
 class Inserter {
   public:
@@ -455,41 +502,14 @@ std::vector<std::size_t> detached_members(const DraftSynopsis& draft, const Draf
 }
 
 Rewrite place_detached(std::string_view text, const std::vector<Detached>& items) {
-    Rewrite plan;
-    // Where each line of `text` begins.
-    const std::vector<unsigned> lines = line_starts(text, 0, static_cast<unsigned>(text.size()));
-    const auto opens = [&](std::size_t at, std::string_view with) { return text.substr(at).starts_with(with); };
-    // Where the section of `stable` ends: at the next section's header, or
-    // at what closes the namespace or the header's guard.
-    const auto section_end = [&](std::string_view stable) -> std::optional<unsigned> {
-        const std::string name   = std::format("[{}]", stable);
-        const auto        header = std::ranges::find_if(lines, [&](std::size_t at) {
-            return opens(at, "// \\rSec") && text.substr(at, text.find('\n', at) - at).contains(name);
-        });
-        if (stable.empty() || header == lines.end())
-            return std::nullopt;
-        // The brace that closes what the header is in: the first one after
-        // it that none after it opens.
-        int               depth  = 0;
-        const auto        after  = std::views::iota(*header, text.size());
-        const auto        closer = std::ranges::find_if(after, [&](std::size_t at) {
-            depth += text[at] == '{' ? 1 : text[at] == '}' ? -1 : 0;
-            return depth < 0;
-        });
-        const std::size_t closed = closer == after.end() ? text.size() : *closer;
-        const auto        end    = std::ranges::find_if(header + 1, lines.end(), [&](std::size_t at) {
-            return at > closed || opens(at, "// \\rSec") || opens(at, "#endif");
-        });
-        // The line the closing brace is on, when that comes first.
-        const std::size_t stop = end == lines.end() ? text.size() : *end;
-        return static_cast<unsigned>(stop > closed ? *std::prev(std::ranges::upper_bound(lines, closed)) : stop);
-    };
+    Rewrite        plan;
+    const Sections sections(text);
     // substrate generic algorithm: effect walk: places each item at the end of its section, or reports that it has
     // none.
     std::ranges::for_each(items, [&](const Detached& item) {
         if (text.contains(item.block))
             return;
-        const std::optional<unsigned> end = section_end(item.stable);
+        const std::optional<unsigned> end = sections.end(item.stable);
         if (!end) {
             plan.refusals.push_back(
                 {item.line,
@@ -511,6 +531,100 @@ Rewrite place_detached(std::string_view text, const std::vector<Detached>& items
         const bool spaced = text.substr(0, *end).ends_with("\n\n");
         plan.edits.push_back({*end, *end, std::format("{}{}\n", spaced ? "" : "\n", item.block)});
     });
+    std::ranges::stable_sort(plan.edits, {}, &Edit::begin);
+    return plan;
+}
+
+Rewrite place_bare(std::string_view                     source,
+                   const std::vector<ClassBody>&        classes,
+                   const std::vector<MemberDefinition>& definitions,
+                   const std::vector<DraftSynopsis>&    drafts) {
+    Rewrite                                          plan;
+    const Sections                                   sections(source);
+    std::vector<std::pair<std::string, std::size_t>> seen;
+    // A definition of a class's member: where its block begins, and the item
+    // of the draft's it is of.
+    struct Of {
+        unsigned    at   = 0;
+        std::size_t item = 0;
+    };
+    const auto items_of = [&](const ClassBody& body, const DraftSynopsis& draft) {
+        const DraftMembers members = draft_members(source, body, draft);
+        std::vector<Of>    items;
+        // substrate generic algorithm: effect walk: notes the definitions of each described member.
+        std::ranges::for_each(describing_items(draft), [&](const std::pair<std::size_t, std::size_t>& described) {
+            const auto of_member = [&](const MemberDefinition& definition) {
+                const std::optional<std::size_t> function = member_of(body, definition);
+                return function && members.draft_of[*function] == described.first;
+            };
+            std::ranges::transform(definitions | std::views::filter(of_member),
+                                   std::back_inserter(items),
+                                   [&](const MemberDefinition& definition) {
+                                       return Of{definition_block(source, definition).begin,
+                                                 draft_item(draft, described.second)};
+                                   });
+        });
+        return items;
+    };
+    const auto place = [&](const ClassBody& body, const std::vector<Of>& items, const DraftBare& bare) {
+        const std::pair<std::string, std::size_t> which{bare.stable, bare.ordinal};
+        if (std::ranges::contains(seen, which))
+            return;
+        seen.push_back(which);
+        const std::optional<unsigned> header = sections.header(bare.stable);
+        const std::optional<unsigned> end    = sections.end(bare.stable);
+        if (!header || !end) {
+            plan.refusals.push_back(
+                {body.line,
+                 std::format("{}: a description with no declaration, and the header has no section [{}] to "
+                             "write it in, so it is not written",
+                             body.name,
+                             bare.stable)});
+            return;
+        }
+        const std::string_view section = source.substr(*header, *end - *header);
+        const auto             has     = std::ranges::count_if(section | std::views::split('\n'), [](auto&& part) {
+            return trimmed(std::string_view(part.begin(), part.end())) == "//! \\itemdescr";
+        });
+        if (static_cast<std::size_t>(has) > bare.ordinal)
+            return;
+        const std::size_t below = source.find('\n', *header);
+        unsigned          at    = *end;
+        if (bare.next == bare.begin && below != std::string_view::npos) {
+            at = static_cast<unsigned>(below + 1);
+        } else {
+            const auto follows = [&](const Of& one) {
+                return one.at > *header && one.at < *end && one.item >= bare.next && one.item < bare.end;
+            };
+            at = std::ranges::fold_left(items | std::views::filter(follows) | std::views::transform(&Of::at),
+                                        *end,
+                                        [](unsigned a, unsigned b) { return std::min(a, b); });
+        }
+        // A blank line on each side of the block, the one above it shared
+        // with a block written at the same place.
+        const bool        shared = !plan.edits.empty() && plan.edits.back().begin == at;
+        const bool        spaced = shared || source.substr(0, at).ends_with("\n\n");
+        const std::string text   = std::format("{}{}{}",
+                                               spaced ? "" : "\n",
+                                               docblock_writer::decorate("\\itemdescr\n\\asdraft"),
+                                               source.substr(at).starts_with("\n") ? "" : "\n");
+        ++plan.moved;
+        if (shared)
+            plan.edits.back().text += text;
+        else
+            plan.edits.push_back({at, at, text});
+    };
+    const auto of_class = [&](this const auto& self, const ClassBody& body) -> void {
+        std::ranges::for_each(body.nested, self);
+        const DraftSynopsis* draft = draft_of(drafts, source, body);
+        if (draft == nullptr || draft->bare.empty())
+            return;
+        const std::vector<Of> items = items_of(body, *draft);
+        // substrate generic algorithm: effect walk: places each description the header has not.
+        std::ranges::for_each(draft->bare, [&](const DraftBare& bare) { place(body, items, bare); });
+    };
+    // substrate generic algorithm: effect walk: places the descriptions of each class's draft.
+    std::ranges::for_each(classes, of_class);
     std::ranges::stable_sort(plan.edits, {}, &Edit::begin);
     return plan;
 }

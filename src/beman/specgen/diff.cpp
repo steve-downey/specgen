@@ -1088,13 +1088,17 @@ struct NodeKeyOf {
                 false};
     }
     NodeKey operator()(const ir::SpecItem& s) const {
+        // A description with no declaration has no name to pair by: a header
+        // cannot say what the draft indexes it as, so those of a section pair
+        // by their order, the first with the first.
+        if (s.bare_itemdescr)
+            return {"D:", {}, false};
         const std::vector<std::string> entities = pairing::entity_names(s);
         const std::string              names = entities | std::views::join_with(',') | std::ranges::to<std::string>();
         const std::string              sigs  = s.decl.signatures | std::views::transform(&ir::CodeText::text) |
                                                std::views::join_with('|') | std::ranges::to<std::string>();
         // Running prose and a bare `itemdescr` are two kinds of description.
-        const std::string_view kind = s.bare_itemdescr ? "D:" : "I:";
-        return {std::format("{}E:{}|{}", kind, names, sigs), entities.empty() ? std::string{} : "E:" + names, false};
+        return {std::format("I:E:{}|{}", names, sigs), entities.empty() ? std::string{} : "E:" + names, false};
     }
     NodeKey operator()(const ir::FreeParagraph&) const { return {{}, {}, true}; }
 };

@@ -564,7 +564,7 @@ Code and terminal verbatim payloads retain their exact-text rules.
 Detached specgen docblocks are parsed too (issues #216, #217). A block consumed
 by a declaration reports through that declaration exactly once; otherwise its
 parser findings retain the block's physical file and line. Detached labelled
-descriptions require a declaration or a verbatim item declaration.
+descriptions require a declaration, a verbatim item declaration or `\itemdescr`.
 Detached prose-only docblocks become signatureless `SpecItem` nodes in the open
 section, at the block's source position (issue #217). An item is keyed by its
 class-body position, which is ahead of the section an out-of-line definition
@@ -895,6 +895,15 @@ The markers are enumerated in a single registry shared by the grammar and the fr
   the differ's own loose pairing uses the same measure, best first. The same marker on a class
   docblock or as a detached block takes a description with no declaration (the class's own
   wording, a section's prose), which pairs with one in the baseline section in order.
+- `\itemdescr` — the first line of a docblock of its own: an item with an empty declaration
+  (`SpecItem::bare_itemdescr`), the draft's `itemdescr` with no `itemdecl`. Beside it stand
+  prose and elements, or `\asdraft`, and no other marker. `classify` makes it a
+  `SectionProse` event that carries the whole item, so it is placed as detached prose is.
+  `attached_raw_comment` does not give a declaration an `\itemdescr` docblock that a blank
+  line separates from it; directly on a declaration it is an Error. `diff::pair_nodes`
+  pairs such items by their order alone, the draft's index names notwithstanding, and
+  `inherit::resolve` has every one of them take part, so an `\asdraft` one after an
+  authored one takes the baseline's of the same place.
 - `\asdraft-synopsis` — the class's synopsis is the baseline's. The front end keeps the synopsis
   the declarations generate (`Synopsis::declared`, validator-only) beside the text, for this and
   for `\verbatim-synopsis`; `synopsis_check` (Clang-free) pairs the two texts' member declarations
@@ -2109,7 +2118,8 @@ The build assembles the tool from these components, each following the shared CM
   `specgen header conform`, each above the first run of the members the draft has in it;
   `insert_members.{hpp,cpp}`: the draft's public member functions a class lacks, written into it at the
   draft's place, for `specgen header conform --insert`, as stubs where the draft describes them, and
-  as detached `\verbatim-itemdecl` items after the class where it does not write them in C++;
+  as detached `\verbatim-itemdecl` items after the class where it does not write them in C++,
+  and the draft's descriptions with no declaration as detached `\itemdescr` items in their sections;
   `member_order.{hpp,cpp}`: the member functions of a class between two access specifiers in the order
   of the draft's synopsis, for `specgen header conform --reorder`;
   `qualify_std.{hpp,cpp}`: `std::` on each name of the main file that Clang resolved into `std` and

@@ -50,6 +50,10 @@ struct Markers {
     // On a class: the synopsis is the baseline's too, patched to agree with
     // the class's declarations (synopsis_check.hpp).
     bool asdraft_synopsis = false;
+    // A docblock of its own that is an item with an empty declaration
+    // (`ir::SpecItem::bare_itemdescr`): the description the draft gives an
+    // `itemdescr` that no `itemdecl` stands before.
+    bool itemdescr = false;
     // On a class: where the synopsis stands among the docblock's leading
     // paragraphs (issue #292). The value is how many leading blocks come
     // before the marker, and so before the synopsis; the rest of the
@@ -145,6 +149,7 @@ inline constexpr MarkerInfo kMarkers[] = {
      .arity    = MarkerArity::RestOptional},
     {.spelling = "asdraft",             .flag = &Markers::asdraft},
     {.spelling = "asdraft-synopsis",    .flag = &Markers::asdraft_synopsis},
+    {.spelling = "itemdescr",           .flag = &Markers::itemdescr},
     {.spelling = "elsewhere",           .flag = &Markers::elsewhere},
     {.spelling = "describe",            .flag = &Markers::describe},
     {.spelling = "also",

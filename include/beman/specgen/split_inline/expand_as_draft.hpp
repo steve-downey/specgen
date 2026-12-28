@@ -7,8 +7,8 @@
 // markup, so the paper that changes the item has its words to change.
 //
 // A first cut, with these limits. The docblock is `//!` lines, and what it
-// holds beside the `\asdraft` line is nothing, or a `\verbatim-itemdecl` and
-// its declaration after it: a docblock with markup of its own is the
+// holds beside the `\asdraft` line is nothing, an `\itemdescr`, or a
+// `\verbatim-itemdecl` and its declaration after it: a docblock with markup of its own is the
 // author's wording over the draft's, and is left with a report, as is one
 // whose description says nothing.
 //

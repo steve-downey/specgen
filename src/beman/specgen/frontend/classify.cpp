@@ -271,9 +271,10 @@ std::optional<db::DocEvent> detached_docblock_event(const RawItem& ev, const Uni
     // own, so for that pairing the standalone node still speaks,
     // exactly as it does for a detached block whose entity is
     // never declared (spec_verbatim_record_merge.hpp).
-    const bool verbatim = parsed.block.verbatim_itemdecl || parsed.block.markers.verbatim_synopsis;
-    if (is_attached_comment(ev.offset, unit.attached_comments) &&
-        (!verbatim || !suppresses_generated_entity(parsed.block.markers)))
+    const bool verbatim  = parsed.block.verbatim_itemdecl || parsed.block.markers.verbatim_synopsis;
+    const bool itemdescr = parsed.block.markers.itemdescr;
+    const bool attached  = is_attached_comment(ev.offset, unit.attached_comments);
+    if (attached && !itemdescr && (!verbatim || !suppresses_generated_entity(parsed.block.markers)))
         return db::Ignored{};
     const auto [file, local]          = unit.doc.locate(ev.offset);
     const std::string diagnostic_file = diagnostic_file_name(unit.code.sm, file);
@@ -288,6 +289,25 @@ std::optional<db::DocEvent> detached_docblock_event(const RawItem& ev, const Uni
         }) |
         std::ranges::to<std::vector<db::Diagnostic>>();
 
+    if (itemdescr) {
+        // Attached, its declaration's event reports what else is wrong with it.
+        if (attached)
+            return db::Ignored{{db::Diagnostic{beman::specgen::Severity::Error,
+                                               first_line,
+                                               "\\itemdescr is a docblock of its own, and this one is on a "
+                                               "declaration; leave a blank line under it",
+                                               diagnostic_file}}};
+        lowering::Lowered lowered = lowering::lower(parsed.block);
+        ir::SpecItem      item;
+        item.bare_itemdescr = true;
+        item.descr          = std::move(lowered.descr);
+        item.as_draft       = lowered.directives.asdraft;
+        item.covers         = std::move(lowered.inherited_covers);
+        item.descr_origin =
+            docblock_origin(unit.code.sm, file, local + *start, local + std::string_view(ev.comment_text).size());
+        return db::SectionProse{
+            ev.offset, {}, std::move(diagnostics), first_line, diagnostic_file, false, std::move(item)};
+    }
     if (parsed.block.verbatim_itemdecl) {
         lowering::Lowered lowered = lowering::lower(parsed.block);
         ir::SpecItem      item;

@@ -55,6 +55,20 @@ struct Unparsed {
     std::string shown;
     std::string why;
 };
+// A description with no declaration among the items of the draft's that
+// describe a class's members: a header writes it as a detached `\itemdescr`
+// docblock in the section of its subclause.
+struct DraftBare {
+    std::string stable;      // the subclause it is in
+    std::size_t ordinal = 0; // among those of that subclause
+    // The numbers of the subclause's items (`DraftSynopsis::item_of`): the
+    // first of them, the first that stands after this description, and one
+    // past the last.
+    std::size_t begin = 0;
+    std::size_t next  = 0;
+    std::size_t end   = 0;
+};
+
 struct DraftSynopsis {
     std::string               name;
     ir::CodeText              code;
@@ -70,6 +84,8 @@ struct DraftSynopsis {
     // describes the class's members there, so it is the one section of the
     // class's, and every member's. Empty for a synopsis with groups.
     std::string within = {};
+    // Those of the subclauses `items` are of.
+    std::vector<DraftBare> bare = {};
 };
 
 // The item of the draft's that `draft.items[declaration]` is a declaration of.

@@ -24,6 +24,7 @@
 #include <optional>
 #include <ranges>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <algorithm>
@@ -127,7 +128,10 @@ docblock_diagnostics(const clang::RawComment*                rc,
            std::ranges::to<std::vector<beman::specgen::document_build::Diagnostic>>();
 }
 
-const clang::RawComment* attached_raw_comment(const clang::Decl* decl) {
+namespace {
+
+// The comment Clang's rules give the declaration.
+const clang::RawComment* found_raw_comment(const clang::Decl* decl) {
     const clang::TemplateDecl* described = decl->getDescribedTemplate();
     const clang::Decl*         target    = described != nullptr ? described : decl;
     const clang::ASTContext&   ctx       = decl->getASTContext();
@@ -165,6 +169,34 @@ const clang::RawComment* attached_raw_comment(const clang::Decl* decl) {
         return found;
     const llvm::StringRef between = sm.getBufferData(file).slice(end, decl_begin);
     return between.find_first_of(";{}#@") == llvm::StringRef::npos ? before : found;
+}
+
+// Whether `found` is an `\itemdescr` docblock with a blank line under it,
+// which is a description of its own and not the declaration's below it.
+bool stands_alone(const clang::RawComment& found, const clang::Decl& decl) {
+    const clang::SourceManager&      sm    = decl.getASTContext().getSourceManager();
+    const llvm::StringRef            raw   = found.getRawText(sm);
+    const std::optional<std::size_t> start = docblock_start(raw);
+    if (!start || !beman::specgen::grammar::parse_docblock(raw.substr(*start).str()).block.markers.itemdescr)
+        return false;
+    const auto [comment_file, comment_end] = sm.getDecomposedLoc(found.getEndLoc());
+    const auto [decl_file, decl_begin]     = sm.getDecomposedLoc(sm.getFileLoc(decl.getBeginLoc()));
+    if (comment_file != decl_file || decl_begin <= comment_end)
+        return false;
+    // A blank line between is two line ends with nothing but blanks between.
+    const std::string between =
+        std::string_view(sm.getBufferData(decl_file)).substr(comment_end, decl_begin - comment_end) |
+        std::views::filter([](char c) { return c != ' ' && c != '\t' && c != '\r'; }) | std::ranges::to<std::string>();
+    return between.contains("\n\n");
+}
+
+} // namespace
+
+const clang::RawComment* attached_raw_comment(const clang::Decl* decl) {
+    const clang::RawComment*   found     = found_raw_comment(decl);
+    const clang::TemplateDecl* described = decl->getDescribedTemplate();
+    const clang::Decl&         target    = described != nullptr ? *described : *decl;
+    return found != nullptr && stands_alone(*found, target) ? nullptr : found;
 }
 
 bool has_docblock(const clang::Decl* decl, const clang::SourceManager& sm) {

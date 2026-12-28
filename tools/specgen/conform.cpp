@@ -186,14 +186,17 @@ std::string usage_text() {
                        "write over, with `#include <utility>` added where the header lacks it.\n"
                        "One the draft describes and does not write in C++ goes after the class as a\n"
                        "detached `//! \\asdraft` / `//! \\verbatim-itemdecl` item, at the end of the\n"
-                       "section of its group.\n"
+                       "section of its group. A description of the draft's that has no declaration\n"
+                       "goes into its section as a detached `//! \\itemdescr` / `//! \\asdraft` item,\n"
+                       "ahead of the definitions the draft has it ahead of.\n"
                        "\n"
                        "With --reorder, the member functions of a class between two access\n"
                        "specifiers are put into the order of the draft's synopsis, each with the\n"
                        "comment above it; a member the draft lacks goes with the one above it, and a\n"
                        "group's heading above the first of its members. A run with a data member or\n"
                        "a preprocessor directive among what would move is reported and left as\n"
-                       "written. No member changes its access.\n"
+                       "written. Before that, a member the draft gives another access goes to the\n"
+                       "first part of the class with that access, or to one written for it.\n"
                        "\n"
                        "options:\n"
                        "{}"
@@ -268,15 +271,21 @@ std::vector<const ir::Synopsis*> synopses_of(const ir::Document& document) {
     return out;
 }
 
-// The declarations of every item in the nodes, each with the number of its
-// item.
-void collect_items(const std::vector<ir::Node>& nodes, split_inline::DraftSynopsis& out) {
+// The declarations of every item in the nodes of the subclause `stable`, each
+// with the number of its item, and its descriptions with no declaration.
+void collect_items(const std::vector<ir::Node>& nodes, const std::string& stable, split_inline::DraftSynopsis& out) {
+    const auto        next_item = [&] { return out.item_of.empty() ? std::size_t{0} : out.item_of.back() + 1; };
+    const std::size_t begin     = next_item();
+    const std::size_t first     = out.bare.size();
+    std::size_t       bare      = 0;
     // substrate generic algorithm: tree walk: collects the items among the nodes, and in the sections among them.
     std::ranges::for_each(nodes, [&](const ir::Node& node) {
         std::visit(foundation::overloaded{
-                       [&](const ir::Section& section) { collect_items(section.children, out); },
+                       [&](const ir::Section& section) { collect_items(section.children, section.stable_name, out); },
                        [&](const ir::SpecItem& item) {
-                           const std::size_t number = out.item_of.empty() ? 0 : out.item_of.back() + 1;
+                           if (item.bare_itemdescr && !stable.empty())
+                               out.bare.push_back({stable, bare++, begin, next_item(), 0});
+                           const std::size_t number = next_item();
                            std::ranges::copy(item.decl.signatures, std::back_inserter(out.items));
                            out.item_of.resize(out.items.size(), number);
                        },
@@ -284,6 +293,11 @@ void collect_items(const std::vector<ir::Node>& nodes, split_inline::DraftSynops
                        [](const ir::FreeParagraph&) {},
                    },
                    node);
+    });
+    // substrate generic algorithm: effect walk: ends the subclause at what follows its last item.
+    std::ranges::for_each(out.bare | std::views::drop(first), [&](split_inline::DraftBare& one) {
+        if (one.stable == stable)
+            one.end = next_item();
     });
 }
 
@@ -295,7 +309,7 @@ void collect_items_of(const std::vector<ir::Node>& nodes, std::string_view stabl
         if (section == nullptr)
             return;
         if (section->stable_name == stable)
-            collect_items(section->children, out);
+            collect_items(section->children, section->stable_name, out);
         else
             collect_items_of(section->children, stable, out);
     });
@@ -387,7 +401,7 @@ void collect_drafts(const std::vector<ir::Node>&              nodes,
             }
         });
         if (groups.empty()) {
-            collect_items(nodes, draft);
+            collect_items(nodes, within, draft);
             draft.within = within;
             if (!within.empty())
                 groups.push_back(within);
@@ -659,6 +673,19 @@ std::optional<std::string> scaffold(std::string_view                            
             found += joined.refusals.size();
             if (!joined.edits.empty()) {
                 text  = split_inline::apply_edits(text, joined.edits);
+                check = split_inline::parse_rewritten(program, path, options, text);
+            }
+        }
+        // The draft's descriptions with no declaration go among the
+        // definitions of their sections, as docblocks of their own.
+        if (how.insert && check.ast != nullptr && !check.had_error) {
+            const split_inline::Rewrite bare = split_inline::place_bare(
+                text, split_inline::class_bodies(*check.ast), split_inline::member_definitions(*check.ast), drafts);
+            // substrate generic algorithm: effect walk: reports each refusal.
+            std::ranges::for_each(bare.refusals, [&](const split_inline::Refusal& r) { say(r.line, r.reason); });
+            found += bare.refusals.size();
+            if (!bare.edits.empty()) {
+                text  = split_inline::apply_edits(text, bare.edits);
                 check = split_inline::parse_rewritten(program, path, options, text);
             }
         }

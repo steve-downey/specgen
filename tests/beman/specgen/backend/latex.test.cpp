@@ -1196,3 +1196,13 @@ TEST_CASE("latex - a caret and a reflection are the draft's macros") {
     CHECK(beman::specgen::backend::draft_span_codeblock(listing.spans[0], listing.text) == "@\\reflexpr{int}@");
     CHECK(beman::specgen::backend::draft_span_codeblock(Span{0, 1, SpanKind::Caret, ""}, "^") == "@\\caret{}@");
 }
+
+TEST_CASE("latex - a description with no declaration is its elements and no declaration block") {
+    beman::specgen::ir::SpecItem item;
+    item.bare_itemdescr = true;
+    beman::specgen::ir::DescriptionElement throws;
+    throws.kind         = beman::specgen::ir::ElementKind::Throws;
+    throws.body         = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Nothing."}}}};
+    item.descr.elements = {throws};
+    CHECK(latex::render_to_string(item) == "\\begin{itemdescr}\n\\pnum\n\\throws\nNothing.\n\\end{itemdescr}\n");
+}

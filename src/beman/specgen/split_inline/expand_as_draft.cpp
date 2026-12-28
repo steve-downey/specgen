@@ -24,6 +24,8 @@ constexpr std::string_view kBlank    = " \t\r";
 constexpr std::string_view kOpener   = "//!";
 constexpr std::string_view kAsDraft  = "\\asdraft";
 constexpr std::string_view kVerbatim = "\\verbatim-itemdecl";
+// What says a docblock is a description with no declaration, which stays.
+constexpr std::string_view kItemdescr = "\\itemdescr";
 
 std::string_view trimmed(std::string_view text) {
     const std::size_t first = text.find_first_not_of(kBlank);
@@ -85,7 +87,9 @@ Rewrite expand_as_draft(std::string_view source, const std::vector<Expansion>& e
         const auto mark = std::ranges::find(own, kAsDraft, &Line::says);
         if (mark == own.end())
             return refuse("its docblock has no `\\asdraft` line of its own");
-        if (std::ranges::any_of(own, [](const Line& line) { return !line.says.empty() && line.says != kAsDraft; }))
+        if (std::ranges::any_of(own, [](const Line& line) {
+                return !line.says.empty() && line.says != kAsDraft && line.says != kItemdescr;
+            }))
             return refuse("its docblock has markup of its own beside `\\asdraft`");
         if (expansion.markup.empty())
             return refuse("the draft describes it in no words");

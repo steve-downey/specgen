@@ -45,6 +45,12 @@ struct Written {
 // element under its tag, in the order the description has them.
 Written write_description(const ir::ItemDescr&);
 
+// The description of an item as its docblock: that of `write_description`,
+// after an `\itemdescr` line for one with no declaration
+// (`ir::SpecItem::bare_itemdescr`), which is what makes the block a docblock
+// of its own.
+Written write_item(const ir::SpecItem&);
+
 // A listing as its author would type it in a docblock: each span in the
 // draft's own `@...@` escape, which is how the reader takes it back.
 std::string write_listing(const ir::CodeText&);

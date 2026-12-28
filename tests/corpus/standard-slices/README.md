@@ -10,3 +10,6 @@ draft, and let the importer's goldens show what moved.
 
 The extension is `.slice`, not `.tex`: these are not this project's own LaTeX, and
 the repository checks keep paper files out of the tree.
+
+`bare.itemdescr.slice` is the exception: a class made up for the cases of a
+description with no declaration.
