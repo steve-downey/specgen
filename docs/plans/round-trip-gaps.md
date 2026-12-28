@@ -134,15 +134,55 @@ preformatted with the grammar macros (`\opt{}`, `\terminal{}`, `\br`,
 `\fmtnontermdef{}`, `\locnontermdef{}`) rewritten to text, a first cut.
 Acceptance: neither is in the raw list.
 
-### A8. Descriptions inside descriptions
+### A8. Descriptions the importer does not pair, and stray element macros
 
-`\begin{itemdecl}` / `\begin{itemdescr}` inside an item's description (26
-descriptions, and most of the stray `\effects`, `\returns`, `\mandates` in
-the raw list). **Investigate first and report before building**: where they
-occur, whether the nested thing is an item in every sense (declarations,
-elements, index entries), and what a header would say for one. The likely
-shape is a body block holding an `ir::Item`, written in a docblock as an
-indented item under a tag; that is a design for the owner to see.
+The investigation (2026-12-28, from the draft's sources and the importer's
+code, nothing run) found this step's first premise wrong: descriptions are
+not nested in descriptions. One item in the 17 clauses is nested at all,
+`emplace-deref` in [range.nonprop.cache], inside a list item.
+
+The raw `\begin{itemdescr}` are descriptions the importer does not pair with
+a declaration, because something other than blank lines stands between them:
+
+| Cause | Count |
+|---|---|
+| An index line between `\end{itemdecl}` and `\begin{itemdescr}` ([bit.rotate], [bit.count], [istream.cons], [ostream.cons]) | 10 |
+| No declaration: "The expression `m.lock()` ... has the following semantics:" (the mutex requirements) | 10 |
+| Follows a `codeblock` that gives the declaration as a synopsis | 3 |
+| No declaration: "The following element applies to all functions in ..." | 2 |
+| Follows a list | 1 |
+| A second description straight after another | 1 |
+
+Beside the first row, read from the code and not run: the index line
+attaches to the *next* declaration, so `rotl` has no description and `rotr`
+has `rotl`'s index entry, and so on down the run.
+
+The stray element macros, about 122 occurrences, none from nesting; the
+importer reads an element only where its macro is the first line after
+`\pnum`:
+
+| Cause | Count |
+|---|---|
+| In a requirement-table cell | 52 |
+| Starts a line with no `\pnum` (19 in running prose, 18 in list items) | 37 |
+| An index line between `\pnum` and the macro | 19 |
+| A mention in a sentence ("the `\returns` element") | 14 |
+
+The step, by the eighth round's rulings below:
+
+1. An index line between a declaration and its description is skipped and
+   its entry stays on that item.
+2. The element lookahead skips index and comment lines.
+3. An element macro at the start of a line, with no `\pnum`, starts an
+   element inside a description. The nested `emplace-deref` stays lifted out
+   as an item of its own, with its elements read; no block holds an item.
+4. A description with no declaration is an item with an empty declaration,
+   and a header carries it as a detached docblock item.
+5. An element's name in running text or in a table cell is an inline, one
+   kind for both, written in a docblock as the draft's own macro.
+   `\returns` is a tag only at the start of a docblock line; anywhere else
+   on a line, or in a `\cell`, it is the element's name, and the writer
+   never lets one fall at the start of a line.
 
 ### A9. What the table step left raw
 
@@ -191,11 +231,68 @@ that is available, over a fixture with a formula, an `\eqref`, and tables of
 several environments. Report what could not be run, and anything the
 converters reject.
 
-### Not work: awaiting the owner
+## Part C: changes the owner asked for
 
-The table step's first cuts (the JSON name `general-table`, stacked heading
-rows merged in Markdown and org, the diff ignoring rules and column layout),
-and landing `header-commands` on `main`.
+Eighth round, 2026-12-28. After A8 and A9, before part B.
+
+### C1. An index line in running text is kept
+
+Step A5 dropped it. It is an inline holding the macro as written: LaTeX
+writes it back, Markdown and org print nothing, and a docblock writes the
+draft's macro.
+
+### C2. `\caret` and `\reflexpr` keep their macros
+
+Step A6 read them as their characters. They are span kinds, `\reflexpr`
+around its argument, so LaTeX written from an import says what the draft
+says.
+
+### C3. Grammars are typeset in Markdown and org
+
+Step A7 wrote a preformatted block. Nonterminals are italic, terminals in
+code font, `opt` a subscript, one line for each alternative.
+
+### C4. org writes a grammar or output block twice
+
+As it does a formula: the draft's environment for the LaTeX export, the
+other form for HTML.
+
+### C5. `\logop` and `\uname` in small capitals
+
+Where the format can: a span in HTML; Markdown falls back to capitals.
+
+## Rulings: eighth round, 2026-12-28
+
+On step A8:
+
+- A description with no declaration: *item with an empty declaration*.
+- An element's name in running text or a cell: *the draft's macro, by
+  position*.
+- In a requirement-table cell: *the same inline as a mention*, not an
+  element block.
+- The one nested item: *lift it*.
+
+First cuts signed off as built:
+
+- Tables: stacked heading rows merged in Markdown and org; the diff compares
+  cells only; `\br` in a cell is for LaTeX only.
+- List items: `\par`; a block indented past an `\item` is the item's; an
+  equivalent-to under an item is `\par`, "Equivalent to:", then the code.
+- Quotation marks are straight in Markdown and org's HTML; display
+  mathematics in a paragraph is `$$...$$` in Markdown.
+- A block that holds its own end tag is left out of the docblock and
+  reported.
+- Italic words in inline code print as a placeholder does; a `\tcode{...}`
+  typed in a docblock is code.
+- The small inline forms of step A5, but for C5.
+
+First cuts changed: C1 to C5 above. Asked where they go in the order of
+work: *after A8 and A9, before part B*.
+
+## Not work: awaiting the owner
+
+The table block's JSON name, `general-table`, which the eighth round did not
+ask about, and landing `header-commands` on `main`.
 
 ## Census
 
