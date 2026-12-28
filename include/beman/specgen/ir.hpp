@@ -160,13 +160,14 @@ struct ChangeRun {
 // would overfill a line, and like `Span::no_correction` they are typesetting
 // that inherited wording has to carry to come back out as the draft spells it.
 enum class LayoutHintKind {
-    Break,     // \brk: the line may break here, with no hyphen
-    Hyphen,    // \-: the line may break here, with a hyphen
-    LineBreak, // \linebreak: break here if it helps
-    NewLine,   // \newline: break here
-    Tie,       // ~: the space at this offset is one the line may not break at
-    CellBreak, // \br: break here, in a table cell
-    MathOpen,  // $\tcode{: the code from here to the subscript after it is inside that subscript's mathematics
+    Break,       // \brk: the line may break here, with no hyphen
+    Hyphen,      // \-: the line may break here, with a hyphen
+    LineBreak,   // \linebreak: break here if it helps
+    NewLine,     // \newline: break here
+    Tie,         // ~: the space at this offset is one the line may not break at
+    CellBreak,   // \br: break here, in a table cell
+    MathOpen,    // $\tcode{: the code from here to the subscript after it is inside that subscript's mathematics
+    ForcedBreak, // \\\\: end the line here
 };
 
 } // namespace beman::specgen::ir
@@ -180,11 +181,13 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::LayoutHintKind::Tie,
     beman::specgen::ir::LayoutHintKind::CellBreak,
     beman::specgen::ir::LayoutHintKind::MathOpen,
+    beman::specgen::ir::LayoutHintKind::ForcedBreak,
 };
 
 namespace beman::specgen::ir {
 
-std::string_view layout_hint_name(LayoutHintKind); // "brk", "hyphen", "linebreak", "newline", "tie", "br", "math-open"
+std::string_view layout_hint_name(
+    LayoutHintKind); // "brk", "hyphen", "linebreak", "newline", "tie", "br", "math-open", "forced-break"
 std::optional<LayoutHintKind> layout_hint_from_name(std::string_view);
 
 // One hint, between two bytes of a text -- a CodeText's, a TextInline's, or the
@@ -437,6 +440,15 @@ struct MathInline {
 
     friend bool operator==(const MathInline&, const MathInline&) = default;
 };
+
+// The mathematics of a displayed `\[ ... \]`, without its brackets; nothing for
+// any other mathematics. `tex` holds the brackets, so `bare` is set.
+inline std::optional<std::string_view> display_math(const MathInline& math) {
+    const std::string_view tex = math.tex;
+    if (!math.bare || !tex.starts_with("\\[") || !tex.ends_with("\\]"))
+        return std::nullopt;
+    return tex.substr(2, tex.size() - 4);
+}
 // The first macro of `tex` that only the draft's LaTeX can set, or nothing:
 // a control word that is neither standard mathematics nor one of the draft's
 // macros `portable_math` rewrites. Named with its backslash.

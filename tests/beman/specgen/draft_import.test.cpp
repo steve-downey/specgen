@@ -1777,6 +1777,36 @@ See
     CHECK(raw.ends_with("\\end{footnote}"));
 }
 
+TEST_CASE("draft_import - a forced line break is a hint, and spacing after a stop is dropped") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+One.\\Two,\\
+three \\ four of UTC\@.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    REQUIRE(para.size() == 1);
+    const auto& words = std::get<ir::TextInline>(para.front());
+    CHECK(words.text == "One. Two, three four of UTC.");
+    REQUIRE(words.hints.size() == 3);
+    CHECK(words.hints.front().kind == ir::LayoutHintKind::ForcedBreak);
+    CHECK(backend::latex::render_to_string(r.document).contains("One.\\\\ Two,\\\\ three"));
+}
+
+TEST_CASE("draft_import - displayed mathematics is mathematics that sets its own") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+Is \[ k = s + \sum_j i_j \] where.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    REQUIRE(para.size() == 3);
+    const auto& math = std::get<ir::MathInline>(para.at(1));
+    CHECK(math.bare);
+    CHECK(math.tex == "\\[ k = s + \\sum_j i_j \\]");
+    CHECK(ir::display_math(math) == " k = s + \\sum_j i_j ");
+}
+
 TEST_CASE("draft_import - a formula is a block, and \\eqref a reference to one") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum

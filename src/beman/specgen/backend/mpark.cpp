@@ -236,7 +236,12 @@ struct PieceRenderer {
     // would already have needed escaping to reach the draft. The draft's tie
     // is the one piece of its typesetting with a meaning here: a no-break
     // space, which Markdown writes as the entity.
-    std::string operator()(const ir::TextInline& v) const { return backend::tied_text(v, "&nbsp;"); }
+    // A backtick left once the quotation marks are written would open a code
+    // span.
+    std::string operator()(const ir::TextInline& v) const {
+        return backend::tied_text(v, "&nbsp;") | std::views::split('`') |
+               std::views::join_with(std::string_view("\\`")) | std::ranges::to<std::string>();
+    }
 
     // Inline code. Unlike LaTeX there is no whole-span shortcut: backticks
     // supply the code font that `\tcode` supplies there, and `$...$` adds
@@ -305,7 +310,11 @@ struct PieceRenderer {
     }
 
     // Mathematics is pandoc's, the draft's own macros rewritten.
-    std::string operator()(const ir::MathInline& v) const { return '$' + ir::portable_math(v.tex) + '$'; }
+    std::string operator()(const ir::MathInline& v) const {
+        if (const auto display = ir::display_math(v))
+            return "$$" + ir::portable_math(*display) + "$$";
+        return '$' + ir::portable_math(v.tex) + '$';
+    }
 
     // A range is the code it prints as: `[first, last)`. The framework has no
     // macro for one.

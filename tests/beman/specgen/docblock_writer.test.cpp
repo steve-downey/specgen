@@ -553,12 +553,48 @@ TEST_CASE("docblock_writer - what a docblock cannot say is a finding, and is not
             write_description(described({element(ir::ElementKind::Effects, {ir::Itemize{.items = {item}}})}));
         CHECK(constructs(written) == std::vector<std::string>{"list directly after a list"});
     }
-    SECTION("a backtick in prose") {
+    SECTION("a backslash in prose") {
         const auto trip = round_trip(
-            described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{{text("The ``as if'' rule.")}}})}));
-        CHECK(constructs(trip.written) == std::vector<std::string>{"backtick in prose"});
-        CHECK_FALSE(trip.same_given_names);
+            described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{{text("A lone \\[ bracket.")}}})}));
+        CHECK(constructs(trip.written) == std::vector<std::string>{"backslash in prose"});
     }
+    SECTION("inline code that says nothing") {
+        const auto written = write_description(
+            described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{{code(""), text(".")}}})}));
+        CHECK(constructs(written) == std::vector<std::string>{"empty inline code"});
+    }
+}
+
+TEST_CASE("docblock_writer - quotation marks, a lone backtick and displayed mathematics are read back") {
+    const auto trip = round_trip(described(
+        {element(ir::ElementKind::Remarks,
+                 {ir::BodyParagraph{{text("The ``as if'' rule, a ` alone and ``"),
+                                     code("x"),
+                                     text("'' at \x24"
+                                          "5: "),
+                                     ir::MathInline{.tex = "\\[ k = s + \\sum_j i_j \\]", .bare = true}}}})}));
+    CHECK(trip.written.text == "\\remarks The ``as if'' rule, a \\` alone and ```x`'' at \\$5: \\[ k = s + "
+                               "\\sum_j i_j \\]");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}
+
+TEST_CASE("docblock_writer - code as the subscript of code in a listing is read back") {
+    const ir::CodeText code = draft_import::parse_listing("static_cast<@$\\tcode{V}_\\tcode{fd}$@>(v)");
+    const auto         trip = round_trip(described({element(ir::ElementKind::Returns, {ir::AuthoredCode{code}})}));
+    CHECK(trip.written.text.contains("V@$_\\tcode{fd}$@"));
+    CHECK(trip.same);
+}
+
+TEST_CASE("docblock_writer - an item with no text of its own, and its blocks, are read back") {
+    const ir::ListItem item{{}, {ir::AuthoredCode{ir::CodeText{"x();", {}}}}};
+    const auto         trip = round_trip(described(
+        {element(ir::ElementKind::Effects, {ir::Itemize{.items = {item, ir::ListItem{{text("Another.")}}}}})}));
+    CHECK(trip.written.text == "\\effects\n\\item\n  \\codeblock\n  x();\n  \\endcodeblock\n\\item Another.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
 }
 
 TEST_CASE("docblock_writer - the draft slices read back as the wording the draft has, or say why not") {

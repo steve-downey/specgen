@@ -586,8 +586,10 @@ std::optional<ir::CodeText> code_mathematics(std::string_view inner) {
     // `$\tcode{Ds}_{\tcode{T}}$` (issue #339).
     const bool code_grouped = sub.starts_with("{\\tcode{") && sub.ends_with("}}");
     if ((sub.starts_with("\\tcode{") && sub.ends_with('}')) || code_grouped) {
-        const std::string_view arg  = code_grouped ? sub.substr(8, sub.size() - 10) : sub.substr(7, sub.size() - 8);
-        const bool             base = at > 0 && (code_base || out.code.hints.empty());
+        const std::string_view arg = code_grouped ? sub.substr(8, sub.size() - 10) : sub.substr(7, sub.size() - 8);
+        // With nothing before it, `$_\tcode{fd}$`, it is the subscript of the
+        // code around it, as a listing's `T@$_\tcode{fd}$@` says it.
+        const bool                       base = code_base || out.code.hints.empty();
         const std::optional<std::string> code = plain_code_argument(arg);
         if (!base || !code || code->empty() || (code_grouped && !code_base))
             return std::nullopt;
@@ -910,7 +912,39 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
         }
         if (!is_letter(text[i + 1])) {
             const char next = text[i + 1];
-            if (next == ' ') {
+            // A forced line break, kept beside the text as the other break
+            // hints are. It is not the space between two words, so the text
+            // has one, and only one, where it stood.
+            const std::string_view after = text.substr(i + 2);
+            if (next == '\\' && !after.starts_with('[') && !after.starts_with('*')) {
+                const bool before = pending.text.ends_with(' ') || (pending.text.empty() && out.empty());
+                pending.hints.push_back({pending.text.size(), ir::LayoutHintKind::ForcedBreak, false});
+                i += 2;
+                if (before)
+                    i = std::min(text.find_first_not_of(' ', i), text.size());
+                else if (!after.empty() && !after.starts_with(' '))
+                    pending.text += ' ';
+                continue;
+            }
+            // Displayed mathematics, `\[ ... \]`: mathematics that sets its
+            // own, as `\bigoh` does.
+            if (next == '[') {
+                if (const std::size_t close = text.find("\\]", i + 2); close != std::string_view::npos) {
+                    const std::string_view inner = text.substr(i + 2, close - i - 2);
+                    const std::string_view whole = text.substr(i, close + 2 - i);
+                    if (const auto macro = ir::unportable_math_macro(inner)) {
+                        raw(whole, "mathematics holding " + *macro + " is kept as raw LaTeX");
+                    } else {
+                        flush();
+                        out.push_back(ir::MathInline{.tex = std::string(whole), .bare = true});
+                    }
+                    i = close + 2;
+                    continue;
+                }
+            }
+            if (next == '@') {
+                // `\@` says how much space follows a full stop: typesetting.
+            } else if (next == ' ') {
                 pending.text += ' ';
             } else if (next == '&' || next == '%' || next == '#') {
                 // The character itself, as a docblock writes it; the LaTeX

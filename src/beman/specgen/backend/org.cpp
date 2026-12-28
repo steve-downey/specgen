@@ -386,7 +386,7 @@ struct PieceRenderer {
     std::string operator()(const ir::TermInline& v) const {
         const std::string html = v.content | std::views::transform([](const ir::TermPiece& piece) {
                                      if (const auto* text = std::get_if<ir::TextInline>(&piece))
-                                         return html_escape(text->text);
+                                         return html_escape(backend::quotation_marks(text->text));
                                      return html_code_inline(std::get<ir::CodeInline>(piece));
                                  }) |
                                  std::views::join | std::ranges::to<std::string>();
@@ -406,7 +406,10 @@ struct PieceRenderer {
     // Mathematics: as the draft wrote it in the LaTeX export, and MathJax's,
     // the draft's own macros rewritten, in the HTML one.
     std::string operator()(const ir::MathInline& v) const {
-        return "@@latex:" + backend::draft_math(v) + "@@@@html:\\(" + html_escape(ir::portable_math(v.tex)) + "\\)@@";
+        const auto        display = ir::display_math(v);
+        const std::string mathjax = html_escape(ir::portable_math(display.value_or(v.tex)));
+        return "@@latex:" + backend::draft_math(v) +
+               "@@@@html:" + (display ? "\\[" + mathjax + "\\]" : "\\(" + mathjax + "\\)") + "@@";
     }
 
     // A range: the draft's macro in the LaTeX export, and the code it prints

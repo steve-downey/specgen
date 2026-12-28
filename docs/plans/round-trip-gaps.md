@@ -203,6 +203,14 @@ Descriptions that read back as written, of the 17 library clauses.
 | A1 footnotes | 6,355 | 6,866 | 92.6% | 325 |
 | A3 continuation paragraphs | 6,393 | 6,866 | 93.1% | 325 |
 | A2 blocks under a list item | 6,487 | 6,866 | 94.5% | 328 |
+| A4 quotation marks and macros left in prose | 6,540 | 6,866 | 95.3% | 324 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.
+
+A4 keeps the draft's quotation marks as characters: a docblock writes them as
+the draft does, and the mpark and org backends write `"`. One description, in
+[class.gslice.overview], still has a backslash in prose (`\{`, in a sentence
+before a `tabbing` environment the importer keeps raw). The two `list item
+without text` left are index lines between an `\item` and its text, where the
+importer ends the description (A5).
