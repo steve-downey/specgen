@@ -330,9 +330,7 @@ std::optional<db::DocEvent> detached_docblock_event(const RawItem& ev, const Uni
         return out;
     }
     // A detached `\asdraft` alone: the section's prose is the baseline's.
-    if (grammar::Markers only_asdraft; parsed.block.markers.asdraft && parsed.block.leading.empty() &&
-                                       parsed.block.elements.empty() && parsed.block.kind_covers.empty() &&
-                                       ((only_asdraft.asdraft = true), parsed.block.markers == only_asdraft)) {
+    if (lone_asdraft(parsed.block)) {
         // Where it stands, which is what `header expand` writes over.
         const auto [file, local] = unit.doc.locate(ev.offset);
         ir::SpecItem item;

@@ -69,6 +69,10 @@ std::optional<std::pair<std::size_t, std::size_t>> synopsis_comment_marker(llvm:
 // Does `raw` carry markup anywhere (see docblock_start)?
 bool is_docblock_comment(llvm::StringRef raw);
 
+// Whether a docblock is `\asdraft` and nothing else, which, detached, is a
+// section's running prose taken from the baseline.
+bool lone_asdraft(const grammar::Docblock& block);
+
 // Translate a decl's docblock findings into document_build::Diagnostics
 // (design §9's "diagnostics are golden text"): same severity, same
 // message, with the docblock-relative line turned into a main-file line so a

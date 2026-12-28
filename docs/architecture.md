@@ -959,7 +959,9 @@ The markers are enumerated in a single registry shared by the grammar and the fr
   (§6). Where there is no synopsis to stand ahead of, because `\at` routed the class's
   wording or the class is folded into a gathered region, the opening prose leads the
   class's own nodes. A detached block is not a substitute: Clang attaches a lone comment
-  before a class to that class across any number of blank lines.
+  before a class to that class across any number of blank lines. The two exceptions are
+  an `\itemdescr` docblock and a lone `\asdraft`, which a blank line under them makes
+  blocks of their own.
 - `\specified` — on a `namespace`: its declarations render inside it rather than flattened
   into the enclosing one (§3.5, issue #209). The only marker a namespace takes, and it takes
   nothing else beside it; on anything but a namespace it is an Error.

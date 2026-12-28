@@ -62,3 +62,10 @@ header_expand_add_case(
         "${PROJECT_SOURCE_DIR}/tests/header_conform/cases/bare_itemdescr/expected.hpp"
     SLICES "${slices}/bare.itemdescr.slice"
 )
+# A section's prose with a blank line under it and a class directly after: it
+# is the section's, not the class's.
+header_expand_add_case(
+    prose_before_class
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/cases/prose_before_class/input.hpp"
+    SLICES "${slices}/bare.itemdescr.slice"
+)
