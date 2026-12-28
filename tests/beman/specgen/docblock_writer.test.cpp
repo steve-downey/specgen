@@ -702,3 +702,70 @@ TEST_CASE("docblock_writer - a table of any number of columns is read back whole
                                      "\\hline\n\\row\n\\cell a\n\\cell b\n\\endtable\n"));
     CHECK(trip.written.text.contains("\\table{libsumtab}[x{2.1in}]{Summary}{x.sum}\n\\row\n\\cell a\n"));
 }
+
+TEST_CASE("docblock_writer - the small inline forms are the draft's macros, and read back") {
+    const auto whole = [](ir::SpanKind kind, std::string payload, std::string spelling) -> ir::Inline {
+        const std::size_t size = spelling.size();
+        return ir::CodeInline{ir::CodeText{std::move(spelling), {ir::Span{0, size, kind, std::move(payload)}}}};
+    };
+    const ir::Paragraph prose{
+        ir::PhraseInline{.phrase = ir::Phrase::State, .index = "e", .name = "i+1"},
+        ir::PhraseInline{ir::Phrase::LogicalOperator, "and"},
+        text(" "),
+        ir::PhraseInline{.phrase = ir::Phrase::Unicode, .index = "1f921", .name = "clown face"},
+        text(" "),
+        ir::PhraseInline{ir::Phrase::CodePoint, "4dc0"},
+        text(" "),
+        ir::PhraseInline{ir::Phrase::UnicodeName, "space"},
+        text(" "),
+        ir::PhraseInline{ir::Phrase::Ellipsis},
+        ir::PhraseInline{ir::Phrase::IsoFloat},
+        ir::PhraseInline{ir::Phrase::Registered},
+        text(" "),
+        whole(ir::SpanKind::Mname, "LINE", "__LINE__"),
+        text(" "),
+        whole(ir::SpanKind::Verbatim, "|", "[b-a]"),
+        text(" "),
+        ir::TermInline{{ir::TextInline{"bold"}}, ir::TermRole::Bold},
+        ir::TermInline{{ir::CodeInline{{"x_", {}}}}, ir::TermRole::Box},
+        ir::TermInline{{ir::TextInline{"ClassName"}}, ir::TermRole::RegexGrammar},
+        ir::TermInline{{ir::TextInline{"digit"}}, ir::TermRole::LocaleGrammar},
+        ir::TermInline{.content   = {ir::TextInline{"linear algebra value types"}},
+                       .role      = ir::TermRole::AdjectiveDefinition,
+                       .index     = "value type",
+                       .adjective = 14},
+        ir::TermInline{.content = {ir::OldConceptRef{"Erasable"}, ir::TextInline{" from "}, ir::CodeInline{{"X", {}}}},
+                       .role    = ir::TermRole::Definition,
+                       .index   = "erasable"},
+        ir::ConceptRef{.name = "boolean-testable", .exposition = true, .index = "boolean-testable"},
+        ir::OldConceptRef{"Iterator", {}, ir::OldConceptForm::Definition},
+        ir::OldConceptRef{"Erasable", {}, ir::OldConceptForm::Name},
+        ir::OldConceptRef{"Formatter", {}, ir::OldConceptForm::New},
+        ir::OldConceptRef{"BasicFormatter", {}, ir::OldConceptForm::NewDefinition}};
+    const auto  trip     = round_trip(described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{prose}})}));
+    std::string one_line = trip.written.text;
+    std::ranges::replace(one_line, '\n', ' ');
+    for (const std::string_view form : {"\\state{e}{i+1}",
+                                        "\\logop{and}",
+                                        "\\unicode{1f921}{clown face}",
+                                        "\\ucode{4dc0}",
+                                        "\\uname{space}",
+                                        "\\ldots{}\\IsoFloatUndated{}\\textregistered{}",
+                                        "\\mname{LINE}",
+                                        "\\verb|[b-a]|",
+                                        "\\textbf{bold}\\mbox{`x_`}",
+                                        "\\regrammarterm{ClassName}\\locgrammarterm{digit}",
+                                        "\\defnadjx{linear algebra}{value types}{value type}",
+                                        "\\defnx{\\oldconcept{Erasable} from `X`}{erasable}",
+                                        "\\exposconceptx{boolean-testable}{boolean-testable}",
+                                        "\\defnoldconcept{Iterator}",
+                                        "\\oldconceptname{Erasable}",
+                                        "\\newoldconcept{Formatter}",
+                                        "\\defnnewoldconcept{BasicFormatter}"}) {
+        CAPTURE(form);
+        CHECK(one_line.contains(form));
+    }
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}

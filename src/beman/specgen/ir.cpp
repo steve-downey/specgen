@@ -137,7 +137,9 @@ inline constexpr auto kTermRoleNames =
                                 foundation::is<TermRole::AdjectiveDefinition>("adjective-definition"sv),
                                 foundation::is<TermRole::Italic>("italic"sv),
                                 foundation::is<TermRole::Bold>("bold"sv),
-                                foundation::is<TermRole::Box>("box"sv));
+                                foundation::is<TermRole::Box>("box"sv),
+                                foundation::is<TermRole::RegexGrammar>("regex-grammar"sv),
+                                foundation::is<TermRole::LocaleGrammar>("locale-grammar"sv));
 
 inline constexpr auto kTermMacros =
     foundation::table<TermRole>(foundation::is<TermRole::Term>("term"sv),
@@ -148,7 +150,23 @@ inline constexpr auto kTermMacros =
                                 foundation::is<TermRole::AdjectiveDefinition>("defnadj"sv),
                                 foundation::is<TermRole::Italic>("textit"sv),
                                 foundation::is<TermRole::Bold>("textbf"sv),
-                                foundation::is<TermRole::Box>("mbox"sv));
+                                foundation::is<TermRole::Box>("mbox"sv),
+                                foundation::is<TermRole::RegexGrammar>("regrammarterm"sv),
+                                foundation::is<TermRole::LocaleGrammar>("locgrammarterm"sv));
+
+inline constexpr auto kOldConceptFormNames =
+    foundation::table<OldConceptForm>(foundation::is<OldConceptForm::Use>("use"sv),
+                                      foundation::is<OldConceptForm::Definition>("definition"sv),
+                                      foundation::is<OldConceptForm::Name>("name"sv),
+                                      foundation::is<OldConceptForm::New>("new"sv),
+                                      foundation::is<OldConceptForm::NewDefinition>("new-definition"sv));
+
+inline constexpr auto kOldConceptMacros =
+    foundation::table<OldConceptForm>(foundation::is<OldConceptForm::Use>("oldconcept"sv),
+                                      foundation::is<OldConceptForm::Definition>("defnoldconcept"sv),
+                                      foundation::is<OldConceptForm::Name>("oldconceptname"sv),
+                                      foundation::is<OldConceptForm::New>("newoldconcept"sv),
+                                      foundation::is<OldConceptForm::NewDefinition>("defnnewoldconcept"sv));
 
 inline constexpr auto kPhraseNames =
     foundation::table<Phrase>(foundation::is<Phrase::ImplementationDefined>("implementation-defined"sv),
@@ -163,7 +181,8 @@ inline constexpr auto kPhraseNames =
                               foundation::is<Phrase::LogicalOperator>("logical-operator"sv),
                               foundation::is<Phrase::Ellipsis>("ellipsis"sv),
                               foundation::is<Phrase::IsoFloat>("iso-float"sv),
-                              foundation::is<Phrase::Registered>("registered"sv));
+                              foundation::is<Phrase::Registered>("registered"sv),
+                              foundation::is<Phrase::State>("state"sv));
 
 inline constexpr auto kPhraseWords =
     foundation::table<Phrase>(foundation::is<Phrase::ImplementationDefined>("implementation-defined"sv),
@@ -178,7 +197,8 @@ inline constexpr auto kPhraseWords =
                               foundation::is<Phrase::LogicalOperator>(""sv),
                               foundation::is<Phrase::Ellipsis>("..."sv),
                               foundation::is<Phrase::IsoFloat>("ISO/IEC 60559"sv),
-                              foundation::is<Phrase::Registered>("®"sv));
+                              foundation::is<Phrase::Registered>("®"sv),
+                              foundation::is<Phrase::State>(""sv));
 
 inline constexpr auto kPhraseMacros =
     foundation::table<Phrase>(foundation::is<Phrase::ImplementationDefined>("impldef"sv),
@@ -193,7 +213,8 @@ inline constexpr auto kPhraseMacros =
                               foundation::is<Phrase::LogicalOperator>("logop"sv),
                               foundation::is<Phrase::Ellipsis>("ldots"sv),
                               foundation::is<Phrase::IsoFloat>("IsoFloatUndated"sv),
-                              foundation::is<Phrase::Registered>("textregistered"sv));
+                              foundation::is<Phrase::Registered>("textregistered"sv),
+                              foundation::is<Phrase::State>("state"sv));
 
 inline constexpr auto kRangeKindNames =
     foundation::table<RangeKind>(foundation::is<RangeKind::HalfOpen>("half-open"sv),
@@ -277,7 +298,9 @@ std::string_view        term_role_name(TermRole r) { return kTermRoleNames[r]; }
 std::optional<TermRole> term_role_from_name(std::string_view s) { return enumerator_named(kTermRoleNames, s); }
 std::string_view        term_macro(TermRole r) { return kTermMacros[r]; }
 std::optional<TermRole> term_from_macro(std::string_view s) {
-    return s == "defnx" ? std::optional{TermRole::Definition} : enumerator_named(kTermMacros, s);
+    if (s == "defnx")
+        return TermRole::Definition;
+    return s == "defnadjx" ? std::optional{TermRole::AdjectiveDefinition} : enumerator_named(kTermMacros, s);
 }
 
 TermInline adjective_definition(TextInline adjective, std::vector<TermPiece> noun) {
@@ -308,6 +331,20 @@ std::optional<AdjectiveParts> adjective_parts(const TermInline& term) {
     return parts;
 }
 
+std::string_view              old_concept_form_name(OldConceptForm f) { return kOldConceptFormNames[f]; }
+std::optional<OldConceptForm> old_concept_form_from_name(std::string_view s) {
+    return enumerator_named(kOldConceptFormNames, s);
+}
+std::string_view              old_concept_macro(OldConceptForm f) { return kOldConceptMacros[f]; }
+std::optional<OldConceptForm> old_concept_from_macro(std::string_view s) {
+    return enumerator_named(kOldConceptMacros, s);
+}
+std::string old_concept_text(const OldConceptRef& v) {
+    const bool added = v.form == OldConceptForm::New || v.form == OldConceptForm::NewDefinition;
+    return added ? v.name : "Cpp17" + v.name;
+}
+bool old_concept_is_italic(const OldConceptRef& v) { return v.form != OldConceptForm::Name; }
+
 std::string_view      phrase_name(Phrase p) { return kPhraseNames[p]; }
 std::optional<Phrase> phrase_from_name(std::string_view s) { return enumerator_named(kPhraseNames, s); }
 std::string_view      phrase_words(Phrase p) { return kPhraseWords[p]; }
@@ -321,6 +358,7 @@ bool                  phrase_prints_argument(Phrase p) {
         Phrase::UnicodeName,
         Phrase::Unicode,
         Phrase::LogicalOperator,
+        Phrase::State,
     };
     return std::ranges::contains(printing, p);
 }
@@ -347,7 +385,8 @@ std::string phrase_text(const PhraseInline& v) {
         foundation::when<Phrase::LogicalOperator>([&] { return upper(v.index); }),
         foundation::when<Phrase::Ellipsis>([&] { return words(); }),
         foundation::when<Phrase::IsoFloat>([&] { return words(); }),
-        foundation::when<Phrase::Registered>([&] { return words(); }));
+        foundation::when<Phrase::Registered>([&] { return words(); }),
+        foundation::when<Phrase::State>([&] { return v.index + '_' + v.name; }));
 }
 
 std::string_view         range_kind_name(RangeKind k) { return kRangeKindNames[k]; }
@@ -952,6 +991,7 @@ struct TypesettingRemover {
     PlainInline operator()(ConceptRef v) const {
         v.no_correction = false;
         v.in_tcode      = false;
+        v.index.clear();
         v.hints.clear();
         return v;
     }
@@ -960,8 +1000,13 @@ struct TypesettingRemover {
         v.hints.clear();
         return v;
     }
+    // Where a requirement is defined is an index entry, which is not wording.
     PlainInline operator()(OldConceptRef v) const {
         v.hints.clear();
+        if (v.form == OldConceptForm::Definition)
+            v.form = OldConceptForm::Use;
+        if (v.form == OldConceptForm::NewDefinition)
+            v.form = OldConceptForm::New;
         return v;
     }
     PlainInline operator()(TableRef v) const { return v; }
@@ -970,11 +1015,14 @@ struct TypesettingRemover {
     PlainInline operator()(TermInline v) const {
         v.index.clear();
         v.adjective = 0;
-        std::ranges::for_each(v.content, [](TermPiece& piece) {
+        // substrate generic algorithm: effect walk: strips each piece of the term in place.
+        std::ranges::for_each(v.content, [this](TermPiece& piece) {
             if (auto* text = std::get_if<TextInline>(&piece))
                 text->hints.clear();
+            else if (auto* code = std::get_if<CodeInline>(&piece))
+                code->code = without_typesetting(std::move(code->code));
             else
-                std::get<CodeInline>(piece).code = without_typesetting(std::move(std::get<CodeInline>(piece).code));
+                piece = std::get<OldConceptRef>((*this)(std::get<OldConceptRef>(piece)));
         });
         return v;
     }

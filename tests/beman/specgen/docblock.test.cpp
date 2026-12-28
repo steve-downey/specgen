@@ -1579,3 +1579,22 @@ TEST_CASE("docblock - an \\item with no text takes a block under it, and needs o
     REQUIRE(bare.diags.size() == 1);
     CHECK(bare.diags.front().message == "\\item requires content");
 }
+
+TEST_CASE("docblock - the small inline forms are read, and a form that lacks an argument is said") {
+    const auto r = parse_docblock("//! \\remarks \\mname{LINE} \\verb|\\x| \\ucode{4dc0}\n");
+    CHECK(r.ok());
+    const ProseParagraph& para = paragraph(r.block.elements.front());
+    REQUIRE(para.size() == 5);
+    CHECK(std::get<InlineMacroName>(para.at(0)).name == "LINE");
+    CHECK(std::get<InlineVerbatim>(para.at(2)).text == "\\x");
+    CHECK(std::get<InlinePhrase>(para.at(4)).phrase == beman::specgen::ir::Phrase::CodePoint);
+
+    for (const auto& [source, message] : {std::pair{"\\unicode{0020}", "\\unicode takes two arguments"},
+                                          std::pair{"\\defnadjx{a}{b}", "\\defnadjx takes three arguments"},
+                                          std::pair{"\\exposconceptx{a}", "\\exposconceptx takes two arguments"}}) {
+        CAPTURE(source);
+        const auto short_of = parse_docblock("//! \\remarks A " + std::string(source) + ".\n");
+        REQUIRE(short_of.diags.size() == 1);
+        CHECK(short_of.diags.front().message == message);
+    }
+}

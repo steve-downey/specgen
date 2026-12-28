@@ -284,7 +284,10 @@ struct PieceRenderer {
     // look of the LaTeX rendering, not a semantic class the framework lacks.
     // A placeholder for cv-qualifiers looks like any other.
     std::string operator()(const ir::PlaceholderInline& v) const { return '*' + v.text + '*'; }
-    std::string operator()(const ir::OldConceptRef& v) const { return "*Cpp17" + v.name + '*'; }
+    std::string operator()(const ir::OldConceptRef& v) const {
+        const std::string_view mark = ir::old_concept_is_italic(v) ? "*" : "";
+        return std::format("{0}{1}{0}", mark, ir::old_concept_text(v));
+    }
 
     // A reference to a table: a link to its caption's anchor, the bracketed
     // stable name where the draft prints "Table N".
@@ -307,7 +310,10 @@ struct PieceRenderer {
                            }) | std::views::join |
                                std::ranges::to<std::string>());
     }
-    std::string operator()(const ir::PhraseInline& v) const { return ir::phrase_text(v); }
+    // An engine's state is its name in the code font and a subscript.
+    std::string operator()(const ir::PhraseInline& v) const {
+        return v.phrase == ir::Phrase::State ? '`' + v.index + '`' + subscript(v.name) : ir::phrase_text(v);
+    }
 
     // A header is its name in the code font, and the reference the draft
     // prints after it for the forms that link to the header's synopsis.

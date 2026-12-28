@@ -373,7 +373,9 @@ struct PieceRenderer {
         return "@@latex:" + backend::draft_placeholder(v) + "@@@@html:<i>" + v.text + "</i>@@";
     }
     std::string operator()(const ir::OldConceptRef& v) const {
-        return "@@latex:" + backend::draft_old_concept(v) + "@@@@html:<i>Cpp17" + v.name + "</i>@@";
+        const std::string words = ir::old_concept_text(v);
+        return "@@latex:" + backend::draft_old_concept(v) +
+               "@@@@html:" + (ir::old_concept_is_italic(v) ? "<i>" + words + "</i>" : words) + "@@";
     }
 
     // A reference to a table: a link to its `#+name`, the bracketed stable name
@@ -393,6 +395,8 @@ struct PieceRenderer {
         const std::string      html = v.content | std::views::transform([](const ir::TermPiece& piece) {
                                      if (const auto* text = std::get_if<ir::TextInline>(&piece))
                                          return html_escape(backend::quotation_marks(text->text));
+                                     if (const auto* concept_ref = std::get_if<ir::OldConceptRef>(&piece))
+                                         return ir::old_concept_text(*concept_ref);
                                      return html_code_inline(std::get<ir::CodeInline>(piece));
                                       }) |
                                       std::views::join | std::ranges::to<std::string>();
@@ -401,7 +405,10 @@ struct PieceRenderer {
         return "@@latex:" + backend::draft_term(v) + "@@@@html:" + set + "@@";
     }
     std::string operator()(const ir::PhraseInline& v) const {
-        return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + ir::phrase_text(v) + "@@";
+        const std::string html = v.phrase == ir::Phrase::State ? "<code>" + html_escape(v.index) + "</code><sub>" +
+                                                                     html_escape(v.name) + "</sub>"
+                                                               : ir::phrase_text(v);
+        return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + html + "@@";
     }
 
     // A header is its name in the code font, and the reference the draft

@@ -485,7 +485,8 @@ struct json_descriptor<ConceptRef> {
                                                defaulted_field("expos", &ConceptRef::exposition),
                                                defaulted_field("nc", &ConceptRef::no_correction),
                                                defaulted_field("tcode", &ConceptRef::in_tcode),
-                                               defaulted_field("hints", &ConceptRef::hints)};
+                                               defaulted_field("hints", &ConceptRef::hints),
+                                               defaulted_field("index", &ConceptRef::index)};
 };
 
 template <>
@@ -498,8 +499,14 @@ struct json_descriptor<PlaceholderInline> {
 
 template <>
 struct json_descriptor<OldConceptRef> {
-    static constexpr auto members =
-        std::tuple{field("name", &OldConceptRef::name), defaulted_field("hints", &OldConceptRef::hints)};
+    static constexpr auto members = std::tuple{field("name", &OldConceptRef::name),
+                                               defaulted_field("hints", &OldConceptRef::hints),
+                                               defaulted_enum_field("form",
+                                                                    &OldConceptRef::form,
+                                                                    ir::OldConceptForm::Use,
+                                                                    ir::old_concept_form_name,
+                                                                    ir::old_concept_form_from_name,
+                                                                    "old concept form")};
 };
 
 template <>
@@ -515,8 +522,8 @@ struct json_descriptor<RawInline> {
 // A term's pieces, tagged as the same inlines are in a paragraph.
 template <>
 struct json_descriptor<TermPiece> {
-    static constexpr auto alts =
-        alternatives("t", "term piece type", alt<TextInline>("text"), alt<CodeInline>("code"));
+    static constexpr auto alts = alternatives(
+        "t", "term piece type", alt<TextInline>("text"), alt<CodeInline>("code"), alt<OldConceptRef>("oldconcept"));
 };
 
 template <>

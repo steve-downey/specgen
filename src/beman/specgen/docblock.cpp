@@ -186,6 +186,8 @@ struct RawMacro {
     bool        terminated;
     // The second argument of a macro that takes two, where one follows the first.
     std::optional<std::string> second = std::nullopt;
+    // And the third of the one that takes three.
+    std::optional<std::string> third = std::nullopt;
 };
 
 // `\verb|x|`: characters taken as they are, between the two of one delimiter.
@@ -205,35 +207,68 @@ using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro, RawMath, RawD
 // has a parser of its own. They are the ones the draft importer reads, so a
 // sentence typed in a docblock and the same sentence inherited from the draft
 // are the same IR (issue #316). A macro that is not here stays text.
-constexpr std::string_view macro_prefixes[]{"\\placeholder{",   "\\cv{",
-                                            "\\cvqual{",        "\\oldconcept{",
-                                            "\\libconcept{",    "\\exposconcept{",
-                                            "\\ref{",           "\\tref{",
-                                            "\\term{",          "\\defn{",
-                                            "\\Fundescx{",      "\\impldef{",
-                                            "\\ntbs{",          "\\ntmbs{",
-                                            "\\keyword{",       "\\range{",
-                                            "\\crange{",        "\\brange{",
-                                            "\\orange{",        "\\countedrange{",
-                                            "\\grammarterm{",   "\\fmtgrammarterm{",
-                                            "\\defnx{",         "\\defnadj{",
-                                            "\\bigoh{",         "\\libheader{",
-                                            "\\libheaderdef{",  "\\libnoheader{",
-                                            "\\libheaderref{",  "\\libdeprheaderref{",
-                                            "\\libheaderrefx{", "\\Cpp{",
-                                            "\\textit{",        "\\xrefc{",
-                                            "\\supercite{",     "\\eqref{",
-                                            "\\footnote{",      "\\textbf{",
-                                            "\\mbox{",          "\\mname{",
-                                            "\\ucode{",         "\\uname{",
-                                            "\\unicode{",       "\\logop{",
-                                            "\\ldots{",         "\\IsoFloatUndated{",
-                                            "\\textregistered{"};
+constexpr std::string_view macro_prefixes[]{"\\placeholder{",
+                                            "\\cv{",
+                                            "\\cvqual{",
+                                            "\\oldconcept{",
+                                            "\\libconcept{",
+                                            "\\exposconcept{",
+                                            "\\ref{",
+                                            "\\tref{",
+                                            "\\term{",
+                                            "\\defn{",
+                                            "\\Fundescx{",
+                                            "\\impldef{",
+                                            "\\ntbs{",
+                                            "\\ntmbs{",
+                                            "\\keyword{",
+                                            "\\range{",
+                                            "\\crange{",
+                                            "\\brange{",
+                                            "\\orange{",
+                                            "\\countedrange{",
+                                            "\\grammarterm{",
+                                            "\\fmtgrammarterm{",
+                                            "\\defnx{",
+                                            "\\defnadj{",
+                                            "\\bigoh{",
+                                            "\\libheader{",
+                                            "\\libheaderdef{",
+                                            "\\libnoheader{",
+                                            "\\libheaderref{",
+                                            "\\libdeprheaderref{",
+                                            "\\libheaderrefx{",
+                                            "\\Cpp{",
+                                            "\\textit{",
+                                            "\\xrefc{",
+                                            "\\supercite{",
+                                            "\\eqref{",
+                                            "\\footnote{",
+                                            "\\textbf{",
+                                            "\\mbox{",
+                                            "\\mname{",
+                                            "\\ucode{",
+                                            "\\uname{",
+                                            "\\unicode{",
+                                            "\\logop{",
+                                            "\\ldots{",
+                                            "\\IsoFloatUndated{",
+                                            "\\textregistered{",
+                                            "\\defnadjx{",
+                                            "\\exposconceptx{",
+                                            "\\defnoldconcept{",
+                                            "\\oldconceptname{",
+                                            "\\newoldconcept{",
+                                            "\\regrammarterm{",
+                                            "\\locgrammarterm{",
+                                            "\\defnnewoldconcept{",
+                                            "\\state{"};
 
 // The macros that take a second argument, directly after the first.
 bool takes_two_arguments(std::string_view macro) {
     return ir::range_from_macro(macro).has_value() || macro == "defnx" || macro == "defnadj" ||
-           macro == "libheaderrefx" || macro == "unicode";
+           macro == "libheaderrefx" || macro == "unicode" || macro == "state" || macro == "defnadjx" ||
+           macro == "exposconceptx";
 }
 
 // Prose text as a docblock writes it, with `\&`, `\%`, `\#`, `\$` and `` \` `` read as
@@ -404,6 +439,11 @@ auto macro_run() {
             cur              = cur.bump();
             macro.terminated = argument();
             macro.second     = body;
+        }
+        if (macro.terminated && macro.macro == "defnadjx" && !cur.empty() && cur.peek() == '{') {
+            cur              = cur.bump();
+            macro.terminated = argument();
+            macro.third      = body;
         }
         return parse::parse_state<RawInline>{std::move(macro), cur};
     }};
@@ -584,19 +624,25 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                         para.push_back(InlineMacroName{std::move(m.body)});
                     } else if (m.macro == "ucode" || m.macro == "uname" || m.macro == "logop") {
                         para.push_back(InlinePhrase{*ir::phrase_from_macro(m.macro), std::move(m.body)});
-                    } else if (m.macro == "unicode") {
+                    } else if (m.macro == "unicode" || m.macro == "state") {
                         if (!m.second)
-                            diags.push_back({Severity::Error, line, "\\unicode takes two arguments"});
+                            diags.push_back({Severity::Error, line, "\\" + m.macro + " takes two arguments"});
                         else
-                            para.push_back(InlinePhrase{ir::Phrase::Unicode, std::move(m.body), std::move(*m.second)});
+                            para.push_back(InlinePhrase{
+                                *ir::phrase_from_macro(m.macro), std::move(m.body), std::move(*m.second)});
                     } else if (m.macro == "keyword") {
                         para.push_back(InlineKeyword{std::move(m.body)});
                     } else if (m.macro == "placeholder") {
                         para.push_back(InlinePlaceholder{std::move(m.body)});
                     } else if (m.macro == "cvqual") {
                         para.push_back(InlinePlaceholder{std::move(m.body), true});
-                    } else if (m.macro == "oldconcept") {
-                        para.push_back(InlineOldConcept{std::move(m.body)});
+                    } else if (const auto form = ir::old_concept_from_macro(m.macro)) {
+                        para.push_back(InlineOldConcept{std::move(m.body), *form});
+                    } else if (m.macro == "exposconceptx") {
+                        if (!m.second)
+                            diags.push_back({Severity::Error, line, "\\exposconceptx takes two arguments"});
+                        else
+                            para.push_back(InlineConcept{std::move(m.body), true, std::move(*m.second)});
                     } else if (m.macro == "libconcept" || m.macro == "exposconcept") {
                         para.push_back(InlineConcept{std::move(m.body), m.macro == "exposconcept"});
                     } else if (m.macro == "ref") {
@@ -606,10 +652,13 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                     } else if (const auto role = ir::term_from_macro(m.macro)) {
                         if (takes_two_arguments(m.macro) && !m.second)
                             diags.push_back({Severity::Error, line, "\\" + m.macro + " takes two arguments"});
-                        else if (m.macro == "defnadj" && m.body.contains('`'))
+                        else if (m.macro == "defnadjx" && !m.third)
+                            diags.push_back({Severity::Error, line, "\\defnadjx takes three arguments"});
+                        else if ((m.macro == "defnadj" || m.macro == "defnadjx") && m.body.contains('`'))
                             diags.push_back({Severity::Error, line, "\\defnadj's adjective is plain words"});
                         else
-                            para.push_back(InlineTerm{std::move(m.body), *role, m.second.value_or({})});
+                            para.push_back(
+                                InlineTerm{std::move(m.body), *role, m.second.value_or({}), m.third.value_or({})});
                     } else if (m.macro == "impldef" || m.macro == "xrefc" || m.macro == "supercite") {
                         para.push_back(InlinePhrase{*ir::phrase_from_macro(m.macro), std::move(m.body)});
                     } else {

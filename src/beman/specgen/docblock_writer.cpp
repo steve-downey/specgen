@@ -138,6 +138,8 @@ struct InlineWriter {
         return std::format("\\{}{{{}}}", v.equation ? "eqref" : v.bare ? "ref" : "iref", v.stable_name);
     }
     std::string operator()(const ir::ConceptRef& v) const {
+        if (v.exposition && !v.index.empty())
+            return std::format("\\exposconceptx{{{}}}{{{}}}", v.name, v.index);
         return std::format("\\{}{{{}}}", v.exposition ? "exposconcept" : "libconcept", v.name);
     }
     std::string operator()(const ir::PlaceholderInline& v) const {
@@ -145,7 +147,9 @@ struct InlineWriter {
             return std::format("\\cvqual{{{}}}", v.text);
         return v.text == "cv" ? std::string("\\cv{}") : std::format("\\placeholder{{{}}}", v.text);
     }
-    std::string operator()(const ir::OldConceptRef& v) const { return std::format("\\oldconcept{{{}}}", v.name); }
+    std::string operator()(const ir::OldConceptRef& v) const {
+        return std::format("\\{}{{{}}}", ir::old_concept_macro(v.form), v.name);
+    }
     std::string operator()(const ir::TableRef& v) const { return std::format("\\tref{{{}}}", v.stable_name); }
     std::string operator()(const ir::RawInline& v) const {
         sink.finding("raw LaTeX", v.latex);

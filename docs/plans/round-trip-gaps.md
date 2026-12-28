@@ -204,6 +204,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | A3 continuation paragraphs | 6,393 | 6,866 | 93.1% | 325 |
 | A2 blocks under a list item | 6,487 | 6,866 | 94.5% | 328 |
 | A4 quotation marks and macros left in prose | 6,540 | 6,866 | 95.3% | 324 |
+| A5 small inline forms | 6,604 | 6,821 | 96.8% | 216 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.
@@ -214,3 +215,10 @@ the draft does, and the mpark and org backends write `"`. One description, in
 before a `tabbing` environment the importer keeps raw). The two `list item
 without text` left are index lines between an `\item` and its text, where the
 importer ends the description (A5).
+
+A5 imports 45 fewer descriptions: an index line inside running text no longer
+cuts it into two, so those are one description each. It also closes A4's two
+`list item without text` cases. An index entry inside running text, `\vspace`
+and an empty `\mbox{}` are dropped, so LaTeX written from the import lacks
+them. Left raw of A5's forms: an `\mbox` around a reference, `\state` inside
+mathematics, and `\locgrammarterm{x}{s}`, the plural.
