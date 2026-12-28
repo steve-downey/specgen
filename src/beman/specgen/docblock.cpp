@@ -323,10 +323,11 @@ auto macro_run() {
             const auto        close = footnote_close(cur.remaining());
             const std::size_t taken = close.value_or(cur.remaining().size());
             body                    = cur.remaining().substr(0, taken);
-            // substrate generic algorithm: cursor scan: consume the argument and its closing brace while
-            // preserving the cursor's source-position accounting.
-            for (std::size_t i = 0; i < taken + (close ? 1 : 0); ++i)
-                cur = cur.bump();
+            // The argument and its closing brace, a character at a time, which
+            // keeps the cursor's source position.
+            cur = std::ranges::fold_left(cur.remaining().substr(0, taken + (close ? 1 : 0)),
+                                         cur,
+                                         [](parse::cursor at, char) { return at.bump(); });
             return close.has_value();
         };
         const std::string name{prefix.substr(1, prefix.size() - 2)};
@@ -361,23 +362,32 @@ auto inline_segment() { return code_run() | math_run() | ref_run() | macro_run()
 } // namespace
 
 std::optional<std::size_t> footnote_close(std::string_view words) {
-    int depth = 1;
-    // substrate generic algorithm: cursor scan: a span of code or mathematics, and an escape, are stepped over
-    // whole, so the position is the loop's state.
-    for (std::size_t at = 0; at < words.size(); ++at) {
-        const char c = words[at];
-        if (c == '\\') {
-            ++at;
-        } else if (c == '`' || c == '$') {
-            if (const std::size_t end = words.find(c, at + 1); end != std::string_view::npos)
-                at = end;
-        } else if (c == '{') {
-            ++depth;
-        } else if (c == '}' && --depth == 0) {
-            return at;
-        }
-    }
-    return std::nullopt;
+    struct Scan {
+        int                        depth   = 1;
+        char                       span    = 0; // the delimiter of the code or mathematics being stepped over
+        bool                       escaped = false;
+        std::optional<std::size_t> close   = std::nullopt;
+    };
+    const auto step = [words](Scan scan, const auto& placed) {
+        const auto [at, c] = placed;
+        const auto index   = static_cast<std::size_t>(at);
+        if (scan.close)
+            return scan;
+        if (scan.escaped)
+            scan.escaped = false;
+        else if (scan.span != 0)
+            scan.span = c == scan.span ? 0 : scan.span;
+        else if (c == '\\')
+            scan.escaped = true;
+        else if ((c == '`' || c == '$') && words.find(c, index + 1) != std::string_view::npos)
+            scan.span = c;
+        else if (c == '{')
+            ++scan.depth;
+        else if (c == '}' && --scan.depth == 0)
+            scan.close = index;
+        return scan;
+    };
+    return std::ranges::fold_left(std::views::enumerate(words), Scan{}, step).close;
 }
 
 namespace {
