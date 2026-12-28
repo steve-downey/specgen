@@ -4,6 +4,7 @@
 #include <beman/specgen/diff.hpp>
 
 #include <beman/specgen/foundation/identifier.hpp>
+#include <beman/specgen/diff/matching.hpp>
 #include <beman/specgen/diff/sequence.hpp>
 #include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
@@ -14,7 +15,6 @@
 #include <concepts>
 #include <cstddef>
 #include <format>
-#include <functional>
 #include <optional>
 #include <ranges>
 #include <set>
@@ -638,26 +638,30 @@ ir::CodeText diff_code(const ir::CodeText& a, const ir::CodeText& b, const Optio
                 return;
             }
         }
+        // Each deleted line against the inserted line in its place: one line
+        // changed when the two read alike, and otherwise a line removed, whose
+        // replacement is added after the run. What is left over on either side
+        // is removed or added.
+        const auto removed = [&](std::size_t d) {
+            line_break();
+            out.append_line(la[d], ir::Change::Removed);
+        };
         std::vector<std::size_t> added_tail;
-        // substrate generic algorithm: awaiting rewrite: a walk over two index lists in step,
-        // whose outcome for a pair decides where the second index goes.
-        for (std::size_t k = 0; k < std::max(deleted.size(), inserted.size()); ++k) {
-            const bool has_d = k < deleted.size();
-            const bool has_i = k < inserted.size();
-            if (has_d && has_i &&
-                similarity(code_keys(code_tokens(la[deleted[k]])), code_keys(code_tokens(lb[inserted[k]]))) >=
-                    options.pairing_threshold) {
-                line_break();
-                append_merged_line(out, la[deleted[k]], lb[inserted[k]], options);
-                continue;
+        // substrate generic algorithm: effect walk: writes each pair in step, as one line or as a removal.
+        std::ranges::for_each(std::views::zip(deleted, inserted), [&](const auto& pair) {
+            const auto [d, i] = pair;
+            if (similarity(code_keys(code_tokens(la[d])), code_keys(code_tokens(lb[i]))) < options.pairing_threshold) {
+                removed(d);
+                added_tail.push_back(i);
+                return;
             }
-            if (has_d) {
-                line_break();
-                out.append_line(la[deleted[k]], ir::Change::Removed);
-            }
-            if (has_i)
-                added_tail.push_back(inserted[k]);
-        }
+            line_break();
+            append_merged_line(out, la[d], lb[i], options);
+        });
+        const std::size_t in_step = std::min(deleted.size(), inserted.size());
+        // substrate generic algorithm: effect walk: writes each deleted line past the pairs as removed.
+        std::ranges::for_each(deleted | std::views::drop(in_step), removed);
+        added_tail.append_range(inserted | std::views::drop(in_step));
         // substrate generic algorithm: effect walk: writes each added line to the code being built.
         std::ranges::for_each(added_tail, [&](std::size_t j) {
             line_break();
@@ -980,120 +984,61 @@ struct NodeKey {
     bool        paragraph = false;
 };
 
+// A node's keys: `exact` pairs it outright; `loose`, an item's names, pairs
+// it among the items that declare the same ones, and is empty for an item
+// that names nothing.
 struct NodeKeyOf {
     NodeKey operator()(const ir::Section& s) const { return {"S:" + s.stable_name, {}, false}; }
-    NodeKey operator()(const ir::Synopsis& s) const { return {"Y:" + s.name, {}, false}; }
+    // The class a synopsis is of: its name, or, for a typed synopsis that has
+    // none, the class its code declares.
+    NodeKey operator()(const ir::Synopsis& s) const {
+        return {"Y:" + (s.name.empty()
+                            ? draft_import::declared_class_name(draft_import::read_typed_listing(s.code).text)
+                            : s.name),
+                {},
+                false};
+    }
     NodeKey operator()(const ir::SpecItem& s) const {
+        // Distinct: an `\also` group names its entity once per signature, and
+        // the draft's index names it once.
         std::vector<std::string> entities = s.decl.entities;
         std::ranges::sort(entities);
         entities.erase(std::ranges::unique(entities).begin(), entities.end());
-        const std::string loose = "E:" + (entities | std::views::join_with(',') | std::ranges::to<std::string>());
+        const std::string names = entities | std::views::join_with(',') | std::ranges::to<std::string>();
         const std::string sigs  = s.decl.signatures | std::views::transform(&ir::CodeText::text) |
                                   std::views::join_with('|') | std::ranges::to<std::string>();
-        return {"I:" + loose + "|" + sigs, loose, false};
+        return {"I:E:" + names + "|" + sigs, entities.empty() ? std::string{} : "E:" + names, false};
     }
     NodeKey operator()(const ir::FreeParagraph&) const { return {{}, {}, true}; }
 };
+
+// How alike two items' declarations read: the best match over their
+// signatures, so an overload set pairs with the one that reads most like it. A
+// signature typed in a header keeps its escapes as written, and the draft's
+// have them as spans, so each is read the way the importer reads a listing.
+// A description with no declaration -- a class's own wording, or a section's
+// detached prose -- pairs only with another.
+std::optional<double> items_alike(const ir::SpecItem& x, const ir::SpecItem& y) {
+    if (x.decl.signatures.empty() || y.decl.signatures.empty())
+        return x.decl.signatures.empty() && y.decl.signatures.empty() ? std::optional(1.0) : std::nullopt;
+    const auto scores =
+        std::views::cartesian_product(x.decl.signatures, y.decl.signatures) |
+        std::views::transform([](const auto& pair) {
+            const ir::CodeText p = draft_import::read_typed_listing(std::get<0>(pair));
+            const ir::CodeText q = draft_import::read_typed_listing(std::get<1>(pair));
+            return ir::without_typesetting(p) == ir::without_typesetting(q) ? 1.0 : declaration_similarity(p, q);
+        });
+    return std::ranges::fold_left(scores, 0.0, [](double best, double score) { return std::max(best, score); });
+}
 
 std::vector<ir::Node>
 diff_nodes(const std::vector<ir::Node>& a, const std::vector<ir::Node>& b, const Options& options) {
     if (a == b)
         return b;
-    const auto                 key_of = [](const ir::Node& n) { return std::visit(overloaded{NodeKeyOf{}}, n); };
-    const std::vector<NodeKey> ka     = a | std::views::transform(key_of) | std::ranges::to<std::vector>();
-    const std::vector<NodeKey> kb     = b | std::views::transform(key_of) | std::ranges::to<std::vector>();
-
-    constexpr std::size_t    unpaired = static_cast<std::size_t>(-1);
-    std::vector<std::size_t> pair_a(a.size(), unpaired);
-    std::vector<std::size_t> pair_b(b.size(), unpaired);
-    const auto               pair_by = [&](auto&& matches) {
-        // substrate generic algorithm: scatter -- each unpaired baseline
-        // node claims the first unpaired current node it matches, writing
-        // into both tables.
-        for (std::size_t i = 0; i < a.size(); ++i) {
-            if (pair_a[i] != unpaired)
-                continue;
-            // substrate generic algorithm: awaiting rewrite: the scatter's inner search for the
-            // first unpaired match, which writes into both tables.
-            for (std::size_t j = 0; j < b.size(); ++j) {
-                if (pair_b[j] == unpaired && matches(i, j)) {
-                    pair_a[i] = j;
-                    pair_b[j] = i;
-                    break;
-                }
-            }
-        }
-    };
-    pair_by([&](std::size_t i, std::size_t j) { return !ka[i].exact.empty() && ka[i].exact == kb[j].exact; });
-    // The looser key is the names an item declares, which an overload set
-    // shares, so first-come pairing would hand each overload another's
-    // baseline whenever the set's order or membership changed. The pairs are
-    // taken best-reading signature first instead; with one candidate each,
-    // which is every case that was not ambiguous, nothing changes. A third
-    // pass pairs what is left by how alike the declarations read, as long as
-    // they read alike at all, for an item one side gives no names for: the
-    // draft's index says nothing of an exposition-only variable, so
-    // `is-callable-from` has none, where the header's has `is_callable_from`.
-    // An item whose names are known on both sides and differ is a rename, which
-    // is an item removed and an item added, not an edit.
-    const auto pair_best = [&](auto&& eligible, double minimum) {
-        struct Candidate {
-            std::size_t i;
-            std::size_t j;
-            double      score;
-        };
-        const auto alike = [&](std::size_t i, std::size_t j) {
-            const auto& x      = std::get<ir::SpecItem>(a[i]);
-            const auto& y      = std::get<ir::SpecItem>(b[j]);
-            const auto  scores = std::views::cartesian_product(x.decl.signatures, y.decl.signatures) |
-                                 std::views::transform([](const auto& pair) {
-                                    const auto& [p, q] = pair;
-                                    return p == q ? 1.0 : declaration_similarity(p, q);
-                                 });
-            return std::ranges::fold_left(
-                scores, 0.0, [](double best, double score) { return std::max(best, score); });
-        };
-        std::vector<Candidate> candidates;
-        // substrate generic algorithm: awaiting rewrite: enumerates the cross product of the unpaired
-        // baseline and current items that are eligible, scoring each.
-        for (std::size_t i = 0; i < a.size(); ++i)
-            // substrate generic algorithm: awaiting rewrite: the inner half of the same enumeration.
-            for (std::size_t j = 0; j < b.size(); ++j)
-                if (pair_a[i] == unpaired && pair_b[j] == unpaired && eligible(i, j)) {
-                    const double score = alike(i, j);
-                    if (score >= minimum)
-                        candidates.push_back({i, j, score});
-                }
-        std::ranges::stable_sort(candidates, std::greater<>{}, &Candidate::score);
-        // substrate generic algorithm: awaiting rewrite: claims the candidates best first, each
-        // writing both pairing tables.
-        for (const Candidate& c : candidates) {
-            if (pair_a[c.i] == unpaired && pair_b[c.j] == unpaired) {
-                pair_a[c.i] = c.j;
-                pair_b[c.j] = c.i;
-            }
-        }
-    };
-    pair_best([&](std::size_t i, std::size_t j) { return !ka[i].loose.empty() && ka[i].loose == kb[j].loose; }, 0.0);
-    pair_best(
-        [&](std::size_t i, std::size_t j) {
-            if (!std::holds_alternative<ir::SpecItem>(a[i]) || !std::holds_alternative<ir::SpecItem>(b[j]))
-                return false;
-            const auto& x = std::get<ir::SpecItem>(a[i]);
-            const auto& y = std::get<ir::SpecItem>(b[j]);
-            return !x.decl.signatures.empty() && !y.decl.signatures.empty() &&
-                   (x.decl.entities.empty() || y.decl.entities.empty());
-        },
-        options.pairing_threshold);
-    pair_by([&](std::size_t i, std::size_t j) {
-        return ka[i].paragraph && kb[j].paragraph &&
-               similar_paragraphs(
-                   std::get<ir::FreeParagraph>(a[i]).text, std::get<ir::FreeParagraph>(b[j]).text, options);
-    });
-
+    const std::vector<std::optional<std::size_t>> pairs = pair_nodes(a, b, options);
     const auto              ia     = std::views::iota(std::size_t{0}, a.size()) | std::ranges::to<std::vector>();
     const auto              ib     = std::views::iota(std::size_t{0}, b.size()) | std::ranges::to<std::vector>();
-    const std::vector<Edit> script = edit_script(ia, ib, [&](std::size_t i, std::size_t j) { return pair_a[i] == j; });
+    const std::vector<Edit> script = edit_script(ia, ib, [&](std::size_t i, std::size_t j) { return pairs[j] == i; });
     return script | std::views::transform([&](const Edit& e) {
                if (e.op == Op::Keep)
                    return std::visit(overloaded{NodeDiffer{b[e.b], options}}, a[e.a]);
@@ -1261,6 +1206,68 @@ double declaration_similarity(const ir::CodeText& x, const ir::CodeText& y) {
     return similarity(code_keys(code_tokens(Line{x.text, x.spans})), code_keys(code_tokens(Line{y.text, y.spans})));
 }
 
+std::vector<std::optional<std::size_t>> pair_nodes(const std::vector<ir::Node>& baseline,
+                                                   const std::vector<ir::Node>& current,
+                                                   const Options&               options,
+                                                   std::vector<bool>            takes_part,
+                                                   std::vector<bool>            taken) {
+    const auto                 key_of = [](const ir::Node& n) { return std::visit(overloaded{NodeKeyOf{}}, n); };
+    const std::vector<NodeKey> ka     = baseline | std::views::transform(key_of) | std::ranges::to<std::vector>();
+    const std::vector<NodeKey> kb     = current | std::views::transform(key_of) | std::ranges::to<std::vector>();
+    if (takes_part.empty())
+        takes_part.assign(current.size(), true);
+    if (taken.empty())
+        taken.assign(baseline.size(), false);
+    std::vector<std::optional<std::size_t>> pairs(current.size());
+
+    // One stage: the pairs `score` allows among the nodes still unpaired, best first.
+    const auto stage = [&](auto score) {
+        const std::vector<std::size_t> open_a = std::views::iota(std::size_t{0}, baseline.size()) |
+                                                std::views::filter([&](std::size_t i) { return !taken[i]; }) |
+                                                std::ranges::to<std::vector>();
+        const std::vector<std::size_t> open_b =
+            std::views::iota(std::size_t{0}, current.size()) |
+            std::views::filter([&](std::size_t j) { return takes_part[j] && !pairs[j]; }) |
+            std::ranges::to<std::vector>();
+        const Matching matching = best_first_matching(open_a, open_b, score);
+        // substrate generic algorithm: scatter: records each pair in both claim tables.
+        std::ranges::for_each(matching.pairs, [&](const std::pair<std::size_t, std::size_t>& pair) {
+            taken[open_a[pair.first]]  = true;
+            pairs[open_b[pair.second]] = open_a[pair.first];
+        });
+    };
+    const auto items = [&](std::size_t i, std::size_t j) {
+        return std::pair{std::get_if<ir::SpecItem>(&baseline[i]), std::get_if<ir::SpecItem>(&current[j])};
+    };
+    stage([&](std::size_t i, std::size_t j) {
+        return !ka[i].exact.empty() && ka[i].exact == kb[j].exact ? std::optional(1.0) : std::nullopt;
+    });
+    stage([&](std::size_t i, std::size_t j) -> std::optional<double> {
+        const auto [x, y] = items(i, j);
+        if (x == nullptr || y == nullptr || ka[i].loose != kb[j].loose ||
+            (ka[i].loose.empty() && !(x->decl.signatures.empty() && y->decl.signatures.empty())))
+            return std::nullopt;
+        return items_alike(*x, *y);
+    });
+    stage([&](std::size_t i, std::size_t j) -> std::optional<double> {
+        const auto [x, y] = items(i, j);
+        if (x == nullptr || y == nullptr || x->decl.signatures.empty() || y->decl.signatures.empty() ||
+            (!ka[i].loose.empty() && !kb[j].loose.empty()))
+            return std::nullopt;
+        return items_alike(*x, *y).and_then(
+            [&](double score) { return score >= options.pairing_threshold ? std::optional(score) : std::nullopt; });
+    });
+    stage([&](std::size_t i, std::size_t j) {
+        return ka[i].paragraph && kb[j].paragraph &&
+                       similar_paragraphs(std::get<ir::FreeParagraph>(baseline[i]).text,
+                                          std::get<ir::FreeParagraph>(current[j]).text,
+                                          options)
+                   ? std::optional(1.0)
+                   : std::nullopt;
+    });
+    return pairs;
+}
+
 std::string_view context_name(Context c) { return kContextNames[c]; }
 
 std::optional<Context> context_from_name(std::string_view name) {
@@ -1286,15 +1293,16 @@ void read_escapes(ir::DescriptionBody& body) {
     // `Equivalent to:` and its code, typed as prose and a code block, is the
     // block the importer reads the draft's as, and the one `\effects-equiv`
     // extracts.
-    // substrate generic algorithm: awaiting rewrite: a pairwise rewrite that replaces two blocks with one.
-    for (std::size_t i = 0; i + 1 < body.size(); ++i) {
-        const auto* lead = std::get_if<ir::BodyParagraph>(&body[i]);
-        auto*       code = std::get_if<ir::AuthoredCode>(&body[i + 1]);
-        if (lead != nullptr && code != nullptr && lead->text == ir::Paragraph{ir::TextInline{"Equivalent to:"}}) {
-            body[i] = ir::EquivalentTo{std::move(code->code), code->change};
-            body.erase(body.begin() + static_cast<std::ptrdiff_t>(i) + 1);
-        }
-    }
+    const auto equivalent_to = [](ir::DescriptionBody blocks, ir::BodyBlock& block) {
+        const auto* lead = blocks.empty() ? nullptr : std::get_if<ir::BodyParagraph>(&blocks.back());
+        auto*       code = std::get_if<ir::AuthoredCode>(&block);
+        if (lead != nullptr && code != nullptr && lead->text == ir::Paragraph{ir::TextInline{"Equivalent to:"}})
+            blocks.back() = ir::EquivalentTo{std::move(code->code), code->change};
+        else
+            blocks.push_back(std::move(block));
+        return blocks;
+    };
+    body = std::ranges::fold_left(body, ir::DescriptionBody{}, equivalent_to);
     // substrate generic algorithm: effect walk: a visit that rewrites each block's code in place.
     for (ir::BodyBlock& block : body) {
         if (auto* b = std::get_if<ir::EquivalentTo>(&block))

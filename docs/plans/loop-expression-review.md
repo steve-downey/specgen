@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) has its marker-kind check in `style`, and the other three (`iota` read through, neighbour reads, capturing `void` `for_each`) are turned on by the `loop-checks` feature branch, with the rewrites they needed. The questions at the end are ruled on, except [prior-art-for-positions](#prior-art-for-positions), which nothing waits on.
+**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) is done: all four checks are in `style` (0.69.5). [Stage 5](#stage-5--rewrites) has rewritten all 29 `awaiting rewrite` markers on the `loop-rewrites` feature branch ([stage-5-landing](#stage-5-landing)), the pairing loops by one pairing the differ, inheritance and the draft edit share ([pairing-component](#pairing-component)). The questions at the end are ruled on; [prior-art-for-positions](#prior-art-for-positions) has its notes and waits on the user's reading.
 
 ## Question
 
@@ -298,7 +298,9 @@ The sixth kind, `awaiting rewrite`, is the [marker-gate](#marker-gate) log entry
 Outside this review; listed so its size is known.
 One pull request per shape, smallest first: position-as-element, prefix-walk, neighbour-read, effect-walk, then pairing-claims (with #452) and text-cursor (with #449), which are design work and not cleanups.
 Each changes `src/` and so bumps the version; none should move a golden, and one that does has found a bug.
-These depend on each other little, so they can go straight to `main` singly; pairing-claims and text-cursor are large enough to want a feature branch each.
+They land on one feature branch, `loop-rewrites`, as stacked pull requests merged as their CI passes, and reach `main` once ([stage-5-landing](#stage-5-landing)).
+The `cursor scan` markers are not part of it: they wait on the grammar work in #449 ([cursor-scans-in-stage-5](#cursor-scans-in-stage-5)).
+The first pull request on the branch adds the tests #585 asks for, four conditions the stage 4 rewrites kept but nothing tested.
 
 **Log.**
 2026-12-24: the user ruled that these rewrites land with the stage 4 checks on one feature branch, `loop-checks`, and reach `main` once, so that PyPI gets one release and not one per rewrite ([stage-4-landing](clang-tidy-extraction.md#stage-4-landing)).
@@ -357,16 +359,70 @@ All decided by the user on 2026-12-06, in an interview against this plan's recom
 ### prior-art-for-positions
 
 **Question.** How do other traditions express a neighbour read and an indexed write, and is any of it better than what the exemplars use?
-**Status.** OPEN. Nothing waits on it.
-**Leads.** Unread as yet, so places to look and not findings:
+**Status.** NOTES WRITTEN (2026-12-27); the leads below wait on the user's reading. Nothing waits on it.
+**Form.** Notes in this section: what each tradition does for neighbours, scans and positions, and which of it suggests a substrate primitive. Ruled by the user, 2026-12-26.
+**Sources.** Written from what these traditions are known to offer, not from a fresh survey; each claim is one a reader can check against the language's reference.
 
-- `zip(xs, xs | drop(1))`, the user's first reading of a neighbour read. It has problems of its own: the last element has no partner and drops out, and all three sites in `diff.cpp` have to write that element too.
-- APL, J and their relatives, where the problem is ordinary: windowed reduction, the stencil operator, J's infix adverb, scans, partition and key.
-- GPU programming, where random access is what costs: stencils, gather and scatter, prefix sums, segmented scans and their head flags.
-- Lenses, for the target of a write.
+**Neighbours.**
+
+- APL's n-wise reduction (`2 -/ xs`, the differences of neighbours) and J's infix adverb (`2 f\ xs`, `f` applied to each window of two; a negative width gives windows that do not overlap) are `views::adjacent<N>`, `views::slide(n)` and `views::chunk(n)`. The tree already uses `adjacent<3>` for a stated type relation ([stage 5](#stage-5--rewrites)).
+- Dyalog's stencil operator (`⌺`) hands the function each neighbourhood padded at the edges, with the amount of padding as an argument. The edge is something the function is told, not an element that drops out. That is the answer to the problem with `zip(xs, xs | drop(1))`, where the last element has no partner.
+- GPU stencils do the same with halo cells and an explicit boundary condition.
+- The three neighbour reads in `diff.cpp` turned out not to need it: the stage 5 rewrites pair what is in step with `zip` and write what is left over past it with `drop`. A neighbourhood view with explicit edges, yielding the previous and next element as optional, is a lead for the next site that has to treat its ends specially, and not a primitive to write now.
+
+**Scans.**
+
+- APL's scan (`f\ xs`) and J's prefix adverb are running folds. The standard library has `partial_sum` and no lazy scan view; one has been proposed as `views::scan`.
+- On a GPU the prefix sum is the workhorse: an exclusive scan of a predicate gives each kept element its output position, which is how a filter is done in parallel. A segmented scan, restarted at each segment's head flag, is a scan per run.
+- Here, the bracket-depth scanners that wait on #449 are scans whose state is the depth, and `chunk_by` already gives the runs a segmented scan would restart on.
+- This is the strongest lead: a lazy `scan` view, in `foundation` until the standard has one, is the primitive the cursor scans want, and it belongs with the grammar work in #449 ([cursor-scans-in-stage-5](#cursor-scans-in-stage-5)).
+
+**Positions and indexed writes.**
+
+- In APL a position is an ordinary value. Iota (`⍳`) makes them, where (`⍸`) gives the positions at which a mask is true, and indexing is a function of an array and positions. An indexed write is Dyalog's at operator (`new@positions ⊢ xs`), which returns a new array. A write is a function, not a statement.
+- On a GPU, gather (a read at computed positions) parallelizes freely; scatter (a write at computed positions) needs a rule for two writes to one place, by atomics or by sorting first.
+- The claim tables here were scatters whose rule is "the first claim wins". `best_first_matching` is the sort-then-scatter form, and since [pairing-component](#pairing-component) every pairing in the tree goes through it. That covers the ruling in [random-access-clause](#random-access-clause) that an index is fine as a result: the matching's pairs are positions as values, as APL treats them.
+- Lenses make the target of a write a value: a getter and a setter together. In C++ a `transform` whose function returns a reference is a writable projection, which is enough for the one place that wanted it: `main.cpp` now puts the resolved documents back with `ranges::move` into such a view. No lens type is needed.
+
+**What this suggests.** One primitive, a lazy `scan`, when #449 rewrites the cursor scans. A neighbourhood view with explicit edges waits for a site that needs it. Positions as values, best-first scatter, and writable projections are already how the tree does it.
 
 **Log.**
 2026-12-08: asked for by the user, when ruling on [random-access-clause](#random-access-clause).
+2026-12-27: notes written, after the stage 5 rewrites, so they could be read against what the rewrites found.
+
+### stage-5-landing
+
+**Question.** Do the stage 5 rewrites go to `main` one shape at a time, or through a feature branch?
+**Status.** DECIDED.
+**Decision.** Through one feature branch, `loop-rewrites`, as stage 4 went through `loop-checks`; its pull requests merge as their CI passes, and the branch reaches `main` once, with one version bump.
+**Why.** Every push to `main` is a PyPI release, and a release per shape publishes versions that differ only inside.
+**Decided by.** The user, 2026-12-26.
+
+### cursor-scans-in-stage-5
+
+**Question.** Does stage 5 rewrite any of the 201 `cursor scan` markers, where a scanner is a plain search in disguise?
+**Status.** DECIDED.
+**Decision.** No. They are left to the grammar work in #449; the marker baseline already holds their number, and it can only fall.
+**Why.** Rewriting a hand scanner as a parser is design work, not cleanup, and done one at a time it would be done twice.
+**Decided by.** The user, 2026-12-26.
+
+### pairing-component
+
+**Question.** Of the 29 `awaiting rewrite` markers, 13 are the pairing loops #452 asks about: the differ pairs best first over every candidate, while inheritance and the draft edit take nodes in document order, each claiming its best remaining match, with the threshold written three times. Does stage 5 answer #452, rewrite each site in place, or leave them to #452?
+**Status.** DECIDED.
+**Decision.** Answer it: one function, `diff::pair_nodes`, from two node lists to the pairs, best first stage by stage, with the threshold in `diff::Options` alone. The differ, inheritance and the draft edit all call it.
+**Why.** Three pairings could disagree about what pairs with what for one ambiguous overload set, so the marks a paper shows, the description it inherits and the edit it makes to the draft could each name a different baseline node.
+**Decided by.** The user, 2026-12-27.
+
+**Log.**
+2026-12-27: the stages are the differ's, which #452 found the best factored, with what the other two knew and it did not: a synopsis pairs by the class it is of, a description with no declaration pairs only with another, and an item that names nothing pairs only by reading alike. No golden moved. Inheritance pairs what asks to inherit first, then what only takes its typesetting, from what is left, as it did.
+
+### inherit-claim-tables
+
+**Question.** Inheritance had four more loops that write a claim table as they go: spans taking their typesetting form, the paragraphs gathered after a declaration, the synopsis of a class, and the walk over the nodes. Rewrite them, or relabel their markers?
+**Status.** DECIDED.
+**Decision.** Rewrite where it reads better, and mark what is left by its kind. The spans are `best_first_matching`, the synopsis is `pair_nodes`, the gather is `take_while` over the nodes after the declaration, and the walk is an effect walk.
+**Decided by.** The user, 2026-12-27.
 
 ### text-cursor-scope
 
