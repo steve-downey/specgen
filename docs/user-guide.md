@@ -1788,7 +1788,12 @@ preformatted: a `text` code fence with the grammar macros rewritten to what they
 print (`x:`, `x_opt`), and a macro with no rewriting as written. Output is
 always a `text` code fence, as it is.
 
-Org writes a grammar or output as an example block, rewritten the same way.
+Org writes a grammar or output twice, as it does a formula. The LaTeX export
+gets the draft's environment with the lines as written. The HTML export gets
+HTML: a grammar typeset the same way (`<i>` for a nonterminal, `<code>` for a
+terminal, `<sub><i>opt</i></sub>`, `<br>` between lines), and output, or a
+grammar that is not read, as a `<pre class="example">`. Other org exports print
+neither.
 
 The LaTeX backend writes the draft's note, example, and codeblock environments.
 Mpark uses note/example divs and fenced C++ blocks. Org uses `note`, `wgexample`,

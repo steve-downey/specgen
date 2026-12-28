@@ -214,18 +214,6 @@ std::string html_escape(std::string_view text) {
            std::views::join | std::ranges::to<std::string>();
 }
 
-// Text in an example block, where a line opening as a headline or a keyword
-// does is escaped with a comma.
-std::string org_example(std::string_view text) {
-    return text | std::views::split('\n') | std::views::transform([](auto&& part) {
-               const std::string_view line(part.begin(), part.end());
-               const bool marked = line.starts_with('*') || line.starts_with("#+") || line.starts_with(",*") ||
-                                   line.starts_with(",#+");
-               return (marked ? "," : "") + std::string(line);
-           }) |
-           std::views::join_with('\n') | std::ranges::to<std::string>();
-}
-
 std::string html_span(const ir::Span& span, std::string_view spelling) {
     return foundation::match(
         span.kind,
@@ -312,6 +300,67 @@ std::string html_mathematics(const ir::CodeInline& v) {
         return state;
     });
     return state.out + code(text.substr(state.pos));
+}
+
+// --- grammars and program output ----------------------------------------------
+//
+// Written twice, as a formula is: the draft's environment for the LaTeX export,
+// and HTML for the HTML one, an export block of each. Org markup, a verse or an
+// example block, cannot be confined to one export.
+
+// The block's lines in the LaTeX export block, where a line opening as a
+// headline does would end it: such a line takes a prefix that prints nothing,
+// the empty escape in a listing and the empty group in a grammar.
+std::string org_latex_lines(const ir::EnvironmentBlock& block) {
+    const std::string_view guard = ir::is_grammar_environment(block.environment) ? "{}" : "@@";
+    return block.text | std::views::split('\n') | std::views::transform([guard](auto&& part) {
+               const std::string_view line(part.begin(), part.end());
+               const std::size_t      stars    = line.find_first_not_of('*');
+               const bool             headline = stars != 0 && stars != std::string_view::npos && line[stars] == ' ';
+               return std::format("{}{}", headline ? guard : "", line);
+           }) |
+           std::views::join_with('\n') | std::ranges::to<std::string>();
+}
+
+// Preformatted text in the HTML export block. A line opening as a headline or
+// a keyword does is written with its first character as a reference.
+std::string html_preformatted(std::string_view text) {
+    const std::string lines = text | std::views::split('\n') | std::views::transform([](auto&& part) {
+                                  const std::string_view line(part.begin(), part.end());
+                                  if (line.starts_with('*'))
+                                      return "&#42;" + html_escape(line.substr(1));
+                                  if (line.starts_with("#+"))
+                                      return "&#35;" + html_escape(line.substr(1));
+                                  return html_escape(line);
+                              }) |
+                              std::views::join_with('\n') | std::ranges::to<std::string>();
+    return "<pre class=\"example\">\n" + lines + "\n</pre>";
+}
+
+std::string html_piece(const ir::GrammarPiece& piece) {
+    const std::string words = html_escape(piece.text);
+    const std::string body =
+        foundation::match(piece.kind,
+                          foundation::when<ir::GrammarKind::Nonterminal>([&] { return "<i>" + words + "</i>"; }),
+                          foundation::when<ir::GrammarKind::Terminal>([&] { return "<code>" + words + "</code>"; }),
+                          foundation::when<ir::GrammarKind::Prose>([&] { return words; }),
+                          foundation::when<ir::GrammarKind::Strong>([&] { return "<b>" + words + "</b>"; }));
+    return std::format("{}{}{}", piece.spaced ? " " : "", body, piece.optional ? "<sub><i>opt</i></sub>" : "");
+}
+
+// A typeset grammar: a paragraph, a line break after each line but the last,
+// and no-break spaces for the indentation.
+std::string html_grammar(const std::vector<ir::GrammarLine>& lines) {
+    const std::string set = lines | std::views::transform([](const ir::GrammarLine& line) {
+                                const std::string indent =
+                                    std::views::iota(std::size_t{0}, 4 * line.indent) |
+                                    std::views::transform([](std::size_t) { return std::string_view{"&nbsp;"}; }) |
+                                    std::views::join | std::ranges::to<std::string>();
+                                return indent + (line.pieces | std::views::transform(html_piece) | std::views::join |
+                                                 std::ranges::to<std::string>());
+                            }) |
+                            std::views::join_with(std::string_view{"<br>\n"}) | std::ranges::to<std::string>();
+    return "<p class=\"grammar\">\n" + set + "\n</p>";
 }
 
 bool under_new_root(std::string_view name, std::span<const std::string> new_roots) {
@@ -655,10 +704,16 @@ struct LeafBodyRenderer {
     // Extraction retains its semantic introduction and its own paragraph.
     RenderedBodyBlock operator()(const ir::EquivalentTo& e) const;
     RenderedBodyBlock operator()(const ir::AuthoredCode& code) const;
-    // A grammar or a program's output is an example block, a grammar's macros
-    // rewritten.
+    // A grammar or a program's output: the draft's environment in the LaTeX
+    // export; in the HTML one the grammar typeset, and output, or a grammar
+    // `ir::grammar_lines` does not read, preformatted.
     RenderedBodyBlock operator()(const ir::EnvironmentBlock& block) const {
-        return {std::format("#+begin_example\n{}\n#+end_example\n", org_example(ir::preformatted_text(block))),
+        const auto lines = ir::grammar_lines(block);
+        return {std::format("#+begin_export latex\n\\begin{{{0}}}\n{1}\n\\end{{{0}}}\n#+end_export\n"
+                            "#+begin_export html\n{2}\n#+end_export\n",
+                            block.environment,
+                            org_latex_lines(block),
+                            lines ? html_grammar(*lines) : html_preformatted(ir::preformatted_text(block))),
                 block.opens_paragraph,
                 false};
     }
