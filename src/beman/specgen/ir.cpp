@@ -14,10 +14,12 @@
 #include <cctype>
 #include <concepts>
 #include <cstddef>
+#include <format>
 #include <array>
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -656,6 +658,209 @@ std::string rewrite_grammar(std::string_view tex) {
     return std::string(tex.substr(0, at)) + printed.text + rewrite_grammar(printed.rest);
 }
 
+// The typeset reading of a grammar, `grammar_lines`: the lines so far, and the
+// one being read.
+struct GrammarReading {
+    std::vector<GrammarLine>  lines;
+    std::vector<GrammarPiece> pieces;
+    std::size_t               deeper     = 0; // the line's `\bnfindent`s
+    bool                      definition = false;
+    bool                      spaced     = false; // white space is waiting
+    bool                      open       = false; // the last piece takes more text
+};
+
+void end_grammar_line(GrammarReading& reading) {
+    if (!reading.pieces.empty()) {
+        const std::size_t level = reading.definition || reading.lines.empty() ? 0 : 1;
+        reading.lines.push_back(GrammarLine{level + reading.deeper, std::exchange(reading.pieces, {})});
+    }
+    reading.deeper     = 0;
+    reading.definition = false;
+    reading.spaced     = false;
+    reading.open       = false;
+}
+
+void put_grammar_text(GrammarReading& reading, GrammarKind kind, std::string_view text) {
+    if (reading.open && !reading.pieces.empty() && reading.pieces.back().kind == kind) {
+        reading.pieces.back().text += std::format("{}{}", reading.spaced ? " " : "", text);
+    } else {
+        reading.pieces.push_back(
+            GrammarPiece{kind, std::string(text), reading.spaced && !reading.pieces.empty(), false});
+    }
+    reading.spaced = false;
+    reading.open   = true;
+}
+
+bool read_grammar(std::string_view tex, GrammarKind kind, GrammarReading& reading);
+
+// A macro's argument, a piece or more of its own.
+bool read_grammar_argument(std::string_view tex, GrammarKind kind, GrammarReading& reading) {
+    reading.open    = false;
+    const bool read = read_grammar(tex, kind, reading);
+    reading.open    = false;
+    return read;
+}
+
+// A macro of one argument whose words are of one kind, and what it prints
+// around them.
+struct GrammarRole {
+    std::string_view macro;
+    GrammarKind      kind;
+    std::string_view before;
+    std::string_view after;
+};
+constexpr GrammarRole kGrammarRoles[]{{"terminal", GrammarKind::Terminal, "", ""},
+                                      {"tcode", GrammarKind::Terminal, "", ""},
+                                      {"keyword", GrammarKind::Terminal, "", ""},
+                                      {"exposid", GrammarKind::Terminal, "", ""},
+                                      {"mname", GrammarKind::Terminal, "__", "__"},
+                                      {"xname", GrammarKind::Terminal, "__", ""},
+                                      {"textnormal", GrammarKind::Prose, "", ""},
+                                      {"descr", GrammarKind::Prose, "", ""},
+                                      {"textbf", GrammarKind::Strong, "", ""},
+                                      {"textit", GrammarKind::Nonterminal, "", ""},
+                                      {"placeholder", GrammarKind::Nonterminal, "", ""},
+                                      {"grammarterm", GrammarKind::Nonterminal, "", ""},
+                                      {"regrammarterm", GrammarKind::Nonterminal, "", ""},
+                                      {"fmtgrammarterm", GrammarKind::Nonterminal, "", ""},
+                                      {"locgrammarterm", GrammarKind::Nonterminal, "", ""}};
+
+// The macros that name what a grammar defines, and the mark after the name.
+constexpr GrammarSymbol kGrammarDefinitions[]{
+    {"nontermdef", ":"}, {"fmtnontermdef", ":"}, {"locnontermdef", ":"}, {"renontermdef", "::"}};
+
+// The symbols `preformatted_text` leaves as written that have a character.
+constexpr GrammarSymbol kTypesetSymbols[]{{"dotsc", "..."}, {"textbackslash", "\\"}};
+
+// What `rest`, which follows a backslash, opens, read into `reading`: what is
+// left of `rest` after it, or nothing where the macro is not known.
+std::optional<std::string_view> read_grammar_macro(std::string_view rest, GrammarKind kind, GrammarReading& reading) {
+    const auto letters = static_cast<std::size_t>(std::ranges::find_if_not(rest, is_math_letter) - rest.begin());
+    if (letters == 0) {
+        constexpr std::string_view kEscaped = "{}%#&_$~^";
+        if (rest.empty())
+            return std::nullopt;
+        if (kEscaped.contains(rest.front()))
+            put_grammar_text(reading, kind, rest.substr(0, 1));
+        else if (rest.front() == ' ' || rest.front() == ',' || rest.front() == '\n')
+            reading.spaced = true;
+        else if (rest.front() != '-') // `\-` is where a word may break
+            return std::nullopt;
+        return rest.substr(1);
+    }
+    const std::string_view word  = rest.substr(0, letters);
+    std::string_view       after = rest.substr(letters);
+    if (word == "br") {
+        end_grammar_line(reading);
+        return after;
+    }
+    if (word == "bnfindent") {
+        ++reading.deeper;
+        return after;
+    }
+    if (word == "quad") {
+        reading.spaced = true;
+        return after;
+    }
+    const auto symbol = [&](std::span<const GrammarSymbol> symbols) -> std::optional<std::string_view> {
+        const auto found = std::ranges::find(symbols, word, &GrammarSymbol::macro);
+        if (found == symbols.end())
+            return std::nullopt;
+        put_grammar_text(reading, kind, found->text);
+        return after.starts_with("{}") ? after.substr(2) : after;
+    };
+    if (const auto left = symbol(kGrammarSymbols))
+        return left;
+    if (const auto left = symbol(kTypesetSymbols))
+        return left;
+
+    const auto argument = parse::braced()(parse::cursor{after});
+    if (!argument)
+        return std::nullopt;
+    after                        = argument->rest.remaining();
+    const std::string_view value = argument->value;
+    const auto             upper = [](std::string_view text) {
+        return text | std::views::transform([](char c) {
+                   return static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+               }) |
+               std::ranges::to<std::string>();
+    };
+    if (word == "indextext") // an index entry prints nothing
+        return after;
+    if (word == "ucode") {
+        put_grammar_text(reading, kind, "U+" + upper(value));
+        return after;
+    }
+    if (word == "unicode") {
+        const auto name = parse::braced()(parse::cursor{after});
+        if (!name)
+            return std::nullopt;
+        put_grammar_text(reading, kind, "U+" + upper(value) + ' ' + upper(name->value));
+        return name->rest.remaining();
+    }
+    if (word == "opt") {
+        const std::size_t before = reading.pieces.size();
+        if (!read_grammar_argument(value, kind, reading) || reading.pieces.size() == before)
+            return std::nullopt;
+        reading.pieces.back().optional = true;
+        return after;
+    }
+    if (const auto defined = std::ranges::find(kGrammarDefinitions, word, &GrammarSymbol::macro);
+        defined != std::end(kGrammarDefinitions)) {
+        reading.definition = reading.definition || reading.pieces.empty();
+        if (!read_grammar_argument(value, GrammarKind::Nonterminal, reading))
+            return std::nullopt;
+        put_grammar_text(reading, GrammarKind::Prose, defined->text);
+        reading.open = false;
+        return after;
+    }
+    const auto role = std::ranges::find(kGrammarRoles, word, &GrammarRole::macro);
+    if (role == std::end(kGrammarRoles))
+        return std::nullopt;
+    const std::string body = std::format("{}{}{}", role->before, value, role->after);
+    if (!read_grammar_argument(body, role->kind, reading))
+        return std::nullopt;
+    // `\grammarterm{x}{s}`, the plural, runs its second argument on.
+    if (word.ends_with("grammarterm") && !reading.pieces.empty()) {
+        if (const auto plural = parse::braced()(parse::cursor{after})) {
+            reading.pieces.back().text += plural->value;
+            return plural->rest.remaining();
+        }
+    }
+    return after;
+}
+
+bool read_grammar(std::string_view tex, GrammarKind kind, GrammarReading& reading) {
+    constexpr std::string_view kSpace   = " \t\r\n~";
+    constexpr std::string_view kSpecial = " \t\r\n~%{}$&\\";
+    if (tex.empty())
+        return true;
+    const std::size_t end = std::min(tex.find_first_not_of(kSpace), tex.size());
+    if (end != 0) {
+        // A blank line ends a line, as `\br` does.
+        if (std::ranges::count(tex.substr(0, end), '\n') > 1) {
+            end_grammar_line(reading);
+        } else {
+            reading.spaced = true;
+            reading.open   = reading.open && kind != GrammarKind::Nonterminal;
+        }
+        return read_grammar(tex.substr(end), kind, reading);
+    }
+    // A comment, to the end of its line.
+    if (tex.front() == '%')
+        return read_grammar(tex.substr(std::min(tex.find('\n'), tex.size() - 1) + 1), kind, reading);
+    if (tex.front() == '\\') {
+        const auto rest = read_grammar_macro(tex.substr(1), kind, reading);
+        return rest && read_grammar(*rest, kind, reading);
+    }
+    // A group of its own, or mathematics.
+    if (kSpecial.contains(tex.front()))
+        return false;
+    const std::size_t word = std::min(tex.find_first_of(kSpecial), tex.size());
+    put_grammar_text(reading, kind, tex.substr(0, word));
+    return read_grammar(tex.substr(word), kind, reading);
+}
+
 } // namespace
 
 bool is_grammar_environment(std::string_view name) { return std::ranges::contains(kGrammarEnvironments, name); }
@@ -664,6 +869,14 @@ bool is_environment_block(std::string_view name) { return name == "outputblock" 
 
 std::string preformatted_text(const EnvironmentBlock& block) {
     return is_grammar_environment(block.environment) ? rewrite_grammar(block.text) : block.text;
+}
+
+std::optional<std::vector<GrammarLine>> grammar_lines(const EnvironmentBlock& block) {
+    GrammarReading reading;
+    if (!is_grammar_environment(block.environment) || !read_grammar(block.text, GrammarKind::Nonterminal, reading))
+        return std::nullopt;
+    end_grammar_line(reading);
+    return std::move(reading.lines);
 }
 
 CodeText range_code(const RangeInline& range) {

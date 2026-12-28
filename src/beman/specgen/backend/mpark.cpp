@@ -238,6 +238,57 @@ std::string render_mathematics(const ir::CodeText& code) {
 
 std::string render_codeblock(const ir::CodeText& code) { return "```cpp\n" + render_code(code) + "\n```\n"; }
 
+// The longest run of backticks in `text`.
+std::size_t backtick_run(std::string_view text) {
+    return std::ranges::fold_left(text,
+                                  std::pair{0uz, 0uz},
+                                  [](auto state, char ch) {
+                                      state.first  = ch == '`' ? state.first + 1 : 0;
+                                      state.second = std::max(state.first, state.second);
+                                      return state;
+                                  })
+        .second;
+}
+
+// --- grammars ---------------------------------------------------------------
+
+// Words of a grammar as Markdown: what could open markup is escaped.
+std::string markdown_words(std::string_view text) {
+    static constexpr std::string_view kMarkup = "\\`*_[]<>~^$@|#";
+    return text | std::views::transform([](const char ch) {
+               return kMarkup.contains(ch) ? std::string{'\\', ch} : std::string(1, ch);
+           }) |
+           std::views::join | std::ranges::to<std::string>();
+}
+
+// A terminal is inline code, fenced by more backticks than it holds.
+std::string markdown_terminal(std::string_view text) {
+    const std::string      fence(backtick_run(text) + 1, '`');
+    const std::string_view pad = text.starts_with('`') || text.ends_with('`') ? " " : "";
+    return std::format("{0}{1}{2}{1}{0}", fence, pad, text);
+}
+
+std::string markdown_piece(const ir::GrammarPiece& piece) {
+    const std::string body = foundation::match(
+        piece.kind,
+        foundation::when<ir::GrammarKind::Nonterminal>([&] { return '*' + markdown_words(piece.text) + '*'; }),
+        foundation::when<ir::GrammarKind::Terminal>([&] { return markdown_terminal(piece.text); }),
+        foundation::when<ir::GrammarKind::Prose>([&] { return markdown_words(piece.text); }),
+        foundation::when<ir::GrammarKind::Strong>([&] { return "**" + markdown_words(piece.text) + "**"; }));
+    return std::format("{}{}{}", piece.spaced ? " " : "", body, piece.optional ? "~_opt_~" : "");
+}
+
+// A grammar is pandoc's line block, which keeps each line and its indentation.
+std::string markdown_grammar(const std::vector<ir::GrammarLine>& lines) {
+    return lines | std::views::transform([](const ir::GrammarLine& line) {
+               return std::format("| {}{}\n",
+                                  std::string(4 * line.indent, ' '),
+                                  line.pieces | std::views::transform(markdown_piece) | std::views::join |
+                                      std::ranges::to<std::string>());
+           }) |
+           std::views::join | std::ranges::to<std::string>();
+}
+
 // --- prose ------------------------------------------------------------------
 
 // Dispatches one Inline (a Paragraph's Piece) to its markdown rendering. Four
@@ -572,10 +623,13 @@ struct LeafBodyRenderer {
     // Extraction retains its semantic introduction and its own paragraph.
     RenderedBodyBlock operator()(const ir::EquivalentTo& e) const;
     RenderedBodyBlock operator()(const ir::AuthoredCode& code) const;
-    // A grammar or a program's output is preformatted text, a grammar's macros
-    // rewritten.
+    // A grammar is typeset. A program's output, and a grammar holding what
+    // `ir::grammar_lines` does not read, is preformatted text.
     RenderedBodyBlock operator()(const ir::EnvironmentBlock& block) const {
-        return {std::format("```text\n{}\n```\n", ir::preformatted_text(block)), block.opens_paragraph, false};
+        const auto lines = ir::grammar_lines(block);
+        return {lines ? markdown_grammar(*lines) : std::format("```text\n{}\n```\n", ir::preformatted_text(block)),
+                block.opens_paragraph,
+                false};
     }
     // A formula is pandoc's display mathematics, the draft's own macros
     // rewritten as they are in a sentence.
@@ -624,12 +678,7 @@ RenderedBodyBlock LeafBodyRenderer::operator()(const ir::EquivalentTo& e) const 
 
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::AuthoredCode& code) const {
     const std::string text = render_code(code.code);
-    const auto        runs = std::ranges::fold_left(text, std::pair{0uz, 0uz}, [](auto state, char ch) {
-        state.first  = ch == '`' ? state.first + 1 : 0;
-        state.second = std::max(state.first, state.second);
-        return state;
-    });
-    const std::string fence(std::max(3uz, runs.second + 1), '`');
+    const std::string fence(std::max(3uz, backtick_run(text) + 1), '`');
     return {std::format("{0}cpp\n{1}\n{0}\n", fence, text), code.opens_paragraph, false};
 }
 

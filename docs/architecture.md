@@ -767,8 +767,10 @@ removed and the new one added. `\eqref{label}` is an `ir::RefInline` whose
 `\outputblock` / `\endoutputblock` are lowered to `ir::EnvironmentBlock`, a
 leaf block of both body vocabularies holding the environment's name and its
 lines as written; the wording diff takes it as one piece, as it does a formula.
-The LaTeX backend writes the environment back, and mpark and org write
-`ir::preformatted_text`, a grammar's macros rewritten, preformatted. The
+The LaTeX backend writes the environment back. Mpark typesets a grammar from
+`ir::grammar_lines`, its lines of nonterminal, terminal and prose pieces, and
+writes output, and a grammar that reads as none, preformatted from
+`ir::preformatted_text`, as org does both. The
 writer leaves out a formula or an environment holding a line that reads as its
 end tag, and reports it.
 

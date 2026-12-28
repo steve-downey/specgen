@@ -1775,12 +1775,20 @@ between are kept as written, less the indentation of the opening tag.
 They are placed as a code block is. A block holding a line that reads as its own
 end tag cannot be written in a docblock, and `specgen header expand` leaves it
 out and says so; a formula is the same. The LaTeX backend writes the
-environment. Mpark writes a `text` code fence and org an example block, a
-grammar's macros rewritten to what they print: `\nontermdef{x}` and its siblings
-are `x:` (`\renontermdef{x}` is `x::`), `\opt{x}` is `x_opt`, `\br` ends a
-line, `\terminal{x}`, `\textnormal{x}`, `\tcode{x}` and `\grammarterm{x}` are
-`x`, and a macro with no rewriting stays as written. Output is written as it
-is.
+environment.
+
+Mpark typesets a grammar as a pandoc line block: a line naming what is defined,
+`*x*:` (`*x*::` in a regular-expression grammar), and each alternative on a line
+of its own under it, indented further for each `\bnfindent`. A nonterminal is
+italic, a terminal is in the code font, `\textnormal{x}` is ordinary text, and
+`\opt{x}` is followed by a subscript "opt". `\br` or a blank line ends a line;
+any other line break is a space, as in LaTeX. A grammar holding a macro that is
+not read this way, or mathematics or a bare group, is written as the whole block
+preformatted: a `text` code fence with the grammar macros rewritten to what they
+print (`x:`, `x_opt`), and a macro with no rewriting as written. Output is
+always a `text` code fence, as it is.
+
+Org writes a grammar or output as an example block, rewritten the same way.
 
 The LaTeX backend writes the draft's note, example, and codeblock environments.
 Mpark uses note/example divs and fenced C++ blocks. Org uses `note`, `wgexample`,
