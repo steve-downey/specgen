@@ -268,13 +268,19 @@ std::string markdown_terminal(std::string_view text) {
     return std::format("{0}{1}{2}{1}{0}", fence, pad, text);
 }
 
+// Small capitals are pandoc's span, of words in lower case.
+std::string markdown_small_capitals(std::string_view words) {
+    return std::format("[{}]{{.smallcaps}}", markdown_words(words));
+}
+
 std::string markdown_piece(const ir::GrammarPiece& piece) {
     const std::string body = foundation::match(
         piece.kind,
         foundation::when<ir::GrammarKind::Nonterminal>([&] { return '*' + markdown_words(piece.text) + '*'; }),
         foundation::when<ir::GrammarKind::Terminal>([&] { return markdown_terminal(piece.text); }),
         foundation::when<ir::GrammarKind::Prose>([&] { return markdown_words(piece.text); }),
-        foundation::when<ir::GrammarKind::Strong>([&] { return "**" + markdown_words(piece.text) + "**"; }));
+        foundation::when<ir::GrammarKind::Strong>([&] { return "**" + markdown_words(piece.text) + "**"; }),
+        foundation::when<ir::GrammarKind::SmallCaps>([&] { return markdown_small_capitals(piece.text); }));
     return std::format("{}{}{}", piece.spaced ? " " : "", body, piece.optional ? "~_opt_~" : "");
 }
 
@@ -369,9 +375,13 @@ struct PieceRenderer {
                            }) | std::views::join |
                                std::ranges::to<std::string>());
     }
-    // An engine's state is its name in the code font and a subscript.
+    // An engine's state is its name in the code font and a subscript, and a
+    // name the draft sets in small capitals is in them.
     std::string operator()(const ir::PhraseInline& v) const {
-        return v.phrase == ir::Phrase::State ? '`' + v.index + '`' + subscript(v.name) : ir::phrase_text(v);
+        if (v.phrase == ir::Phrase::State)
+            return '`' + v.index + '`' + subscript(v.name);
+        const auto capitals = ir::small_capitals(v);
+        return capitals ? capitals->before + markdown_small_capitals(capitals->words) : ir::phrase_text(v);
     }
 
     // An element's name is its label, as the draft's macro prints it.

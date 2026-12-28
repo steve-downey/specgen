@@ -394,6 +394,20 @@ std::string phrase_text(const PhraseInline& v) {
         foundation::when<Phrase::State>([&] { return v.index + '_' + v.name; }));
 }
 
+std::optional<SmallCapitals> small_capitals(const PhraseInline& phrase) {
+    const auto lower = [](std::string_view text) {
+        return text | std::views::transform([](char c) {
+                   return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+               }) |
+               std::ranges::to<std::string>();
+    };
+    if (phrase.phrase == Phrase::UnicodeName || phrase.phrase == Phrase::LogicalOperator)
+        return SmallCapitals{"", lower(phrase.index)};
+    if (phrase.phrase == Phrase::Unicode)
+        return SmallCapitals{phrase_text(PhraseInline{Phrase::CodePoint, phrase.index}) + ' ', lower(phrase.name)};
+    return std::nullopt;
+}
+
 std::string_view         range_kind_name(RangeKind k) { return kRangeKindNames[k]; }
 std::optional<RangeKind> range_kind_from_name(std::string_view s) { return enumerator_named(kRangeKindNames, s); }
 std::string_view         range_macro(RangeKind k) { return kRangeMacros[k]; }
@@ -680,12 +694,16 @@ void end_grammar_line(GrammarReading& reading) {
     reading.open       = false;
 }
 
-void put_grammar_text(GrammarReading& reading, GrammarKind kind, std::string_view text) {
+void put_grammar_text(GrammarReading& reading, GrammarKind kind, std::string_view given) {
+    // Small capitals are made of lower-case letters.
+    std::string text(given);
+    if (kind == GrammarKind::SmallCaps)
+        std::ranges::transform(
+            text, text.begin(), [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
     if (reading.open && !reading.pieces.empty() && reading.pieces.back().kind == kind) {
         reading.pieces.back().text += std::format("{}{}", reading.spaced ? " " : "", text);
     } else {
-        reading.pieces.push_back(
-            GrammarPiece{kind, std::string(text), reading.spaced && !reading.pieces.empty(), false});
+        reading.pieces.push_back(GrammarPiece{kind, text, reading.spaced && !reading.pieces.empty(), false});
     }
     reading.spaced = false;
     reading.open   = true;
@@ -718,6 +736,7 @@ constexpr GrammarRole kGrammarRoles[]{{"terminal", GrammarKind::Terminal, "", ""
                                       {"textnormal", GrammarKind::Prose, "", ""},
                                       {"descr", GrammarKind::Prose, "", ""},
                                       {"textbf", GrammarKind::Strong, "", ""},
+                                      {"uname", GrammarKind::SmallCaps, "", ""},
                                       {"textit", GrammarKind::Nonterminal, "", ""},
                                       {"placeholder", GrammarKind::Nonterminal, "", ""},
                                       {"grammarterm", GrammarKind::Nonterminal, "", ""},
@@ -795,7 +814,10 @@ std::optional<std::string_view> read_grammar_macro(std::string_view rest, Gramma
         const auto name = parse::braced()(parse::cursor{after});
         if (!name)
             return std::nullopt;
-        put_grammar_text(reading, kind, "U+" + upper(value) + ' ' + upper(name->value));
+        put_grammar_text(reading, kind, "U+" + upper(value));
+        reading.spaced = true;
+        if (!read_grammar_argument(name->value, GrammarKind::SmallCaps, reading))
+            return std::nullopt;
         return name->rest.remaining();
     }
     if (word == "opt") {

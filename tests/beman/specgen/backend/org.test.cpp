@@ -1101,6 +1101,20 @@ TEST_CASE("org - the small inline forms are the draft's macros, and what they pr
                      "@@latex:\\mbox{box}@@@@html:box@@ @@latex:\\oldconceptname{Erasable}@@@@html:Cpp17Erasable@@"));
 }
 
+TEST_CASE("org - logical operators and Unicode names are in small capitals in HTML") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{PhraseInline{Phrase::LogicalOperator, "and"},
+                                         TextInline{" "},
+                                         PhraseInline{.phrase = Phrase::Unicode, .index = "1f921", .name = "CLOWN"}}},
+                          EnvironmentBlock{"ncbnf", "\\nontermdef{x}\\br\n    \\unicode{005e}{circumflex accent}"}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("@@latex:\\logop{and}@@@@html:<span style=\"font-variant: small-caps\">and</span>@@ "
+                       "@@latex:\\unicode{1f921}{CLOWN}@@@@html:U+1F921 "
+                       "<span style=\"font-variant: small-caps\">clown</span>@@"));
+    CHECK(out.contains("<i>U+005E</i> <span style=\"font-variant: small-caps\">circumflex accent</span>\n</p>"));
+}
+
 TEST_CASE("org - italic words in code are a variable in HTML") {
     SpecItem item;
     item.descr.leading    = {BodyParagraph{{CodeInline{{"f(args)", {{2, 6, SpanKind::Italic, "args"}}}}}}};

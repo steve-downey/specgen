@@ -1781,7 +1781,8 @@ Mpark typesets a grammar as a pandoc line block: a line naming what is defined,
 `*x*:` (`*x*::` in a regular-expression grammar), and each alternative on a line
 of its own under it, indented further for each `\bnfindent`. A nonterminal is
 italic, a terminal is in the code font, `\textnormal{x}` is ordinary text, and
-`\opt{x}` is followed by a subscript "opt". `\br` or a blank line ends a line;
+a Unicode character's name is
+in small capitals, and `\opt{x}` is followed by a subscript "opt". `\br` or a blank line ends a line;
 any other line break is a space, as in LaTeX. A grammar holding a macro that is
 not read this way, or mathematics or a bare group, is written as the whole block
 preformatted: a `text` code fence with the grammar macros rewritten to what they
@@ -2500,8 +2501,8 @@ prose:
 | `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
 | `\Cpp{}` | "C++" | `C++` | `C++` |
 | `\ldots`, `\IsoFloatUndated`, `\textregistered` | an ellipsis, "ISO/IEC 60559", a mark | `...`, the words, `®` | the same |
-| `\ucode{4dc0}`, `\uname{x}`, `\unicode{4dc0}{x}` | a code point, a name, both | `U+4DC0`, `X`, `U+4DC0 X` | the same |
-| `\logop{and}` | a logical operator in small capitals | `AND` | `AND` |
+| `\ucode{4dc0}`, `\uname{x}`, `\unicode{4dc0}{x}` | a code point, a name in small capitals, both | `U+4DC0`, `[x]{.smallcaps}`, `U+4DC0 [x]{.smallcaps}` | the same, the name in a small-capitals span in HTML |
+| `\logop{and}` | a logical operator in small capitals | `[and]{.smallcaps}` | a small-capitals span in HTML |
 | `\state{e}{i}` | state `i` of engine `e` | `` `e`~_i_~ `` | code and a subscript |
 | `\mname{LINE}` | the macro `__LINE__` | `` `__LINE__` `` | code; `\mname` in its LaTeX export |
 | `\verb\|x\|` | characters as they are | `` `x` `` | code; `\verb` in its LaTeX export |

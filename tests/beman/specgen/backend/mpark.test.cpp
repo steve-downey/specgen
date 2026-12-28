@@ -1286,7 +1286,7 @@ TEST_CASE("mpark - the small inline forms are what they print") {
                                          TextInline{" "},
                                          OldConceptRef{"Erasable", {}, OldConceptForm::Name}}}};
     CHECK(mpark::render_to_string(item).contains(
-        "`e`~_i_~ U+1F921 CLOWN OR **b** box `__LINE__` *Formatter* Cpp17Erasable"));
+        "`e`~_i_~ U+1F921 [clown]{.smallcaps} [or]{.smallcaps} **b** box `__LINE__` *Formatter* Cpp17Erasable"));
 }
 
 TEST_CASE("mpark - italic words in code are the framework's italic shorthand") {
@@ -1315,7 +1315,7 @@ TEST_CASE("mpark - a grammar is typeset, a line to an alternative") {
                        "|         *more\\_words*\n"
                        "|     any but `}` or `%` `` ^ ` ``\n"));
     CHECK(out.contains("| *ClassName*::\n"
-                       "|     **but not** *U+4A A\\*B*\n"));
+                       "|     **but not** *U+4A* [a\\*b]{.smallcaps}\n"));
 }
 
 TEST_CASE("mpark - a grammar with an unknown macro stays preformatted, as output does") {

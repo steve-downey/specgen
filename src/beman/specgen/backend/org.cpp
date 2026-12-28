@@ -337,14 +337,20 @@ std::string html_preformatted(std::string_view text) {
     return "<pre class=\"example\">\n" + lines + "\n</pre>";
 }
 
+// Small capitals, of words in lower case.
+std::string html_small_capitals(std::string_view words) {
+    return "<span style=\"font-variant: small-caps\">" + html_escape(words) + "</span>";
+}
+
 std::string html_piece(const ir::GrammarPiece& piece) {
     const std::string words = html_escape(piece.text);
-    const std::string body =
-        foundation::match(piece.kind,
-                          foundation::when<ir::GrammarKind::Nonterminal>([&] { return "<i>" + words + "</i>"; }),
-                          foundation::when<ir::GrammarKind::Terminal>([&] { return "<code>" + words + "</code>"; }),
-                          foundation::when<ir::GrammarKind::Prose>([&] { return words; }),
-                          foundation::when<ir::GrammarKind::Strong>([&] { return "<b>" + words + "</b>"; }));
+    const std::string body  = foundation::match(
+        piece.kind,
+        foundation::when<ir::GrammarKind::Nonterminal>([&] { return "<i>" + words + "</i>"; }),
+        foundation::when<ir::GrammarKind::Terminal>([&] { return "<code>" + words + "</code>"; }),
+        foundation::when<ir::GrammarKind::Prose>([&] { return words; }),
+        foundation::when<ir::GrammarKind::Strong>([&] { return "<b>" + words + "</b>"; }),
+        foundation::when<ir::GrammarKind::SmallCaps>([&] { return html_small_capitals(piece.text); }));
     return std::format("{}{}{}", piece.spaced ? " " : "", body, piece.optional ? "<sub><i>opt</i></sub>" : "");
 }
 
@@ -470,9 +476,12 @@ struct PieceRenderer {
         return "@@latex:" + backend::draft_term(v) + "@@@@html:" + set + "@@";
     }
     std::string operator()(const ir::PhraseInline& v) const {
+        const auto        capitals = ir::small_capitals(v);
+        const std::string words =
+            capitals ? capitals->before + html_small_capitals(capitals->words) : ir::phrase_text(v);
         const std::string html = v.phrase == ir::Phrase::State ? "<code>" + html_escape(v.index) + "</code><sub>" +
                                                                      html_escape(v.name) + "</sub>"
-                                                               : ir::phrase_text(v);
+                                                               : words;
         return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + html + "@@";
     }
 

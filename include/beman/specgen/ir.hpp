@@ -662,8 +662,8 @@ struct PhraseInline {
 
 // How a piece of a grammar is set (`grammar_lines`): a nonterminal is italic
 // and a terminal in the code font; the rest is the draft's ordinary and bold
-// text.
-enum class GrammarKind { Nonterminal, Terminal, Prose, Strong };
+// text, and a Unicode character's name, in small capitals.
+enum class GrammarKind { Nonterminal, Terminal, Prose, Strong, SmallCaps };
 
 } // namespace beman::specgen::ir
 
@@ -703,6 +703,7 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::GrammarKind::Terminal,
     beman::specgen::ir::GrammarKind::Prose,
     beman::specgen::ir::GrammarKind::Strong,
+    beman::specgen::ir::GrammarKind::SmallCaps,
 };
 
 template <>
@@ -759,6 +760,15 @@ bool phrase_prints_argument(Phrase);
 // A phrase as words, its argument with them where it is printed:
 // "See also: ISO C, 7.24.6", "[blas1]".
 std::string phrase_text(const PhraseInline&);
+// The part of a phrase the draft sets in small capitals, a logical operator's
+// or a Unicode character's name, for a backend whose format has them: the text
+// before it, as `phrase_text` prints it, and the words in lower case, which is
+// what small capitals are made of. None for any other phrase.
+struct SmallCapitals {
+    std::string before;
+    std::string words;
+};
+std::optional<SmallCapitals> small_capitals(const PhraseInline& phrase);
 
 std::string_view         range_kind_name(RangeKind); // "half-open", "closed", "open-closed", "open", "counted"
 std::optional<RangeKind> range_kind_from_name(std::string_view);

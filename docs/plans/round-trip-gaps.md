@@ -252,14 +252,28 @@ says.
 Step A7 wrote a preformatted block. Nonterminals are italic, terminals in
 code font, `opt` a subscript, one line for each alternative.
 
+Done: `ir::grammar_lines` reads a grammar into lines of pieces for both
+backends. Markdown is a pandoc line block, which pandoc carries to HTML and
+LaTeX with its lines and indentation. A grammar it cannot read, of which the 17
+clauses have none, stays preformatted. Org's form is C4's.
+
 ### C4. org writes a grammar or output block twice
 
 As it does a formula: the draft's environment for the LaTeX export, the
 other form for HTML.
 
+Done: both forms are export blocks. A verse or example block cannot be confined
+to one export, so the HTML form is HTML: a paragraph with `<br>` for a grammar,
+a `<pre class="example">` for output. A line opening as a headline does is
+prefixed with `{}` or `@@` in the LaTeX block, which print nothing there.
+
 ### C5. `\logop` and `\uname` in small capitals
 
 Where the format can: a span in HTML; Markdown falls back to capitals.
+
+Done: Markdown can, with pandoc's `[and]{.smallcaps}`, and org's HTML export
+has a `font-variant` span. `\ntbs` and `\ntmbs`, small capitals in the draft
+too, were not asked about and stay capitals.
 
 ## Rulings: eighth round, 2026-12-28
 
@@ -312,6 +326,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | A8 unpaired descriptions and element names | 6,761 | 6,842 | 98.8% | 78 |
 | C1 index lines in running text | 6,761 | 6,842 | 98.8% | 78 |
 | C2 `\caret` and `\reflexpr` | 6,761 | 6,842 | 98.8% | 78 |
+| C3 to C5 typeset grammars and small capitals | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.
