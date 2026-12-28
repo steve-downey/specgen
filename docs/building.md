@@ -247,10 +247,21 @@ package gcovr brings with it.
 
 ## Output through pandoc
 
-No test converts the generated output with the tools that read it: CI has
-neither pandoc nor Emacs. To check the Markdown by hand, render a clause of the
-draft and convert it, from a build of the tool and the draft's `source`
-directory:
+`ctest -R pandoc` converts every Markdown golden under `tests/golden` with
+pandoc, to HTML (`pandoc.html`, with `--mathjax`) and to LaTeX
+(`pandoc.latex`), and fails when pandoc exits non-zero or writes anything to
+standard error. Where configure finds no pandoc (`find_program(PANDOC pandoc)`)
+the two are reported as skipped; CI and the build container have none. It was
+written against pandoc 3.1.3. It needs no build, so a machine with pandoc and
+CMake can run either alone:
+
+```sh
+cmake -DPANDOC="$(command -v pandoc)" -DGOLDEN_DIR="$PWD/tests/golden" -DTO=html \
+  -P tests/golden/run-pandoc.cmake
+```
+
+The goldens are small. Before trusting a change to the mpark backend on the
+draft's own wording, render a clause and convert that by hand:
 
 ```sh
 specgen import draft/source/numerics.tex --section numerics -o numerics.json

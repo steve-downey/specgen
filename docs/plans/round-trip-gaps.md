@@ -574,6 +574,12 @@ Step B4's run is commands in `docs/building.md`. A ctest renders the
 corpus's Markdown goldens through pandoc and fails on a warning; it is
 skipped where pandoc is absent.
 
+Built: `pandoc.html` and `pandoc.latex`, one test per output format over all
+the Markdown goldens (`tests/golden/run-pandoc.cmake`), skipped by CTest's
+`SKIP_REGULAR_EXPRESSION`. All convert silently with pandoc 3.1.3. Left: no
+pandoc in the build image or CI, so both are skipped there; no golden holds a
+formula or raw LaTeX of several lines, which only the unit tests cover.
+
 ### D17. Fewer `\itemdescr` items than the draft is reported
 
 Under `generate --inherit-draft` a section with more of them than the draft
@@ -658,7 +664,8 @@ Landing `header-commands` on `main`.
 
 The org output has not been exported by Emacs, and no generated LaTeX has
 been compiled: the machine the steps ran on has neither. The Markdown of the
-17 library clauses has been through pandoc 3.1.3 (step B4).
+17 library clauses has been through pandoc 3.1.3 (step B4), before steps D12
+and D15; the goldens have been through it since (step D16).
 
 ## Census
 
