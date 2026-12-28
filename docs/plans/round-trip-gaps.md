@@ -353,6 +353,20 @@ A member `conform --reorder` moves to `private` is reported as missing by
 the next plain `conform`, because the synopsis extracted from the header
 drops private members. `conform` sees it.
 
+### D8. `header new` and `conform --insert` write a section's running prose
+
+Step D1's run over the real [indirect] found it: the *Throws* element of
+[indirect.ctor] comes through, and the sentence before it, "The following
+element applies to all functions in [indirect.ctor]:", does not, because it
+is the section's running prose and neither command writes that. A header can
+already say it, with a detached `//! \asdraft` in the section. By the
+eleventh round's ruling the two commands write one for each run of running
+prose in a section they write, at its place in the draft's order.
+
+Not ruled on, and left: a description with no declaration in a subclause no
+class's synopsis names (the mutex requirements) is neither written nor
+reported.
+
 ## Rulings: ninth round, 2026-12-28
 
 - The marker for a detached description with no declaration: `//! \itemdescr`,
@@ -380,6 +394,11 @@ First cuts signed off as built:
 - The table block's JSON name, `general-table`.
 
 First cuts changed: D2 to D7 above.
+
+## Rulings: eleventh round, 2026-12-28
+
+- Should `header new` and `conform --insert` write a section's running prose
+  as a detached `//! \asdraft`: *yes*. Step D8.
 
 ## Not work: awaiting the owner
 
