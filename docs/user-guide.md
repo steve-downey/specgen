@@ -402,9 +402,13 @@ above it; the heading of a group goes above the first of its members, and a
 blank line stands between groups and nowhere else among what moved, as in the
 draft's synopses. A run in which a non-static data member or a
 preprocessor directive stands among what would move is reported and left as
-written. A member keeps its bytes where it goes, so a formatter that aligns
-neighbouring lines may want another run. The out-of-line definitions are not
-moved: `header tidy` puts them in declaration order.
+written. A member keeps its bytes where it goes, and nothing around it is
+re-aligned: run `clang-format` over the header afterwards. The out-of-line
+definitions are not moved: `header tidy` puts them in declaration order.
+
+With `--insert` or `--reorder` the report leaves out what writing the header
+resolved, so a member they write or put where the draft has it is not listed.
+Otherwise, and when nothing can be written, it is of the header as given.
 
 ```text
 specgen header conform: function_ref.hpp: function_ref<R(ArgTypes...)>: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not

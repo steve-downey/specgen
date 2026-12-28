@@ -229,6 +229,10 @@ the header as written. What `--reorder` leaves behind is not re-aligned: say
 so in the user guide, with clang-format as the remedy, unless the fix is
 small.
 
+Done: with `--insert` or `--reorder` the report leaves out the differences the
+text written no longer has; with neither, and when nothing is written, it is of
+the header as given. The user guide says to run clang-format; what moved keeps its bytes.
+
 ### B4. Output through the real toolchains
 
 Nothing generated for formulas or the general table has been compiled or

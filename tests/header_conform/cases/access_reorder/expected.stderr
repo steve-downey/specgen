@@ -1,2 +1,0 @@
-specgen header conform: input.hpp: box: `int size() const`: the draft declares this, and the header does not
-specgen header conform: input.hpp: box: `void grow()`: the draft declares this, and the header does not
