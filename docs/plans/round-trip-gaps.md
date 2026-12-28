@@ -544,6 +544,10 @@ has a diagnostic and one with fewer has none. A Warning names the section
 and how many of the draft's the header lacks; its wording is a first cut
 for the owner.
 
+Built: a Warning for a section the header inherits something of, naming it and
+how many are left. Left: it carries no file or line, as no finding of
+inheritance does; a section of which nothing asks to inherit is not looked at.
+
 ## Rulings: ninth round, 2026-12-28
 
 - The marker for a detached description with no declaration: `//! \itemdescr`,

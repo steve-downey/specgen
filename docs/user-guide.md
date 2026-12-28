@@ -1434,6 +1434,13 @@ description after it. One outside every section is the error that detached prose
 `\itemdescr` with `\asdraft` takes the draft's description with no declaration
 of the same section by order: the first of the header's section is the draft's
 first, the second its second, whether or not the header words the first itself.
+A header's section that inherits anything and has fewer `\itemdescr` docblocks
+than the draft's has descriptions with no declaration is a warning, since the
+draft's last ones are in neither:
+
+```text
+specgen: spec_itemdescr_short.hpp: warning: section gad.ctor: the baseline has 2 descriptions with no declaration and the header 1; the last one is not inherited
+```
 
 Text after a tag begins the element's first paragraph. A blank decorated line
 separates paragraphs, and the next tag ends the current element. Backticks mark

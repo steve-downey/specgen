@@ -465,6 +465,30 @@ TEST_CASE("inherit - a namespace-scope expos description with no declaration rea
     CHECK(findings.front().where == "thing_like");
 }
 
+TEST_CASE("inherit - fewer descriptions with no declaration than the baseline's section has is a warning") {
+    const auto bare = [](bool as_draft) {
+        SpecItem it;
+        it.bare_itemdescr = true;
+        it.as_draft       = as_draft;
+        return it;
+    };
+    const Document baseline = in_section("s", {bare(false), bare(false), bare(false)});
+
+    Document   current  = in_section("s", {bare(true)});
+    const auto findings = inherit::resolve(current, baseline);
+    REQUIRE(findings.size() == 1);
+    CHECK(findings.front().severity == beman::specgen::Severity::Warning);
+    CHECK(findings.front().where == "section s");
+    CHECK(findings.front().message ==
+          "the baseline has 3 descriptions with no declaration and the header 1; the last 2 are not inherited");
+
+    // Nothing of the section is asked for, or the baseline lacks it.
+    Document worded = in_section("s", {bare(false)});
+    CHECK(inherit::resolve(worded, baseline).empty());
+    Document elsewhere = in_section("t", {prose("Words.")});
+    CHECK(inherit::resolve(elsewhere, baseline).empty());
+}
+
 TEST_CASE("inherit - descriptions with no declaration pair by their order within the section") {
     const auto bare = [](std::string words, bool as_draft) {
         SpecItem it;
@@ -503,8 +527,12 @@ TEST_CASE("inherit - descriptions with no declaration pair by their order within
     CHECK(effects_of(more, 1) == body("Second."));
     CHECK(item_at(more, 2).as_draft);
 
-    // Fewer: the first takes the first.
-    Document fewer = in_section("s", {bare("", true)});
-    REQUIRE(inherit::resolve(fewer, baseline).empty());
+    // Fewer: the first takes the first, and the one left is warned of.
+    Document   fewer = in_section("s", {bare("", true)});
+    const auto left  = inherit::resolve(fewer, baseline);
+    REQUIRE(left.size() == 1);
+    CHECK(left.front().severity == beman::specgen::Severity::Warning);
+    CHECK(left.front().message ==
+          "the baseline has 2 descriptions with no declaration and the header 1; the last one is not inherited");
     CHECK(effects_of(fewer, 0) == body("First."));
 }
