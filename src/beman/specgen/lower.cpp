@@ -9,6 +9,7 @@
 #include <beman/specgen/ir.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -24,6 +25,23 @@ using beman::specgen::foundation::overloaded;
 
 std::string replace_all(std::string_view text, std::string_view from, std::string_view to) {
     return text | std::views::split(from) | std::views::join_with(to) | std::ranges::to<std::string>();
+}
+
+// The words of a term between its code: text, and the named requirements
+// written among it, `\oldconcept{X}`.
+void append_words(std::vector<ir::TermPiece>& out, std::string_view words) {
+    constexpr std::string_view macro = "\\oldconcept{";
+    const std::size_t          at    = words.find(macro);
+    const std::size_t          close = at == std::string_view::npos ? at : words.find('}', at);
+    if (close == std::string_view::npos) {
+        if (!words.empty())
+            out.emplace_back(ir::TextInline{std::string(words)});
+        return;
+    }
+    if (at != 0)
+        out.emplace_back(ir::TextInline{std::string(words.substr(0, at))});
+    out.emplace_back(ir::OldConceptRef{std::string(words.substr(at + macro.size(), close - at - macro.size()))});
+    append_words(out, words.substr(close + 1));
 }
 
 // A term's words, backticks marking the code in them, as text and code pieces.
@@ -47,8 +65,8 @@ std::vector<ir::TermPiece> term_pieces(std::string_view body) {
                         "`");
         if (code)
             out.emplace_back(ir::CodeInline{ir::CodeText{piece, {}}});
-        else if (!piece.empty())
-            out.emplace_back(ir::TextInline{piece});
+        else
+            append_words(out, piece);
         code = !code;
     }
     return out;
@@ -78,19 +96,27 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                        [](const grammar::InlinePlaceholder& p) -> ir::Inline {
                            return ir::PlaceholderInline{.text = p.text, .cv_qualifier = p.cv_qualifier};
                        },
-                       [](const grammar::InlineOldConcept& c) -> ir::Inline { return ir::OldConceptRef{c.name}; },
+                       [](const grammar::InlineOldConcept& c) -> ir::Inline {
+                           return ir::OldConceptRef{c.name, {}, c.form};
+                       },
                        [](const grammar::InlineConcept& c) -> ir::Inline {
-                           return ir::ConceptRef{.name = c.name, .exposition = c.exposition};
+                           return ir::ConceptRef{
+                               .name = c.name, .exposition = c.exposition, .hints = {}, .index = c.index};
                        },
                        [](const grammar::InlineTableRef& t) -> ir::Inline { return ir::TableRef{t.stable_name}; },
                        [](const grammar::InlineTerm& t) -> ir::Inline {
-                           if (t.role == ir::TermRole::AdjectiveDefinition)
-                               return ir::adjective_definition(ir::TextInline{t.body}, term_pieces(t.second));
+                           if (t.role == ir::TermRole::AdjectiveDefinition) {
+                               ir::TermInline term =
+                                   ir::adjective_definition(ir::TextInline{t.body}, term_pieces(t.second));
+                               term.index = t.third;
+                               return term;
+                           }
                            return ir::TermInline{
                                .content = term_pieces(t.body), .role = t.role, .index = t.second, .adjective = 0};
                        },
                        [](const grammar::InlinePhrase& p) -> ir::Inline {
-                           return ir::PhraseInline{p.phrase, p.index};
+                           return ir::PhraseInline{
+                               .phrase = p.phrase, .index = p.index, .bare = false, .name = p.name};
                        },
                        [](const grammar::InlineMath& m) -> ir::Inline { return m.read; },
                        [](const grammar::InlineHeader& h) -> ir::Inline { return h.header; },
@@ -113,6 +139,16 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                        },
                        // Code that is one span, as the draft importer reads the
                        // same macro, so the backends write it as they write that.
+                       [](const grammar::InlineMacroName& m) -> ir::Inline {
+                           const std::string text = "__" + m.name + "__";
+                           return ir::CodeInline{
+                               ir::CodeText{text, {ir::Span{0, text.size(), ir::SpanKind::Mname, m.name}}}};
+                       },
+                       [](const grammar::InlineVerbatim& v) -> ir::Inline {
+                           return ir::CodeInline{ir::CodeText{
+                               v.text,
+                               {ir::Span{0, v.text.size(), ir::SpanKind::Verbatim, std::string(1, v.delimiter)}}}};
+                       },
                        [](const grammar::InlineKeyword& k) -> ir::Inline {
                            return ir::CodeInline{
                                ir::CodeText{k.name, {ir::Span{0, k.name.size(), ir::SpanKind::Keyword, k.name}}}};

@@ -150,6 +150,12 @@ std::optional<Braced> read_braced(std::string_view s, std::size_t pos, char open
     return std::nullopt;
 }
 
+// Where the braced groups that begin at `pos` end; `pos` where there is none.
+std::size_t past_groups(std::string_view s, std::size_t pos) {
+    const auto group = read_braced(s, pos);
+    return group ? past_groups(s, group->next) : pos;
+}
+
 // --- the importer -------------------------------------------------------------
 
 struct RSecHeader {
@@ -422,6 +428,13 @@ std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeB
         return named(ir::SpanKind::Macro);
     if (name == "keyword")
         return named(ir::SpanKind::Keyword);
+    if (name == "mname") {
+        const auto arg = read_braced(s, end);
+        if (!arg || arg->inner.contains('\\'))
+            return std::nullopt;
+        out.span(ir::SpanKind::Mname, arg->inner, "__" + arg->inner + "__");
+        return arg->next;
+    }
     if (name == "placeholder" || name == "placeholdernc")
         return named(ir::SpanKind::Placeholder, written(name == "placeholdernc"));
     if (name == "cvqual")
@@ -484,10 +497,19 @@ std::optional<std::string_view> text_escape(std::string_view s, std::size_t pos,
                                                                     {"\\_", "_"},
                                                                     {"\\textasciitilde{}", "~"},
                                                                     {"\\textasciicircum{}", "^"},
-                                                                    {"\\textbackslash{}", "\\"}};
+                                                                    {"\\textbackslash{}", "\\"},
+                                                                    // TeX eats the space after a control word.
+                                                                    {"\\textbackslash ", "\\"}};
     const auto it = std::ranges::find_if(table, [&](const auto& e) { return s.substr(pos).starts_with(e.first); });
-    if (it == std::end(table))
-        return std::nullopt;
+    if (it == std::end(table)) {
+        // The control word ends at what is not a letter: `\textbackslash003`.
+        constexpr std::string_view backslash = "\\textbackslash";
+        const std::size_t          after     = pos + backslash.size();
+        if (!s.substr(pos).starts_with(backslash) || (after < s.size() && is_letter(s[after])))
+            return std::nullopt;
+        next = after;
+        return "\\";
+    }
     next = pos + it->first.size();
     return it->second;
 }
@@ -963,6 +985,22 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
         const std::string name(text.substr(i + 1, end - i - 1));
         const auto        arg = read_braced(text, end);
 
+        // An index entry and a space on the page say nothing, and are dropped:
+        // the entry has no place among an item's, which name what its
+        // declaration declares.
+        if (name.starts_with("index") || name == "vspace") {
+            std::size_t stop =
+                past_groups(text, name == "vspace" && text.substr(end).starts_with('*') ? end + 1 : end);
+            const bool spaced = pending.text.ends_with(' ') || (pending.text.empty() && out.empty());
+            if (spaced || stop == text.size())
+                stop = std::min(text.find_first_not_of(' ', stop), text.size());
+            // The spaces a dropped entry leaves at the end go with it.
+            if (stop == text.size() && pending.hints.empty())
+                pending.text.erase(pending.text.find_last_not_of(' ') + 1);
+            i = stop;
+            continue;
+        }
+
         // A range macro takes its two bounds, each code as a \tcode's argument is.
         const auto range_kind = ir::range_from_macro(name);
         const auto range_last = range_kind && arg ? read_braced(text, arg->next) : std::nullopt;
@@ -1013,6 +1051,10 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             flush();
             out.push_back(code_inline_of(whole_named_span(ir::SpanKind::Keyword, arg->inner, false)));
             i = arg->next;
+        } else if (name == "mname" && arg && !arg->inner.contains('\\')) {
+            flush();
+            out.push_back(code_inline_of(whole_span(ir::SpanKind::Mname, arg->inner, "__" + arg->inner + "__")));
+            i = arg->next;
         } else if (name == "seebelow" || name == "seebelownc") {
             flush();
             out.push_back(code_inline_of(whole_span(ir::SpanKind::SeeBelow, "", "SEEBELOW", name == "seebelownc")));
@@ -1039,11 +1081,20 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             flush();
             out.push_back(ir::PlaceholderInline{"cv"});
             i = arg ? arg->next : end;
-        } else if (name == "oldconcept" && arg) {
+        } else if (const auto form = ir::old_concept_from_macro(name); form && arg) {
             flush();
             HintedName hinted = read_hinted_name(arg->inner);
-            out.push_back(ir::OldConceptRef{std::move(hinted.name), std::move(hinted.hints)});
+            out.push_back(ir::OldConceptRef{std::move(hinted.name), std::move(hinted.hints), *form});
             i = arg->next;
+        } else if (const auto filed = name == "exposconceptx" && arg ? read_braced(text, arg->next) : std::nullopt;
+                   filed) {
+            flush();
+            HintedName hinted = read_hinted_name(arg->inner);
+            out.push_back(ir::ConceptRef{.name       = std::move(hinted.name),
+                                         .exposition = true,
+                                         .hints      = std::move(hinted.hints),
+                                         .index      = filed->inner});
+            i = filed->next;
         } else if ((name == "libconcept" || name == "exposconcept" || name == "exposconceptnc") && arg) {
             flush();
             HintedName hinted = read_hinted_name(arg->inner);
@@ -1068,6 +1119,8 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
                         content.emplace_back(*t);
                     else if (const auto* c = std::get_if<ir::CodeInline>(&piece))
                         content.emplace_back(*c);
+                    else if (const auto* concept_ref = std::get_if<ir::OldConceptRef>(&piece))
+                        content.emplace_back(*concept_ref);
                     else
                         return false;
                     return true;
@@ -1075,27 +1128,42 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
                 return plain ? std::optional{std::move(content)} : std::nullopt;
             };
             // \defnx{words}{index} and \defnadj{adjective}{noun} take a second
-            // argument: the index entry, kept as the LaTeX it is, and the noun.
-            const bool        two    = name == "defnx" || name == "defnadj";
-            const auto        second = two ? read_braced(text, arg->next) : std::nullopt;
-            const std::size_t next   = second ? second->next : arg->next;
+            // argument, the index entry, kept as the LaTeX it is, and the noun;
+            // \defnadjx{adjective}{noun}{index} takes both. The draft breaks a
+            // line between them now and then.
+            const bool adjectival = name == "defnadj" || name == "defnadjx";
+            const auto next_group = [&](std::size_t from) {
+                return read_braced(text, std::min(text.find_first_not_of(' ', from), text.size()));
+            };
+            const auto        second = name == "defnx" || adjectival ? next_group(arg->next) : std::nullopt;
+            const auto        third  = name == "defnadjx" && second ? next_group(second->next) : std::nullopt;
+            const bool        lacks  = ((name == "defnx" || adjectival) && !second) || (name == "defnadjx" && !third);
+            const std::size_t next   = third ? third->next : second ? second->next : arg->next;
             auto              words  = pieces(arg->inner);
-            auto              noun   = name == "defnadj" && second ? pieces(second->inner) : std::nullopt;
+            auto              noun   = adjectival && second ? pieces(second->inner) : std::nullopt;
             // An adjective is plain words: one piece of text.
             const bool adjective =
                 words && words->size() == 1 && std::holds_alternative<ir::TextInline>(words->front());
-            if (two && !second)
-                raw(text.substr(i, next - i), "\\" + name + " lacks its second argument, and is kept as raw LaTeX");
-            else if (!words || (name == "defnadj" && (!noun || !adjective)))
+            // \locgrammarterm{x}{s} prints a plural, which a term has no
+            // place for.
+            const bool suffixed = *role == ir::TermRole::LocaleGrammar && text.substr(next).starts_with('{');
+            if (name == "mbox" && arg->inner.empty()) {
+                // An empty box holds a place on the page and says nothing.
+            } else if (lacks) {
+                raw(text.substr(i, next - i), "\\" + name + " lacks an argument, and is kept as raw LaTeX");
+            } else if (!words || suffixed || (adjectival && (!noun || !adjective))) {
                 raw(text.substr(i, next - i), "\\" + name + " holds what a term cannot, and is kept as raw LaTeX");
-            else if (name == "defnadj")
-                out.push_back(
-                    ir::adjective_definition(std::get<ir::TextInline>(std::move(words->front())), std::move(*noun)));
-            else
+            } else if (adjectival) {
+                ir::TermInline term =
+                    ir::adjective_definition(std::get<ir::TextInline>(std::move(words->front())), std::move(*noun));
+                term.index = third ? third->inner : std::string{};
+                out.push_back(std::move(term));
+            } else {
                 out.push_back(ir::TermInline{.content   = std::move(*words),
                                              .role      = *role,
                                              .index     = name == "defnx" ? second->inner : std::string{},
                                              .adjective = 0});
+            }
             i = next;
         } else if (ir::is_header_macro(name) && arg) {
             // A header named in prose. `\libheaderrefx` takes the subclause
@@ -1134,13 +1202,29 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             flush();
             out.push_back(ir::PhraseInline{*ir::phrase_from_macro(name), arg->inner});
             i = arg->next;
-        } else if (name == "ntbs" || name == "ntmbs" || name == "Cpp") {
+        } else if ((name == "ucode" || name == "uname" || name == "logop") && arg) {
+            flush();
+            out.push_back(ir::PhraseInline{*ir::phrase_from_macro(name), arg->inner});
+            i = arg->next;
+        } else if (const auto second =
+                       (name == "unicode" || name == "state") && arg ? read_braced(text, arg->next) : std::nullopt;
+                   second && !second->inner.contains('\\') && !arg->inner.contains('\\')) {
+            flush();
+            out.push_back(ir::PhraseInline{
+                .phrase = *ir::phrase_from_macro(name), .index = arg->inner, .bare = false, .name = second->inner});
+            i = second->next;
+        } else if (name == "ntbs" || name == "ntmbs" || name == "Cpp" || name == "ldots" ||
+                   name == "IsoFloatUndated" || name == "textregistered") {
             flush();
             // `\ntbs{}`: the empty group is the draft's spelling before a
             // space, and a bare `\ntbs` its spelling before punctuation.
+            // `\ntbs\ ` keeps the space TeX would otherwise eat, as the
+            // empty group does.
             const bool braced = arg && arg->inner.empty();
-            out.push_back(ir::PhraseInline{.phrase = *ir::phrase_from_macro(name), .index = {}, .bare = !braced});
-            i = braced ? arg->next : end;
+            const bool spaced = !braced && text.substr(end).starts_with("\\ ");
+            out.push_back(
+                ir::PhraseInline{.phrase = *ir::phrase_from_macro(name), .index = {}, .bare = !braced && !spaced});
+            i = braced ? arg->next : spaced ? end + 1 : end;
         } else if ((name == "iref" || name == "ref") && arg) {
             flush();
             out.push_back(ir::RefInline{.stable_name = arg->inner, .bare = name == "ref"});
@@ -1166,9 +1250,13 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             const auto urgency = read_braced(text, end, '[', ']');
             i                  = urgency ? urgency->next : arg ? arg->next : end;
         } else if (const auto verbatim = verb_end(text, i)) {
-            // `\verb|^|` takes its characters as they are, so the macro and
-            // they are one piece.
-            raw(text.substr(i, *verbatim - i), "\\verb has no IR kind and is kept as raw LaTeX");
+            // `\verb|^|` takes its characters as they are: code, whose one
+            // span keeps the character that delimits it.
+            const std::size_t open = i + std::string_view("\\verb").size();
+            flush();
+            out.push_back(code_inline_of(whole_span(ir::SpanKind::Verbatim,
+                                                    std::string(1, text[open]),
+                                                    std::string(text.substr(open + 1, *verbatim - open - 2)))));
             i = *verbatim;
         } else {
             // Any other macro, with the groups that follow it, as written.
@@ -1337,6 +1425,49 @@ std::optional<ir::IndexEntry> parse_index(std::string_view line) {
         return ir::IndexEntry{shape.first, first->inner, second ? second->inner : std::string{}};
     }
     return std::nullopt;
+}
+
+// What stands after the index entries that begin `line`, `\indextext{x}` and
+// its kin and the `%` that may follow each: empty for a line that is nothing
+// but them.
+std::string_view past_index_entries(std::string_view line) {
+    const std::string_view rest = trim(line);
+    if (rest.starts_with('%'))
+        return {};
+    if (!rest.starts_with("\\index"))
+        return rest;
+    const auto word_end = std::ranges::find_if_not(rest.substr(1), is_letter);
+    return past_index_entries(rest.substr(past_groups(rest, static_cast<std::size_t>(word_end - rest.begin()))));
+}
+
+// Whether `line` holds index entries and nothing else.
+bool only_index_entries(std::string_view line) {
+    return trim(line).starts_with("\\index") && past_index_entries(line).empty();
+}
+
+// Whether an index line among the `before` lines of running text, followed by
+// the `after` lines, stands inside it: in an environment that is still open, or
+// between two lines of one sentence. Such a line is not where an item begins.
+bool inside_prose(const std::vector<std::string>& before, Lines after) {
+    const auto opened = [&](std::string_view command) {
+        return std::ranges::fold_left(before, std::size_t{0}, [&](std::size_t n, const std::string& line) {
+            return line.empty()
+                       ? n
+                       : n + static_cast<std::size_t>(std::ranges::distance(line | std::views::split(command)) - 1);
+        });
+    };
+    if (opened("\\begin{") > opened("\\end{"))
+        return true;
+    const auto next =
+        std::ranges::find_if_not(after, [](const std::string& line) { return only_index_entries(line); });
+    if (before.empty() || next == after.end())
+        return false;
+    const auto runs_on = [](std::string_view line) {
+        const std::string_view t = trim(line);
+        return !t.empty() && !t.starts_with("\\begin{") && !t.starts_with("\\end{") && !t.starts_with("\\pnum") &&
+               !t.starts_with("\\rSec");
+    };
+    return runs_on(before.back()) && runs_on(*next);
 }
 
 // The cells of one table row, split at the `&` that is not escaped and not
@@ -1796,8 +1927,16 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
             ++i;
             continue;
         }
-        if (t.starts_with("\\index")) {
+        if (only_index_entries(t)) {
             ++i; // an index entry is not content
+            continue;
+        }
+        // `\par` ends a paragraph and begins the next, which no `\pnum` numbers.
+        if (starts_with_command(t, "\\par")) {
+            flush();
+            if (const std::string_view rest = trim(t.substr(4)); !rest.empty())
+                prose.push_back(std::string(rest));
+            ++i;
             continue;
         }
         // A footnote is running text: the draft writes it inside a paragraph,
@@ -1824,7 +1963,7 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                 std::vector<std::string> table_lines{after_begin(t, *name)};
                 table_lines.append_range(
                     lines.subspan(i + 1, inner - i - 1) |
-                    std::views::filter([](const std::string& l) { return !trim(l).starts_with("\\index"); }));
+                    std::views::filter([](const std::string& l) { return !only_index_entries(l); }));
                 return parse_general_table(*name, join_prose(table_lines));
             };
 
@@ -1998,7 +2137,10 @@ Body Importer::parse_body(Lines lines) {
     for (const Event& event : events) {
         std::visit(
             overloaded{[&](const EvPnum&) {},
-                       [&](const EvProse& e) { body.push_back(ir::BodyParagraph{parse_prose(e.text), false}); },
+                       [&](const EvProse& e) {
+                           if (ir::Paragraph words = parse_prose(e.text); !words.empty())
+                               body.push_back(ir::BodyParagraph{std::move(words), false});
+                       },
                        [&](const EvItemize& e) {
                            ir::Itemize list;
                            // substrate generic algorithm: cursor scan over variable-width input; the position is the
@@ -2073,8 +2215,11 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
                         new_para = false;
                         return;
                     }
-                    target->push_back(ir::BodyParagraph{parse_prose(e.text), !new_para});
-                    new_para = false;
+                    // Text that is only index entries and spacing says nothing.
+                    if (ir::Paragraph words = parse_prose(e.text); !words.empty()) {
+                        target->push_back(ir::BodyParagraph{std::move(words), !new_para});
+                        new_para = false;
+                    }
                 },
                 [&](const EvItemize& e) {
                     ir::Itemize list;
@@ -2265,7 +2410,7 @@ std::vector<ir::Node> Importer::parse_region(Lines lines) {
     // (its itemdecl, then its itemdescr), so the index is the loop's state.
     while (i < lines.size()) {
         const std::string_view t = trim(lines[i]);
-        if (t.starts_with("\\indexlibrary")) {
+        if (t.starts_with("\\indexlibrary") && !inside_prose(loose, lines.subspan(i + 1))) {
             flush_loose();
             if (const auto entry = parse_index(t)) {
                 if (pending.empty())

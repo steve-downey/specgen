@@ -90,7 +90,7 @@ std::string escape_span(const ir::Span& span, std::string_view spelling) {
     // does not model.
     if (span.kind == ir::SpanKind::LibraryIndex || span.kind == ir::SpanKind::ConceptName ||
         span.kind == ir::SpanKind::ConceptDefinition || span.kind == ir::SpanKind::Macro ||
-        span.kind == ir::SpanKind::Keyword)
+        span.kind == ir::SpanKind::Keyword || span.kind == ir::SpanKind::Mname || span.kind == ir::SpanKind::Verbatim)
         return std::string(spelling);
     return backend::draft_span_codeblock(span, spelling);
 }
@@ -251,7 +251,9 @@ std::string html_span(const ir::Span& span, std::string_view spelling) {
         foundation::when<ir::SpanKind::ConceptName>([&] { return html_escape(spelling); }),
         foundation::when<ir::SpanKind::ConceptDefinition>([&] { return html_escape(spelling); }),
         foundation::when<ir::SpanKind::Macro>([&] { return html_escape(spelling); }),
-        foundation::when<ir::SpanKind::Keyword>([&] { return html_escape(spelling); }));
+        foundation::when<ir::SpanKind::Keyword>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Mname>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Verbatim>([&] { return html_escape(spelling); }));
 }
 
 std::string html_code_inline(const ir::CodeInline& v) {
@@ -317,8 +319,12 @@ struct PieceRenderer {
     // wording inside a code inline, where they are protected, and an escaper
     // guessing at authored prose would corrupt more than it saved. The
     // draft's tie is written as org's entity for a no-break space, which
-    // exports to `~` in LaTeX and to `&nbsp;` in HTML.
-    std::string operator()(const ir::TextInline& v) const { return backend::tied_text(v, "\\nbsp{}"); }
+    // exports to `~` in LaTeX and to `&nbsp;` in HTML. Its quotation marks are
+    // export snippets, the draft's own pair for LaTeX, which sets them as
+    // opening and closing marks, and `"` for HTML.
+    std::string operator()(const ir::TextInline& v) const {
+        return backend::tied_text(v, "\\nbsp{}", "@@latex:``@@@@html:\"@@", "@@latex:''@@@@html:\"@@");
+    }
 
     // A code inline. Org-native when org can express it, and a LaTeX export
     // snippet when it cannot -- which is a span (org's code markup is
@@ -367,7 +373,9 @@ struct PieceRenderer {
         return "@@latex:" + backend::draft_placeholder(v) + "@@@@html:<i>" + v.text + "</i>@@";
     }
     std::string operator()(const ir::OldConceptRef& v) const {
-        return "@@latex:" + backend::draft_old_concept(v) + "@@@@html:<i>Cpp17" + v.name + "</i>@@";
+        const std::string words = ir::old_concept_text(v);
+        return "@@latex:" + backend::draft_old_concept(v) +
+               "@@@@html:" + (ir::old_concept_is_italic(v) ? "<i>" + words + "</i>" : words) + "@@";
     }
 
     // A reference to a table: a link to its `#+name`, the bracketed stable name
@@ -384,16 +392,23 @@ struct PieceRenderer {
     // snippet, for the reason a placeholder is one, and italic words and code
     // in HTML.
     std::string operator()(const ir::TermInline& v) const {
-        const std::string html = v.content | std::views::transform([](const ir::TermPiece& piece) {
+        const std::string      html = v.content | std::views::transform([](const ir::TermPiece& piece) {
                                      if (const auto* text = std::get_if<ir::TextInline>(&piece))
                                          return html_escape(backend::quotation_marks(text->text));
+                                     if (const auto* concept_ref = std::get_if<ir::OldConceptRef>(&piece))
+                                         return ir::old_concept_text(*concept_ref);
                                      return html_code_inline(std::get<ir::CodeInline>(piece));
-                                 }) |
-                                 std::views::join | std::ranges::to<std::string>();
-        return "@@latex:" + backend::draft_term(v) + "@@@@html:<i>" + html + "</i>@@";
+                                      }) |
+                                      std::views::join | std::ranges::to<std::string>();
+        const std::string_view tag  = v.role == ir::TermRole::Bold ? "b" : v.role == ir::TermRole::Box ? "" : "i";
+        const std::string      set  = tag.empty() ? html : std::format("<{0}>{1}</{0}>", tag, html);
+        return "@@latex:" + backend::draft_term(v) + "@@@@html:" + set + "@@";
     }
     std::string operator()(const ir::PhraseInline& v) const {
-        return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + ir::phrase_text(v) + "@@";
+        const std::string html = v.phrase == ir::Phrase::State ? "<code>" + html_escape(v.index) + "</code><sub>" +
+                                                                     html_escape(v.name) + "</sub>"
+                                                               : ir::phrase_text(v);
+        return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + html + "@@";
     }
 
     // A header is its name in the code font, and the reference the draft

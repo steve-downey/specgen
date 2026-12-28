@@ -142,7 +142,10 @@ std::string escape_span(const ir::Span& span, std::string_view spelling) {
         foundation::when<ir::SpanKind::ConceptName>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::ConceptDefinition>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::Macro>([&] { return std::string(spelling); }),
-        foundation::when<ir::SpanKind::Keyword>([&] { return std::string(spelling); }));
+        foundation::when<ir::SpanKind::Keyword>([&] { return std::string(spelling); }),
+        // A predefined macro's name and verbatim characters are their text.
+        foundation::when<ir::SpanKind::Mname>([&] { return std::string(spelling); }),
+        foundation::when<ir::SpanKind::Verbatim>([&] { return std::string(spelling); }));
 }
 
 // Code text is the author's own tokens; it is never re-escaped, and in this
@@ -182,7 +185,10 @@ std::string escape_span_in_run(const ir::Span& span, std::string_view spelling) 
         foundation::when<ir::SpanKind::ConceptName>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::ConceptDefinition>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::Macro>([&] { return std::string(spelling); }),
-        foundation::when<ir::SpanKind::Keyword>([&] { return std::string(spelling); }));
+        foundation::when<ir::SpanKind::Keyword>([&] { return std::string(spelling); }),
+        // A predefined macro's name and verbatim characters are their text.
+        foundation::when<ir::SpanKind::Mname>([&] { return std::string(spelling); }),
+        foundation::when<ir::SpanKind::Verbatim>([&] { return std::string(spelling); }));
 }
 
 // A changed run of code in the framework's embedded-Markdown form:
@@ -278,7 +284,10 @@ struct PieceRenderer {
     // look of the LaTeX rendering, not a semantic class the framework lacks.
     // A placeholder for cv-qualifiers looks like any other.
     std::string operator()(const ir::PlaceholderInline& v) const { return '*' + v.text + '*'; }
-    std::string operator()(const ir::OldConceptRef& v) const { return "*Cpp17" + v.name + '*'; }
+    std::string operator()(const ir::OldConceptRef& v) const {
+        const std::string_view mark = ir::old_concept_is_italic(v) ? "*" : "";
+        return std::format("{0}{1}{0}", mark, ir::old_concept_text(v));
+    }
 
     // A reference to a table: a link to its caption's anchor, the bracketed
     // stable name where the draft prints "Table N".
@@ -293,14 +302,18 @@ struct PieceRenderer {
     // A term, italic as the draft sets it, its code in backticks; a fixed
     // phrase, as the words it prints (issue #355).
     std::string operator()(const ir::TermInline& v) const {
-        return '*' +
-               (v.content | std::views::transform([this](const ir::TermPiece& piece) {
-                    return std::visit([this](const auto& p) { return (*this)(p); }, piece);
-                }) |
-                std::views::join | std::ranges::to<std::string>()) +
-               '*';
+        const std::string_view mark = v.role == ir::TermRole::Bold ? "**" : v.role == ir::TermRole::Box ? "" : "*";
+        return std::format("{0}{1}{0}",
+                           mark,
+                           v.content | std::views::transform([this](const ir::TermPiece& piece) {
+                               return std::visit([this](const auto& p) { return (*this)(p); }, piece);
+                           }) | std::views::join |
+                               std::ranges::to<std::string>());
     }
-    std::string operator()(const ir::PhraseInline& v) const { return ir::phrase_text(v); }
+    // An engine's state is its name in the code font and a subscript.
+    std::string operator()(const ir::PhraseInline& v) const {
+        return v.phrase == ir::Phrase::State ? '`' + v.index + '`' + subscript(v.name) : ir::phrase_text(v);
+    }
 
     // A header is its name in the code font, and the reference the draft
     // prints after it for the forms that link to the header's synopsis.

@@ -1394,6 +1394,18 @@ backticks too, and each backend writes them in its own form:
 | `\placeholder{p}`, `\cv{}` | a placeholder |
 | `\cvqual{cv2}` | a placeholder for cv-qualifiers |
 | `\oldconcept{X}` | a C++17 named requirement, printed "Cpp17X" |
+| `\defnoldconcept{X}`, `\oldconceptname{X}` | the same where it is defined, and its bare name, not italic |
+| `\newoldconcept{X}`, `\defnnewoldconcept{X}` | a named requirement added after C++17, printed "X" |
+| `\exposconceptx{c}{index}` | an exposition-only concept indexed under `index` |
+| `\defnadjx{adjective}{noun}{index}` | a term defined here, indexed under `index` |
+| `\regrammarterm{x}`, `\locgrammarterm{x}` | a nonterminal of a regular expression's grammar, or of a number format's |
+| `\textbf{words}`, `\mbox{words}` | words in bold, and words kept on one line |
+| `\mname{LINE}` | the predefined macro `__LINE__` |
+| `\verb\|x\|` | characters taken as they are, between any one delimiter |
+| `\state{e}{i}` | state `i` of engine `e`, `e` with a subscript |
+| `\logop{and}` | a logical operator, in small capitals |
+| `\ucode{4dc0}`, `\uname{space}`, `\unicode{0020}{space}` | a Unicode code point, a character's name, and both |
+| `\ldots{}`, `\IsoFloatUndated{}`, `\textregistered{}` | an ellipsis, "ISO/IEC 60559", the registered mark |
 | `\keyword{k}` | a keyword of the language, named as one: code, and `\keyword{k}` again in draft LaTeX |
 | `\range{a}{b}` | the range [a, b); `\crange` is [a, b], `\brange` (a, b], `\orange` (a, b) |
 | `\countedrange{p}{n}` | the range p + [0, n) |
@@ -2349,7 +2361,9 @@ wrote comes back as the same wording: `\rSecN`, `\pnum`, the element tags,
 `itemdecl` and `itemdescr` (with one item per `itemdecl`, its declarations split
 at the `;`), `codeblock`, `itemize`, `note` and `example`, and the inline
 macros the IR has a kind for. The exceptions are layout only: line breaks inside
-a paragraph and `\index...` entries other than `\indexlibrary...` are dropped.
+a paragraph, `\index...` entries other than the `\indexlibrary...` ones of an
+item, any index entry inside running text, `\vspace` and an empty `\mbox{}`
+are dropped, and `\par` is read as the paragraph break it is.
 The draft's line-break hints are kept; see below.
 
 The draft's own vocabulary is read too, where the IR has a kind for it. In
@@ -2371,6 +2385,19 @@ prose:
 | `\impldef{index}` | "implementation-defined", indexed | the words | the words |
 | `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
 | `\Cpp{}` | "C++" | `C++` | `C++` |
+| `\ldots`, `\IsoFloatUndated`, `\textregistered` | an ellipsis, "ISO/IEC 60559", a mark | `...`, the words, `®` | the same |
+| `\ucode{4dc0}`, `\uname{x}`, `\unicode{4dc0}{x}` | a code point, a name, both | `U+4DC0`, `X`, `U+4DC0 X` | the same |
+| `\logop{and}` | a logical operator in small capitals | `AND` | `AND` |
+| `\state{e}{i}` | state `i` of engine `e` | `` `e`~_i_~ `` | code and a subscript |
+| `\mname{LINE}` | the macro `__LINE__` | `` `__LINE__` `` | code; `\mname` in its LaTeX export |
+| `\verb\|x\|` | characters as they are | `` `x` `` | code; `\verb` in its LaTeX export |
+| `\textbf{x}`, `\mbox{x}` | bold, or one line | `**x**`, `x` | bold, or plain |
+| `\regrammarterm{x}`, `\locgrammarterm{x}` | a nonterminal | `*x*` | italic |
+| `\exposconceptx{c}{index}` | an exposition-only concept | `` `$c$` `` | italic code |
+| `\defnadjx{adjective}{noun}{index}` | a term defined here | `*adjective noun*` | italic |
+| `\defnoldconcept{X}` | a named requirement, defined | `*Cpp17X*` | italic |
+| `\oldconceptname{X}` | its bare name | `Cpp17X` | upright |
+| `\newoldconcept{X}` | a named requirement after C++17 | `*X*` | italic |
 | `\xrefc{7.24.6}` | "See also: ISO C, 7.24.6" | the words | the words |
 | `\supercite{key}` | the entry's number, raised | `[key]` | `[key]` |
 | `$N \log N$` | mathematics | pandoc mathematics, `$N \log N$` | `\(N \log N\)` for MathJax; as written in its LaTeX export |

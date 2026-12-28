@@ -646,7 +646,15 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   subscripts, and otherwise an `ir::MathInline` of LaTeX every backend can
   set (`ir::unportable_math_macro`); `\bigoh{x}` is one too. A library
   header is the draft's macro for one, `\libheader{x}` and its kin, an
-  `ir::HeaderInline`. A dollar sign
+  `ir::HeaderInline`. The small forms are the draft's macros too:
+  `\textbf{x}`, `\mbox{x}`, `\regrammarterm{x}`, `\locgrammarterm{x}` and
+  `\defnadjx{adjective}{noun}{index}` are term roles or their form;
+  `\state{e}{i}`, `\logop{x}`, `\ucode{x}`, `\uname{x}`, `\unicode{x}{name}`,
+  `\ldots{}`, `\IsoFloatUndated{}` and `\textregistered{}` are fixed phrases
+  (`ir::Phrase`); `\mname{x}` and `\verb|x|` are code of one span (`Mname`,
+  `Verbatim`); `\exposconceptx{c}{index}` is a concept, and `\defnoldconcept{X}`,
+  `\oldconceptname{X}`, `\newoldconcept{X}` and `\defnnewoldconcept{X}` are
+  forms of a named requirement (`ir::OldConceptForm`). A dollar sign
   that is text is `\$`. Displayed mathematics is `\[ ... \]`, an
   `ir::MathInline` that is `bare` and holds its brackets (`ir::display_math`).
   Two backticks are the draft's opening quotation mark and text, not an empty

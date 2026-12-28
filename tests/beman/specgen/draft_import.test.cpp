@@ -507,20 +507,20 @@ namespace std {
 TEST_CASE("draft_import - what the IR has no kind for is kept as raw LaTeX and reported") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum
-A \textbf{thing} costs $\cedef n$.
+A \textsc{thing} costs $\cedef n$.
 \begin{tokens}
 foo
 \end{tokens}
 )";
     const auto                 r   = import_sections(tex, Options{{"x"}});
-    CHECK(has_diag(r, Severity::Warning, "\\textbf has no IR kind"));
+    CHECK(has_diag(r, Severity::Warning, "\\textsc has no IR kind"));
     CHECK(has_diag(r, Severity::Warning, "mathematics holding \\cedef is kept as raw LaTeX"));
     CHECK(has_diag(r, Severity::Warning, "tokens environment"));
     for (const auto& d : r.diagnostics)
         CHECK(d.section == "x");
     const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
     CHECK(std::holds_alternative<ir::RawInline>(para[1]));
-    CHECK(std::get<ir::RawInline>(para[1]).latex == "\\textbf{thing}");
+    CHECK(std::get<ir::RawInline>(para[1]).latex == "\\textsc{thing}");
 }
 
 TEST_CASE("draft_import - a range macro is a range, and one with a bound it cannot read stays raw") {
@@ -1771,10 +1771,10 @@ See
 )";
     const auto                 r   = import_sections(tex, Options{{"x"}});
     const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    CHECK(r.diagnostics.empty());
     CHECK(only_section(r).children.size() == 1);
-    const auto& raw = std::get<ir::RawInline>(para.back()).latex;
-    CHECK(raw.starts_with("\\begin{footnote}"));
-    CHECK(raw.ends_with("\\end{footnote}"));
+    const auto& note = std::get<ir::FootnoteInline>(para.back());
+    CHECK(ir::inline_text(ir::PlainInline{note}) == "See endl.");
 }
 
 TEST_CASE("draft_import - a forced line break is a hint, and spacing after a stop is dropped") {
@@ -2048,4 +2048,82 @@ TEST_CASE("draft_import - a table is read whole or not at all") {
     CHECK(kept_raw("libreqtab2a",
                    "{A}{x.a}\n\\\\ \\topline\n\\lhdr{A} & \\rhdr{B} \\\\ \\capsep\n\\endfirsthead\n"
                    "\\continuedcaption\\\\\n\\topline\n\\lhdr{A} & \\rhdr{C} \\\\ \\capsep\n\\endhead\na & b \\\\\n"));
+}
+
+TEST_CASE("draft_import - the small inline forms are kinds of their own") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+\state{e}{i}, \logop{and}, \unicode{1f921}{clown face}, \ucode{4dc0}, \mname{LINE},
+\textbf{bold}, \mbox{\tcode{x_}}, \ldots, \verb|[b-a]|, \tcode{'\textbackslash 0'}, \tcode{"\textbackslash003"},
+\IsoFloatUndated{}, Windows\textregistered\ is,
+\defnadjx{linear algebra}{value types}{value type}, \exposconceptx{boolean-test\-able}{boolean-testable},
+\defnoldconcept{Iterator}, \newoldconcept{Formatter}, \oldconceptname{Erasable},
+\defnx{\oldconcept{Erasable} from \tcode{X}}
+{erasable}, \regrammarterm{ClassName}, \locgrammarterm{digit}.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    CAPTURE(r.diagnostics.empty() ? std::string{} : r.diagnostics.front().message);
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    for (const std::string_view form : {"\\state{e}{i}",
+                                        "\\logop{and}",
+                                        "\\unicode{1f921}{clown face}",
+                                        "\\ucode{4dc0}",
+                                        "\\mname{LINE}",
+                                        "\\textbf{bold}",
+                                        "\\mbox{\\tcode{x_}}",
+                                        "\\ldots",
+                                        "\\verb|[b-a]|",
+                                        "\\tcode{'\\textbackslash{}0'}",
+                                        "\\tcode{\"\\textbackslash{}003\"}",
+                                        "\\IsoFloatUndated{}",
+                                        "\\textregistered{} is",
+                                        "\\defnadjx{linear algebra}{value types}{value type}",
+                                        "\\exposconceptx{boolean-test\\-able}{boolean-testable}",
+                                        "\\defnoldconcept{Iterator}",
+                                        "\\newoldconcept{Formatter}",
+                                        "\\oldconceptname{Erasable}",
+                                        "\\defnx{\\oldconcept{Erasable} from \\tcode{X}}{erasable}",
+                                        "\\regrammarterm{ClassName}",
+                                        "\\locgrammarterm{digit}"}) {
+        CAPTURE(form);
+        CHECK(rendered.contains(form));
+    }
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    CHECK(std::ranges::none_of(para, [](const ir::Inline& v) { return std::holds_alternative<ir::RawInline>(v); }));
+}
+
+TEST_CASE("draft_import - index entries and spacing say nothing, and \\par starts a paragraph") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+The
+\indexlibraryglobal{numeric_limits}%
+\tcode{numeric_limits} template. \indextext{unspecified}
+
+\par % part of the same
+Its values:
+\begin{itemize}
+\item
+\indexlibraryglobal{round_indeterminate}%
+\tcode{round_indeterminate}
+if so;
+\item \mbox{}\vspace{-\baselineskip}\vspace{-\parskip}
+\begin{codeblock}
+int x;
+\end{codeblock}
+\item \indextext{end-of-file}end-of-file.
+\end{itemize}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains("The \\tcode{numeric_limits} template.\n"));
+    CHECK(rendered.contains("Its values:"));
+    CHECK(rendered.contains("\\tcode{round_indeterminate} if so;"));
+    CHECK(rendered.contains("end-of-file."));
+    CHECK_FALSE(rendered.contains("\\indextext"));
+    CHECK_FALSE(rendered.contains("\\vspace"));
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 3);
+    CHECK(std::get<ir::BodyParagraph>(leading.at(1)).continuation);
 }

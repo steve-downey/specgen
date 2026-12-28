@@ -50,12 +50,14 @@ struct InlinePlaceholder {
     bool        cv_qualifier = false;
 }; // \placeholder{x}, \cv{} (text "cv"), and \cvqual{x} (cv_qualifier)
 struct InlineOldConcept {
-    std::string name;
-}; // \oldconcept{X}
+    std::string        name;
+    ir::OldConceptForm form = ir::OldConceptForm::Use;
+}; // \oldconcept{X}, \defnoldconcept, \oldconceptname, \newoldconcept, \defnnewoldconcept
 struct InlineConcept {
     std::string name;
     bool        exposition = false;
-}; // \libconcept{c}, and \exposconcept{c} (exposition)
+    std::string index      = {};
+}; // \libconcept{c}, and \exposconcept{c} and \exposconceptx{c}{index} (exposition)
 struct InlineTableRef {
     std::string stable_name;
 }; // \tref{stable-name}
@@ -65,14 +67,23 @@ struct InlineTerm {
     // The second argument of the two macros that take one: the index entry of
     // \defnx{words}{index}, and the noun of \defnadj{adjective}{noun}.
     std::string second = {};
+    std::string third  = {}; // the index entry of \defnadjx{adjective}{noun}{index}
 }; // \term{x}, \defn{x}, \Fundescx{X} (issue #355); \grammarterm{x}, \fmtgrammarterm{x}, \defnx, \defnadj
 struct InlinePhrase {
     ir::Phrase  phrase = ir::Phrase::ImplementationDefined;
     std::string index  = {};
-}; // \impldef{index}, \ntbs{}, \ntmbs{} (issue #355)
+    std::string name   = {}; // the second argument of \unicode{code point}{name}
+}; // \impldef{index}, \ntbs{}, \ntmbs{} (issue #355), and the other fixed phrases
 struct InlineKeyword {
     std::string name;
 }; // \keyword{x}: a keyword of the language, named as one
+struct InlineMacroName {
+    std::string name;
+}; // \mname{x}: the predefined macro __x__
+struct InlineVerbatim {
+    char        delimiter = '|';
+    std::string text;
+}; // \verb|x|: characters taken as they are
 struct InlineMath {
     ir::Inline read; // a code inline that says `mathematics`, or an ir::MathInline
 }; // $...$, and \bigoh{x}: read as the draft importer reads the same text
@@ -95,6 +106,8 @@ using FootnoteProse = std::variant<InlineText,
                                    InlineTerm,
                                    InlinePhrase,
                                    InlineKeyword,
+                                   InlineMacroName,
+                                   InlineVerbatim,
                                    InlineRange,
                                    InlineMath,
                                    InlineHeader>;
@@ -111,6 +124,8 @@ using ProseInline = std::variant<InlineText,
                                  InlineTerm,
                                  InlinePhrase,
                                  InlineKeyword,
+                                 InlineMacroName,
+                                 InlineVerbatim,
                                  InlineRange,
                                  InlineMath,
                                  InlineHeader,

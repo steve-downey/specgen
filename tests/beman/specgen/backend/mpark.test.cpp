@@ -1267,3 +1267,24 @@ TEST_CASE("mpark - the draft's quotation marks and displayed mathematics") {
          beman::specgen::ir::MathInline{.tex = "\\[ a \\cdot b \\]", .bare = true}}}};
     CHECK(mpark::render_to_string(item).contains("The \"as if\" rule, a \\` and $$ a \\cdot b $$"));
 }
+
+TEST_CASE("mpark - the small inline forms are what they print") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{PhraseInline{.phrase = Phrase::State, .index = "e", .name = "i"},
+                                         TextInline{" "},
+                                         PhraseInline{.phrase = Phrase::Unicode, .index = "1f921", .name = "clown"},
+                                         TextInline{" "},
+                                         PhraseInline{Phrase::LogicalOperator, "or"},
+                                         TextInline{" "},
+                                         TermInline{{TextInline{"b"}}, TermRole::Bold},
+                                         TextInline{" "},
+                                         TermInline{{TextInline{"box"}}, TermRole::Box},
+                                         TextInline{" "},
+                                         CodeInline{{"__LINE__", {{0, 8, SpanKind::Mname, "LINE"}}}},
+                                         TextInline{" "},
+                                         OldConceptRef{"Formatter", {}, OldConceptForm::New},
+                                         TextInline{" "},
+                                         OldConceptRef{"Erasable", {}, OldConceptForm::Name}}}};
+    CHECK(mpark::render_to_string(item).contains(
+        "`e`~_i_~ U+1F921 CLOWN OR **b** box `__LINE__` *Formatter* Cpp17Erasable"));
+}

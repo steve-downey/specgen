@@ -145,7 +145,11 @@ inline std::string draft_span_macro(const ir::Span& span, std::string_view spell
         foundation::when<ir::SpanKind::Macro>([&] { return std::format("\\libmacro{{{}}}", spelling); }),
         // A keyword named in prose, in the code font and indexed as a
         // keyword: `\keyword{explicit}`.
-        foundation::when<ir::SpanKind::Keyword>([&] { return std::format("\\keyword{{{}}}", spelling); }));
+        foundation::when<ir::SpanKind::Keyword>([&] { return std::format("\\keyword{{{}}}", spelling); }),
+        foundation::when<ir::SpanKind::Mname>([&] { return "\\mname{" + span.payload + '}'; }),
+        // Characters taken as they are, so none of them is escaped.
+        foundation::when<ir::SpanKind::Verbatim>(
+            [&] { return std::format("\\verb{0}{1}{0}", span.payload, spelling); }));
 }
 
 // Outside a codeblock we are already in LaTeX, so the macro is written
@@ -349,14 +353,16 @@ inline std::string draft_placeholder(const ir::PlaceholderInline& v) {
 inline std::string draft_concept(const ir::ConceptRef& v) {
     const std::string name  = draft_hinted_text(v.name, v.hints);
     const std::string macro = !v.exposition ? "\\libconcept{" + name + '}'
-                                            : (v.no_correction ? "\\exposconceptnc{" : "\\exposconcept{") + name + '}';
+                              : !v.index.empty()
+                                  ? std::format("\\exposconceptx{{{}}}{{{}}}", name, v.index)
+                                  : (v.no_correction ? "\\exposconceptnc{" : "\\exposconcept{") + name + '}';
     return v.in_tcode ? "\\tcode{" + macro + '}' : macro;
 }
 
 // A C++17 named requirement in prose: \oldconcept, which prints the Cpp17
-// prefix itself.
+// prefix itself, or the macro for the form it is written in.
 inline std::string draft_old_concept(const ir::OldConceptRef& v) {
-    return "\\oldconcept{" + draft_hinted_text(v.name, v.hints) + '}';
+    return std::format("\\{}{{{}}}", ir::old_concept_macro(v.form), draft_hinted_text(v.name, v.hints));
 }
 
 // A code inline, in prose, as the draft writes one. Shared for the same
@@ -483,7 +489,10 @@ std::string draft_term_with(const ir::TermInline& v, WritePiece write) {
     const auto words = [&](const std::vector<ir::TermPiece>& pieces) {
         return pieces | std::views::transform(write) | std::views::join | std::ranges::to<std::string>();
     };
-    if (const auto parts = ir::adjective_parts(v))
+    if (const auto parts = ir::adjective_parts(v); parts && !v.index.empty())
+        return std::format(
+            "\\defnadjx{{{}}}{{{}}}{{{}}}", write(ir::TermPiece{parts->adjective}), words(parts->noun), v.index);
+    else if (parts)
         return std::format("\\defnadj{{{}}}{{{}}}", write(ir::TermPiece{parts->adjective}), words(parts->noun));
     if (v.role == ir::TermRole::Definition && !v.index.empty())
         return std::format("\\defnx{{{}}}{{{}}}", words(v.content), v.index);
@@ -496,6 +505,8 @@ inline std::string draft_term(const ir::TermInline& v) {
     return draft_term_with(v, [](const ir::TermPiece& piece) {
         if (const auto* text = std::get_if<ir::TextInline>(&piece))
             return draft_hinted_text(text->text, text->hints, draft_escape_prose_text);
+        if (const auto* concept_ref = std::get_if<ir::OldConceptRef>(&piece))
+            return draft_old_concept(*concept_ref);
         return draft_code_inline(std::get<ir::CodeInline>(piece));
     });
 }
@@ -523,7 +534,17 @@ inline std::string draft_phrase(const ir::PhraseInline& v) {
         foundation::when<ir::Phrase::Ntmbs>([&] { return std::string{v.bare ? "\\ntmbs" : "\\ntmbs{}"}; }),
         foundation::when<ir::Phrase::Cpp>([&] { return std::string{v.bare ? "\\Cpp" : "\\Cpp{}"}; }),
         foundation::when<ir::Phrase::IsoC>([&] { return "\\xrefc{" + v.index + '}'; }),
-        foundation::when<ir::Phrase::Citation>([&] { return "\\supercite{" + v.index + '}'; }));
+        foundation::when<ir::Phrase::Citation>([&] { return "\\supercite{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::CodePoint>([&] { return "\\ucode{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::UnicodeName>([&] { return "\\uname{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::Unicode>([&] { return "\\unicode{" + v.index + "}{" + v.name + '}'; }),
+        foundation::when<ir::Phrase::LogicalOperator>([&] { return "\\logop{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::Ellipsis>([&] { return std::string{v.bare ? "\\ldots" : "\\ldots{}"}; }),
+        foundation::when<ir::Phrase::IsoFloat>(
+            [&] { return std::string{v.bare ? "\\IsoFloatUndated" : "\\IsoFloatUndated{}"}; }),
+        foundation::when<ir::Phrase::Registered>(
+            [&] { return std::string{v.bare ? "\\textregistered" : "\\textregistered{}"}; }),
+        foundation::when<ir::Phrase::State>([&] { return "\\state{" + v.index + "}{" + v.name + '}'; }));
 }
 
 } // namespace beman::specgen::backend

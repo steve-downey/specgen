@@ -1103,3 +1103,17 @@ TEST_CASE("latex - further paragraphs of an item stand apart from its text and f
 
     CHECK(latex::render_to_string(item).contains("\\item one.\n\ntwo.\n\nthree.\n\\end{itemize}\n"));
 }
+
+TEST_CASE("latex - the small inline forms are the draft's macros") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{PhraseInline{.phrase = Phrase::Unicode, .index = "0020", .name = "space"},
+                                         TextInline{" "},
+                                         PhraseInline{Phrase::LogicalOperator, "or"},
+                                         TextInline{" "},
+                                         TermInline{{TextInline{"b"}}, TermRole::Bold},
+                                         CodeInline{{"__LINE__", {{0, 8, SpanKind::Mname, "LINE"}}}},
+                                         CodeInline{{"{", {{0, 1, SpanKind::Verbatim, "|"}}}},
+                                         OldConceptRef{"Formatter", {}, OldConceptForm::New}}}};
+    CHECK(latex::render_to_string(item).contains(
+        "\\unicode{0020}{space} \\logop{or} \\textbf{b}\\mname{LINE}\\verb|{|\\newoldconcept{Formatter}\n"));
+}

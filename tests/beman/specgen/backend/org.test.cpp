@@ -1082,6 +1082,21 @@ TEST_CASE("org - the draft's quotation marks and displayed mathematics") {
     item.descr.leading = {beman::specgen::ir::BodyParagraph{
         {TextInline{"The ``as if'' rule, a ` and "},
          beman::specgen::ir::MathInline{.tex = "\\[ a \\cdot b \\]", .bare = true}}}};
-    CHECK(org::render_to_string(item).contains(
-        "The \"as if\" rule, a ` and @@latex:\\[ a \\cdot b \\]@@@@html:\\[ a \\cdot b \\]@@"));
+    CHECK(org::render_to_string(item).contains("The @@latex:``@@@@html:\"@@as if@@latex:''@@@@html:\"@@ rule, a ` and "
+                                               "@@latex:\\[ a \\cdot b \\]@@@@html:\\[ a \\cdot b \\]@@"));
+}
+
+TEST_CASE("org - the small inline forms are the draft's macros, and what they print in HTML") {
+    SpecItem item;
+    item.descr.leading    = {BodyParagraph{{PhraseInline{Phrase::CodePoint, "4dc0"},
+                                            TextInline{" "},
+                                            TermInline{{TextInline{"b"}}, TermRole::Bold},
+                                            TextInline{" "},
+                                            TermInline{{TextInline{"box"}}, TermRole::Box},
+                                            TextInline{" "},
+                                            OldConceptRef{"Erasable", {}, OldConceptForm::Name}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(
+        out.contains("@@latex:\\ucode{4dc0}@@@@html:U+4DC0@@ @@latex:\\textbf{b}@@@@html:<b>b</b>@@ "
+                     "@@latex:\\mbox{box}@@@@html:box@@ @@latex:\\oldconceptname{Erasable}@@@@html:Cpp17Erasable@@"));
 }

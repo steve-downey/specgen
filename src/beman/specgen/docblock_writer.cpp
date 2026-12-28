@@ -89,11 +89,15 @@ std::string listing_text(const ir::CodeText& code);
 // escape, as in a `\codeblock`, when the reader takes that back as the same
 // spans; what it does not is said in a finding.
 std::string write_code(Sink& sink, const ir::CodeInline& code) {
-    // A keyword named as one is a prose macro of its own.
-    if (const auto spans = ir::without_typesetting(code.code).spans;
-        spans.size() == 1 && spans.front().kind == ir::SpanKind::Keyword && spans.front().begin == 0 &&
-        spans.front().end == code.code.text.size() && !code.mathematics)
-        return std::format("\\keyword{{{}}}", code.code.text);
+    // A keyword named as one, a predefined macro and characters taken as
+    // they are are prose macros of their own.
+    if (const auto spans = ir::without_typesetting(code.code).spans; spans.size() == 1 && spans.front().begin == 0 &&
+                                                                     spans.front().end == code.code.text.size() &&
+                                                                     !code.mathematics) {
+        constexpr ir::SpanKind own[]{ir::SpanKind::Keyword, ir::SpanKind::Mname, ir::SpanKind::Verbatim};
+        if (std::ranges::contains(own, spans.front().kind))
+            return backend::draft_span_prose(spans.front(), code.code.text);
+    }
     // Code and its subscripts in mathematics, as the draft writes them, which
     // is how a docblock's `$...$` reads them.
     if (code.mathematics && !code.code.spans.empty())
@@ -134,6 +138,8 @@ struct InlineWriter {
         return std::format("\\{}{{{}}}", v.equation ? "eqref" : v.bare ? "ref" : "iref", v.stable_name);
     }
     std::string operator()(const ir::ConceptRef& v) const {
+        if (v.exposition && !v.index.empty())
+            return std::format("\\exposconceptx{{{}}}{{{}}}", v.name, v.index);
         return std::format("\\{}{{{}}}", v.exposition ? "exposconcept" : "libconcept", v.name);
     }
     std::string operator()(const ir::PlaceholderInline& v) const {
@@ -141,7 +147,9 @@ struct InlineWriter {
             return std::format("\\cvqual{{{}}}", v.text);
         return v.text == "cv" ? std::string("\\cv{}") : std::format("\\placeholder{{{}}}", v.text);
     }
-    std::string operator()(const ir::OldConceptRef& v) const { return std::format("\\oldconcept{{{}}}", v.name); }
+    std::string operator()(const ir::OldConceptRef& v) const {
+        return std::format("\\{}{{{}}}", ir::old_concept_macro(v.form), v.name);
+    }
     std::string operator()(const ir::TableRef& v) const { return std::format("\\tref{{{}}}", v.stable_name); }
     std::string operator()(const ir::RawInline& v) const {
         sink.finding("raw LaTeX", v.latex);
@@ -150,8 +158,12 @@ struct InlineWriter {
     std::string operator()(const ir::TermInline& v) const {
         return backend::draft_term_with(v, [this](const ir::TermPiece& piece) { return std::visit(*this, piece); });
     }
+    // The draft's macro, with the empty group the reader knows it by where
+    // it takes no argument.
     std::string operator()(const ir::PhraseInline& v) const {
-        return std::format("\\{}{{{}}}", ir::phrase_macro(v.phrase), v.index);
+        ir::PhraseInline braced = v;
+        braced.bare             = false;
+        return backend::draft_phrase(braced);
     }
     std::string operator()(const ir::MathInline& v) const { return backend::draft_math(v); }
     // The draft's macro, which a docblock reads; which index entry it makes

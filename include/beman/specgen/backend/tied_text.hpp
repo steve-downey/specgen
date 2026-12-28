@@ -17,12 +17,14 @@ namespace beman::specgen::backend {
 
 // The draft writes a quotation as ``words'', which only LaTeX sets as quotation
 // marks. Elsewhere each pair is a double quote: straight, which pandoc curls and
-// which org, unlike a typographic one, lets code markup stand against.
-inline std::string quotation_marks(std::string_view text) {
-    const auto replace = [](std::string_view in, std::string_view from) {
-        return in | std::views::split(from) | std::views::join_with('"') | std::ranges::to<std::string>();
+// which org, unlike a typographic one, lets code markup stand against. A target
+// that has its own way to say each mark passes it as `opening` and `closing`.
+inline std::string
+quotation_marks(std::string_view text, std::string_view opening = "\"", std::string_view closing = "\"") {
+    const auto replace = [](std::string_view in, std::string_view from, std::string_view to) {
+        return in | std::views::split(from) | std::views::join_with(to) | std::ranges::to<std::string>();
     };
-    return replace(replace(text, "``"), "''");
+    return replace(replace(text, "``", opening), "''", closing);
 }
 
 // The draft's line-break hints are LaTeX typesetting, and a backend that does
@@ -31,8 +33,11 @@ inline std::string quotation_marks(std::string_view text) {
 // of a paper in HTML as of the draft, and every target has a way to say it.
 // So the text of `v` comes back with each tied space written as `no_break`
 // (`&nbsp;` in Markdown, `\nbsp{}` in org), each of the draft's quotation
-// marks as `"`, and everything else as it is.
-inline std::string tied_text(const ir::TextInline& v, std::string_view no_break) {
+// marks as `opening` or `closing`, and everything else as it is.
+inline std::string tied_text(const ir::TextInline& v,
+                             std::string_view      no_break,
+                             std::string_view      opening = "\"",
+                             std::string_view      closing = "\"") {
     std::string out;
     std::size_t pos = 0;
     // substrate generic algorithm: cursor scan: the position-tracking walk of
@@ -45,7 +50,7 @@ inline std::string tied_text(const ir::TextInline& v, std::string_view no_break)
         pos = hint.at + 1;
     }
     out += std::string_view(v.text).substr(pos);
-    return quotation_marks(out);
+    return quotation_marks(out, opening, closing);
 }
 
 } // namespace beman::specgen::backend

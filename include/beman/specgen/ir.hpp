@@ -55,6 +55,9 @@ enum class SpanKind {
     Keyword,           // payload = a keyword of the language, named as one (the draft's \keyword)
     ExposConcept,      // payload = kebab-case name of an exposition-only concept a use of it writes (the draft's
                        // \exposconcept in code)
+    Mname,             // payload = the name of a predefined macro (the draft's \mname); the text is "__name__"
+    Verbatim,          // payload = the delimiter of characters taken as they are (the draft's \verb|x|); the text
+                       // is what stands between them
 };
 
 } // namespace beman::specgen::ir
@@ -70,7 +73,8 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::SpanKind::Math,         beman::specgen::ir::SpanKind::Ordinal,
     beman::specgen::ir::SpanKind::ConceptName,  beman::specgen::ir::SpanKind::ConceptDefinition,
     beman::specgen::ir::SpanKind::Macro,        beman::specgen::ir::SpanKind::Keyword,
-    beman::specgen::ir::SpanKind::ExposConcept,
+    beman::specgen::ir::SpanKind::ExposConcept, beman::specgen::ir::SpanKind::Mname,
+    beman::specgen::ir::SpanKind::Verbatim,
 };
 
 namespace beman::specgen::ir {
@@ -349,6 +353,10 @@ struct ConceptRef {
     // The draft's line-break hints inside the name (`\libconcept{con\-cept}`):
     // offsets into `name`, which is the name without them.
     std::vector<LayoutHint> hints = {};
+    // The second argument of the draft's \exposconceptx{name}{index}: the
+    // name the index files it under. LaTeX for the index, not wording; empty
+    // for \exposconcept.
+    std::string index = {};
 
     friend bool operator==(const ConceptRef&, const ConceptRef&) = default;
 };
@@ -370,16 +378,47 @@ struct PlaceholderInline {
 
     friend bool operator==(const PlaceholderInline&, const PlaceholderInline&) = default;
 };
+// How a named requirement is written: \oldconcept{X}, a use, which prints
+// "Cpp17X" in italics; \defnoldconcept{X}, where it is defined; \oldconceptname{X},
+// the bare name, upright; and \newoldconcept{X} and \defnnewoldconcept{X}, a
+// requirement added after C++17, which prints "X" in italics.
+enum class OldConceptForm { Use, Definition, Name, New, NewDefinition };
+
+} // namespace beman::specgen::ir
+
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::OldConceptForm> = std::array{
+    beman::specgen::ir::OldConceptForm::Use,
+    beman::specgen::ir::OldConceptForm::Definition,
+    beman::specgen::ir::OldConceptForm::Name,
+    beman::specgen::ir::OldConceptForm::New,
+    beman::specgen::ir::OldConceptForm::NewDefinition,
+};
+
+namespace beman::specgen::ir {
+
+// "use", "definition", "name", "new", "new-definition"
+std::string_view              old_concept_form_name(OldConceptForm);
+std::optional<OldConceptForm> old_concept_form_from_name(std::string_view);
+// The draft's macro for a form, without its backslash, and the form a macro of
+// that name is.
+std::string_view              old_concept_macro(OldConceptForm);
+std::optional<OldConceptForm> old_concept_from_macro(std::string_view);
+
 // A named requirement from the C++17 library tables, the draft's
-// \oldconcept{X}, which prints "Cpp17X" in italics. `name` is the X.
+// \oldconcept{X} and its kin. `name` is the X.
 struct OldConceptRef {
     std::string name;
     // The draft's line-break hints inside the name
     // (`\oldconcept{Unary\-Type\-Trait}`): offsets into `name`.
     std::vector<LayoutHint> hints = {};
+    OldConceptForm          form  = OldConceptForm::Use;
 
     friend bool operator==(const OldConceptRef&, const OldConceptRef&) = default;
 };
+// The words a named requirement prints, and whether they are italic.
+std::string old_concept_text(const OldConceptRef&);
+bool        old_concept_is_italic(const OldConceptRef&);
 // A reference to a table by its stable name: the draft's \tref{x}, which
 // prints "Table N" and links to the table's caption. A table's stable name is
 // the one its environment (`libtab2`, `floattable`, `libreqtab4b`) carries.
@@ -482,9 +521,28 @@ struct RangeInline {
 // "adjective noun".
 //
 // And \textit{x}: words the draft only sets in italics, a variable of the
-// prose ("the property \textit{p}") or a word it stresses.
-enum class TermRole { Term, Definition, ElementName, Grammar, FormatGrammar, AdjectiveDefinition, Italic };
-using TermPiece = std::variant<TextInline, CodeInline>;
+// prose ("the property \textit{p}") or a word it stresses. \textbf{x} is the
+// same in bold, and \mbox{x} a box, which keeps its words on one line and
+// sets them as they are.
+//
+// \regrammarterm{x} and \locgrammarterm{x} are nonterminals of the grammars of
+// regular expressions and of number formats. \defnadjx{adjective}{noun}{index}
+// is \defnadj with the noun the index files it under said apart, which is what
+// `index` then is.
+enum class TermRole {
+    Term,
+    Definition,
+    ElementName,
+    Grammar,
+    FormatGrammar,
+    AdjectiveDefinition,
+    Italic,
+    Bold,
+    Box,
+    RegexGrammar,
+    LocaleGrammar
+};
+using TermPiece = std::variant<TextInline, CodeInline, OldConceptRef>;
 struct TermInline {
     std::vector<TermPiece> content;
     TermRole               role = TermRole::Term;
@@ -507,7 +565,30 @@ struct TermInline {
 // which is then wording and not an index entry (`phrase_prints_argument`):
 // \xrefc{7.24.6}, "See also: ISO C, 7.24.6", and \supercite{key}, the
 // bibliography's entry of that key, raised.
-enum class Phrase { ImplementationDefined, Ntbs, Ntmbs, Cpp, IsoC, Citation };
+//
+// The characters of Unicode: \ucode{4dc0} prints "U+4DC0", \uname{x} a
+// character's name in small capitals, and \unicode{4dc0}{name} the two
+// together, so those print their arguments too, as \logop{and}, a logical
+// operator's name in small capitals, does. \ldots prints an ellipsis,
+// \IsoFloatUndated "ISO/IEC 60559" and \textregistered the registered mark.
+// \state{e}{i}, state i of engine e, prints e in the code font with i as a
+// subscript.
+enum class Phrase {
+    ImplementationDefined,
+    Ntbs,
+    Ntmbs,
+    Cpp,
+    IsoC,
+    Citation,
+    CodePoint,
+    UnicodeName,
+    Unicode,
+    LogicalOperator,
+    Ellipsis,
+    IsoFloat,
+    Registered,
+    State
+};
 struct PhraseInline {
     Phrase phrase = Phrase::ImplementationDefined;
     // The macro's argument: what \impldef indexes, the subclause of ISO C,
@@ -516,6 +597,9 @@ struct PhraseInline {
     // Typesetting, as `Span::no_correction` is: the draft wrote `\ntbs` with
     // no empty group, which it does before punctuation. Unset is `\ntbs{}`.
     bool bare = false;
+    // The second argument of the two that take two, \unicode's name and
+    // \state's number.
+    std::string name = {};
 
     friend bool operator==(const PhraseInline&, const PhraseInline&) = default;
 };
@@ -531,6 +615,10 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::TermRole::FormatGrammar,
     beman::specgen::ir::TermRole::AdjectiveDefinition,
     beman::specgen::ir::TermRole::Italic,
+    beman::specgen::ir::TermRole::Bold,
+    beman::specgen::ir::TermRole::Box,
+    beman::specgen::ir::TermRole::RegexGrammar,
+    beman::specgen::ir::TermRole::LocaleGrammar,
 };
 
 template <>
@@ -556,6 +644,14 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::Phrase::Cpp,
     beman::specgen::ir::Phrase::IsoC,
     beman::specgen::ir::Phrase::Citation,
+    beman::specgen::ir::Phrase::CodePoint,
+    beman::specgen::ir::Phrase::UnicodeName,
+    beman::specgen::ir::Phrase::Unicode,
+    beman::specgen::ir::Phrase::LogicalOperator,
+    beman::specgen::ir::Phrase::Ellipsis,
+    beman::specgen::ir::Phrase::IsoFloat,
+    beman::specgen::ir::Phrase::Registered,
+    beman::specgen::ir::Phrase::State,
 };
 
 namespace beman::specgen::ir {
