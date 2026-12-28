@@ -557,7 +557,42 @@ std::string render_flat_table(const ir::Table1D& table, std::span<const std::str
 // Any other table of the draft, a named and captioned org table of as many
 // columns, under one row of headings if it has any. The widths are left to
 // the exporter: the draft's layout is in LaTeX's own units.
+// A list item's blocks, or a table cell's.
+std::string render_item_blocks(const ir::DescriptionBody& blocks, std::span<const std::string> new_roots);
+
+// A table with a block in a cell, which org's tables cannot hold, one line to
+// a row: a list, an item to a row, and in it each cell under its heading.
+std::string render_listed_table(const ir::Table& table, std::span<const std::string> new_roots) {
+    const std::vector<ir::Paragraph> headings = ir::table_headings(table);
+    const auto                       cell     = [&](std::size_t column, const ir::TableCell& given) {
+        const std::string heading = column < headings.size() && !headings[column].empty()
+                                        ? std::format("/{}/: ", render_paragraph(headings[column], new_roots))
+                                        : std::string{};
+        const std::string words   = heading + render_paragraph(given.text, new_roots);
+        const std::string text    = words.substr(0, words.find_last_not_of(' ') + 1) + '\n';
+        return given.blocks.empty() ? text : text + '\n' + render_item_blocks(given.blocks, new_roots);
+    };
+    const std::string rows =
+        table.rows | std::views::transform([&](const ir::TableRow& row) {
+            const std::string cells = row.cells | std::views::enumerate |
+                                      std::views::transform([&](const auto& entry) {
+                                          const auto& [column, given] = entry;
+                                          return cell(static_cast<std::size_t>(column), given);
+                                      }) |
+                                      std::views::join_with('\n') | std::ranges::to<std::string>();
+            // The first line is the item's own, and the rest are under it.
+            const std::size_t first = cells.find('\n') + 1;
+            return "- " + cells.substr(0, first) + backend::indent_lines(cells.substr(first), "  ");
+        }) |
+        std::views::join | std::ranges::to<std::string>();
+    return std::format("<<{}>>Table: {}\n\n{}", table.stable_name, render_paragraph(table.caption, new_roots), rows);
+}
+
 std::string render_general_table(const ir::Table& table, std::span<const std::string> new_roots) {
+    if (std::ranges::any_of(table.rows, [](const ir::TableRow& row) {
+            return std::ranges::any_of(row.cells, [](const ir::TableCell& cell) { return !cell.blocks.empty(); });
+        }))
+        return render_listed_table(table, new_roots);
     const auto row = [new_roots](const std::vector<ir::Paragraph>& cells) {
         return std::format("| {} |\n",
                            cells | std::views::transform([new_roots](const ir::Paragraph& cell) {
@@ -570,9 +605,11 @@ std::string render_general_table(const ir::Table& table, std::span<const std::st
                        table.stable_name,
                        render_paragraph(table.caption, new_roots),
                        headings.empty() ? std::string{} : row(headings) + "|-\n",
-                       table.rows |
-                           std::views::transform([&](const ir::TableRow& body_row) { return row(body_row.cells); }) |
-                           std::views::join | std::ranges::to<std::string>());
+                       table.rows | std::views::transform([&](const ir::TableRow& body_row) {
+                           return row(body_row.cells | std::views::transform(&ir::TableCell::text) |
+                                      std::ranges::to<std::vector>());
+                       }) | std::views::join |
+                           std::ranges::to<std::string>());
 }
 
 // --- items --------------------------------------------------------------

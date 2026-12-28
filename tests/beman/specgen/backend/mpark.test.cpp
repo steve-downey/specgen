@@ -1320,3 +1320,24 @@ TEST_CASE("mpark - a grammar is preformatted with its macros as they print, and 
     CHECK(out.contains("```text\nr:\n    implementation-defined \\unknown{z} #\n```\n"));
     CHECK(out.contains("```text\n\\opt{kept} {as} is\n```\n"));
 }
+
+TEST_CASE("mpark - a table with a block in a cell is a grid table") {
+    TableCell cell{{TextInline{"Équivalent to"}}};
+    cell.blocks = {AuthoredCode{{"f(a | b);", {}}}};
+    Table    table{.environment = "libefftab",
+                   .stable_name = "x.eff",
+                   .caption     = {TextInline{"Cap"}},
+                   .rows        = {{{{TextInline{"a"}}, cell}, TableRule::RowSep}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(mpark::render_to_string(item).contains("+---------+------------------+\n"
+                                                 "| Element | Effect(s) if set |\n"
+                                                 "+=========+==================+\n"
+                                                 "| a       | Équivalent to    |\n"
+                                                 "|         |                  |\n"
+                                                 "|         | ```cpp           |\n"
+                                                 "|         | f(a | b);        |\n"
+                                                 "|         | ```              |\n"
+                                                 "+---------+------------------+\n"
+                                                 "\n: [Cap]{#x.eff}\n"));
+}

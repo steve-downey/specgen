@@ -1488,12 +1488,12 @@ TEST_CASE("docblock - a table of the draft is a block of any number of columns")
     REQUIRE(table.header.size() == 2);
     CHECK(table.header[0].rule == ir::TableRule::None);
     CHECK(table.header[1].rule == ir::TableRule::CapSep);
-    CHECK(table.header[1].cells.at(0).empty());
+    CHECK(table.header[1].cells.at(0).text.empty());
     REQUIRE(table.rows.size() == 2);
     CHECK(table.rows[0].rule == ir::TableRule::RowSep);
     CHECK(table.rows[1].rule == ir::TableRule::None);
-    CHECK(std::get<InlineText>(table.rows[0].cells.at(1).at(0)).text == "unspecified, over two lines");
-    CHECK(table.rows[0].cells.at(2).empty());
+    CHECK(std::get<InlineText>(table.rows[0].cells.at(1).text.at(0)).text == "unspecified, over two lines");
+    CHECK(table.rows[0].cells.at(2).text.empty());
     CHECK(table.rows[1].cells.size() == 4);
     CHECK(std::get<BodyParagraph>(body[2]).continuation);
 }
@@ -1657,4 +1657,54 @@ TEST_CASE("docblock - a grammar and an output block are blocks between their tag
     CHECK(message("//! \\remarks Prose.\n//! \\endoutputblock\n") == "\\endoutputblock appears outside its block");
     CHECK(message("//! \\remarks Prose.\n//! \\bnf\n//! T\n//! \\endbnf\n") ==
           "\\bnf requires a grammar environment: \\bnf{ncbnf}");
+}
+
+TEST_CASE("docblock - a block indented past a \\cell is the cell's") {
+    const auto parsed = parse_docblock("//! \\remarks See the table.\n"
+                                       "//! \\table{floattable}{Types}{x.t}{ll}\n"
+                                       "//! \\column Type\n"
+                                       "//! \\column Meaning\n"
+                                       "//! \\row\n"
+                                       "//! \\cell `a`\n"
+                                       "//! \\cell Equivalent to\n"
+                                       "//!     \\codeblock\n"
+                                       "//!     f();\n"
+                                       "//!\n"
+                                       "//!     g();\n"
+                                       "//!     \\endcodeblock\n"
+                                       "//!     \\par otherwise.\n"
+                                       "//! \\row\n"
+                                       "//! \\cell `b`\n"
+                                       "//! \\cell\n"
+                                       "//!     \\item one,\n"
+                                       "//!       over two lines\n"
+                                       "//!     \\item two\n"
+                                       "//!     \\note\n"
+                                       "//!     Once.\n"
+                                       "//!     \\endnote\n"
+                                       "//! \\rowsep\n"
+                                       "//! \\endtable\n");
+    CHECK(parsed.diags.empty());
+    const auto& table = std::get<Table>(parsed.block.elements.front().body.at(1));
+    REQUIRE(table.rows.size() == 2);
+    const ListItem& code = table.rows[0].cells.at(1);
+    CHECK(std::get<InlineText>(code.text.at(0)).text == "Equivalent to");
+    REQUIRE(code.blocks.size() == 2);
+    CHECK(std::get<AuthoredCode>(code.blocks[0]).code.text == "f();\n\ng();");
+    CHECK_FALSE(std::get<BodyParagraph>(code.blocks[1]).continuation);
+    const ListItem& list = table.rows[1].cells.at(1);
+    CHECK(list.text.empty());
+    REQUIRE(list.blocks.size() == 2);
+    CHECK(std::get<Itemize>(list.blocks[0]).items.size() == 2);
+    CHECK(std::holds_alternative<Note>(list.blocks[1]));
+    CHECK(table.rows[1].rule == ir::TableRule::RowSep);
+
+    // What goes wrong under a cell is said at its own line.
+    const auto bad = parse_docblock("//! \\remarks\n"
+                                    "//! \\table{floattable}{T}{x.t}{l}\n"
+                                    "//! \\row\n"
+                                    "//! \\cell a\n"
+                                    "//!     \\codeblock\n"
+                                    "//! \\endtable\n");
+    CHECK(std::ranges::any_of(bad.diags, [](const Diagnostic& d) { return d.line == 5; }));
 }

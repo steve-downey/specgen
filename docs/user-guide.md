@@ -1640,10 +1640,33 @@ at least one row. Both preserve their position among the element's prose and lis
   own is the rule over the headings the next page repeats, a `\topline` unless
   another is written.
 
+A block whose tag is indented past its `\cell` line belongs to that cell, by the
+rule that puts one under an `\item`: a `\codeblock`, a list of `\item`s, a
+`\note` or an `\example`, a `\formula`, a `\bnf`, an `\outputblock`, or a
+further paragraph after `\par`. The lines under it that are indented as far are
+the cell's too. A `\column` takes no blocks.
+
+```cpp
+//! \row
+//! \cell `a`
+//! \cell If `precision` is specified, equivalent to
+//!   \codeblock
+//!   to_chars(first, last, value, chars_format::hex, precision)
+//!   \endcodeblock
+//!   \par otherwise.
+```
+
+The draft's `tailnote` and `tailexample`, which end a cell, are read back from
+`\note` and `\example`, which do not say which form they were; the import keeps
+the form, so LaTeX written from the import has it.
+
 The LaTeX backend writes the environment with its arguments, headings and
 rules. Mpark writes a pipe table and org an org table of as many columns, under
 the table's headings or the environment's; headings in several rows become one,
-read down each column, and rules between rows are not shown.
+read down each column, and rules between rows are not shown. Neither of those
+tables holds a block, so a table with one in a cell is written another way:
+mpark writes pandoc's grid table, and org a list with an item for each row, the
+cells under their headings, after a `Table:` line with the caption.
 
 ### Notes, examples, and authored code
 

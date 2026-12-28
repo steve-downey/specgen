@@ -160,8 +160,13 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
            std::ranges::to<ir::Paragraph>();
 }
 
-// A body, of an element or of a list item.
+// A body, of an element, a list item or a table cell.
 ir::DescriptionBody lower_body(const grammar::DescriptionBody& body);
+
+// A list item, or a table cell, which is the same.
+ir::ListItem lower_item(const grammar::ListItem& item) {
+    return ir::ListItem{lower_paragraph(item.text), lower_body(item.blocks)};
+}
 
 template <class Block>
 struct LeafBodyLowerer {
@@ -185,9 +190,7 @@ Block LeafBodyLowerer<Block>::operator()(const grammar::BodyParagraph& p) const 
 }
 template <class Block>
 Block LeafBodyLowerer<Block>::operator()(const grammar::Itemize& list) const {
-    return ir::Itemize{list.items | std::views::transform([](const grammar::ListItem& item) {
-                           return ir::ListItem{lower_paragraph(item.text), lower_body(item.blocks)};
-                       }) | std::ranges::to<std::vector>(),
+    return ir::Itemize{list.items | std::views::transform(lower_item) | std::ranges::to<std::vector>(),
                        ir::Change::Same,
                        list.opens_paragraph};
 }
@@ -222,8 +225,8 @@ template <class Block>
 Block LeafBodyLowerer<Block>::operator()(const grammar::Table& table) const {
     const auto lower_rows = [](const std::vector<grammar::TableRow>& rows) {
         return rows | std::views::transform([](const grammar::TableRow& row) {
-                   return ir::TableRow{
-                       row.cells | std::views::transform(lower_paragraph) | std::ranges::to<std::vector>(), row.rule};
+                   return ir::TableRow{row.cells | std::views::transform(lower_item) | std::ranges::to<std::vector>(),
+                                       row.rule};
                }) |
                std::ranges::to<std::vector>();
     };

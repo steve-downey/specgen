@@ -1009,3 +1009,23 @@ TEST_CASE("ir_json - a grammar and an output block round-trip") {
     REQUIRE(parsed.has_value());
     CHECK(emit_json(*parsed) == emit_json(doc));
 }
+
+TEST_CASE("ir_json - a table's cell with blocks is an object, and one without an array") {
+    using beman::specgen::ir::Table;
+    using beman::specgen::ir::TableCell;
+    TableCell cell{{TextInline{"a"}}};
+    cell.blocks = {Note{.body = {BodyParagraph{{TextInline{"n"}}}}, .tail = true}};
+    SpecItem item;
+    item.descr.leading = {Table{.environment = "libefftab",
+                                .stable_name = "x.eff",
+                                .caption     = {TextInline{"Cap"}},
+                                .rows        = {{{cell, {TextInline{"b"}}}}}}};
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const std::string json = emit_json(doc);
+    CHECK(json.contains(R"("rows":[{"cells":[{"text":[{"t":"text","text":"a"}],"blocks":[{"block":"note",)"));
+    CHECK(json.contains(R"([{"t":"text","text":"b"}]]}])"));
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc);
+}

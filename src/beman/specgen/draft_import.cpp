@@ -181,7 +181,8 @@ struct Importer {
     // (`ir::CodeText::origin`).
     ir::CodeText parse_code(std::string_view raw, bool listing, std::optional<std::size_t> source_at = std::nullopt);
     // A list item, its prose and the code blocks and prose after it.
-    ir::ListItem parse_item(const struct EvItem& item);
+    ir::ListItem  parse_item(const struct EvItem& item);
+    ir::TableCell parse_cell(const std::string& cell);
     // The file being read, as `Options::source_name` gives it, the lines it
     // was split into, and where each begins, for `source_at`.
     std::string                     source_name;
@@ -1506,8 +1507,39 @@ bool inside_prose(const std::vector<std::string>& before, Lines after) {
     return runs_on(before.back()) && runs_on(*next);
 }
 
-// The cells of one table row, split at the `&` that is not escaped and not
-// inside braces.
+// Where the environment that `text` opens at `pos` ends, past its `\end`: its
+// code and lists hold `&` and `\\` that end no cell or row.
+std::optional<std::size_t> environment_span(std::string_view text, std::size_t pos) {
+    constexpr std::string_view macro = "\\begin";
+    if (!text.substr(pos).starts_with(macro))
+        return std::nullopt;
+    const auto name = read_braced(text, pos + macro.size());
+    if (!name)
+        return std::nullopt;
+    const std::string open  = std::format("\\begin{{{}}}", name->inner);
+    const std::string close = std::format("\\end{{{}}}", name->inner);
+    std::size_t       at    = name->next;
+    int               depth = 1;
+    // substrate generic algorithm: cursor scan over the environment's own `\begin`s and `\end`s, each from the one
+    // before.
+    while (depth > 0) {
+        const std::size_t end = text.find(close, at);
+        if (end == std::string_view::npos)
+            return std::nullopt;
+        const std::size_t inner = text.find(open, at);
+        if (inner < end) {
+            ++depth;
+            at = inner + open.size();
+        } else {
+            --depth;
+            at = end + close.size();
+        }
+    }
+    return at;
+}
+
+// The cells of one table row, split at the `&` that is not escaped, not inside
+// braces and not in an environment.
 std::vector<std::string> split_cells(std::string_view row) {
     std::vector<std::string> cells;
     std::string              current;
@@ -1515,9 +1547,12 @@ std::vector<std::string> split_cells(std::string_view row) {
     // substrate generic algorithm: cursor scan: a split on a delimiter that is only a
     // delimiter outside braces and when not escaped, so it carries state.
     for (std::size_t i = 0; i < row.size(); ++i) {
-        if (const auto verbatim = verb_end(row, i)) {
-            current += row.substr(i, *verbatim - i);
-            i = *verbatim - 1;
+        auto whole = verb_end(row, i);
+        if (!whole)
+            whole = environment_span(row, i);
+        if (whole) {
+            current += row.substr(i, *whole - i);
+            i = *whole - 1;
             continue;
         }
         const char c = row[i];
@@ -1714,8 +1749,11 @@ std::size_t row_end(std::string_view text) {
     // substrate generic algorithm: cursor scan: a row ends at a macro of two characters that is only one outside
     // braces and `\verb`, so the scan carries the depth and steps over an escape whole.
     while (i < text.size()) {
-        if (const auto verbatim = verb_end(text, i)) {
-            i = *verbatim;
+        auto whole = verb_end(text, i);
+        if (!whole)
+            whole = environment_span(text, i);
+        if (whole) {
+            i = *whole;
             continue;
         }
         if (text[i] == '\\') {
@@ -1783,8 +1821,8 @@ std::optional<RawRow> heading_row(const RawRow& row, bool plain) {
 
 // Whether a cell holds what only a table's own structure can say: a heading or
 // a cell across several columns outside the headings, a rule across a few of
-// them, or an environment that is not running text (a code block or a list,
-// whose lines a cell of prose would lose).
+// them, or an environment that a cell does not hold after its text: one that
+// is not a block of a list item's kind, or does not begin a line.
 bool beyond_a_cell(std::string_view cell) {
     constexpr std::array<std::string_view, 14> structure{"\\lhdr",
                                                          "\\chdr",
@@ -1800,14 +1838,26 @@ bool beyond_a_cell(std::string_view cell) {
                                                          "\\cline",
                                                          "\\columnbreak",
                                                          "\\rowhdr"};
-    constexpr std::array<std::string_view, 5>  running{"footnote", "note", "example", "tailnote", "tailexample"};
-    std::size_t                                at = 0;
+    constexpr std::array<std::string_view, 7>  blocks{
+        "codeblock", "itemize", "formula", "note", "example", "tailnote", "tailexample"};
+    // A footnote is running text; a block is read from the line it begins.
+    const auto held = [&](std::string_view name, std::size_t at) {
+        const std::string_view before = cell.substr(0, at);
+        const std::size_t      last   = before.find_last_not_of(' ');
+        // Its own lines follow: one that ran into a line of prose has none.
+        const std::size_t eol    = cell.find('\n', at);
+        const bool        begins = (last == std::string_view::npos || before[last] == '\n') &&
+                                   eol != std::string_view::npos && !cell.substr(at, eol - at).contains("\\end{");
+        return name == "footnote" ||
+               (begins && (std::ranges::contains(blocks, name) || ir::is_environment_block(name)));
+    };
+    std::size_t at = 0;
     // substrate generic algorithm: cursor scan over the cell's macros, each from the one before.
     while ((at = cell.find('\\', at)) != std::string_view::npos) {
         const std::string_view rest = cell.substr(at);
         const auto             env  = rest.starts_with("\\begin") ? read_braced(rest, 6) : std::nullopt;
         if (std::ranges::any_of(structure, [&](std::string_view macro) { return starts_with_command(rest, macro); }) ||
-            (env && !std::ranges::contains(running, std::string_view(env->inner))))
+            (env && !held(env->inner, at)))
             return true;
         at += 2;
     }
@@ -1914,6 +1964,39 @@ std::optional<EvGeneralTable> parse_general_table(const std::string& name, std::
     return table;
 }
 
+// A table's lines joined as prose, but for its environments, whose lines stay
+// lines: a cell's code block and list are read from theirs.
+std::string join_table(Lines lines) {
+    std::string              out;
+    std::vector<std::string> prose;
+    const auto               flush = [&] {
+        out += join_prose(prose);
+        prose.clear();
+    };
+    std::size_t i = 0;
+    // substrate generic algorithm: cursor scan over variable-width input; an environment is taken whole, so the
+    // position is the loop's state.
+    while (i < lines.size()) {
+        const std::optional<std::string> name = begin_name(lines[i]);
+        const std::size_t                end  = name ? environment_end(lines, i, *name) : lines.size();
+        if (!name || *name == "footnote" || end == lines.size()) {
+            prose.push_back(lines[i++]);
+            continue;
+        }
+        flush();
+        out += out.empty() ? "" : "\n";
+        out += lines.subspan(i, end - i) | std::views::join_with('\n') | std::ranges::to<std::string>();
+        // What follows the `\end` on its line goes on with the cell.
+        const std::string_view last  = trim(lines[end]);
+        const std::size_t      close = std::format("\\end{{{}}}", *name).size();
+        out += std::format("\n{}\n", last.substr(0, close));
+        prose.emplace_back(last.substr(close));
+        i = end + 1;
+    }
+    flush();
+    return out;
+}
+
 // --- scanning a body into events -------------------------------------------------
 
 void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
@@ -2000,7 +2083,7 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                 table_lines.append_range(
                     lines.subspan(i + 1, inner - i - 1) |
                     std::views::filter([](const std::string& l) { return !only_index_entries(l); }));
-                return parse_general_table(*name, join_prose(table_lines));
+                return parse_general_table(*name, join_table(table_lines));
             };
 
             if (*name == "lib2dtab2" || *name == "libtab2") {
@@ -2151,11 +2234,18 @@ ir::Table1D Importer::make_table1d(const EvTable& table) {
     return out;
 }
 
+// A cell is read as a list item is: its own text, then its blocks.
+ir::TableCell Importer::parse_cell(const std::string& cell) {
+    return parse_item(EvItem{cell | std::views::split('\n') |
+                             std::views::transform([](auto&& line) { return std::string(line.begin(), line.end()); }) |
+                             std::ranges::to<std::vector>()});
+}
+
 ir::Table Importer::make_table(const EvGeneralTable& table) {
     const auto rows = [this](const std::vector<RawRow>& raw) {
         return raw | std::views::transform([this](const RawRow& row) {
                    return ir::TableRow{row.cells | std::views::transform([this](const std::string& cell) {
-                                           return parse_prose(cell);
+                                           return parse_cell(cell);
                                        }) | std::ranges::to<std::vector>(),
                                        row.rule};
                }) |

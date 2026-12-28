@@ -1032,9 +1032,14 @@ struct TableEnvironment {
 // The environment of that name, if a `Table` can be one.
 const TableEnvironment* table_environment(std::string_view name);
 
+// A cell of a `Table` is what an `\item` of a list is: its text, and the blocks
+// written after it, a code block, a list, a note or an example. It converts
+// from a paragraph, since almost every cell is one and nothing more.
+using TableCell = ListItem;
+
 // One row of a table and the rule after it.
 struct TableRow {
-    std::vector<Paragraph> cells;
+    std::vector<TableCell> cells;
     TableRule              rule = TableRule::None;
 
     friend bool operator==(const TableRow&, const TableRow&) = default;

@@ -178,12 +178,15 @@ struct Table1D {
     bool opens_paragraph = false;
 };
 
+struct ListItem;
+
 // `\table{environment}[option]{caption}{label}{layout}` ... `\endtable`: any
 // other table of the draft, an environment of its tables.tex with any number
 // of columns (`ir::Table`, whose fields these are).
 struct TableRow {
-    std::vector<ProseParagraph> cells = {};
-    ir::TableRule               rule  = ir::TableRule::None;
+    // A cell is what an `\item` is: its prose, and the blocks written under it.
+    std::vector<ListItem> cells;
+    ir::TableRule         rule = ir::TableRule::None;
 };
 
 struct Table {

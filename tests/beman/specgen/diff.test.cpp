@@ -1054,9 +1054,9 @@ TEST_CASE("diff - a table diffs cell by cell, and one of another shape is remove
     REQUIRE(edited.size() == 1);
     const auto& table = std::get<Table>(edited.front());
     CHECK(table.change == Change::Same);
-    CHECK(std::ranges::any_of(table.rows.at(0).cells.at(1),
+    CHECK(std::ranges::any_of(table.rows.at(0).cells.at(1).text,
                               [](const Inline& piece) { return std::holds_alternative<ChangedInline>(piece); }));
-    CHECK(table.rows.at(1).cells.at(1) == text("four"));
+    CHECK(table.rows.at(1).cells.at(1).text == text("four"));
 
     for (const Document& other : {with_table({{"a", "one two three"}}),
                                   with_table({{"a", "one two three", ""}, {"b", "four", ""}}),
@@ -1113,4 +1113,30 @@ TEST_CASE("diff - a lone block that is not edited in part is removed and added")
     const auto same = body(EnvironmentBlock{"outputblock", "a"}, EnvironmentBlock{"outputblock", "a"});
     REQUIRE(same.size() == 1);
     CHECK(std::get<EnvironmentBlock>(same[0]).change == Change::Same);
+}
+
+TEST_CASE("diff - the blocks in a table's cell are diffed as a body is") {
+    using beman::specgen::ir::Table;
+    using beman::specgen::ir::TableCell;
+    const auto with_cell = [](const std::string& words) {
+        TableCell cell{text("Cell")};
+        cell.blocks = {beman::specgen::ir::BodyParagraph{text(words)}};
+        Table    table{.environment = "libefftab",
+                       .stable_name = "x.t",
+                       .caption     = text("The caption here"),
+                       .rows        = {{{{text("a")}, cell}}}};
+        Document doc;
+        doc.nodes.push_back(
+            Section{"s", "S", {item("void f();", {"f"}, {element(ElementKind::Remarks, {std::move(table)})})}});
+        return doc;
+    };
+    const Document doc =
+        diff::compare(with_cell("one two three"), with_cell("one two five"), {.context = diff::Context::All});
+    CHECK(diff::has_marks(doc));
+    const auto& body =
+        std::get<SpecItem>(std::get<Section>(doc.nodes.front()).children.front()).descr.elements.front().body;
+    const auto& blocks = std::get<Table>(body.at(0)).rows.at(0).cells.at(1).blocks;
+    REQUIRE(blocks.size() == 1);
+    CHECK(std::ranges::any_of(std::get<beman::specgen::ir::BodyParagraph>(blocks[0]).text,
+                              [](const Inline& piece) { return std::holds_alternative<ChangedInline>(piece); }));
 }

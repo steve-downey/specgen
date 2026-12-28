@@ -300,6 +300,9 @@ struct ProseLeafRewriter {
     const std::map<std::string, std::string>& spellings;
     const std::set<std::string>&              taken;
     ir::Paragraph                             paragraph(ir::Paragraph) const;
+    // A list item or a table cell: its own paragraph, and the blocks after it
+    // (issue #367).
+    ir::ListItem item(ir::ListItem) const;
     // A paragraph, list, and both table shapes carry semantic prose inlines.
     Block operator()(ir::BodyParagraph) const;
     Block operator()(ir::Itemize) const;
@@ -344,6 +347,13 @@ ir::DescriptionBody rewrite_item_blocks(ir::DescriptionBody                     
                                         const std::set<std::string>&              taken);
 
 template <class Block>
+ir::ListItem ProseLeafRewriter<Block>::item(ir::ListItem given) const {
+    given.text   = paragraph(std::move(given.text));
+    given.blocks = rewrite_item_blocks(std::move(given.blocks), spellings, taken);
+    return given;
+}
+
+template <class Block>
 Block ProseLeafRewriter<Block>::operator()(ir::BodyParagraph p) const {
     p.text = paragraph(std::move(p.text));
     return p;
@@ -351,12 +361,8 @@ Block ProseLeafRewriter<Block>::operator()(ir::BodyParagraph p) const {
 
 template <class Block>
 Block ProseLeafRewriter<Block>::operator()(ir::Itemize list) const {
-    // An item's own paragraph, and the blocks after it (issue #367).
-    list.items = std::move(list.items) | std::views::as_rvalue | std::views::transform([this](ir::ListItem item) {
-                     item.text   = paragraph(std::move(item.text));
-                     item.blocks = rewrite_item_blocks(std::move(item.blocks), spellings, taken);
-                     return item;
-                 }) |
+    list.items = std::move(list.items) | std::views::as_rvalue |
+                 std::views::transform([this](ir::ListItem item) { return this->item(std::move(item)); }) |
                  std::ranges::to<std::vector>();
     return list;
 }
@@ -396,7 +402,7 @@ Block ProseLeafRewriter<Block>::operator()(ir::Table table) const {
         return std::move(given) | std::views::as_rvalue | std::views::transform([this](ir::TableRow row) {
                    row.cells =
                        std::move(row.cells) | std::views::as_rvalue |
-                       std::views::transform([this](ir::Paragraph cell) { return paragraph(std::move(cell)); }) |
+                       std::views::transform([this](ir::TableCell cell) { return this->item(std::move(cell)); }) |
                        std::ranges::to<std::vector>();
                    return row;
                }) |
