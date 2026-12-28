@@ -1598,3 +1598,17 @@ TEST_CASE("docblock - the small inline forms are read, and a form that lacks an 
         CHECK(short_of.diags.front().message == message);
     }
 }
+
+TEST_CASE("docblock - \\tcode is code read with the draft's macros, and one with an unknown macro is text") {
+    const auto r =
+        parse_docblock("//! \\remarks \\tcode{v.\\exposid{x} \\&\\& f\\{\\}} and \\tcode{\\grammarterm{id}}.\n");
+    CHECK(r.diags.empty());
+    const ProseParagraph& para = paragraph(r.block.elements.front());
+    REQUIRE(para.size() >= 3);
+    const auto& code = std::get<InlineTcode>(para.at(0)).code;
+    CHECK(code.text == "v.x && f{}");
+    REQUIRE(code.spans.size() == 1);
+    CHECK(code.spans[0].kind == ir::SpanKind::ExposId);
+    CHECK(std::ranges::none_of(para | std::views::drop(1),
+                               [](const ProseInline& piece) { return std::holds_alternative<InlineTcode>(piece); }));
+}

@@ -58,6 +58,7 @@ enum class SpanKind {
     Mname,             // payload = the name of a predefined macro (the draft's \mname); the text is "__name__"
     Verbatim,          // payload = the delimiter of characters taken as they are (the draft's \verb|x|); the text
                        // is what stands between them
+    Italic,            // payload = words in italic among code (the draft's \textit in \tcode)
 };
 
 } // namespace beman::specgen::ir
@@ -74,7 +75,7 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::SpanKind::ConceptName,  beman::specgen::ir::SpanKind::ConceptDefinition,
     beman::specgen::ir::SpanKind::Macro,        beman::specgen::ir::SpanKind::Keyword,
     beman::specgen::ir::SpanKind::ExposConcept, beman::specgen::ir::SpanKind::Mname,
-    beman::specgen::ir::SpanKind::Verbatim,
+    beman::specgen::ir::SpanKind::Verbatim,     beman::specgen::ir::SpanKind::Italic,
 };
 
 namespace beman::specgen::ir {

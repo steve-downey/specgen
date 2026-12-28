@@ -439,6 +439,15 @@ std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeB
         return named(ir::SpanKind::Placeholder, written(name == "placeholdernc"));
     if (name == "cvqual")
         return named(ir::SpanKind::CvQualifier);
+    if (name == "textit") {
+        // Words in italic among code, `\textit{function}(a, b)`.
+        const auto arg  = read_braced(s, end);
+        const auto code = arg ? plain_code_argument(arg->inner) : std::nullopt;
+        if (!code || code->empty())
+            return std::nullopt;
+        out.span(ir::SpanKind::Italic, *code, *code);
+        return arg->next;
+    }
     if (name == "opt") {
         const auto arg  = read_braced(s, end);
         const auto code = arg ? plain_code_argument(arg->inner) : std::nullopt;
@@ -499,16 +508,22 @@ std::optional<std::string_view> text_escape(std::string_view s, std::size_t pos,
                                                                     {"\\textasciicircum{}", "^"},
                                                                     {"\\textbackslash{}", "\\"},
                                                                     // TeX eats the space after a control word.
-                                                                    {"\\textbackslash ", "\\"}};
+                                                                    {"\\textbackslash ", "\\"},
+                                                                    {"\\caret{}", "^"},
+                                                                    {"\\caret ", "^"}};
     const auto it = std::ranges::find_if(table, [&](const auto& e) { return s.substr(pos).starts_with(e.first); });
     if (it == std::end(table)) {
-        // The control word ends at what is not a letter: `\textbackslash003`.
-        constexpr std::string_view backslash = "\\textbackslash";
-        const std::size_t          after     = pos + backslash.size();
-        if (!s.substr(pos).starts_with(backslash) || (after < s.size() && is_letter(s[after])))
+        // The control word ends at what is not a letter: `\textbackslash003`,
+        // `operator\caret=`.
+        constexpr std::pair<std::string_view, std::string_view> words[]{{"\\textbackslash", "\\"}, {"\\caret", "^"}};
+        const auto                                              word = std::ranges::find_if(words, [&](const auto& e) {
+            const std::size_t after = pos + e.first.size();
+            return s.substr(pos).starts_with(e.first) && (after >= s.size() || !is_letter(s[after]));
+        });
+        if (word == std::end(words))
             return std::nullopt;
-        next = after;
-        return "\\";
+        next = pos + word->first.size();
+        return word->second;
     }
     next = pos + it->first.size();
     return it->second;
@@ -770,6 +785,21 @@ ir::CodeText Importer::parse_code(std::string_view raw, bool listing, std::optio
                 out.text(raw.substr(i, 1));
                 ++i;
                 continue;
+            }
+            // A `\tcode` inside code sets nothing the code around it does not,
+            // and `\reflexpr{x}` is the draft's macro for the characters `^^x`.
+            // Either is its argument, read as code.
+            constexpr std::pair<std::string_view, std::string_view> wrappers[]{{"\\tcode", ""}, {"\\reflexpr", "^^"}};
+            const auto wrapper = std::ranges::find_if(wrappers, [&](const auto& w) {
+                return raw.substr(i).starts_with(w.first) && raw.substr(i + w.first.size()).starts_with('{');
+            });
+            if (wrapper != std::end(wrappers)) {
+                if (const auto arg = read_braced(raw, i + wrapper->first.size())) {
+                    out.text(wrapper->second);
+                    out.append(parse_code(arg->inner, false));
+                    i = arg->next;
+                    continue;
+                }
             }
             std::size_t next = 0;
             if (const auto escaped = text_escape(raw, i, next)) {

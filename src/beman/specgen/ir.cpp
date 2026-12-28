@@ -111,7 +111,8 @@ inline constexpr auto kSpanKindNames =
                                 foundation::is<SpanKind::ExposConcept>("expos-concept"sv),
                                 foundation::is<SpanKind::Ellipsis>("ellipsis"sv),
                                 foundation::is<SpanKind::Mname>("mname"sv),
-                                foundation::is<SpanKind::Verbatim>("verbatim"sv));
+                                foundation::is<SpanKind::Verbatim>("verbatim"sv),
+                                foundation::is<SpanKind::Italic>("italic"sv));
 
 inline constexpr auto kLayoutHintNames =
     foundation::table<LayoutHintKind>(foundation::is<LayoutHintKind::Break>("brk"sv),

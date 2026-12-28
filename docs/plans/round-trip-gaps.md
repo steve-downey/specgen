@@ -205,6 +205,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | A2 blocks under a list item | 6,487 | 6,866 | 94.5% | 328 |
 | A4 quotation marks and macros left in prose | 6,540 | 6,866 | 95.3% | 324 |
 | A5 small inline forms | 6,604 | 6,821 | 96.8% | 216 |
+| A6 inline code | 6,624 | 6,821 | 97.1% | 194 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.
@@ -222,3 +223,11 @@ cuts it into two, so those are one description each. It also closes A4's two
 and an empty `\mbox{}` are dropped, so LaTeX written from the import lacks
 them. Left raw of A5's forms: an `\mbox` around a reference, `\state` inside
 mathematics, and `\locgrammarterm{x}{s}`, the plural.
+
+A6 reads `\caret`, `\reflexpr`, `\textit` of plain words and a `\tcode` inside
+a `\tcode`, and writes code an `@...@` escape cannot hold as `\tcode{...}`. Raw
+`\tcode` is in 21 places: `\placeholdernc{GENERALIZED_...}` with line breaks,
+`\phantom` or `\ldots` in it (6), `\unspec` (2), other `\ldots` (2), `\:`
+spacing (2), a `\\` line break (2), and one each of `\libconceptx`,
+`\defexposconcept`, `\textit{\impldef{...}}`, `\range`, `\opt` of a grammar
+term, `\supercite` and `\textmu`.

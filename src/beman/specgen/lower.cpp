@@ -119,6 +119,7 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                                .phrase = p.phrase, .index = p.index, .bare = false, .name = p.name};
                        },
                        [](const grammar::InlineMath& m) -> ir::Inline { return m.read; },
+                       [](const grammar::InlineTcode& t) -> ir::Inline { return ir::CodeInline{t.code}; },
                        [](const grammar::InlineHeader& h) -> ir::Inline { return h.header; },
                        // The footnote's inlines are lowered as a paragraph's
                        // are; the grammar holds none that a footnote cannot.

@@ -106,19 +106,29 @@ std::string write_code(Sink& sink, const ir::CodeInline& code) {
     // the importer does not make, and a docblock has no way to write.
     if (code.mathematics)
         sink.finding("mathematics", code.code.text);
-    if (code.code.text.contains('`'))
-        sink.finding("backtick in inline code", code.code.text);
-    // Two backticks together are a quotation mark.
-    if (code.code.text.empty())
-        sink.finding("empty inline code");
-    if (const ir::CodeText plain = ir::without_typesetting(code.code); !plain.spans.empty() && !code.mathematics) {
+    const ir::CodeText plain = ir::without_typesetting(code.code);
+    if (!plain.spans.empty() && !code.mathematics) {
         const std::string escaped = listing_text(code.code);
         ir::CodeText      read    = draft_import::parse_listing(escaped);
         if (read.text == plain.text && read.spans == plain.spans && !escaped.contains('`') && !escaped.contains('\n'))
             return std::format("`{}`", escaped);
     }
+    // What backticks cannot hold -- a span beside an `@` of the code's own,
+    // which would open an escape, or a backtick -- is the draft's own
+    // `\tcode`, where the reader takes that back as the same code.
+    if ((!plain.spans.empty() || plain.text.contains('`')) && !code.mathematics) {
+        const std::string argument = backend::draft_code_argument(plain);
+        const auto        read     = draft_import::parse_code_argument(argument);
+        if (read && read->text == plain.text && read->spans == plain.spans && !argument.contains('\n'))
+            return std::format("\\tcode{{{}}}", argument);
+    }
+    if (code.code.text.contains('`'))
+        sink.finding("backtick in inline code", code.code.text);
+    // Two backticks together are a quotation mark.
+    if (code.code.text.empty())
+        sink.finding("empty inline code");
     // substrate generic algorithm: effect walk: one finding per span the markup cannot carry.
-    for (const ir::Span& span : ir::without_typesetting(code.code).spans)
+    for (const ir::Span& span : plain.spans)
         if (span.kind == ir::SpanKind::ExposId)
             sink.finding(kExpositionName, span.payload);
         else

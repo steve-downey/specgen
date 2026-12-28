@@ -1381,6 +1381,17 @@ and `` `T@$_i$@` `` mathematics in code: a variable and a subscript. A name the 
 declare needs none: it is marked from the class. An escape specgen has no kind
 for stays as written.
 
+Code an escape cannot hold, such as a name beside an `@` that belongs to the
+code, or code with a backtick in it, is the draft's own `\tcode{...}`, with the
+draft's macros inside and a brace of the code's own written `\{`:
+
+```cpp
+//! \returns \tcode{v.\exposid{is-ordered} \&\& 0 @ v.\exposid{value}}.
+```
+
+It is read as the importer reads the draft's inline code. A `\tcode` holding a
+macro specgen has no kind for is text, and stays as written.
+
 The draft's other prose macros that specgen has a kind for are read outside
 backticks too, and each backend writes them in its own form:
 
@@ -1392,6 +1403,7 @@ backticks too, and each backend writes them in its own form:
 | `\libconcept{c}` | a library concept |
 | `\exposconcept{c}` | an exposition-only concept |
 | `\placeholder{p}`, `\cv{}` | a placeholder |
+| `\tcode{x}` | code, with the draft's macros in it, `\textit{words}` among them |
 | `\cvqual{cv2}` | a placeholder for cv-qualifiers |
 | `\oldconcept{X}` | a C++17 named requirement, printed "Cpp17X" |
 | `\defnoldconcept{X}`, `\oldconceptname{X}` | the same where it is defined, and its bare name, not italic |

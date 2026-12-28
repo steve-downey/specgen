@@ -60,6 +60,8 @@ std::string bracket_escape(const Span& span, std::string_view spelling) {
         return "[mname:" + span.payload + ']';
     case SpanKind::Verbatim:
         return "[verbatim:" + std::string(spelling) + ']';
+    case SpanKind::Italic:
+        return "[italic:" + span.payload + ']';
     }
     return {};
 }

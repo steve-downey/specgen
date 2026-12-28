@@ -253,7 +253,8 @@ std::string html_span(const ir::Span& span, std::string_view spelling) {
         foundation::when<ir::SpanKind::Macro>([&] { return html_escape(spelling); }),
         foundation::when<ir::SpanKind::Keyword>([&] { return html_escape(spelling); }),
         foundation::when<ir::SpanKind::Mname>([&] { return html_escape(spelling); }),
-        foundation::when<ir::SpanKind::Verbatim>([&] { return html_escape(spelling); }));
+        foundation::when<ir::SpanKind::Verbatim>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Italic>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }));
 }
 
 std::string html_code_inline(const ir::CodeInline& v) {

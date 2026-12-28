@@ -149,7 +149,9 @@ inline std::string draft_span_macro(const ir::Span& span, std::string_view spell
         foundation::when<ir::SpanKind::Mname>([&] { return "\\mname{" + span.payload + '}'; }),
         // Characters taken as they are, so none of them is escaped.
         foundation::when<ir::SpanKind::Verbatim>(
-            [&] { return std::format("\\verb{0}{1}{0}", span.payload, spelling); }));
+            [&] { return std::format("\\verb{0}{1}{0}", span.payload, spelling); }),
+        foundation::when<ir::SpanKind::Italic>(
+            [&] { return "\\textit{" + draft_escape_code_text(span.payload) + '}'; }));
 }
 
 // Outside a codeblock we are already in LaTeX, so the macro is written
@@ -467,7 +469,8 @@ inline std::string draft_code_inline(const ir::CodeInline& v) {
         return kind != ir::SpanKind::Placeholder && kind != ir::SpanKind::CvQualifier &&
                kind != ir::SpanKind::Optional && kind != ir::SpanKind::MathVariable &&
                kind != ir::SpanKind::Subscript && kind != ir::SpanKind::Ellipsis &&
-               kind != ir::SpanKind::CodeSubscript && kind != ir::SpanKind::Math && kind != ir::SpanKind::Ordinal;
+               kind != ir::SpanKind::CodeSubscript && kind != ir::SpanKind::Math && kind != ir::SpanKind::Ordinal &&
+               kind != ir::SpanKind::Italic;
     };
     const bool        whole_span = v.code.spans.size() == 1 && v.code.spans.front().begin == 0 &&
                                    v.code.spans.front().end == v.code.text.size() &&
