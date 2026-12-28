@@ -1,0 +1,202 @@
+# Round-trip gaps, and the loose ends of the header commands
+
+Status: planned 2026-12-28. Continues `docs/plans/spectidy-specread.md` (part 6,
+`specgen header expand`) on the `header-commands` feature branch. Each step
+below is one pull request into that branch, done by an agent from this plan
+and reviewed before it merges; planning and review stay with the session that
+wrote this.
+
+## Background
+
+`specgen header expand` writes the draft's description of an item into a
+header as a docblock. What a docblock cannot say is lost and reported, so the
+measure of `expand` is the census: every item description of 17 library
+clauses is imported, written as a docblock, read back and compared.
+
+After the general table block: **6,276 of 6,866 descriptions (91.4%) read back
+as written.** The 590 that do not have one or more of these reasons:
+
+| Reason | Descriptions | Step |
+|---|---|---|
+| Raw LaTeX the importer kept | 325 | A5 to A9 |
+| A list item holds a block the writer cannot place | 128 | A2 |
+| A footnote | 101 | A1 |
+| A paragraph continues a paragraph | 91 | A3 |
+| A backtick in prose | 56 | A4 |
+| A backslash in prose | 12 | A4 |
+| A span in inline code | 5 (45 occurrences) | A6 |
+
+The raw LaTeX left, by the descriptions each form is in: `\tcode` 72,
+`\begin{ncbnf}` 56, `\begin{itemdescr}` 26 (with `\mandates`, `\effects`,
+`\returns`, `\expects` and the rest, about 20 each), `\state` 25, `\unicode`
+17, `\begin{tailnote}` 17, `\verb` 16, `\defnoldconcept` 15, `\logop` 13,
+`\ucode` 12, `\indextext` 12, `\newoldconcept` 11, `\regrammarterm` 10,
+`\begin{outputblock}` 10, `\exposconceptx` 10, `\begin{footnote}` 10, `\mbox`
+9, `\locgrammarterm` 8, `\begin{ncrebnf}` 7, and a tail of five or six each.
+
+Two rules hold for every step:
+
+- **A docblock writes a thing as the draft's own macro** where the draft has
+  one (`\keyword{}`, `\range{}{}`, `\Cpp{}`, `\formula{}`), and otherwise in
+  the reader's existing style. A new spelling is a first cut for the owner's
+  sign-off, listed in the pull request.
+- **Whole or raw.** A construct either round-trips or stays raw LaTeX with
+  its finding; it is never half-read.
+
+## Part A: round-trip gaps
+
+Ordered by descriptions gained for the work, the self-contained ones first.
+
+### A1. Footnotes
+
+`ir::FootnoteInline` exists and every backend writes it; the docblock writer
+reports it and flattens it. Give a docblock the draft's own form,
+`\footnote{...}` inline, with balanced braces and the inlines a paragraph may
+hold inside it. The importer keeps `\begin{footnote}...\end{footnote}` (the
+environment form, 10 descriptions) raw: read it as the same inline.
+Acceptance: the `footnote` finding is gone from the census and
+`\begin{footnote}` from its raw list.
+
+### A2. Blocks under a list item
+
+A code block, a formula or a list indented past an `\item` is already that
+item's. The writer cannot place the rest: a further paragraph (118
+occurrences), a note (68), an example (8), a table, an equivalent-to. Extend
+the same rule to every block kind: indented past the `\item`, it is the
+item's. That is the grammar's `ItemBlock`, the reader's indentation rule, the
+writer's `ItemBlockWriter`, and lowering. A paragraph under an item needs a
+way to say it is a second paragraph and not the item's own text running on:
+decide it together with A3's form, since it is the same question.
+Acceptance: `list item holds a block` is gone from the census; a table in a
+list item (which the table step left raw for this reason) reads as a table.
+
+### A3. A paragraph that continues a paragraph
+
+The draft breaks a numbered paragraph into several without a new `\pnum`;
+the IR has it (`BodyParagraph::continuation`), and a docblock has no way to
+write the second one. First cut: a tag line `\par` on its own between the
+two, which is the draft's own macro for it. One blank decorated line keeps
+its present meaning. Acceptance: the finding is gone from the census.
+
+### A4. Text a docblock takes for markup
+
+- A backtick in prose is the draft's quotation marks, ` ``time of day'' `.
+  Read the pair as a quoted inline (or keep the characters and give the
+  docblock an escape, `` \` ``, as it has `\$`): choose by what the backends
+  need, and say which.
+- A backslash in prose is a macro the importer let through as text: `\\` (a
+  forced line break, dropped silently as the other break hints are by the
+  ruling of the fifth round), `\[ ... \]` (displayed mathematics: a
+  `Formula` without a label), `\@` (spacing, dropped).
+
+Acceptance: both findings are gone from the census but for cases listed in
+the report.
+
+### A5. Small inline forms
+
+Each as the draft's own macro, with the kind it already resembles:
+
+- Fixed-form inlines: `\state{e}{i}`, `\logop{and}`, `\unicode{1f921}{clown
+  face}`, `\ucode{4dc0}`, `\mname{...}`, `\textbf{...}`, `\ldots`,
+  `\mbox{...}`, `\verb|...|`.
+- Names with an index form: `\defnx`, `\defnadjx`, `\exposconceptx`, which
+  are the terms and concepts the importer reads, with a second argument for
+  the index.
+- Old concepts and grammar terms: `\defnoldconcept`, `\newoldconcept`,
+  `\oldconceptname`, `\regrammarterm`, `\locgrammarterm`.
+- Index and spacing lines inside prose (`\indextext`, `\indexlibraryglobal`,
+  `\vspace`, `\par`): index entries go where the importer already keeps an
+  item's; spacing is dropped.
+
+Two pull requests if it is large: the fixed forms, then the names.
+Acceptance: none of these is in the census's raw list.
+
+### A6. Inline code the importer or the writer gives up on
+
+Two halves of one thing. The importer leaves some `\tcode{...}` raw (72
+descriptions): find out which shapes (nested macros it has no span for,
+unbalanced braces, a line break inside) and read the common ones. The writer
+cannot write inline code that holds a span (`code-subscript` 23,
+`math-variable` 22, exposition-only names 6): write such code as the draft's
+`\tcode{...}` with its inner macros, and have the reader parse that with the
+importer's own code parser, as it does a `\codeblock`'s escapes.
+Acceptance: `span in inline code` is gone; raw `\tcode` is down to a listed
+remainder.
+
+### A7. Grammar and output blocks
+
+`ncbnf` and `ncrebnf` (63 descriptions) and `outputblock` (10) are blocks
+whose text is LaTeX of its own kind. One block kind for an environment kept
+as written, as `Formula` is for mathematics: the environment's name and its
+text. In a docblock, `\bnf{ncbnf}` ... `\endbnf` and `\outputblock` ...
+`\endoutputblock`. LaTeX writes it back; Markdown and org write it
+preformatted with the grammar macros (`\opt{}`, `\terminal{}`, `\br`,
+`\fmtnontermdef{}`, `\locnontermdef{}`) rewritten to text, a first cut.
+Acceptance: neither is in the raw list.
+
+### A8. Descriptions inside descriptions
+
+`\begin{itemdecl}` / `\begin{itemdescr}` inside an item's description (26
+descriptions, and most of the stray `\effects`, `\returns`, `\mandates` in
+the raw list). **Investigate first and report before building**: where they
+occur, whether the nested thing is an item in every sense (declarations,
+elements, index entries), and what a header would say for one. The likely
+shape is a body block holding an `ir::Item`, written in a docblock as an
+indented item under a tag; that is a design for the owner to see.
+
+### A9. What the table step left raw
+
+After A2 a table in a list item is done. Left: a cell holding a code block or
+a list (six tables), `\multicolumn` and `\cline` (two), several heading
+groups (one), the multi-column float (one), and a `tailnote` in a cell (17
+descriptions), which is a note with a tail. Take the tailnote and the
+block-in-a-cell; leave the rest raw and listed.
+
+## Part B: loose ends
+
+### B1. `\eqref` in Markdown and org
+
+A formula gets an anchor from its label, and `\eqref{label}` links to it and
+prints the label in parentheses; today it links as a subclause reference
+would, to nowhere. In pandoc Markdown an anchor span before the `$$`; in org
+a target (`<<...>>`) and an internal link.
+
+### B2. Small defects recorded in merged pull requests
+
+- The wording diff of a lone formula replacing a lone formula shows only the
+  new one; it has no test. Show removed and added, and test it.
+- The docblock writer does not guard a formula (or, after A7, a grammar
+  block) whose text holds a line reading as its own end tag: report it as a
+  finding and leave the block raw.
+
+### B3. `conform --reorder`
+
+Its report is of the header as given, so private members that `--reorder`
+then places are still listed as declared by the draft and missing. Report
+the header as written. What `--reorder` leaves behind is not re-aligned: say
+so in the user guide, with clang-format as the remedy, unless the fix is
+small.
+
+### B4. Output through the real toolchains
+
+Nothing generated for formulas or the general table has been compiled or
+converted. Find what the build container can run (pandoc for the mpark
+output; Emacs with the wg21org exporter for org, which `make examples-md`
+already uses; a TeX installation is not expected) and add a test for each
+that is available, over a fixture with a formula, an `\eqref`, and tables of
+several environments. Report what could not be run, and anything the
+converters reject.
+
+### Not work: awaiting the owner
+
+The table step's first cuts (the JSON name `general-table`, stacked heading
+rows merged in Markdown and org, the diff ignoring rules and column layout),
+and landing `header-commands` on `main`.
+
+## Census
+
+Descriptions that read back as written, of the 17 library clauses.
+
+| After | Read back | Of | Percent | Raw LaTeX left in |
+|---|---|---|---|---|
+| The general table block (baseline) | 6,276 | 6,866 | 91.4% | 325 |
