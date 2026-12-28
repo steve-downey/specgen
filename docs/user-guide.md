@@ -402,9 +402,13 @@ above it; the heading of a group goes above the first of its members, and a
 blank line stands between groups and nowhere else among what moved, as in the
 draft's synopses. A run in which a non-static data member or a
 preprocessor directive stands among what would move is reported and left as
-written. A member keeps its bytes where it goes, so a formatter that aligns
-neighbouring lines may want another run. The out-of-line definitions are not
-moved: `header tidy` puts them in declaration order.
+written. A member keeps its bytes where it goes, and nothing around it is
+re-aligned: run `clang-format` over the header afterwards. The out-of-line
+definitions are not moved: `header tidy` puts them in declaration order.
+
+With `--insert` or `--reorder` the report leaves out what writing the header
+resolved, so a member they write or put where the draft has it is not listed.
+Otherwise, and when nothing can be written, it is of the header as given.
 
 ```text
 specgen header conform: function_ref.hpp: function_ref<R(ArgTypes...)>: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not
@@ -1753,7 +1757,13 @@ lines precede it, and indented past an `\item` it is that item's. The LaTeX
 backend writes the environment and `\eqref`; mpark writes pandoc's display
 mathematics (`$$...$$`) and org MathJax's (`\[...\]`) beside the environment
 for its LaTeX export, with the draft's own macros rewritten as they are in
-`$...$`; both write the reference as a bare one.
+`$...$`. Each links `\eqref{label}` to its formula, the label in parentheses,
+under the id `eq:label`: mpark writes an empty span `[]{#eq:label}` before the
+mathematics and `[(label)](#eq:label)`; org writes an HTML anchor in the
+formula's HTML block, and for the reference the draft's `\eqref{label}` for
+LaTeX beside an HTML link. A reference to a formula the rendered document does
+not hold, as one in another `--split` fragment, is written as a reference to a
+subclause is.
 
 `\bnf{ncbnf}` / `\endbnf` is a grammar, the draft's environment of the name in
 braces (`ncbnf`, `ncrebnf`, `ncsimplebnf` or `bnf`), and `\outputblock` /

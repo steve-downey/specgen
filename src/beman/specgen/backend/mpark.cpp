@@ -33,6 +33,7 @@
 
 #include <beman/specgen/backend/code_spans.hpp>
 #include <beman/specgen/backend/element_label.hpp>
+#include <beman/specgen/backend/equation_refs.hpp>
 #include <beman/specgen/backend/indent_lines.hpp>
 #include <beman/specgen/backend/iref_spacing.hpp>
 #include <beman/specgen/backend/render_fold.hpp>
@@ -295,6 +296,22 @@ std::string markdown_grammar(const std::vector<ir::GrammarLine>& lines) {
            std::views::join | std::ranges::to<std::string>();
 }
 
+// --- formulas ---------------------------------------------------------------
+
+// A formula's anchor, and a reference to it, by the draft's own label for the
+// equation, `eq:` and the formula's label, which no section's name can be.
+std::string equation_anchor(std::string_view label) { return std::format("[]{{#eq:{}}}", label); }
+std::string equation_link(std::string_view label) { return std::format("[({0})](#eq:{0})", label); }
+
+// The references of a rendered fragment to formulas it does not hold, written
+// as a reference to a subclause is.
+std::string resolve_equation_refs(std::string text) {
+    return backend::unlink_unanchored(
+        std::move(text), "](#eq:", ')', equation_anchor, equation_link, [](std::string_view label) {
+            return sref_link(label);
+        });
+}
+
 // --- prose ------------------------------------------------------------------
 
 // Dispatches one Inline (a Paragraph's Piece) to its markdown rendering. Four
@@ -331,9 +348,14 @@ struct PieceRenderer {
     // reads as the bracketed stable name and nothing more. A bare reference is
     // the draft's `\ref{x}`, the number alone, so it is the same link without
     // the parentheses: "Within subclause [x], ...".
+    //
+    // The draft's `\eqref` is a link to its formula, the label in parentheses
+    // (`resolve_equation_refs` sees to one whose formula is elsewhere).
     std::string operator()(const ir::RefInline& v) const {
+        if (v.equation)
+            return equation_link(v.stable_name);
         const std::string link = sref_link(v.stable_name);
-        return v.bare || v.equation ? link : '(' + link + ')';
+        return v.bare ? link : '(' + link + ')';
     }
 
     // A library concept name. The draft's \libconcept sets the code font and
@@ -361,19 +383,28 @@ struct PieceRenderer {
     }
 
     // Draft LaTeX kept as written: pandoc's raw inline, the one form that
-    // carries it through to a LaTeX build and is ignored by any other.
-    std::string operator()(const ir::RawInline& v) const { return '`' + v.latex + "`{=latex}"; }
+    // carries it through to a LaTeX build and is ignored by any other. A code
+    // span ends at a blank line and makes spaces of its line breaks, so LaTeX
+    // of several lines, an environment, is a raw block.
+    std::string operator()(const ir::RawInline& v) const {
+        if (!v.latex.contains('\n'))
+            return '`' + v.latex + "`{=latex}";
+        const std::string fence(std::max(3uz, backtick_run(v.latex) + 1), '`');
+        return std::format("\n\n{0}{{=latex}}\n{1}\n{0}\n\n", fence, v.latex);
+    }
 
     // A term, italic as the draft sets it, its code in backticks; a fixed
     // phrase, as the words it prints (issue #355).
+    // Italics inside italics are marked with `_` outside, since `**x* y*`
+    // opens bold.
     std::string operator()(const ir::TermInline& v) const {
-        const std::string_view mark = v.role == ir::TermRole::Bold ? "**" : v.role == ir::TermRole::Box ? "" : "*";
-        return std::format("{0}{1}{0}",
-                           mark,
-                           v.content | std::views::transform([this](const ir::TermPiece& piece) {
-                               return std::visit([this](const auto& p) { return (*this)(p); }, piece);
-                           }) | std::views::join |
-                               std::ranges::to<std::string>());
+        const std::string      content = v.content | std::views::transform([this](const ir::TermPiece& piece) {
+                                        return std::visit([this](const auto& p) { return (*this)(p); }, piece);
+                                         }) |
+                                         std::views::join | std::ranges::to<std::string>();
+        const std::string_view italic  = content.contains('*') ? "_" : "*";
+        const std::string_view mark = v.role == ir::TermRole::Bold ? "**" : v.role == ir::TermRole::Box ? "" : italic;
+        return std::format("{0}{1}{0}", mark, content);
     }
     // An engine's state is its name in the code font and a subscript, and a
     // name the draft sets in small capitals is in them.
@@ -402,7 +433,12 @@ struct PieceRenderer {
     std::string operator()(const ir::MathInline& v) const {
         if (const auto display = ir::display_math(v))
             return "$$" + ir::portable_math(*display) + "$$";
-        return '$' + ir::portable_math(v.tex) + '$';
+        // Pandoc reads no mathematics between dollars with a space inside
+        // them.
+        const std::string tex   = ir::portable_math(v.tex);
+        const std::size_t first = tex.find_first_not_of(" \n");
+        const std::size_t last  = tex.find_last_not_of(" \n");
+        return '$' + (first == std::string::npos ? tex : tex.substr(first, last + 1 - first)) + '$';
     }
 
     // A range is the code it prints as: `[first, last)`. The framework has no
@@ -642,9 +678,14 @@ struct LeafBodyRenderer {
                 false};
     }
     // A formula is pandoc's display mathematics, the draft's own macros
-    // rewritten as they are in a sentence.
+    // rewritten as they are in a sentence, behind the anchor its label gives
+    // it. A formula the wording diff removes takes none: the one that replaces
+    // it has the same label.
     RenderedBodyBlock operator()(const ir::Formula& formula) const {
-        return {std::format("$${}$$\n", ir::portable_math(formula.tex)), formula.opens_paragraph, false};
+        const std::string anchor = formula.label.empty() || formula.change == ir::Change::Removed
+                                       ? std::string{}
+                                       : equation_anchor(formula.label);
+        return {std::format("{}$${}$$\n", anchor, ir::portable_math(formula.tex)), formula.opens_paragraph, false};
     }
     RenderedBodyBlock operator()(const ir::Table& t) const {
         return {render_general_table(t), t.opens_paragraph, false};
@@ -1247,7 +1288,7 @@ std::string render_to_string(const ir::Document& doc, const Options& options) {
                                 std::ranges::to<std::string>());
         }) |
         std::views::join_with('\n') | std::ranges::to<std::string>();
-    out = drop_sref_for_new_root(out, options.new_roots);
+    out = drop_sref_for_new_root(resolve_equation_refs(std::move(out)), options.new_roots);
     // Renumbered once, over the joined document, so the added-paragraph run
     // ascends across every wording div in it rather than restarting inside
     // each (issue #57). Rendering a fragment renders a document, so this is
@@ -1259,7 +1300,7 @@ std::string render_to_string(const ir::SpecItem& item, const Options& options) {
     const ir::Change change = options.paper_mode ? ir::Change::Added : item.change;
     ir::SpecItem     copy   = item;
     copy.change             = ir::Change::Same;
-    const std::string text  = drop_sref_for_new_root(render_item(copy), options.new_roots);
+    const std::string text  = drop_sref_for_new_root(resolve_equation_refs(render_item(copy)), options.new_roots);
     return at_code_size_for(widest_code_line(item), renumber_added(wrap_div(change, wrap_wording(text))));
 }
 

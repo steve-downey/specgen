@@ -1,9 +1,4 @@
-specgen header conform: input.hpp: function_ref<R(ArgTypes...)>: `template<class F> constexpr function_ref(F&&) noexcept`: the draft declares this, and the header does not
-specgen header conform: input.hpp: function_ref<R(ArgTypes...)>: `template<auto c, class F> constexpr function_ref(constant_wrapper<c, F>) noexcept`: the draft declares this, and the header does not
-specgen header conform: input.hpp: function_ref<R(ArgTypes...)>: `template<auto c, class F, class U> constexpr function_ref(constant_wrapper<c, F>, U&&) noexcept`: the draft declares this, and the header does not
 specgen header conform: input.hpp: function_ref<R(ArgTypes...)>: `template<auto c, class F, class T> constexpr function_ref(constant_wrapper<c, F>, cv T*) noexcept`: the draft declares this, and the header does not
-specgen header conform: input.hpp: function_ref<R(ArgTypes...)>: `constexpr function_ref(const function_ref&) noexcept = default`: the draft declares this, and the header does not
-specgen header conform: input.hpp: function_ref<R(ArgTypes...)>: `constexpr function_ref& operator=(const function_ref&) noexcept = default`: the draft declares this, and the header does not
 specgen header conform: input.hpp: function_ref<R(ArgTypes...)>: `R operator()(ArgTypes...) const noexcept(noex)`: the draft declares this, and the header does not
 specgen header conform: input.hpp: function_ref<R(ArgTypes...)>: `R (*thunk-ptr)(BoundEntityType, ArgTypes&&...) noexcept(noex)`: the draft declares this, and the header does not
 specgen header conform: input.hpp: function_ref<R(ArgTypes...)>: `template<class F> function_ref(F*) -> function_ref<F>`: the draft declares this, and the header does not

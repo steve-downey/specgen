@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <expected>
 #include <format>
+#include <functional>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -278,25 +279,36 @@ constexpr std::string_view kGroupsUsage =
 
 } // namespace
 
-frontend::ParsedHeader parse_rewritten(std::string_view              program,
-                                       const std::string&            header,
-                                       const frontend::ParseOptions& options,
-                                       std::string_view              text,
-                                       clang::DiagnosticConsumer*    diagnostics) {
+bool beside_header(std::string_view                             program,
+                   const std::string&                           header,
+                   std::string_view                             text,
+                   const std::function<void(std::string_view)>& use) {
     llvm::SmallString<256> model(llvm::sys::path::parent_path(header));
     llvm::sys::path::append(model, ".split_inline-%%%%%%.hpp");
     llvm::SmallString<256> temp;
     int                    fd = -1;
     if (llvm::sys::fs::createUniqueFile(model, fd, temp)) {
         std::println(stderr, "{}: could not create a temporary file beside '{}'", program, header);
-        return {};
+        return false;
     }
     {
         llvm::raw_fd_ostream out(fd, /*shouldClose=*/true);
         out << text;
     }
-    frontend::ParsedHeader parsed = frontend::parse_header(std::string_view(temp), options, diagnostics);
+    use(std::string_view(temp));
     llvm::sys::fs::remove(temp);
+    return true;
+}
+
+frontend::ParsedHeader parse_rewritten(std::string_view              program,
+                                       const std::string&            header,
+                                       const frontend::ParseOptions& options,
+                                       std::string_view              text,
+                                       clang::DiagnosticConsumer*    diagnostics) {
+    frontend::ParsedHeader parsed;
+    beside_header(program, header, text, [&](std::string_view path) {
+        parsed = frontend::parse_header(path, options, diagnostics);
+    });
     return parsed;
 }
 

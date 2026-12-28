@@ -201,6 +201,14 @@ prints the label in parentheses; today it links as a subclause reference
 would, to nowhere. In pandoc Markdown an anchor span before the `$$`; in org
 a target (`<<...>>`) and an internal link.
 
+Done: the id is `eq:` and the label, the draft's own label for the equation.
+Markdown has a span before the `$$` and a link. Org does not use a target and an
+internal link: its HTML export gives a target an id of its own choosing and no
+Emacs was at hand to check one, so the reference is written per export, the
+draft's `\eqref{label}` for LaTeX and an HTML link to an anchor in the
+formula's HTML block. A reference to a formula the rendered document does not
+hold is written as before.
+
 ### B2. Small defects recorded in merged pull requests
 
 - The wording diff of a lone formula replacing a lone formula shows only the
@@ -221,6 +229,10 @@ the header as written. What `--reorder` leaves behind is not re-aligned: say
 so in the user guide, with clang-format as the remedy, unless the fix is
 small.
 
+Done: with `--insert` or `--reorder` the report leaves out the differences the
+text written no longer has; with neither, and when nothing is written, it is of
+the header as given. The user guide says to run clang-format; what moved keeps its bytes.
+
 ### B4. Output through the real toolchains
 
 Nothing generated for formulas or the general table has been compiled or
@@ -230,6 +242,30 @@ already uses; a TeX installation is not expected) and add a test for each
 that is available, over a fixture with a formula, an `\eqref`, and tables of
 several environments. Report what could not be run, and anything the
 converters reject.
+
+Run, 2026-12-28: the 17 library clauses, each imported whole and rendered by
+the mpark backend, converted by pandoc 3.1.3 to HTML and to LaTeX. Pandoc
+printed nothing for any. The captions count the tables that came out, grid
+tables among them; the grammars came out as line blocks; the 45 references to a
+formula in [numerics] and [utilities] reach their anchors.
+
+Found and fixed in mpark: a term holding italics opened bold (`**Cpp17X* into
+`X`*`), so it takes `_` outside; `$ 2^{w-1} $` is no mathematics to pandoc, so
+the spaces inside the dollars go; raw LaTeX of several lines was a code span,
+which a blank line ends and a `%` then comments out, so it is a raw block.
+
+Found and left: the raw LaTeX the importer keeps prints as text in part where
+it took a macro without its arguments (`\newcommand` in [text], `\hspace*` in a
+table of [meta]); a reference to a table kept raw, or to one of another clause,
+has no anchor to reach. Org writes raw LaTeX of several lines as an
+`@@latex:...@@` snippet, which a blank line breaks.
+
+Not run: there is no Emacs, so no org output was exported, and no TeX engine,
+so neither the LaTeX backend's output nor pandoc's was compiled. The
+mpark/wg21 framework is not installed, so what its filter does, the `@...@`
+and `$...$` inside code and the paragraph numbers, is unchecked. No ctest was
+added: no test here is skipped for a missing tool, and CI has no pandoc.
+[building.md](../building.md) has the commands.
 
 ## Part C: changes the owner asked for
 
@@ -327,6 +363,9 @@ Descriptions that read back as written, of the 17 library clauses.
 | C1 index lines in running text | 6,761 | 6,842 | 98.8% | 78 |
 | C2 `\caret` and `\reflexpr` | 6,761 | 6,842 | 98.8% | 78 |
 | C3 to C5 typeset grammars and small capitals | 6,761 | 6,842 | 98.8% | 78 |
+| B1 `\eqref` links | 6,761 | 6,842 | 98.8% | 78 |
+| B3 the report of `conform --reorder` | 6,761 | 6,842 | 98.8% | 78 |
+| B4 output through pandoc | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.

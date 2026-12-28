@@ -1224,13 +1224,43 @@ TEST_CASE("mpark - a header is code, and the reference the draft prints after it
     CHECK(mpark::render_to_string(item).contains("The header `<vector>` ([vector.syn](){.sref}) and `<new>`."));
 }
 
+TEST_CASE("mpark - italics inside a term take an underscore outside") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TermInline{
+        .content = {OldConceptRef{.name = "DefaultInsertable"}, TextInline{" into "}, CodeInline{{"X", {}}}},
+        .role    = TermRole::Term}}}};
+    CHECK(mpark::render_to_string(item).contains("_*Cpp17DefaultInsertable* into `X`_"));
+}
+
+TEST_CASE("mpark - mathematics has no space inside its dollars") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"to "}, MathInline{.tex = " 2^{w-1} "}, TextInline{"."}}}};
+    CHECK(mpark::render_to_string(item).contains("to $2^{w-1}$."));
+}
+
+TEST_CASE("mpark - raw LaTeX of several lines is a raw block") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{RawInline{"\\begin{tabbing}\n\n\\kill%\n\\end{tabbing}"}}}};
+    CHECK(
+        mpark::render_to_string(item).contains("\n\n```{=latex}\n\\begin{tabbing}\n\n\\kill%\n\\end{tabbing}\n```\n"));
+}
+
 TEST_CASE("mpark - a formula is display mathematics") {
     SpecItem item;
     item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
                           Formula{"x.sum", "S = \\sum_i \\tcode{g.min()} \\cdot R^i"}};
     const auto out     = mpark::render_to_string(item);
+    CHECK(out.contains("As [(x.sum)](#eq:x.sum)\n"));
+    CHECK(out.contains("[]{#eq:x.sum}$$S = \\sum_i \\mathtt{g.min()} \\cdot R^i$$\n"));
+}
+
+TEST_CASE("mpark - a reference to a formula the document does not hold is a subclause's") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
+                          Formula{"x.other", "S"}};
+    const auto out     = mpark::render_to_string(item);
     CHECK(out.contains("As [x.sum](){.sref}\n"));
-    CHECK(out.contains("$$S = \\sum_i \\mathtt{g.min()} \\cdot R^i$$\n"));
+    CHECK(out.contains("[]{#eq:x.other}$$S$$\n"));
 }
 
 TEST_CASE("mpark - a table of any number of columns is a pipe table") {

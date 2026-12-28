@@ -7,7 +7,8 @@
 // and what only one of them declares. It reads the header's declarations,
 // as the synopsis `generate` extracts has them, and no markup. And, asked
 // for an output, the first of the scaffold: the draft's `\ref` groups written
-// into the classes (split_inline/group_headings.hpp).
+// into the classes (split_inline/group_headings.hpp). With `--insert` or
+// `--reorder` the report leaves out what writing the header resolved.
 
 #include "driver.hpp"
 #include "scaffold.hpp"
@@ -415,6 +416,82 @@ std::string in_these_words(std::string message) {
     });
 }
 
+// How the classes `ours` differ from the draft's synopses `theirs` of them, a
+// report of the header `header` for each, in the order of the classes and then
+// of the draft's synopses that no class answers.
+std::vector<std::string> differences(std::string_view                        header,
+                                     const std::vector<const ir::Synopsis*>& ours,
+                                     const std::vector<const ir::Synopsis*>& theirs) {
+    std::vector<std::string> out;
+    const auto               report = [&](std::string_view of, std::string_view message) {
+        out.push_back(std::format("{}: {}: {}: {}", kProgram, header, of, as_the_draft_says(message)));
+    };
+    // A class is the one of the same name and the same template arguments:
+    // `optional<T&>` is not `optional`.
+    const auto called = [](const ir::Synopsis* synopsis) {
+        return synopsis->name + split_inline::class_arguments(synopsis->code.text, synopsis->name);
+    };
+    // The draft's of a class of the header's: the one called the same, or
+    // for a specialization one whose head is a pattern of several.
+    const auto draft_of = [&](const ir::Synopsis* synopsis) {
+        const auto same = std::ranges::find(theirs, called(synopsis), called);
+        if (same != theirs.end() || called(synopsis) == synopsis->name)
+            return same;
+        return std::ranges::find_if(theirs, [&](const ir::Synopsis* theirs_one) {
+            return theirs_one->name == synopsis->name &&
+                   split_inline::head_is_pattern(theirs_one->code, theirs_one->name);
+        });
+    };
+    // substrate generic algorithm: effect walk: reports how each class differs from the draft's synopsis of it.
+    std::ranges::for_each(ours, [&](const ir::Synopsis* synopsis) {
+        const auto same = draft_of(synopsis);
+        if (same == theirs.end()) {
+            report(called(synopsis),
+                   "the header defines this class, and the draft's subclauses have no synopsis of it");
+            return;
+        }
+        // substrate generic algorithm: effect walk: reports each difference.
+        std::ranges::for_each(
+            synopsis_check::compare((*same)->code, synopsis->code), [&](const synopsis_check::Finding& finding) {
+                report(called(synopsis),
+                       std::format("`{}`: {}", finding.declaration, in_these_words(finding.message)));
+            });
+    });
+    // substrate generic algorithm: effect walk: reports each synopsis of the draft that the header has no class for.
+    std::ranges::for_each(theirs, [&](const ir::Synopsis* synopsis) {
+        if (std::ranges::none_of(ours, [&](const ir::Synopsis* one) {
+                const auto same = draft_of(one);
+                return same != theirs.end() && *same == synopsis;
+            }))
+            report(called(synopsis), "the draft has a synopsis of this class, and the header does not define it");
+    });
+    return out;
+}
+
+// The reports of `given` that are still so of `text`, written in the place of
+// the header at `path`; all of them when it cannot be read as a header. A
+// report is only ever dropped: a member moved to `private` leaves the synopsis
+// read from a header, and is not thereby undeclared.
+std::vector<std::string> still_differing(std::vector<std::string>                given,
+                                         const std::string&                      path,
+                                         const frontend::ParseOptions&           options,
+                                         std::string_view                        text,
+                                         const std::vector<const ir::Synopsis*>& theirs) {
+    split_inline::beside_header(kProgram, path, text, [&](std::string_view written) {
+        const auto built = frontend::build_document_with_sources(written, options);
+        if (!built)
+            return;
+        const std::vector<std::string> left = differences(path, synopses_of(built->result.document), theirs);
+        std::erase_if(given, [&](const std::string& report) { return !std::ranges::contains(left, report); });
+    });
+    return given;
+}
+
+void print_reports(const std::vector<std::string>& reports) {
+    // substrate generic algorithm: effect walk: prints each report.
+    std::ranges::for_each(reports, [](const std::string& report) { std::println(stderr, "{}", report); });
+}
+
 } // namespace
 
 namespace {
@@ -454,10 +531,13 @@ std::optional<std::string> scaffold(std::string_view                            
     // A report of one place in the header, which a header being written for
     // the first time does not have.
     const auto say = [&](unsigned line, std::string_view reason) {
-        if (how.located)
-            std::println(stderr, "{}: {}:{}: {}", program, path, line, as_the_draft_says(reason));
+        const std::string report = how.located
+                                       ? std::format("{}: {}:{}: {}", program, path, line, as_the_draft_says(reason))
+                                       : std::format("{}: {}", program, as_the_draft_says(reason));
+        if (how.said != nullptr)
+            how.said->push_back(report);
         else
-            std::println(stderr, "{}: {}", program, as_the_draft_says(reason));
+            std::println(stderr, "{}", report);
     };
     const std::vector<split_inline::ClassBody> classes = split_inline::class_bodies(ast);
     // Two passes over the one text, which insert in different places: the
@@ -662,52 +742,14 @@ int conform_command(const std::vector<std::string>& argv) {
         std::println(stderr, "{}: '{}' is not in the draft at {}", kProgram, name, args.draft);
     });
 
-    const std::vector<const ir::Synopsis*> ours   = synopses_of(built->result.document);
     const std::vector<const ir::Synopsis*> theirs = synopses_of(draft.document);
-    std::size_t                            found  = draft.missing.size();
-    const auto                             report = [&](std::string_view of, std::string_view message) {
-        std::println(stderr, "{}: {}: {}: {}", kProgram, args.header, of, as_the_draft_says(message));
-        ++found;
-    };
-    // A class is the one of the same name and the same template arguments:
-    // `optional<T&>` is not `optional`.
-    const auto called = [](const ir::Synopsis* synopsis) {
-        return synopsis->name + split_inline::class_arguments(synopsis->code.text, synopsis->name);
-    };
-    // The draft's of a class of the header's: the one called the same, or
-    // for a specialization one whose head is a pattern of several.
-    const auto draft_of = [&](const ir::Synopsis* synopsis) {
-        const auto same = std::ranges::find(theirs, called(synopsis), called);
-        if (same != theirs.end() || called(synopsis) == synopsis->name)
-            return same;
-        return std::ranges::find_if(theirs, [&](const ir::Synopsis* theirs_one) {
-            return theirs_one->name == synopsis->name &&
-                   split_inline::head_is_pattern(theirs_one->code, theirs_one->name);
-        });
-    };
-    // substrate generic algorithm: effect walk: reports how each class differs from the draft's synopsis of it.
-    std::ranges::for_each(ours, [&](const ir::Synopsis* synopsis) {
-        const auto same = draft_of(synopsis);
-        if (same == theirs.end()) {
-            report(called(synopsis),
-                   "the header defines this class, and the draft's subclauses have no synopsis of it");
-            return;
-        }
-        // substrate generic algorithm: effect walk: reports each difference.
-        std::ranges::for_each(
-            synopsis_check::compare((*same)->code, synopsis->code), [&](const synopsis_check::Finding& finding) {
-                report(called(synopsis),
-                       std::format("`{}`: {}", finding.declaration, in_these_words(finding.message)));
-            });
-    });
-    // substrate generic algorithm: effect walk: reports each synopsis of the draft that the header has no class for.
-    std::ranges::for_each(theirs, [&](const ir::Synopsis* synopsis) {
-        if (std::ranges::none_of(ours, [&](const ir::Synopsis* one) {
-                const auto same = draft_of(one);
-                return same != theirs.end() && *same == synopsis;
-            }))
-            report(called(synopsis), "the draft has a synopsis of this class, and the header does not define it");
-    });
+    const std::vector<std::string> given = differences(args.header, synopses_of(built->result.document), theirs);
+    // The report is of the header as given, less, when its members are written
+    // or moved, what that resolved.
+    const bool rewrites = args.insert || args.reorder;
+    if (!rewrites)
+        print_reports(given);
+    std::size_t found = draft.missing.size() + (rewrites ? 0 : given.size());
     if (args.output.empty())
         return found == 0 ? 0 : 1;
 
@@ -716,18 +758,30 @@ int conform_command(const std::vector<std::string>& argv) {
     const std::optional<std::string> source = read_all(args.header);
     frontend::ParsedHeader           header = frontend::parse_header(args.header, options);
     if (!source || header.ast == nullptr || header.had_error) {
+        if (rewrites)
+            print_reports(given);
         std::println(stderr, "{}: cannot read '{}' to write it, so nothing was written", kProgram, args.header);
         return 1;
     }
-    const std::vector<split_inline::DraftSynopsis> drafts  = draft_synopses(draft.document);
-    const std::optional<std::string>               written = scaffold(kProgram,
-                                                                      args.header,
-                                                                      options,
-                                                                      *source,
-                                                                      *header.ast,
-                                                                      drafts,
-                                                                      {.insert = args.insert, .reorder = args.reorder},
-                                                                      found);
+    const std::vector<split_inline::DraftSynopsis> drafts = draft_synopses(draft.document);
+    std::vector<std::string>                       refused;
+    const std::optional<std::string>               written =
+        scaffold(kProgram,
+                 args.header,
+                 options,
+                 *source,
+                 *header.ast,
+                 drafts,
+                 {.insert = args.insert, .reorder = args.reorder, .said = rewrites ? &refused : nullptr},
+                 found);
+    if (rewrites) {
+        // With nothing written the header is as given, and so is the report.
+        const std::vector<std::string> left =
+            written ? still_differing(given, args.header, options, *written, theirs) : given;
+        print_reports(left);
+        print_reports(refused);
+        found += left.size();
+    }
     if (!written)
         return 1;
     const std::string& text = *written;

@@ -1047,7 +1047,20 @@ TEST_CASE("org - a formula is the draft's environment in LaTeX and display mathe
     const auto out     = org::render_to_string(item);
     CHECK(out.contains("#+begin_export latex\n\\begin{formula}{x.sum}\nS = \\sum_i \\tcode{g.min()} \\cdot R^i\n"
                        "\\end{formula}\n#+end_export\n"));
-    CHECK(out.contains("#+begin_export html\n\\[S = \\sum_i \\mathtt{g.min()} \\cdot R^i\\]\n#+end_export\n"));
+    CHECK(out.contains("#+begin_export html\n<a id=\"eq:x.sum\"></a>\n"
+                       "\\[S = \\sum_i \\mathtt{g.min()} \\cdot R^i\\]\n#+end_export\n"));
+}
+
+TEST_CASE("org - a reference to a formula is the draft's in LaTeX and a link to it in HTML") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
+                          Formula{"x.sum", "S"}};
+    CHECK(org::render_to_string(item).contains(
+        "As @@latex:\\eqref{x.sum}@@@@html:<a href=\"#eq:x.sum\">(x.sum)</a>@@\n"));
+    // With no such formula it is written as a subclause's reference is.
+    item.descr.leading.pop_back();
+    CHECK(org::render_to_string(item).contains(
+        "As [[https://eel.is/c++draft/x.sum][@@html:[x.sum]@@@@latex:{[}x.sum{]}@@]]\n"));
 }
 
 TEST_CASE("org - a table of any number of columns is an org table") {

@@ -15,6 +15,7 @@
 #include <beman/specgen/frontend/compile_args.hpp>
 #include <beman/specgen/frontend/parse_header.hpp>
 
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
@@ -35,8 +36,16 @@ struct Invocation {
     bool order_groups = false;
 };
 
-// `text` parsed in the place of `header`, under the same options: from a
-// temporary file beside it, so that relative includes resolve as they did. No
+// `use`, given the path of a temporary file beside `header` that holds `text`,
+// so that relative includes resolve as they did; the file is gone afterwards.
+// False, said as `program`, when it could not be written.
+bool beside_header(std::string_view                             program,
+                   const std::string&                           header,
+                   std::string_view                             text,
+                   const std::function<void(std::string_view)>& use);
+
+// `text` parsed in the place of `header`, under the same options, from such a
+// file. No
 // AST when the file could not be written, which is said as `program`. What
 // every command that rewrites a header checks its result with. Clang's
 // diagnostics go to `diagnostics` when it is given.

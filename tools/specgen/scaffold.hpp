@@ -36,6 +36,9 @@ struct Scaffold {
     bool reorder    = false; // put a class's members into the draft's order
     bool fill_empty = false; // with insert: a class with no member function takes them all
     bool located    = true;  // a report names the header and a line of it
+    // Where the reports go, a line each, for the caller to print; standard
+    // error when there is nowhere.
+    std::vector<std::string>* said = nullptr;
 };
 
 // `source`, the text of the header at `path` that `ast` was parsed from,
