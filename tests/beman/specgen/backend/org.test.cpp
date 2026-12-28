@@ -1100,3 +1100,10 @@ TEST_CASE("org - the small inline forms are the draft's macros, and what they pr
         out.contains("@@latex:\\ucode{4dc0}@@@@html:U+4DC0@@ @@latex:\\textbf{b}@@@@html:<b>b</b>@@ "
                      "@@latex:\\mbox{box}@@@@html:box@@ @@latex:\\oldconceptname{Erasable}@@@@html:Cpp17Erasable@@"));
 }
+
+TEST_CASE("org - italic words in code are a variable in HTML") {
+    SpecItem item;
+    item.descr.leading    = {BodyParagraph{{CodeInline{{"f(args)", {{2, 6, SpanKind::Italic, "args"}}}}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("<code>f(<var>args</var>)</code>"));
+}

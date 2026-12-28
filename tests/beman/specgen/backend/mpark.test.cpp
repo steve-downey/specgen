@@ -1288,3 +1288,13 @@ TEST_CASE("mpark - the small inline forms are what they print") {
     CHECK(mpark::render_to_string(item).contains(
         "`e`~_i_~ U+1F921 CLOWN OR **b** box `__LINE__` *Formatter* Cpp17Erasable"));
 }
+
+TEST_CASE("mpark - italic words in code are the framework's italic shorthand") {
+    const beman::specgen::ir::CodeText code{"f(args)", {{2, 6, SpanKind::Italic, "args"}}};
+    SpecItem                           item;
+    item.decl.signatures.push_back(code);
+    item.descr.leading    = {BodyParagraph{{CodeInline{code}}}};
+    const std::string out = mpark::render_to_string(item);
+    CHECK(out.contains("\nf($args$)\n"));
+    CHECK(out.contains("`f($args$)`"));
+}
