@@ -20,6 +20,8 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <optional>
+#include <ranges>
 #include <string>
 
 namespace beman::specgen::frontend {
@@ -55,25 +57,28 @@ std::string diagnostic_file_name(const clang::SourceManager& sm, clang::FileID f
 }
 
 SkippedRanges collect_skipped_ranges(clang::ASTUnit& ast) {
-    SkippedRanges               result;
     const clang::SourceManager& sm     = ast.getSourceManager();
     clang::PreprocessingRecord* record = ast.getPreprocessor().getPreprocessingRecord();
     if (record == nullptr)
-        return result;
+        return {};
 
-    // substrate generic algorithm: awaiting rewrite: a filter-map whose bounds conversion needs
-    // the SourceManager and can reject either endpoint after decomposition.
-    for (const clang::SourceRange range : record->getSkippedRanges()) {
+    // A skipped range's bounds in one file, or nothing for a range that is
+    // invalid, empty, or ends in another file.
+    const auto bounds = [&](clang::SourceRange range) -> std::optional<SkippedRange> {
         if (!range.isValid())
-            continue;
+            return std::nullopt;
         const auto [begin_file, begin] = sm.getDecomposedLoc(range.getBegin());
         const clang::SourceLocation end_loc =
             clang::Lexer::getLocForEndOfToken(range.getEnd(), 0, sm, ast.getLangOpts());
         const auto [end_file, end] = sm.getDecomposedLoc(end_loc);
-        if (begin_file == end_file && end > begin)
-            result.emplace_back(begin_file, begin, end);
-    }
-    return result;
+        if (begin_file != end_file || end <= begin)
+            return std::nullopt;
+        return SkippedRange{begin_file, begin, end};
+    };
+    return record->getSkippedRanges() | std::views::transform(bounds) |
+           std::views::filter([](const std::optional<SkippedRange>& range) { return range.has_value(); }) |
+           std::views::transform([](const std::optional<SkippedRange>& range) { return *range; }) |
+           std::ranges::to<SkippedRanges>();
 }
 
 } // namespace beman::specgen::frontend

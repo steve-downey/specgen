@@ -404,6 +404,24 @@ TEST_CASE("inherit - a namespace-scope expos description takes the paragraphs af
     CHECK(leading_words(resolved) == std::vector<std::string>{"First.", "Second."});
 }
 
+// The paragraphs after the declaration stop at one another item has taken: a
+// description with no declaration that asks to inherit pairs with the first
+// such paragraph, before the walk reaches the description beside the synopsis.
+TEST_CASE("inherit - a namespace-scope expos description does not take a paragraph another item took") {
+    SpecItem declared_only;
+    declared_only.decl.signatures.push_back({"template<class T> concept thing-like = true;", {}});
+    const Document baseline = in_section("s", {declared_only, prose("First."), prose("Second.")});
+
+    SpecItem asks;
+    asks.as_draft     = true;
+    Document current  = beside_synopsis("template<class T> concept thing-like = true;");
+    auto&    children = std::get<Section>(current.nodes.front()).children;
+    children.insert(children.begin(), asks);
+    CHECK_FALSE(inherit::resolve(current, baseline).empty());
+    CHECK(leading_words(item_at(current, 0)) == std::vector<std::string>{"First."});
+    CHECK(item_at(current, 2).as_draft);
+}
+
 TEST_CASE("inherit - a namespace-scope expos description takes the draft's item's own description") {
     SpecItem drafted = item(
         "template<class T> constexpr bool is-thing = see below;", {}, {element(ElementKind::Remarks, "Drafted.")});
@@ -413,6 +431,29 @@ TEST_CASE("inherit - a namespace-scope expos description takes the draft's item'
     REQUIRE(inherit::resolve(current, baseline).empty());
     CHECK(element_of(item_at(current, 1), ElementKind::Remarks) != nullptr);
     CHECK(item_at(current, 1).descr.leading.empty());
+}
+
+// A span on the `namespace std {` line is outside the declarations the
+// synopsis is compared by, and is left out with the line. The declaration's
+// own spans keep each exposition-only name one token, as the draft's
+// listing reads it, so the two read alike.
+TEST_CASE("inherit - a span on the synopsis's namespace line is no part of how its declaration reads") {
+    const Document baseline =
+        in_section("s",
+                   {prose("General."),
+                    item("concept @\\exposid{a-b}@ = @\\exposid{c-d}@ && @\\exposid{e-f}@;", {}, {}),
+                    prose("Named.")});
+
+    Document current = beside_synopsis("concept a-b = c-d && e-f;");
+    auto&    code    = std::get<Synopsis>(std::get<Section>(current.nodes[0]).children[0]).code;
+    REQUIRE(code.text == "namespace std {\n  concept a-b = c-d && e-f;\n}");
+    const auto exposid = [](unsigned begin, unsigned end, std::string name) {
+        return Span{begin, end, SpanKind::ExposId, std::move(name), std::nullopt};
+    };
+    code.spans = {exposid(10, 13, "std"), exposid(26, 29, "a-b"), exposid(32, 35, "c-d"), exposid(39, 42, "e-f")};
+
+    REQUIRE(inherit::resolve(current, baseline).empty());
+    CHECK(leading_words(item_at(current, 1)) == std::vector<std::string>{"Named."});
 }
 
 TEST_CASE("inherit - a namespace-scope expos description with no declaration reading alike is an error") {

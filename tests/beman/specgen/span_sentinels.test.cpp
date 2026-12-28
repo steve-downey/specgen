@@ -72,3 +72,18 @@ TEST_CASE("span_sentinels - a sentinel absent from the text keeps its name throu
     CHECK(resized_text == "int f();");
     CHECK(resized.contains(span_sentinel(0)));
 }
+
+// A sentinel absent from the text keeps its name, so a resized name must not
+// take it: `Z0Z` is the first name a three-letter display would get, and the
+// kept sentinel sorts first, so it is kept before `aaa` is resized.
+TEST_CASE("span_sentinels - resizing does not reuse the name of a sentinel it kept") {
+    const std::map<std::string, SpanInfo> sentinels = {
+        {"Z0Z", SpanInfo{ir::SpanKind::ExposId, "kept", "kept"}},
+        {"aaa", SpanInfo{ir::SpanKind::ExposId, "abc", "abc"}},
+    };
+    const auto [resized_text, resized] = resize_sentinels("int aaa;", sentinels);
+    REQUIRE(resized.size() == 2);
+    CHECK(resized.at("Z0Z").display == "kept");
+    CHECK(resized_text == "int Q0Q;");
+    CHECK(resized.at("Q0Q").display == "abc");
+}

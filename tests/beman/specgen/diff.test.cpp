@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <ranges>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -391,6 +392,52 @@ TEST_CASE("diff - a code line added, one removed, one changed in a synopsis") {
 // A `\verbatim-synopsis` keeps its text as typed, `// \ref{x}` in a comment
 // included, where the importer reads the draft's comment as a reference span.
 // The same bytes are the same wording (issue #392).
+namespace {
+
+// The synopsis of gadget() with its code replaced, before and after.
+std::pair<Document, Document> with_code(std::string before, std::string after) {
+    Document a                               = gadget();
+    Document b                               = gadget();
+    std::get<Synopsis>(a.nodes[0]).code.text = std::move(before);
+    std::get<Synopsis>(b.nodes[0]).code.text = std::move(after);
+    return {std::move(a), std::move(b)};
+}
+
+// Each change run of a diffed synopsis, as its text after `+` if it was
+// added and `-` if it was removed.
+std::vector<std::string> runs_of(const Document& out) {
+    const auto& code = std::get<Synopsis>(out.nodes[0]).code;
+    return code.changes | std::views::transform([&](const ChangeRun& run) {
+               return (run.change == Change::Added ? "+" : "-") + code.text.substr(run.begin, run.end - run.begin);
+           }) |
+           std::ranges::to<std::vector>();
+}
+
+} // namespace
+
+// Indentation is layout: a declaration over two lines that becomes one is the
+// same tokens, and the deleted lines' indentation is no removed token.
+TEST_CASE("diff - lines rejoined are not a change, their indentation included") {
+    const auto [before, after] = with_code("class gadget {\n  void set(int a,\n           int b);\n};",
+                                           "class gadget {\n  void set(int a, int b);\n};");
+    const Document out         = diff::compare(before, after, {.context = diff::Context::All});
+    CHECK(std::get<Synopsis>(out.nodes[0]).code.text == "class gadget {\n  void set(int a, int b);\n};");
+    CHECK(runs_of(out).empty());
+}
+
+// Whether lines read as the same code laid out again is asked of their tokens,
+// not their indentation: two indented lines against one share no more for
+// both being indented.
+TEST_CASE("diff - lines are diffed as one run only when their tokens read alike") {
+    const auto [before, after] = with_code("class gadget {\n  p q\n  r s\n};", "class gadget {\n  p q r\n};");
+    const Document out         = diff::compare(before, after, {.context = diff::Context::All});
+    // Without their indentation the deleted lines share three keys of four
+    // with the inserted one, short of the 0.8 a merged run needs, so each
+    // line pairs on its own: `p q` with `p q r`, and `r s` goes whole.
+    CHECK(std::get<Synopsis>(out.nodes[0]).code.text == "class gadget {\n  p q r\n  r s\n};");
+    CHECK(runs_of(out) == std::vector<std::string>{"+r", "-r s"});
+}
+
 TEST_CASE("diff - a reference in an authored listing's comment is the draft's reference span") {
     const std::string typed = "namespace std {\n  // \\ref{demo.thing}, class \\tcode{thing}\n  class thing;\n}";
     Document          before;
@@ -398,6 +445,21 @@ TEST_CASE("diff - a reference in an authored listing's comment is the draft's re
     REQUIRE(!std::get<Synopsis>(before.nodes[0]).code.spans.empty());
     Document after;
     after.nodes.push_back(Synopsis{.name = "", .code = {typed, {}}, .roster = {}});
+    CHECK(!diff::has_marks(diff::compare(before, after, {.context = diff::Context::All})));
+}
+
+// `Equivalent to:` typed as a paragraph and its code typed as a code block is
+// the block the draft's import reads, and is the same wording.
+TEST_CASE("diff - an Equivalent to paragraph and its code block are the draft's equivalent block") {
+    const CodeText code{"return x;", {}};
+    Document       before;
+    before.nodes.push_back(
+        item("int f(int x);", {"f"}, {element(ElementKind::Effects, {EquivalentTo{code, Change::Same}})}));
+    Document after;
+    after.nodes.push_back(
+        item("int f(int x);",
+             {"f"},
+             {element(ElementKind::Effects, {BodyParagraph{text("Equivalent to:")}, AuthoredCode{.code = code}})}));
     CHECK(!diff::has_marks(diff::compare(before, after, {.context = diff::Context::All})));
 }
 
@@ -1004,4 +1066,20 @@ TEST_CASE("diff - a table diffs cell by cell, and one of another shape is remove
         CHECK(std::get<Table>(replaced[0]).change == Change::Removed);
         CHECK(std::get<Table>(replaced[1]).change == Change::Added);
     }
+}
+
+// The pairing the differ, inheritance and the draft edit share (issue #452).
+TEST_CASE("diff - two items that name nothing pair only when their declarations read alike") {
+    const std::vector<Node> baseline = {item("void f(int);", {}, {})};
+    CHECK(diff::pair_nodes(baseline, {item("struct zzz { };", {}, {})}).front() == std::nullopt);
+    CHECK(diff::pair_nodes(baseline, {item("void f(long);", {}, {})}).front() == 0);
+}
+
+TEST_CASE("diff - a typed synopsis with no name pairs with the synopsis of the class it declares") {
+    const std::vector<Node> baseline = {
+        Synopsis{.name = "other", .code = {"namespace std {\n  class other;\n}", {}}, .roster = {}},
+        Synopsis{.name = "thing", .code = {"namespace std {\n  class thing;\n}", {}}, .roster = {}}};
+    const std::vector<Node> current = {
+        Synopsis{.name = "", .code = {"namespace std {\n  class thing;\n}", {}}, .roster = {}}};
+    CHECK(diff::pair_nodes(baseline, current).front() == 1);
 }
