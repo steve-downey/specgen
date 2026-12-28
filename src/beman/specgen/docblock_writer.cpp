@@ -448,6 +448,14 @@ bool starts_paragraph(const Block& block) {
     return std::visit(StartsParagraph{}, block);
 }
 
+// Whether `block` is a further paragraph of the numbered paragraph the
+// paragraph before it is in, which no number of blank lines says: a `\par`
+// line does.
+template <class Block>
+bool continues_a_paragraph(const Block& before, const Block& block) {
+    return is_paragraph(before) && is_paragraph(block) && !starts_paragraph(block);
+}
+
 // The blank lines that stand between two blocks of a body, which is where a
 // docblock says whether the second opens a numbered paragraph of its own
 // (design §4.1): two blank lines say it does, and after a list one blank line
@@ -455,11 +463,8 @@ bool starts_paragraph(const Block& block) {
 template <class Block>
 std::size_t blanks_between(Sink& sink, const Block& before, const Block& block, bool numbered) {
     const bool prose = is_paragraph(block) || is_equivalent_to(block);
-    if (is_paragraph(before) && prose) {
-        if (!starts_paragraph(block))
-            sink.finding("paragraph continues a paragraph");
+    if (is_paragraph(before) && prose)
         return 1;
-    }
     if (starts_paragraph(block)) {
         if (!numbered && !prose)
             return 0;
@@ -474,8 +479,13 @@ template <class Block>
 void write_body(Sink& sink, const std::vector<Block>& body, bool numbered) {
     // substrate generic algorithm: effect walk: each block after the blank lines its place calls for.
     for (const auto [i, block] : body | std::views::enumerate) {
-        if (i > 0)
-            sink.blank(blanks_between(sink, body[static_cast<std::size_t>(i) - 1], block, numbered));
+        if (i > 0) {
+            const Block& before = body[static_cast<std::size_t>(i) - 1];
+            if (continues_a_paragraph(before, block))
+                sink.line("\\par");
+            else
+                sink.blank(blanks_between(sink, before, block, numbered));
+        }
         std::visit(BlockWriter{sink}, block);
     }
 }

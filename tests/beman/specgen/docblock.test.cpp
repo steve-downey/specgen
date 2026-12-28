@@ -176,6 +176,23 @@ TEST_CASE("docblock - macro-led leading prose and list continuations stay in the
     CHECK(std::get<BodyParagraph>(element.body.back()).continuation);
 }
 
+TEST_CASE("docblock - \\par continues the numbered paragraph, blank lines as before do not") {
+    const auto continuations = [](std::string_view text) {
+        const auto parsed = parse_docblock(text);
+        REQUIRE(parsed.diags.empty());
+        REQUIRE(parsed.block.elements.size() == 1);
+        return parsed.block.elements.front().body | std::views::transform([](const BodyBlock& block) {
+                   return std::get<BodyParagraph>(block).continuation;
+               }) |
+               std::ranges::to<std::vector>();
+    };
+    CHECK(continuations("//! \\effects One.\n//!\n//! Two.\n") == std::vector{false, false});
+    CHECK(continuations("//! \\effects One.\n//!\n//!\n//! Two.\n") == std::vector{false, false});
+    CHECK(continuations("//! \\effects One.\n//! \\par\n//! Two.\n") == std::vector{false, true});
+    CHECK(continuations("//! \\effects One.\n//!\n//! \\par Two.\n//!\n//! Three.\n") ==
+          std::vector{false, true, false});
+}
+
 namespace {
 bool text_then_placeholder(const ProseParagraph& para, std::string_view text, std::string_view name) {
     return para.size() == 2 && std::get<InlineText>(para.front()).text == text &&

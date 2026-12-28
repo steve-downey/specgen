@@ -543,9 +543,9 @@ bool is_tag_char(char c) { return static_cast<bool>(std::isalnum(static_cast<uns
 // follow the same prose path wherever an author wraps the line (issue #253).
 bool is_docblock_tag(std::string_view name) {
     constexpr std::string_view block_tags[]{
-        "item",    "lib2dtab2",  "libtab2",   "endlib2dtab2", "endlibtab2", "column",     "row",          "cell",
-        "table",   "endtable",   "topline",   "rowsep",       "capsep",     "hline",      "note",         "endnote",
-        "example", "endexample", "codeblock", "endcodeblock", "formula",    "endformula", "returns-equiv"};
+        "item",    "lib2dtab2",  "libtab2",   "endlib2dtab2", "endlibtab2", "column",     "row",  "cell",
+        "table",   "endtable",   "topline",   "rowsep",       "capsep",     "hline",      "note", "endnote",
+        "example", "endexample", "codeblock", "endcodeblock", "formula",    "endformula", "par",  "returns-equiv"};
     return ir::element_from_name(name).has_value() || find_marker(name) != nullptr ||
            std::ranges::contains(block_tags, name);
 }
@@ -1464,6 +1464,20 @@ ParseResult parse_docblock(std::string_view raw) {
                 informative_name  = {};
                 in_itemize        = false;
                 continuation_next = true;
+                continue;
+            }
+            // The paragraph after `\par` is the draft's: a further paragraph
+            // of the numbered paragraph that the one before it is in.
+            if (name == "par") {
+                flush_item();
+                flush_paragraph();
+                in_itemize        = false;
+                continuation_next = true;
+                const auto lead   = trim(after);
+                if (!lead.empty()) {
+                    para_line = lineno;
+                    para_lines.emplace_back(lead);
+                }
                 continue;
             }
             if (name == "codeblock" || name == "formula") {

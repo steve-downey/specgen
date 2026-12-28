@@ -594,7 +594,9 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   authored order (the ordering lint of §9 notes deviations).
 - `\pnum` and numbering are backend concerns; authors do not write them.
 - Multi-paragraph: blank `//!` line separates paragraphs; next `\tag` ends the
-  element.
+  element. Each is a numbered paragraph of its own. A `\par` line says the
+  paragraph after it continues the numbered paragraph before it
+  (`ir::BodyParagraph::continuation`).
 - Inside backticks, an `@...@` escape of the draft's listings is the span it stands for
   (`draft_import::parse_listing`, as in a `\codeblock`), so a description of the draft's is written
   back as it was read (`docblock_writer`), names the header does not declare included.

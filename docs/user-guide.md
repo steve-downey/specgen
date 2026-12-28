@@ -1359,6 +1359,20 @@ separates paragraphs, and the next tag ends the current element. Backticks mark
 code. Use `\iref{stable.name}` outside backticks for a reference in prose; it
 may name a standard subclause outside the generated document.
 
+A blank line separates numbered paragraphs. The draft also breaks one numbered
+paragraph into several, with no new number. A line holding `\par`, the draft's
+own macro, says the next paragraph is such a one:
+
+```cpp
+//! \effects Constructs the object.
+//! \par
+//! This is the second paragraph of the same numbered paragraph.
+```
+
+It is needed only between two paragraphs of prose: prose after a list, a code
+block, a formula, a table, a note or an example continues its paragraph
+already, unless two blank lines say otherwise.
+
 Inside backticks, an escape the draft's listings use is the span it stands
 for, as it is in a `\codeblock`: `` `@\exposid{val}@.reset()` `` names an
 exposition-only member the header does not declare, `` `@\placeholder{T}@&` ``

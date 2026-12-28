@@ -216,6 +216,31 @@ TEST_CASE("docblock_writer - blank lines say where a numbered paragraph begins")
     CHECK(trip.read.elements.front().body == descr.elements.front().body);
 }
 
+TEST_CASE("docblock_writer - a paragraph that continues a paragraph follows a \\par line") {
+    const auto descr = described(
+        {element(ir::ElementKind::Effects,
+                 {ir::BodyParagraph{{text("One.")}},
+                  ir::BodyParagraph{.text = {text("Two.")}, .continuation = true},
+                  ir::BodyParagraph{{text("Three.")}},
+                  ir::Note{.body = {ir::BodyParagraph{{text("Aside.")}},
+                                    ir::BodyParagraph{.text = {text("More of it.")}, .continuation = true}}}})});
+    const auto trip = round_trip(descr);
+    CHECK(trip.written.text == "\\effects One.\n"
+                               "\\par\n"
+                               "Two.\n"
+                               "\n"
+                               "Three.\n"
+                               "\\note Aside.\n"
+                               "\\par\n"
+                               "More of it.\n"
+                               "\\endnote");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    REQUIRE(trip.read.elements.size() == 1);
+    CHECK(trip.read.elements.front().body == descr.elements.front().body);
+}
+
 TEST_CASE("docblock_writer - a list in an item and code under an item are indented past it") {
     ir::ListItem outer{{text("If so, equivalent to:")}, {ir::AuthoredCode{{"a();\n\nb();", {}}}}};
     ir::ListItem holder{
@@ -438,12 +463,6 @@ TEST_CASE("docblock_writer - what a docblock cannot say is a finding, and is not
         const auto   trip = round_trip(described({element(ir::ElementKind::Effects, {ir::Itemize{.items = {item}}})}));
         CHECK(trip.written.findings == std::vector{Finding{"list item holds a block", "note"}});
         CHECK_FALSE(trip.same_given_names);
-    }
-    SECTION("a paragraph that continues a paragraph") {
-        const auto written = write_description(described({element(
-            ir::ElementKind::Effects,
-            {ir::BodyParagraph{{text("One.")}}, ir::BodyParagraph{.text = {text("Two.")}, .continuation = true}})}));
-        CHECK(constructs(written) == std::vector<std::string>{"paragraph continues a paragraph"});
     }
     SECTION("a backtick in prose") {
         const auto trip = round_trip(
