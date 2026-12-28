@@ -3,7 +3,7 @@
 
 # Plan: review of how loops are expressed under the no-raw-loops gate
 
-**Status.** IN PROGRESS (2026-12-08). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) is done: all four checks are in `style` (0.69.5). [Stage 5](#stage-5--rewrites) has rewritten all 29 `awaiting rewrite` markers on the `loop-rewrites` feature branch ([stage-5-landing](#stage-5-landing)), the pairing loops by one pairing the differ, inheritance and the draft edit share ([pairing-component](#pairing-component)). The questions at the end are ruled on; [prior-art-for-positions](#prior-art-for-positions) has its notes and waits on the user's reading.
+**Status.** DONE (2026-12-28). [Stage 1](#stage-1--census) has produced the census and a first classification; two thirds of its rows are still the generator's guess, and nothing waits on them. [Stage 2](#stage-2--one-exemplar-per-shape) has its seven exemplars signed off and merged, and [stage 3](#stage-3--rulings) has its rulings in `docs/CODING_RULES.md`. [Stage 4](#stage-4--the-gate) is done: all four checks are in `style` (0.69.5). [Stage 5](#stage-5--rewrites) is done: all 29 `awaiting rewrite` markers are rewritten, the pairing loops by one pairing the differ, inheritance and the draft edit share ([pairing-component](#pairing-component)), and the `loop-rewrites` branch reached `main` as #639 (0.69.6), after which the kind was retired ([marker-gate](#marker-gate)). The `cursor scan` markers wait on #449. The questions at the end are ruled on; [prior-art-for-positions](#prior-art-for-positions) has its notes and waits on the user's reading.
 
 ## Question
 
@@ -338,6 +338,7 @@ All decided by the user on 2026-12-06, in an interview against this plan's recom
 **Log.**
 
 - 2026-12-12: About 35 markers fit none of the five kinds: the prefix-walk searches, the pairing loops tangled with #452, and a few position and neighbour walks, all due for stage 5. The user chose a sixth kind, `awaiting rewrite`, ratcheted per file like `cursor scan`, over rewriting them first or forcing them into the nearest kind. After the hand reading, 29 remain.
+- 2026-12-28: stage 5 rewrote all 29, and #639 took them to `main` (0.69.6). The kind is retired: specgen's `.clang-tidy` sets the loop and `for_each` checks' `Kinds` without it, so a new `awaiting rewrite` marker is a finding. The ratchet still counts the kind, at zero in every file, because dropping it edits the top-level `CMakeLists.txt` and so would need a release of its own; it goes with the next change there.
 
 ### neighbour-read-escape
 
@@ -397,6 +398,9 @@ All decided by the user on 2026-12-06, in an interview against this plan's recom
 **Decision.** Through one feature branch, `loop-rewrites`, as stage 4 went through `loop-checks`; its pull requests merge as their CI passes, and the branch reaches `main` once, with one version bump.
 **Why.** Every push to `main` is a PyPI release, and a release per shape publishes versions that differ only inside.
 **Decided by.** The user, 2026-12-26.
+**Log.**
+
+- 2026-12-28: the branch reached `main` as #639 (0.69.6), after one merge of `main` to take Dependabot's Actions bumps; it closed #585.
 
 ### cursor-scans-in-stage-5
 
