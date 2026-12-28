@@ -262,7 +262,8 @@ constexpr std::string_view macro_prefixes[]{"\\placeholder{",
                                             "\\regrammarterm{",
                                             "\\locgrammarterm{",
                                             "\\defnnewoldconcept{",
-                                            "\\state{"};
+                                            "\\state{",
+                                            "\\tcode{"};
 
 // The macros that take a second argument, directly after the first.
 bool takes_two_arguments(std::string_view macro) {
@@ -401,16 +402,20 @@ auto macro_run() {
         // One argument, from after its opening brace through its closing one;
         // nothing when the text ends first, and `body` is then what there was.
         std::string body;
-        const auto  argument = [&]() -> bool {
+        // Code's own braces are escaped, `\{`, and do not count.
+        const bool code     = prefix == "\\tcode{";
+        const auto argument = [&]() -> bool {
             body.clear();
-            int depth = 1;
+            int  depth   = 1;
+            bool escaped = false;
             // substrate generic algorithm: cursor scan: brace-balanced scan that advances the
             // cursor and collects the argument together.
             while (!cur.empty()) {
-                if (cur.peek() == '{')
+                if (!escaped && cur.peek() == '{')
                     ++depth;
-                else if (cur.peek() == '}' && --depth == 0)
+                else if (!escaped && cur.peek() == '}' && --depth == 0)
                     break;
+                escaped = code && !escaped && cur.peek() == '\\';
                 body.push_back(cur.peek());
                 cur = cur.bump();
             }
@@ -566,6 +571,13 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                     if (!m.terminated) {
                         diags.push_back({Severity::Error, line, "unterminated \\" + m.macro + " macro"});
                         para.push_back(InlineText{"\\" + m.macro + "{" + std::move(m.body)});
+                    } else if (m.macro == "tcode") {
+                        // Code holding a macro the reader has no span for is
+                        // text, as any command it does not know is (design §4).
+                        if (auto code = draft_import::parse_code_argument(m.body))
+                            para.push_back(InlineTcode{std::move(*code)});
+                        else
+                            para.push_back(InlineText{"\\tcode{" + m.body + "}"});
                     } else if (m.macro == "cv") {
                         if (!m.body.empty())
                             diags.push_back({Severity::Error, line, "\\cv takes no argument"});

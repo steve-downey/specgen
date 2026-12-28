@@ -654,7 +654,11 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   (`ir::Phrase`); `\mname{x}` and `\verb|x|` are code of one span (`Mname`,
   `Verbatim`); `\exposconceptx{c}{index}` is a concept, and `\defnoldconcept{X}`,
   `\oldconceptname{X}`, `\newoldconcept{X}` and `\defnnewoldconcept{X}` are
-  forms of a named requirement (`ir::OldConceptForm`). A dollar sign
+  forms of a named requirement (`ir::OldConceptForm`). `\tcode{x}` is code
+  read as the importer reads the draft's (`draft_import::parse_code_argument`),
+  with `\textit{words}` a span of its own (`Italic`), `\caret` the character
+  `^`, `\reflexpr{x}` the characters `^^x` and a `\tcode` inside it its own
+  argument. A dollar sign
   that is text is `\$`. Displayed mathematics is `\[ ... \]`, an
   `ir::MathInline` that is `bare` and holds its brackets (`ir::display_math`).
   Two backticks are the draft's opening quotation mark and text, not an empty

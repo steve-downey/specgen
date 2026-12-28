@@ -2127,3 +2127,34 @@ int x;
     REQUIRE(leading.size() == 3);
     CHECK(std::get<ir::BodyParagraph>(leading.at(1)).continuation);
 }
+
+TEST_CASE("draft_import - inline code reads \\caret, \\reflexpr, \\textit and a nested \\tcode") {
+    const auto caret = draft_import::parse_code_argument("x \\caret{} y; operator\\caret= \\caret\\caret E");
+    REQUIRE(caret);
+    CHECK(caret->text == "x ^ y; operator^= ^^E");
+    CHECK(caret->spans.empty());
+
+    const auto reflected = draft_import::parse_code_argument("size_of(\\reflexpr{$T$})");
+    REQUIRE(reflected);
+    CHECK(reflected->text == "size_of(^^T)");
+    REQUIRE(reflected->spans.size() == 1);
+    CHECK(reflected->spans[0].kind == ir::SpanKind::MathVariable);
+
+    const auto nested = draft_import::parse_code_argument("f(\\tcode{r.param(\\placeholder{ob})})");
+    REQUIRE(nested);
+    CHECK(nested->text == "f(r.param(ob))");
+    REQUIRE(nested->spans.size() == 1);
+    CHECK(nested->spans[0].begin == 10);
+    CHECK(nested->spans[0].kind == ir::SpanKind::Placeholder);
+
+    const auto italic = draft_import::parse_code_argument("\\textit{function}(a)");
+    REQUIRE(italic);
+    CHECK(italic->text == "function(a)");
+    REQUIRE(italic->spans.size() == 1);
+    CHECK(italic->spans[0].kind == ir::SpanKind::Italic);
+    CHECK(italic->spans[0].payload == "function");
+
+    // Italic words holding a macro, and a wrapper holding one with no kind, stay raw.
+    CHECK_FALSE(draft_import::parse_code_argument("\\textit{\\impldef{x}}"));
+    CHECK_FALSE(draft_import::parse_code_argument("\\reflexpr{\\grammarterm{x}}"));
+}

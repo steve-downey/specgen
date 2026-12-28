@@ -87,6 +87,9 @@ struct InlineVerbatim {
 struct InlineMath {
     ir::Inline read; // a code inline that says `mathematics`, or an ir::MathInline
 }; // $...$, and \bigoh{x}: read as the draft importer reads the same text
+struct InlineTcode {
+    ir::CodeText code;
+}; // \tcode{...}: code with the draft's macros in it, read as the draft importer reads it
 struct InlineHeader {
     ir::HeaderInline header;
 }; // \libheader{x} and its kin: a library header, as the draft names one
@@ -110,7 +113,8 @@ using FootnoteProse = std::variant<InlineText,
                                    InlineVerbatim,
                                    InlineRange,
                                    InlineMath,
-                                   InlineHeader>;
+                                   InlineHeader,
+                                   InlineTcode>;
 struct InlineFootnote {
     std::vector<FootnoteProse> content;
 }; // \footnote{...}: the draft's footnote, in running text
@@ -129,7 +133,8 @@ using ProseInline = std::variant<InlineText,
                                  InlineRange,
                                  InlineMath,
                                  InlineHeader,
-                                 InlineFootnote>;
+                                 InlineFootnote,
+                                 InlineTcode>;
 // Where the brace that closes a `\footnote{` is, in `words`, the text after
 // that brace: braces balance, and those in a code span, in `$...$` or escaped
 // with a backslash do not count. Nothing where the footnote does not end.

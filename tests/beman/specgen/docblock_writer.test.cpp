@@ -769,3 +769,48 @@ TEST_CASE("docblock_writer - the small inline forms are the draft's macros, and 
     CHECK(trip.diagnostics.empty());
     CHECK(trip.same);
 }
+
+TEST_CASE("docblock_writer - code an escape cannot hold is the draft's \\tcode") {
+    // The `@` of the code's own, ahead of a span, would open a `@...@` escape.
+    const ir::CodeInline named{ir::CodeText{"0 @ v.value", {ir::Span{6, 11, ir::SpanKind::ExposId, "value"}}}};
+    const ir::CodeInline ticked{ir::CodeText{"a`b", {}}};
+    const auto           trip =
+        round_trip(described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{named, text(" "), ticked}}})}));
+    CHECK(trip.written.text == "\\effects \\tcode{0 @ v.\\exposid{value}} \\tcode{a`b}");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+
+    // A span the escape holds is still written in it.
+    const ir::CodeInline after{ir::CodeText{"value @ 0", {ir::Span{0, 5, ir::SpanKind::ExposId, "value"}}}};
+    const auto kept = round_trip(described({element(ir::ElementKind::Effects, {ir::BodyParagraph{{after}}})}));
+    CHECK(kept.written.text == "\\effects `@\\exposid{value}@ @ 0`");
+    CHECK(kept.same);
+}
+
+TEST_CASE("docblock_writer - each span a \\tcode holds is read back") {
+    const auto held = [](ir::SpanKind kind, std::string payload, std::string spelling) -> ir::Inline {
+        const std::size_t size = spelling.size();
+        return ir::CodeInline{ir::CodeText{"0 @ " + spelling, {ir::Span{4, 4 + size, kind, std::move(payload)}}}};
+    };
+    const ir::Paragraph prose{held(ir::SpanKind::ExposId, "value", "value"),
+                              text(" "),
+                              held(ir::SpanKind::Placeholder, "T", "T"),
+                              text(" "),
+                              held(ir::SpanKind::MathVariable, "i", "i"),
+                              text(" "),
+                              held(ir::SpanKind::Italic, "f", "f")};
+    const auto          trip = round_trip(described({element(ir::ElementKind::Remarks, {ir::BodyParagraph{prose}})}));
+    std::string         one_line = trip.written.text;
+    std::ranges::replace(one_line, '\n', ' ');
+    for (const std::string_view form : {"\\tcode{0 @ \\exposid{value}}",
+                                        "\\tcode{0 @ \\placeholder{T}}",
+                                        "\\tcode{0 @ $i$}",
+                                        "\\tcode{0 @ \\textit{f}}"}) {
+        CAPTURE(form);
+        CHECK(one_line.contains(form));
+    }
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}
