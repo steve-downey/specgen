@@ -2804,7 +2804,8 @@ so a paper whose paragraph numbers diverge from the draft's shows where.
 
 A macro or environment the IR has no kind for is kept as raw LaTeX, which the
 mpark and org backends write as a raw inline, and the command warns, naming the
-macro and the subclause:
+macro and the subclause. In Markdown, raw LaTeX of several lines is instead a
+fenced `latex` code block, so that HTML and LaTeX output both show its source:
 
 ```text
 specgen: warning: optional.ctor: \keyword has no IR kind and is kept as raw LaTeX

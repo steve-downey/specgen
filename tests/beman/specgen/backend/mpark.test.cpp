@@ -1240,11 +1240,10 @@ TEST_CASE("mpark - mathematics has no space inside its dollars") {
     CHECK(mpark::render_to_string(item).contains("to $2^{w-1}$."));
 }
 
-TEST_CASE("mpark - raw LaTeX of several lines is a raw block") {
+TEST_CASE("mpark - raw LaTeX of several lines is a code block of LaTeX") {
     SpecItem item;
     item.descr.leading = {BodyParagraph{{RawInline{"\\begin{tabbing}\n\n\\kill%\n\\end{tabbing}"}}}};
-    CHECK(
-        mpark::render_to_string(item).contains("\n\n```{=latex}\n\\begin{tabbing}\n\n\\kill%\n\\end{tabbing}\n```\n"));
+    CHECK(mpark::render_to_string(item).contains("\n\n```latex\n\\begin{tabbing}\n\n\\kill%\n\\end{tabbing}\n```\n"));
 }
 
 TEST_CASE("mpark - a formula is display mathematics") {

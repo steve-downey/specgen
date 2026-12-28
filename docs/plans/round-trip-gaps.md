@@ -564,6 +564,10 @@ Step B4 writes it as a pandoc raw block, which reaches LaTeX and is absent
 from HTML. It is a fenced `latex` code block, so that every output shows
 the source.
 
+Built: so. Raw LaTeX of one line is still a raw inline. Left: in LaTeX output
+the environment's source is now printed and no longer typeset; org's snippet
+for raw LaTeX is as before.
+
 ### D16. The pandoc run is a test where pandoc is found
 
 Step B4's run is commands in `docs/building.md`. A ctest renders the

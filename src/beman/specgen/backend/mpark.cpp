@@ -386,15 +386,16 @@ struct PieceRenderer {
         return "[Table \\[" + v.stable_name + "\\]](#" + v.stable_name + ')';
     }
 
-    // Draft LaTeX kept as written: pandoc's raw inline, the one form that
-    // carries it through to a LaTeX build and is ignored by any other. A code
-    // span ends at a blank line and makes spaces of its line breaks, so LaTeX
-    // of several lines, an environment, is a raw block.
+    // Draft LaTeX kept as written: pandoc's raw inline, which carries it
+    // through to a LaTeX build and is ignored by any other. A code span ends
+    // at a blank line and makes spaces of its line breaks, so LaTeX of several
+    // lines, an environment, is a fenced code block of LaTeX, whose source
+    // every output shows.
     std::string operator()(const ir::RawInline& v) const {
         if (!v.latex.contains('\n'))
             return '`' + v.latex + "`{=latex}";
         const std::string fence(std::max(3uz, backtick_run(v.latex) + 1), '`');
-        return std::format("\n\n{0}{{=latex}}\n{1}\n{0}\n\n", fence, v.latex);
+        return std::format("\n\n{0}latex\n{1}\n{0}\n\n", fence, v.latex);
     }
 
     // A term, italic as the draft sets it, its code in backticks; a fixed
