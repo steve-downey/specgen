@@ -2321,3 +2321,33 @@ The right.
     CHECK(right.decl.index[0].name == "rotr");
     REQUIRE(right.descr.elements.size() == 1);
 }
+
+TEST_CASE("draft_import - an element's macro stands below the index lines after its \\pnum") {
+    constexpr std::string_view tex = R"(\rSec2[demo.block]{Blocking}
+
+\begin{itemdecl}
+void sleep();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\indextext{block (execution)}%
+% blocks
+\effects
+Blocks.
+
+\pnum%
+\indexlibraryglobal{sleep}
+\remarks
+Always.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.block"}});
+    CHECK(r.diagnostics.empty());
+    const auto& item = item_at(only_section(r), 0);
+    CHECK(item.descr.leading.empty());
+    REQUIRE(item.descr.elements.size() == 2);
+    CHECK(item.descr.elements[0].kind == ir::ElementKind::Effects);
+    CHECK(prose_of(std::get<ir::BodyParagraph>(item.descr.elements[0].body.at(0)).text) == "Blocks.");
+    CHECK(item.descr.elements[1].kind == ir::ElementKind::Remarks);
+}

@@ -2011,11 +2011,13 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
             flush();
             EvPnum      pnum;
             std::string rest(trim(t.substr(5)));
-            if (rest.empty()) {
+            if (past_index_entries(rest).empty()) {
+                // The element's macro may stand below index lines and
+                // comments (`\pnum`, `\indextext{...}%`, `\effects`).
                 std::size_t j = i + 1;
                 // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's
                 // state.
-                while (j < lines.size() && trim(lines[j]).empty())
+                while (j < lines.size() && past_index_entries(lines[j]).empty())
                     ++j;
                 std::string tag_rest;
                 if (j < lines.size()) {
