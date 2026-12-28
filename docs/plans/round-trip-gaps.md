@@ -448,6 +448,54 @@ now may be reported for a specifier that differs. `access_written`'s report
 of `check()` goes, and `access_written_again` runs plain `conform` on what it
 writes.
 
+### D8. `header new` and `conform --insert` write a section's running prose
+
+Step D1's run over the real [indirect] found it: the *Throws* element of
+[indirect.ctor] comes through, and the sentence before it, "The following
+element applies to all functions in [indirect.ctor]:", does not, because it
+is the section's running prose and neither command writes that. A header can
+already say it, with a detached `//! \asdraft` in the section. By the
+eleventh round's ruling the two commands write one for each run of running
+prose in a section they write, at its place in the draft's order.
+
+### D9. An `\itemdescr` with nothing after it is an error
+
+Step D1 accepts it and renders an empty description. It says nothing and is
+a mistake; the message is a first cut for the owner.
+
+### D10. A detached `\verbatim-itemdecl` item goes at its place in the draft's order
+
+`conform --insert` and `header new` put it at its section's end; an
+`\itemdescr` item already goes where the draft has it. The same rule for
+both.
+
+### D11. `header new` writes a description with no declaration whatever names its section
+
+Step D1 writes one only in a section a class's synopsis leads to, so the
+mutex requirements' are neither written nor reported. `header new --section
+<s>` writes every such description in the sections asked for, as an
+`\itemdescr` item under its `\rSec`, class or not.
+
+### D12. Formulas are numbered
+
+Step B1 prints a formula's label as the text of a reference to it,
+`(x.sum)`. The draft's PDF prints a number. Markdown and org count the
+formulas of the rendered document, print `(1)`, `(2)` beside each, and
+print that number in each reference. The numbers are the document's own:
+they differ from the Standard's wherever the document is part of a clause.
+
+### D13. A dry run of `conform` reports as if written
+
+Step B3 reports the header as given when nothing is written. Without `-o`
+or `--in-place`, `--reorder` and `--insert` report what would remain after
+the rewrite, so that a dry run tells the real run's report and exit status.
+
+### D14. An index line comes back as the draft laid it out
+
+Step C1 writes every kept index line with a `%` and on a line of its own.
+Whether it had the `%`, and whether it stood in the middle of a line, are
+recorded, so that LaTeX written from an import is the draft's there.
+
 ## Rulings: ninth round, 2026-12-28
 
 - The marker for a detached description with no declaration: `//! \itemdescr`,
@@ -475,6 +523,32 @@ First cuts signed off as built:
 - The table block's JSON name, `general-table`.
 
 First cuts changed: D2 to D7 above.
+
+## Rulings: eleventh round, 2026-12-28
+
+- Should `header new` and `conform --insert` write a section's running prose
+  as a detached `//! \asdraft`: *yes*. Step D8.
+
+## Rulings: twelfth round, 2026-12-28
+
+Signed off as built, of step D1: the three `\itemdescr` messages and the
+report line for a header with no section to write one in; a blank line under
+an `\itemdescr` block detaches it, and one on a declaration is an error;
+`conform --insert` places one in the draft's order and tells one already
+there by counting; the sentence in `conform --help` on `--reorder` and
+access.
+
+Changed: D9 (*an empty one is an error*), D10 (*also place
+`\verbatim-itemdecl` in order*), D11 (*write them*).
+
+## Rulings: thirteenth round, 2026-12-28
+
+Signed off as built: the typeset grammar of step C3 (a pandoc line block,
+nonterminals italic, terminals code, `opt` an italic subscript, lines ended
+only by `\br` or a blank line).
+
+Changed: D12 (*number the formulas*), D13 (*dry run reports as if
+written*), D14 (*exact LaTeX layout*).
 
 ## Not work: awaiting the owner
 
