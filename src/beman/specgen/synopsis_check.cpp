@@ -10,6 +10,7 @@
 #include <beman/specgen/ir.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstddef>
 #include <format>
@@ -502,11 +503,62 @@ pair_elsewhere(const std::vector<Decl>& synopsis, std::vector<std::size_t> unpai
 
 } // namespace
 
-std::vector<Finding>
-compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::vector<ir::CodeText>& bases) {
-    const std::vector<Decl>              s       = declarations(synopsis);
-    const std::vector<Decl>              d       = declarations(declared);
-    const diff::Matching                 pairing = pair_up(s, d);
+namespace {
+
+// Whether the head `text`, what stands before a `{`, is a `class`'s: nothing,
+// when it is no class's head. The last class key is the class's own, those of
+// the template parameters before it.
+std::optional<bool> heads_a_class(std::string_view text) {
+    const std::array found{text.rfind("class "), text.rfind("struct "), text.rfind("union ")};
+    const auto       past = [](std::size_t at) { return at == std::string_view::npos ? std::size_t{0} : at + 1; };
+    const auto       last = std::ranges::max_element(found, {}, past);
+    return past(*last) == 0 ? std::nullopt : std::optional(last == found.begin());
+}
+
+// Whether the synopsis `text` has the declaration that begins at `at` in a
+// private part of its class: under a `private:` label, or above every label of
+// a `class`. A label begins its line.
+bool in_private_part(std::string_view text, std::size_t at) {
+    const std::string_view before  = text.substr(0, at);
+    auto                   opening = before | std::views::split('{') | std::views::transform([](auto&& part) {
+                       return heads_a_class(std::string_view(part.begin(), part.end()));
+                                     });
+    const auto head    = std::ranges::find_if(opening, [](std::optional<bool> key) { return key.has_value(); });
+    const bool initial = head != opening.end() && **head;
+    return std::ranges::fold_left(before | std::views::split('\n'), initial, [](bool hidden, auto&& part) {
+        std::string_view line(part.begin(), part.end());
+        line.remove_prefix(std::min(line.find_first_not_of(' '), line.size()));
+        if (line.starts_with("private:"))
+            return true;
+        return line.starts_with("public:") || line.starts_with("protected:") ? false : hidden;
+    });
+}
+
+} // namespace
+
+std::vector<Finding> compare(const ir::CodeText&              synopsis,
+                             const ir::CodeText&              declared,
+                             const std::vector<ir::CodeText>& bases,
+                             const ir::CodeText*              with_private) {
+    const std::vector<Decl> s       = declarations(synopsis);
+    std::vector<Decl>       d       = declarations(declared);
+    diff::Matching          pairing = pair_up(s, d);
+    // A declaration in a private part of the synopsis takes its pair from all
+    // the class declares, which stand after the rest in `d`.
+    if (with_private != nullptr) {
+        const std::vector<Decl> all        = declarations(*with_private);
+        const diff::Matching    hidden     = pair_up(s, all);
+        const std::size_t       past       = d.size();
+        const auto              is_private = [&](std::size_t i) { return in_private_part(synopsis.text, s[i].begin); };
+        std::erase_if(pairing.pairs, [&](const auto& pair) { return is_private(pair.first); });
+        std::erase_if(pairing.only_a, is_private);
+        d.append_range(all);
+        pairing.pairs.append_range(
+            hidden.pairs | std::views::filter([&](const auto& pair) { return is_private(pair.first); }) |
+            std::views::transform([&](const auto& pair) { return std::pair{pair.first, past + pair.second}; }));
+        pairing.only_a.append_range(hidden.only_a | std::views::filter(is_private));
+        std::ranges::sort(pairing.only_a);
+    }
     const std::vector<std::vector<Decl>> b =
         bases | std::views::transform(declarations) | std::ranges::to<std::vector>();
 

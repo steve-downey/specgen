@@ -115,10 +115,21 @@ header_conform_add_case(
     SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/access_reorder/acc.slice"
 )
 # A part written above members with no specifier over them, which keep their
-# access by one written for them.
+# access by one written for them. Nothing is left to report: the member the
+# draft declares private is found in the header, where it is private already.
 header_conform_add_case(
     access_written
     REORDER
+    STATUS 0
+    SECTIONS acc.pod
+    SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/access_written/acc.slice"
+)
+# What `access_written` writes, compared again: the member the draft declares
+# private, which is private now, is found there and nothing is reported.
+header_conform_add_case(
+    access_written_again
+    STATUS 0
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/cases/access_written/expected.hpp"
     SECTIONS acc.pod
     SLICES "${CMAKE_CURRENT_SOURCE_DIR}/cases/access_written/acc.slice"
 )

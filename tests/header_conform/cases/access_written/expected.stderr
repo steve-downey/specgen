@@ -1,1 +1,0 @@
-specgen header conform: input.hpp: pod: `void check() const`: the draft declares this, and the header does not

@@ -49,6 +49,7 @@ struct SynopsisRules {
     const ConstraintsStated&            constraints_stated;
     bool                                keep_comments        = false;
     bool                                drop_parameter_names = false;
+    bool                                keep_private         = false; // `ParseOptions::keep_private_members`
 };
 
 // Subtractive synopsis extraction (design §3.4): lex the class's own text out

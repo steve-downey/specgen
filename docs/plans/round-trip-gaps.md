@@ -438,6 +438,16 @@ A member `conform --reorder` moves to `private` is reported as missing by
 the next plain `conform`, because the synopsis extracted from the header
 drops private members. `conform` sees it.
 
+Built: `conform` reads the header a second time with its private members in
+the synopses (`ParseOptions::keep_private_members`), and compares a
+declaration the draft has in a private part with what is there
+(`synopsis_check::compare`). `generate` is unchanged. A private member the
+draft has in a public or protected part is still reported as missing, and a
+private member the draft does not declare is still not reported; one compared
+now may be reported for a specifier that differs. `access_written`'s report
+of `check()` goes, and `access_written_again` runs plain `conform` on what it
+writes.
+
 ## Rulings: ninth round, 2026-12-28
 
 - The marker for a detached description with no declaration: `//! \itemdescr`,
@@ -499,7 +509,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | B3 the report of `conform --reorder` | 6,761 | 6,842 | 98.8% | 78 |
 | B4 output through pandoc | 6,761 | 6,842 | 98.8% | 78 |
 | D1 a header's `\itemdescr` | 6,761 | 6,842 | 98.8% | 78 |
-| D2 and D3 list ends and index lines | 6,761 | 6,842 | 98.8% | 78 |
+| D2, D3 and D5 to D7 | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.

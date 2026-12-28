@@ -432,9 +432,12 @@ std::string in_these_words(std::string message) {
 
 // How the classes `ours` differ from the draft's synopses `theirs` of them, a
 // report of the header `header` for each, in the order of the classes and then
-// of the draft's synopses that no class answers.
+// of the draft's synopses that no class answers. `whole` are `ours` with the
+// private members in them, where a member the draft declares private is
+// looked for.
 std::vector<std::string> differences(std::string_view                        header,
                                      const std::vector<const ir::Synopsis*>& ours,
+                                     const std::vector<const ir::Synopsis*>& whole,
                                      const std::vector<const ir::Synopsis*>& theirs) {
     std::vector<std::string> out;
     const auto               report = [&](std::string_view of, std::string_view message) {
@@ -464,12 +467,15 @@ std::vector<std::string> differences(std::string_view                        hea
                    "the header defines this class, and the draft's subclauses have no synopsis of it");
             return;
         }
+        const auto          all    = std::ranges::find(whole, called(synopsis), called);
+        const ir::CodeText* hidden = all == whole.end() ? nullptr : &(*all)->code;
         // substrate generic algorithm: effect walk: reports each difference.
-        std::ranges::for_each(
-            synopsis_check::compare((*same)->code, synopsis->code), [&](const synopsis_check::Finding& finding) {
-                report(called(synopsis),
-                       std::format("`{}`: {}", finding.declaration, in_these_words(finding.message)));
-            });
+        std::ranges::for_each(synopsis_check::compare((*same)->code, synopsis->code, {}, hidden),
+                              [&](const synopsis_check::Finding& finding) {
+                                  report(
+                                      called(synopsis),
+                                      std::format("`{}`: {}", finding.declaration, in_these_words(finding.message)));
+                              });
     });
     // substrate generic algorithm: effect walk: reports each synopsis of the draft that the header has no class for.
     std::ranges::for_each(theirs, [&](const ir::Synopsis* synopsis) {
@@ -482,10 +488,17 @@ std::vector<std::string> differences(std::string_view                        hea
     return out;
 }
 
+// What the front end builds of `header` with the private members in its
+// synopses.
+auto with_private_members(std::string_view header, const frontend::ParseOptions& options) {
+    frontend::ParseOptions everything = options;
+    everything.keep_private_members   = true;
+    return frontend::build_document_with_sources(header, everything);
+}
+
 // The reports of `given` that are still so of `text`, written in the place of
 // the header at `path`; all of them when it cannot be read as a header. A
-// report is only ever dropped: a member moved to `private` leaves the synopsis
-// read from a header, and is not thereby undeclared.
+// report is only ever dropped, never added.
 std::vector<std::string> still_differing(std::vector<std::string>                given,
                                          const std::string&                      path,
                                          const frontend::ParseOptions&           options,
@@ -493,9 +506,11 @@ std::vector<std::string> still_differing(std::vector<std::string>               
                                          const std::vector<const ir::Synopsis*>& theirs) {
     split_inline::beside_header(kProgram, path, text, [&](std::string_view written) {
         const auto built = frontend::build_document_with_sources(written, options);
-        if (!built)
+        const auto whole = with_private_members(written, options);
+        if (!built || !whole)
             return;
-        const std::vector<std::string> left = differences(path, synopses_of(built->result.document), theirs);
+        const std::vector<std::string> left =
+            differences(path, synopses_of(built->result.document), synopses_of(whole->result.document), theirs);
         std::erase_if(given, [&](const std::string& report) { return !std::ranges::contains(left, report); });
     });
     return given;
@@ -769,8 +784,14 @@ int conform_command(const std::vector<std::string>& argv) {
         std::println(stderr, "{}: '{}' is not in the draft at {}", kProgram, name, args.draft);
     });
 
+    const auto whole = with_private_members(args.header, options);
+    if (!whole) {
+        std::println(stderr, "{}: {}", kProgram, whole.error().message);
+        return 1;
+    }
     const std::vector<const ir::Synopsis*> theirs = synopses_of(draft.document);
-    const std::vector<std::string> given = differences(args.header, synopses_of(built->result.document), theirs);
+    const std::vector<std::string>         given =
+        differences(args.header, synopses_of(built->result.document), synopses_of(whole->result.document), theirs);
     // The report is of the header as given, less, when its members are written
     // or moved, what that resolved.
     const bool rewrites = args.insert || args.reorder;

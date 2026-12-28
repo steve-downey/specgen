@@ -40,8 +40,14 @@ struct Finding {
 // entry per class they may come from (`Synopsis::declared_bases`). A synopsis
 // declaration the class does not make is compared with the declaration of the
 // same name in each of them that has one, and is a note only when none does.
-std::vector<Finding>
-compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::vector<ir::CodeText>& bases = {});
+//
+// `with_private`, when given, is `declared` with the class's private members
+// in it too: a declaration the synopsis has in a private part is compared with
+// the one there. A private member the synopsis does not declare stays unsaid.
+std::vector<Finding> compare(const ir::CodeText&              synopsis,
+                             const ir::CodeText&              declared,
+                             const std::vector<ir::CodeText>& bases        = {},
+                             const ir::CodeText*              with_private = nullptr);
 
 // One member function declaration of a synopsis: its name as the check reads
 // it (`pair`, `~pair`, `operator=`), the declaration on one line as a finding

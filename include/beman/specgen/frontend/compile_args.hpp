@@ -59,6 +59,11 @@ struct ParseOptions {
     // is parsed, but it is the one options value the front end is handed, and
     // it is the front end that extracts synopses.
     bool keep_synopsis_comments = false;
+    // Every private member stays in the class synopses, not only the
+    // exposition-only ones design §6 shows. For `header conform`, which looks
+    // there for a member the draft has in a private part; wording is never
+    // generated with it.
+    bool keep_private_members = false;
     // `--synopsis-parameter-names drop`: a synopsis declares parameters
     // without their names, as the draft's mostly do, and the item
     // declaration keeps them (issue #385).

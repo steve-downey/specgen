@@ -293,7 +293,10 @@ for each pair that differs in `constexpr`, `explicit`, `noexcept`, `static`,
 placeholder in the draft agrees with either. A class with no synopsis in the
 subclauses, and a synopsis with no class in the header, is a line too. The
 header needs no markup for this: the declarations are read as `generate` reads
-them for a synopsis. The exit status is 0 when nothing is reported.
+them for a synopsis, and a member the draft has in a private part of its class
+is looked for among the header's private members too, which a synopsis leaves
+out. A private member the draft does not declare is not reported. The exit
+status is 0 when nothing is reported.
 
 With `-o <file>` or `--in-place` the command also writes the header, with the
 draft's groups in its classes. The draft's synopsis heads its members with
