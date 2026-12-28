@@ -270,12 +270,16 @@ struct Note {
     // Set where the block opens a numbered paragraph of its own: two blank
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
+    // The draft's `tailnote`, which no paragraph break follows.
+    bool tail = false;
 };
 struct Example {
     InformativeBody body;
     // Set where the block opens a numbered paragraph of its own: two blank
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
+    // The draft's `tailexample`, which no paragraph break follows.
+    bool tail = false;
 };
 using BodyBlock = std::
     variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Note, Example, Formula, Table, EnvironmentBlock>;

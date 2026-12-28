@@ -293,7 +293,10 @@ for each pair that differs in `constexpr`, `explicit`, `noexcept`, `static`,
 placeholder in the draft agrees with either. A class with no synopsis in the
 subclauses, and a synopsis with no class in the header, is a line too. The
 header needs no markup for this: the declarations are read as `generate` reads
-them for a synopsis. The exit status is 0 when nothing is reported.
+them for a synopsis, and a member the draft has in a private part of its class
+is looked for among the header's private members too, which a synopsis leaves
+out. A private member the draft does not declare is not reported. The exit
+status is 0 when nothing is reported.
 
 With `-o <file>` or `--in-place` the command also writes the header, with the
 draft's groups in its classes. The draft's synopsis heads its members with
@@ -1532,7 +1535,9 @@ One of the draft's index macros in running text, `\indextext{block (execution)}`
 the draft writes it, at the place its entry belongs, the start of a line
 included. It prints nothing: the LaTeX backend writes it back on a line of its
 own, ended with `%`, the mpark and org backends leave it out, and the wording
-diff does not count it.
+diff does not count it. Entries that head an element's first paragraph are
+written after the tag, `\effects \indextext{x}Blocks ...`, and the LaTeX
+backend puts them above the element's macro, where the draft has them.
 
 These are the macros `specgen import` reads from the draft's own text (see
 [Reading the working draft's LaTeX](#reading-the-working-drafts-latex) for how
@@ -1738,9 +1743,9 @@ the cell's too. A `\column` takes no blocks.
 //!   \par otherwise.
 ```
 
-The draft's `tailnote` and `tailexample`, which end a cell, are read back from
-`\note` and `\example`, which do not say which form they were; the import keeps
-the form, so LaTeX written from the import has it.
+The draft ends a cell or a list item with `tailnote` or `tailexample`, which a
+docblock writes `\tailnote` / `\endtailnote` and `\tailexample` /
+`\endtailexample`; see below.
 
 The LaTeX backend writes the environment with its arguments, headings and
 rules. Mpark writes a pipe table and org an org table of as many columns, under
@@ -1758,6 +1763,18 @@ paragraphs, backticks, `\iref`, lists, tables, and code blocks. Notes and
 examples cannot nest, except under an item of a list in one. Their paragraphs do not advance the surrounding wording's
 paragraph counter. Prose after a closed block continues the enclosing paragraph;
 a subsequent blank decorated line starts a new paragraph.
+
+`\tailnote` / `\endtailnote` and `\tailexample` / `\endtailexample` are the
+draft's forms with no paragraph break after them, used at the end of a list
+item or a table cell. They are read as a note and an example are; the LaTeX
+backend writes the form that was written, and mpark and org write them as a
+note and an example.
+
+```cpp
+//! \item Otherwise, no effect.
+//!   \tailnote The capacity is kept.
+//!   \endtailnote
+```
 
 A note or an example is part of the paragraph before it, as the draft's
 `\begin{note}` is when no `\pnum` precedes it. Two consecutive blank decorated
@@ -2533,7 +2550,10 @@ a paragraph, `\vspace` and an empty `\mbox{}`
 are dropped, and `\par` is read as the paragraph break it is. The
 `\indexlibrary...` entries of an item are written with its `itemdecl`; an
 index macro in running text is kept in the text where it stood, and one that
-stood alone between two blocks ends the paragraph before them.
+stood alone between two blocks heads the paragraph that follows, or, where a
+block follows it or nothing does, ends the paragraph before. The
+`\end{itemize}` left over where an item was lifted out of a list is dropped;
+any other list end with no list open is kept as raw LaTeX.
 The draft's line-break hints are kept; see below.
 The LaTeX backend writes `\caret` and `\reflexpr{x}` back; a `\reflexpr`
 whose argument holds a placeholder or mathematics is read as `^^` and its
@@ -2559,7 +2579,7 @@ prose:
 | `\caret`, `\reflexpr{x}` in code | the characters `^` and `^^x`, with the macro noted | the characters | the characters |
 | `\returns` and the other element macros, away from where an element starts | the element's name | `*Returns*:` | italic label and a colon |
 | `\impldef{index}` | "implementation-defined", indexed | the words | the words |
-| `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
+| `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | `[ntbs]{.smallcaps}`, `[ntmbs]{.smallcaps}` | a small-capitals span in HTML |
 | `\Cpp{}` | "C++" | `C++` | `C++` |
 | `\ldots`, `\IsoFloatUndated`, `\textregistered` | an ellipsis, "ISO/IEC 60559", a mark | `...`, the words, `®` | the same |
 | `\ucode{4dc0}`, `\uname{x}`, `\unicode{4dc0}{x}` | a code point, a name in small capitals, both | `U+4DC0`, `[x]{.smallcaps}`, `U+4DC0 [x]{.smallcaps}` | the same, the name in a small-capitals span in HTML |

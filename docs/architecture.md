@@ -670,7 +670,8 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   LaTeX writes the macro, and the mpark and org backends the element's label
   and a colon. An index macro, `\indextext{x}` and its family, is an entry kept
   as written (`ir::IndexInline`, `ir::index_macro_length`): LaTeX writes it on
-  a line of its own with its `%`, mpark and org write nothing
+  a line of its own with its `%` (above the element's macro where it heads an
+  element's first paragraph), mpark and org write nothing
   (`ir::without_index`), and the wording diff compares without it, keeping
   the current revision's entries. A dollar sign
   that is text is `\$`. Displayed mathematics is `\[ ... \]`, an
@@ -747,6 +748,8 @@ as other authored wording.
 
 Notes (`\note` / `\endnote`) and examples (`\example` /
 `\endexample`) contain informative prose, lists, tables, and authored code.
+`\tailnote` / `\endtailnote` and `\tailexample` / `\endtailexample` are the
+draft's forms with no paragraph break after them (`ir::Note::tail`).
 They cannot nest each other. `\codeblock` / `\endcodeblock` preserves its
 decorated payload verbatim; embedded commands and blank lines are not markup.
 Missing, mismatched, and nested delimiters report positioned findings.

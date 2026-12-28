@@ -386,12 +386,27 @@ Step A8 drops any list end with no list open. Only the one after the lifted
 `emplace-deref` in [range.nonprop.cache] is dropped; any other stays raw
 LaTeX, so that the census shows it.
 
+Built: the importer counts the lists open at an `itemdecl` and drops that many
+later `\end{itemize}`, within the same run of a subclause's lines. The census
+did not move, so the 17 clauses hold no other unmatched list end.
+
 ### D3. An index line heads the paragraph it precedes
 
 Step C1 puts an index line that stands between two blocks, or before a
 `\pnum`, on the end of the preceding paragraph, so LaTeX written from an
 import has it before the `\pnum`. It heads the following paragraph, as in
 the draft.
+
+Built: such an entry heads the paragraph that follows, and the LaTeX backend
+writes the entries that head an element's first paragraph above its macro.
+Where a block follows (a code block, a list, a note, "Equivalent to:") or the
+description ends, it ends the paragraph before, as C1 had it. Measured over
+the 17 clauses, import to LaTeX: index lines written directly before a `\pnum`
+fell from 7 to 5, each as the draft has it (four on the line after their
+paragraph's text, one before a note), and index lines written below an
+element's macro from 31 to none. Still moved: 19 `\indexlibrary...` lines
+after the `\pnum` of a subclause's prose are read as the next `itemdecl`'s
+index entries, and are written above it.
 
 ### D4. A `\reflexpr` whose argument holds a span
 
@@ -405,15 +420,33 @@ A `\note` under a list item or in a cell does not record that the draft
 wrote `tailnote` (or `tailexample`), so LaTeX from a header says `note`. A
 docblock records it.
 
+Built: `\tailnote` / `\endtailnote` and `\tailexample` / `\endtailexample`,
+read and written wherever a note or an example is, so the tail form survives a
+header. No existing docblock or golden moves.
+
 ### D6. `\ntbs` and `\ntmbs` in small capitals
 
 As step C5 did for `\logop` and `\uname`.
+
+Built: both are in small capitals in Markdown and in org's HTML, the draft's
+macro in LaTeX and org's LaTeX snippet. They are all of the `\NTS` family the
+draft defines: `\ntwcs` and its kin are commented out in `macros.tex`.
 
 ### D7. `conform` after a move to `private`
 
 A member `conform --reorder` moves to `private` is reported as missing by
 the next plain `conform`, because the synopsis extracted from the header
 drops private members. `conform` sees it.
+
+Built: `conform` reads the header a second time with its private members in
+the synopses (`ParseOptions::keep_private_members`), and compares a
+declaration the draft has in a private part with what is there
+(`synopsis_check::compare`). `generate` is unchanged. A private member the
+draft has in a public or protected part is still reported as missing, and a
+private member the draft does not declare is still not reported; one compared
+now may be reported for a specifier that differs. `access_written`'s report
+of `check()` goes, and `access_written_again` runs plain `conform` on what it
+writes.
 
 ### D8. `header new` and `conform --insert` write a section's running prose
 
@@ -580,6 +613,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | B3 the report of `conform --reorder` | 6,761 | 6,842 | 98.8% | 78 |
 | B4 output through pandoc | 6,761 | 6,842 | 98.8% | 78 |
 | D1 a header's `\itemdescr` | 6,761 | 6,842 | 98.8% | 78 |
+| D2, D3 and D5 to D7 | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.

@@ -401,6 +401,9 @@ std::optional<SmallCapitals> small_capitals(const PhraseInline& phrase) {
                }) |
                std::ranges::to<std::string>();
     };
+    // `\ntbs` and `\ntmbs`, the draft's `\NTS`.
+    if (phrase.phrase == Phrase::Ntbs || phrase.phrase == Phrase::Ntmbs)
+        return SmallCapitals{"", std::string(phrase_macro(phrase.phrase))};
     if (phrase.phrase == Phrase::UnicodeName || phrase.phrase == Phrase::LogicalOperator)
         return SmallCapitals{"", lower(phrase.index)};
     if (phrase.phrase == Phrase::Unicode)

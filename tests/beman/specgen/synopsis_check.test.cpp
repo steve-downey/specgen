@@ -331,3 +331,31 @@ TEST_CASE("synopsis_check - a deduction guide pairs with a deduction guide, neve
 })";
     CHECK(check::compare(code(both), code(both)).empty());
 }
+
+TEST_CASE("synopsis_check - a private declaration is found among the private members") {
+    const CodeText draft  = code(R"(namespace std {
+  template<class T>
+  class box {
+    int hidden() const; // exposition only
+  public:
+    void shown();
+  private:
+    void grow();
+  };
+})");
+    const CodeText shown  = code("template<class T>\nclass box {\npublic:\n    void shown();\n};");
+    const CodeText whole  = code("template<class T>\nclass box {\n    constexpr int hidden() const;\n"
+                                 "public:\n    void shown();\nprivate:\n    void grow();\n    void own();\n};");
+    const auto     before = check::compare(draft, shown);
+    CHECK(before.size() == 2);
+    const auto after = check::compare(draft, shown, {}, &whole);
+    REQUIRE(after.size() == 1);
+    CHECK(after.front().message == "the synopsis does not have `constexpr` and the declaration does");
+}
+
+TEST_CASE("synopsis_check - a public declaration is not looked for among the private members") {
+    const CodeText draft = code("struct box {\n    void shown();\n};");
+    const CodeText shown = code("struct box {\n};");
+    const CodeText whole = code("struct box {\nprivate:\n    void shown();\n};");
+    CHECK(check::compare(draft, shown, {}, &whole).size() == 1);
+}

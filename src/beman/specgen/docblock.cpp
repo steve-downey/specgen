@@ -739,18 +739,37 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
 // scanner.
 // -------------------------------------------------------------------------
 
+// The tags that open a note or an example, which are the draft's environment
+// names: the tail forms have no paragraph break after them. Each is closed by
+// its name after `end`.
+struct InformativeTag {
+    std::string_view name;
+    bool             example;
+    bool             tail;
+};
+constexpr InformativeTag kInformativeTags[]{
+    {"note", false, false}, {"example", true, false}, {"tailnote", false, true}, {"tailexample", true, true}};
+
+const InformativeTag* informative_tag(std::string_view name) {
+    const auto* found = std::ranges::find(kInformativeTags, name, &InformativeTag::name);
+    return found == std::ranges::end(kInformativeTags) ? nullptr : found;
+}
+
+bool ends_informative(std::string_view name) {
+    return name.starts_with("end") && informative_tag(name.substr(3)) != nullptr;
+}
+
 bool is_tag_char(char c) { return static_cast<bool>(std::isalnum(static_cast<unsigned char>(c))) || c == '-'; }
 
 // Only the specgen vocabulary drives block state. Other LaTeX commands must
 // follow the same prose path wherever an author wraps the line (issue #253).
 bool is_docblock_tag(std::string_view name) {
     constexpr std::string_view block_tags[]{
-        "item",       "lib2dtab2", "libtab2",       "endlib2dtab2", "endlibtab2", "column",       "row",
-        "cell",       "table",     "endtable",      "topline",      "rowsep",     "capsep",       "hline",
-        "note",       "endnote",   "example",       "endexample",   "codeblock",  "endcodeblock", "formula",
-        "endformula", "par",       "returns-equiv", "bnf",          "endbnf",     "outputblock",  "endoutputblock"};
+        "item",    "lib2dtab2",  "libtab2", "endlib2dtab2",  "endlibtab2", "column", "row",         "cell",
+        "table",   "endtable",   "topline", "rowsep",        "capsep",     "hline",  "codeblock",   "endcodeblock",
+        "formula", "endformula", "par",     "returns-equiv", "bnf",        "endbnf", "outputblock", "endoutputblock"};
     return ir::element_from_name(name).has_value() || find_marker(name) != nullptr ||
-           std::ranges::contains(block_tags, name);
+           informative_tag(name) != nullptr || ends_informative(name) || std::ranges::contains(block_tags, name);
 }
 
 // Scans a `\name` tag head: the backslash, then a run of letters, digits and
@@ -786,7 +805,7 @@ auto paren_arg() {
 // its own, as the draft's `\item` followed directly by a code block has none.
 bool block_under(const auto& lines, std::size_t at) {
     constexpr std::string_view blocks[]{
-        "codeblock", "formula", "bnf", "outputblock", "table", "lib2dtab2", "libtab2", "note", "example", "item"};
+        "codeblock", "formula", "bnf", "outputblock", "table", "lib2dtab2", "libtab2", "item"};
     const auto indent = [](std::string_view line) { return line.find_first_not_of(' '); };
     auto       after  = lines | std::views::drop(at + 1) |
                         std::views::drop_while([](std::string_view line) { return trim(line).empty(); });
@@ -795,7 +814,8 @@ bool block_under(const auto& lines, std::size_t at) {
     const std::string_view next = *after.begin();
     const std::string_view text = trim(next);
     const auto             tag  = tag_head()(parse::cursor{text});
-    return indent(next) > indent(lines[at]) && tag && std::ranges::contains(blocks, tag->value);
+    return indent(next) > indent(lines[at]) && tag &&
+           (informative_tag(tag->value) != nullptr || std::ranges::contains(blocks, tag->value));
 }
 
 struct TableHead {
@@ -962,10 +982,9 @@ bool TableReader::block_line(std::string_view line_text, int line) {
         return false;
     const auto                                tag  = tag_head()(parse::cursor{text});
     const std::string_view                    name = tag ? std::string_view{tag->value} : std::string_view{};
-    constexpr std::array<std::string_view, 8> opening{
-        "codeblock", "formula", "bnf", "outputblock", "item", "note", "example", "par"};
+    constexpr std::array<std::string_view, 6> opening{"codeblock", "formula", "bnf", "outputblock", "item", "par"};
     if (blocks_.empty()) {
-        if (!std::ranges::contains(opening, name))
+        if (informative_tag(name) == nullptr && !std::ranges::contains(opening, name))
             return false;
         block_line_ = line;
     }
@@ -1608,7 +1627,7 @@ ParseResult parse_lines(const std::vector<std::string_view>& lines) {
             const std::string_view name    = *tag->value;
             const std::string_view after   = trim(tag->rest.remaining());
             const bool             ended   = name == "endtable";
-            const bool             missing = ir::element_from_name(name) || name == "endnote" || name == "endexample";
+            const bool             missing = ir::element_from_name(name) || ends_informative(name);
             if (!ended && !missing) {
                 general_table->tag(name, after, lineno, line.find_first_not_of(' '));
                 continue;
@@ -1708,7 +1727,7 @@ ParseResult parse_lines(const std::vector<std::string_view>& lines) {
                 finish_table(lineno, false);
                 continue;
             }
-            if (ir::element_from_name(name) || name == "endnote" || name == "endexample") {
+            if (ir::element_from_name(name) || ends_informative(name)) {
                 finish_table(lineno, true);
                 // Process the new element below after closing the malformed table.
             } else {
@@ -1776,7 +1795,7 @@ ParseResult parse_lines(const std::vector<std::string_view>& lines) {
                 continue;
             }
 
-            if (name == "note" || name == "example") {
+            if (const InformativeTag* opened = informative_tag(name)) {
                 flush_item();
                 flush_paragraph();
                 const auto owner = owner_of(line);
@@ -1788,17 +1807,19 @@ ParseResult parse_lines(const std::vector<std::string_view>& lines) {
                 if (informative != nullptr)
                     enclosing.push_back(
                         {informative, informative_name, informative_line, std::exchange(lists_around, std::nullopt)});
-                if (name == "note")
-                    informative = &place(owner, Note{.body = {}, .opens_paragraph = opens})->body;
+                if (opened->example)
+                    informative =
+                        &place(owner, Example{.body = {}, .opens_paragraph = opens, .tail = opened->tail})->body;
                 else
-                    informative = &place(owner, Example{.body = {}, .opens_paragraph = opens})->body;
+                    informative =
+                        &place(owner, Note{.body = {}, .opens_paragraph = opens, .tail = opened->tail})->body;
                 // Its own lists are read apart from the ones around it.
                 if (owner) {
                     lists_around      = std::exchange(item_indents, {});
                     in_itemize        = false;
                     continuation_next = false;
                 }
-                informative_name = name == "note" ? "note" : "example";
+                informative_name = opened->name;
                 informative_line = lineno;
                 const auto lead  = trim(after);
                 if (!lead.empty()) {
@@ -1807,7 +1828,7 @@ ParseResult parse_lines(const std::vector<std::string_view>& lines) {
                 }
                 continue;
             }
-            if (name == "endnote" || name == "endexample") {
+            if (ends_informative(name)) {
                 flush_item();
                 flush_paragraph();
                 if (informative == nullptr)

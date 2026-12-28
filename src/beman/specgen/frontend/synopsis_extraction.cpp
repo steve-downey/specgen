@@ -821,7 +821,8 @@ void ClassSynopsis::walk_member(const clang::Decl* member) {
     // underlying FunctionDecl's canonical declaration.
     const clang::FunctionDecl* member_fn = member_function_or_template(member);
     const clang::Decl* expos_key = member_fn != nullptr ? member_fn->getCanonicalDecl() : member->getCanonicalDecl();
-    if (member->getAccess() == clang::AS_private && cc_.expos_set.find(expos_key) == cc_.expos_set.end()) {
+    if (member->getAccess() == clang::AS_private && !rules_.keep_private &&
+        cc_.expos_set.find(expos_key) == cc_.expos_set.end()) {
         omit_line(member);
         return;
     }

@@ -986,3 +986,41 @@ TEST_CASE("docblock_writer - an item with no declaration is written after \\item
     item.descr = {};
     CHECK(docblock_writer::write_item(item).text == "\\itemdescr");
 }
+
+TEST_CASE("docblock_writer - an element headed by an index entry reads back with it at the head") {
+    const auto trip = round_trip(described(
+        {element(ir::ElementKind::Effects,
+                 {ir::BodyParagraph{{ir::IndexInline{"\\indextext{block (execution)}"}, text("Blocks.")}}})}));
+    CHECK(trip.written.text == "\\effects \\indextext{block (execution)}Blocks.");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+}
+
+TEST_CASE("docblock_writer - a tail note and a tail example keep their form under an item and in a cell") {
+    ir::Note note;
+    note.body = {ir::BodyParagraph{{text("Once.")}}};
+    note.tail = true;
+    ir::Example example;
+    example.body = {ir::BodyParagraph{{text("Twice.")}}};
+    example.tail = true;
+    ir::ListItem item{{text("one")}};
+    item.blocks = {note, example};
+    ir::TableCell cell{text("b")};
+    cell.blocks = {note};
+    ir::Table table;
+    table.environment = "floattable";
+    table.stable_name = "x.t";
+    table.caption     = {text("Types")};
+    table.layout      = "ll";
+    table.top         = ir::TableRule::TopLine;
+    table.rows        = {{{{text("a")}, cell}, ir::TableRule::None}};
+    const auto trip   = round_trip(described({element(
+        ir::ElementKind::Remarks, {ir::BodyParagraph{{text("See.")}}, ir::Itemize{{item}}, table, example})}));
+    CAPTURE(trip.written.text);
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    CHECK(trip.written.text.contains("\\tailnote Once.\n  \\endtailnote"));
+    CHECK(trip.written.text.contains("\\tailexample Twice.\n  \\endtailexample"));
+}
