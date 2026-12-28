@@ -207,7 +207,13 @@ struct RawElement {
     ir::ElementKind element;
 };
 
-using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro, RawMath, RawDisplay, RawVerbatim, RawElement>;
+// An index macro, the whole of it as written.
+struct RawIndex {
+    std::string latex;
+};
+
+using RawInline =
+    std::variant<RawText, RawCode, RawRef, RawMacro, RawMath, RawDisplay, RawVerbatim, RawElement, RawIndex>;
 
 // The draft's prose macros the IR has an inline kind for, less `\iref`, which
 // has a parser of its own. They are the ones the draft importer reads, so a
@@ -338,6 +344,17 @@ auto element_run() {
     }};
 }
 
+auto index_run() {
+    return parse::parser{[](parse::cursor cur) -> parse::parse_result<RawInline> {
+        const auto size = ir::index_macro_length(cur.remaining());
+        if (!size)
+            return std::unexpected(parse::parse_error{cur.position(), "index macro"});
+        const std::string_view whole = cur.remaining().substr(0, *size);
+        cur = std::ranges::fold_left(whole, cur, [](parse::cursor at, char) { return at.bump(); });
+        return parse::parse_state<RawInline>{RawIndex{std::string(whole)}, cur};
+    }};
+}
+
 auto text_run() {
     return parse::parser{[](parse::cursor cur) -> parse::parse_result<RawInline> {
         const parse::cursor start = cur;
@@ -346,7 +363,7 @@ auto text_run() {
         while (!cur.empty() && (cur.peek() != '`' || cur.remaining().starts_with(kOpeningQuote)) &&
                cur.peek() != '$' && !cur.remaining().starts_with("\\iref{") && !opens_display_math(cur.remaining()) &&
                !verbatim_at(cur.remaining()) && macro_prefix_at(cur.remaining()).empty() &&
-               !element_macro_at(cur.remaining())) {
+               !element_macro_at(cur.remaining()) && !ir::index_macro_length(cur.remaining())) {
             // `\$` is a dollar sign, and opens no mathematics; `\`` is a
             // backtick, and opens no code; a quotation mark is both of its.
             if (cur.remaining().starts_with("\\$") || cur.remaining().starts_with("\\`") ||
@@ -489,7 +506,7 @@ auto math_run() {
 // OBS-4). Once a branch matches its delimiter it always succeeds.
 auto inline_segment() {
     return code_run() | math_run() | display_run() | ref_run() | verbatim_run() | macro_run() | element_run() |
-           text_run();
+           index_run() | text_run();
 }
 
 } // namespace
@@ -590,6 +607,7 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                 },
                 [&](RawVerbatim& v) { para.push_back(InlineVerbatim{v.delimiter, std::move(v.text)}); },
                 [&](RawElement& e) { para.push_back(InlineElementName{e.element}); },
+                [&](RawIndex& index) { para.push_back(InlineIndex{std::move(index.latex)}); },
                 [&](RawRef& ref) {
                     if (!ref.terminated) {
                         diags.push_back({Severity::Error, line, "unterminated \\iref reference"});

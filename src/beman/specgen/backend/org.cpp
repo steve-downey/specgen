@@ -90,7 +90,8 @@ std::string escape_span(const ir::Span& span, std::string_view spelling) {
     // does not model.
     if (span.kind == ir::SpanKind::LibraryIndex || span.kind == ir::SpanKind::ConceptName ||
         span.kind == ir::SpanKind::ConceptDefinition || span.kind == ir::SpanKind::Macro ||
-        span.kind == ir::SpanKind::Keyword || span.kind == ir::SpanKind::Mname || span.kind == ir::SpanKind::Verbatim)
+        span.kind == ir::SpanKind::Keyword || span.kind == ir::SpanKind::Mname ||
+        span.kind == ir::SpanKind::Verbatim || span.kind == ir::SpanKind::Caret || span.kind == ir::SpanKind::Reflexpr)
         return std::string(spelling);
     return backend::draft_span_codeblock(span, spelling);
 }
@@ -266,7 +267,9 @@ std::string html_span(const ir::Span& span, std::string_view spelling) {
         foundation::when<ir::SpanKind::Keyword>([&] { return html_escape(spelling); }),
         foundation::when<ir::SpanKind::Mname>([&] { return html_escape(spelling); }),
         foundation::when<ir::SpanKind::Verbatim>([&] { return html_escape(spelling); }),
-        foundation::when<ir::SpanKind::Italic>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }));
+        foundation::when<ir::SpanKind::Italic>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }),
+        foundation::when<ir::SpanKind::Caret>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Reflexpr>([&] { return html_escape(spelling); }));
 }
 
 std::string html_code_inline(const ir::CodeInline& v) {
@@ -425,6 +428,8 @@ struct PieceRenderer {
     }
 
     // An element's name is its label, as the draft's macro prints it.
+    // An index entry prints nothing (`render_paragraph` takes it out).
+    std::string operator()(const ir::IndexInline&) const { return {}; }
     std::string operator()(const ir::ElementNameInline& v) const {
         return std::format("/{}/:", backend::element_label(v.element));
     }
@@ -489,6 +494,7 @@ struct RunPieceRenderer {
     std::string operator()(const ir::TermInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::PhraseInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::ElementNameInline& v) const { return PieceRenderer{}(v); }
+    std::string operator()(const ir::IndexInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::RangeInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::MathInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::HeaderInline& v) const { return PieceRenderer{}(v); }
@@ -512,7 +518,7 @@ std::string PieceRenderer::operator()(const ir::ChangedInline& run) const {
 }
 
 std::string render_paragraph(const ir::Paragraph& para, std::span<const std::string> new_roots) {
-    return backend::join_with_iref_spacing(para, [new_roots](const ir::Inline& piece) {
+    return backend::join_with_iref_spacing(ir::without_index(para), [new_roots](const ir::Inline& piece) {
         return std::visit(overloaded{PieceRenderer{new_roots}}, piece);
     });
 }
@@ -714,7 +720,8 @@ RenderedBodyBlock LeafBodyRenderer::operator()(const ir::AuthoredCode& code) con
 }
 
 std::string render_informative_body(const ir::InformativeBody& body, std::span<const std::string> new_roots) {
-    return body | std::views::transform([new_roots](const ir::InformativeBlock& block) {
+    return body | std::views::filter(ir::prints<ir::InformativeBlock>) |
+           std::views::transform([new_roots](const ir::InformativeBlock& block) {
                return wrap_block(ir::block_change(block),
                                  std::visit(overloaded{LeafBodyRenderer{new_roots}}, block).text);
            }) |
@@ -740,7 +747,8 @@ RenderedBodyBlock BodyRenderer::operator()(const ir::Example& example) const {
 }
 
 std::string render_item_blocks(const ir::DescriptionBody& blocks, std::span<const std::string> new_roots) {
-    return blocks | std::views::transform([new_roots](const ir::BodyBlock& block) {
+    return blocks | std::views::filter(ir::prints<ir::BodyBlock>) |
+           std::views::transform([new_roots](const ir::BodyBlock& block) {
                return wrap_block(ir::block_change(block),
                                  std::visit(overloaded{BodyRenderer{{new_roots}}}, block).text);
            }) |
@@ -766,7 +774,9 @@ std::vector<std::string> body_blocks(const ir::DescriptionBody&     body,
         bool        numbered = true;
     };
     auto blocks = std::ranges::fold_left(
-        body, std::vector<Numbered>{}, [&](std::vector<Numbered> out, const ir::BodyBlock& block) {
+        body | std::views::filter(ir::prints<ir::BodyBlock>),
+        std::vector<Numbered>{},
+        [&](std::vector<Numbered> out, const ir::BodyBlock& block) {
             auto             rendered = std::visit(overloaded{BodyRenderer{{new_roots}}}, block);
             const bool       first    = out.empty();
             const ir::Change change   = ir::block_change(block);

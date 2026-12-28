@@ -440,6 +440,26 @@ std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeB
         return named(ir::SpanKind::Placeholder, written(name == "placeholdernc"));
     if (name == "cvqual")
         return named(ir::SpanKind::CvQualifier);
+    if (name == "caret") {
+        out.span(ir::SpanKind::Caret, "", "^");
+        // The empty group, or the space TeX discards after a control word.
+        if (s.substr(end).starts_with("{}"))
+            return end + 2;
+        const std::size_t next = std::min(s.find_first_not_of(' ', end), s.size());
+        return next;
+    }
+    if (name == "reflexpr") {
+        // A span holds no other, so an argument with a macro or mathematics
+        // in it is not one.
+        const auto arg  = read_braced(s, end);
+        const auto code = arg && !arg->inner.contains('$') && !arg->inner.contains('~')
+                              ? plain_code_argument(arg->inner)
+                              : std::nullopt;
+        if (!code || code->empty())
+            return std::nullopt;
+        out.span(ir::SpanKind::Reflexpr, "", "^^" + *code);
+        return arg->next;
+    }
     if (name == "textit") {
         // Words in italic among code, `\textit{function}(a, b)`.
         const auto arg  = read_braced(s, end);
@@ -787,8 +807,16 @@ ir::CodeText Importer::parse_code(std::string_view raw, bool listing, std::optio
                 ++i;
                 continue;
             }
+            // The draft's macros for a caret and a reflection are spans over
+            // their characters.
+            if (raw.substr(i).starts_with("\\caret") || raw.substr(i).starts_with("\\reflexpr{")) {
+                if (const auto after = code_macro(raw, i, out)) {
+                    i = *after;
+                    continue;
+                }
+            }
             // A `\tcode` inside code sets nothing the code around it does not,
-            // and `\reflexpr{x}` is the draft's macro for the characters `^^x`.
+            // and a `\reflexpr{x}` that is no span is the characters `^^x`.
             // Either is its argument, read as code.
             constexpr std::pair<std::string_view, std::string_view> wrappers[]{{"\\tcode", ""}, {"\\reflexpr", "^^"}};
             const auto wrapper = std::ranges::find_if(wrappers, [&](const auto& w) {
@@ -1016,16 +1044,30 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
         const std::string name(text.substr(i + 1, end - i - 1));
         const auto        arg = read_braced(text, end);
 
-        // An index entry and a space on the page say nothing, and are dropped:
-        // the entry has no place among an item's, which name what its
-        // declaration declares.
+        // An index entry in running text is kept as written. It has no place
+        // among an item's entries, which name what its declaration declares.
+        if (const auto length = ir::index_macro_length(text.substr(i))) {
+            flush();
+            // With a space before it, the one after it would be a second.
+            const auto last = std::ranges::find_last_if_not(
+                out, [](const ir::Inline& piece) { return std::holds_alternative<ir::IndexInline>(piece); });
+            const auto* words  = last.empty() ? nullptr : std::get_if<ir::TextInline>(&last.front());
+            const bool  spaced = last.empty() || (words != nullptr && words->text.ends_with(' '));
+            out.push_back(ir::IndexInline{std::string(text.substr(i, *length))});
+            i += *length;
+            if (spaced)
+                i = std::min(text.find_first_not_of(' ', i), text.size());
+            continue;
+        }
+
+        // A space on the page says nothing, and is dropped, as is an index
+        // macro with no argument.
         if (name.starts_with("index") || name == "vspace") {
             std::size_t stop =
                 past_groups(text, name == "vspace" && text.substr(end).starts_with('*') ? end + 1 : end);
             const bool spaced = pending.text.ends_with(' ') || (pending.text.empty() && out.empty());
             if (spaced || stop == text.size())
                 stop = std::min(text.find_first_not_of(' ', stop), text.size());
-            // The spaces a dropped entry leaves at the end go with it.
             if (stop == text.size() && pending.hints.empty())
                 pending.text.erase(pending.text.find_last_not_of(' ') + 1);
             i = stop;
@@ -1489,6 +1531,24 @@ std::string_view past_index_entries(std::string_view line) {
 // Whether `line` holds index entries and nothing else.
 bool only_index_entries(std::string_view line) {
     return trim(line).starts_with("\\index") && past_index_entries(line).empty();
+}
+
+// Whether running text is what follows an index line, past the index lines, the
+// blank ones and a `\pnum` with nothing on it, and no item follows to take the
+// entry as its own: such an entry is that paragraph's.
+bool heads_prose(Lines after) {
+    const auto text = std::ranges::find_if_not(after, [](const std::string& line) {
+        const std::string_view t = trim(line);
+        return past_index_entries(t).empty() || t == "\\pnum";
+    });
+    if (text == after.end())
+        return false;
+    const std::string_view t = trim(*text);
+    return !t.starts_with("\\begin{") && !t.starts_with("\\end{") && !t.starts_with("\\rSec") &&
+           std::ranges::none_of(after, [](const std::string& line) {
+               const std::string_view rest = trim(line);
+               return rest.starts_with("\\begin{itemdecl}") || rest.starts_with("\\begin{itemdescr}");
+           });
 }
 
 // Whether an index line among the `before` lines of running text, followed by
@@ -2034,8 +2094,11 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events, bool el
                 if (j < lines.size()) {
                     if (const auto tag = element_tag(lines[j], tag_rest)) {
                         pnum.tag = tag;
-                        rest     = tag_rest;
-                        i        = j;
+                        // The index lines stepped over head the element's text.
+                        prose.push_back(rest);
+                        prose.append_range(lines.subspan(i + 1, j - i - 1));
+                        rest = tag_rest;
+                        i    = j;
                     }
                 }
             } else if (const auto tag = element_tag(rest, rest)) {
@@ -2048,7 +2111,8 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events, bool el
             continue;
         }
         if (only_index_entries(t)) {
-            ++i; // an index entry is not content
+            prose.push_back(std::string(line)); // kept, but it starts and ends no block
+            ++i;
             continue;
         }
         // The list an item was lifted out of ends before the item, so its
@@ -2224,6 +2288,64 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events, bool el
     flush();
 }
 
+// --- index entries between blocks ---------------------------------------------
+
+// Index entries that stand alone between two blocks of a body, which are no
+// paragraph of their own: held until a paragraph can take them.
+struct HeldIndex {
+    ir::Paragraph held;
+
+    // Takes `words` where they are index entries only.
+    bool hold(ir::Paragraph& words) {
+        if (!ir::is_index_only(words))
+            return false;
+        held.append_range(std::exchange(words, {}));
+        return true;
+    }
+    // Onto the end of the paragraph the body ends in, where it ends in one.
+    template <class Block>
+    void settle(std::vector<Block>& body) {
+        if (held.empty() || body.empty())
+            return;
+        auto* paragraph = std::get_if<ir::BodyParagraph>(&body.back());
+        if (paragraph == nullptr)
+            return;
+        // A space before the entries, as where their line follows the
+        // paragraph's last with no blank line between.
+        ir::Paragraph& words = paragraph->text;
+        if (auto* text = words.empty() ? nullptr : std::get_if<ir::TextInline>(&words.back())) {
+            if (!text->text.ends_with(' '))
+                text->text += ' ';
+        } else if (!words.empty() && !std::holds_alternative<ir::IndexInline>(words.back())) {
+            words.push_back(ir::TextInline{" "});
+        }
+        words.append_range(std::exchange(held, {}));
+    }
+    // At the head of `words`, where no paragraph before took them.
+    ir::Paragraph lead(ir::Paragraph words) {
+        ir::Paragraph out = std::exchange(held, {});
+        out.append_range(std::move(words));
+        return out;
+    }
+    // The body's end: with no paragraph at either side they are one of their
+    // own, which prints nothing.
+    template <class Block>
+    void finish(std::vector<Block>& body) {
+        settle(body);
+        if (!held.empty())
+            body.push_back(ir::BodyParagraph{std::exchange(held, {}), true});
+    }
+};
+
+// Whether a description read from loose text says anything a reader sees.
+bool says_something(const ir::ItemDescr& descr) {
+    const auto printed = [](const ir::BodyBlock& block) {
+        const auto* paragraph = std::get_if<ir::BodyParagraph>(&block);
+        return paragraph == nullptr || !ir::is_index_only(paragraph->text);
+    };
+    return !descr.elements.empty() || std::ranges::any_of(descr.leading, printed);
+}
+
 // --- Importer ---------------------------------------------------------------------
 
 ir::Table2D Importer::make_table2d(const EvTable& table) {
@@ -2283,14 +2405,17 @@ template <class Body>
 Body Importer::parse_body(Lines lines) {
     std::vector<Event> events;
     scan_events(*this, lines, events, false);
-    Body body;
+    Body      body;
+    HeldIndex index;
     // substrate generic algorithm: cursor scan over variable-width input; the position is the loop's state.
     for (const Event& event : events) {
+        if (!std::holds_alternative<EvProse>(event))
+            index.settle(body);
         std::visit(
             overloaded{[&](const EvPnum&) {},
                        [&](const EvProse& e) {
-                           if (ir::Paragraph words = parse_prose(e.text); !words.empty())
-                               body.push_back(ir::BodyParagraph{std::move(words), false});
+                           if (ir::Paragraph words = parse_prose(e.text); !words.empty() && !index.hold(words))
+                               body.push_back(ir::BodyParagraph{index.lead(std::move(words)), false});
                        },
                        [&](const EvItemize& e) {
                            ir::Itemize list;
@@ -2323,6 +2448,7 @@ Body Importer::parse_body(Lines lines) {
                        [&](const EvEnvironment& e) { body.push_back(ir::EnvironmentBlock{e.environment, e.text}); }},
             event);
     }
+    index.finish(body);
     return body;
 }
 
@@ -2343,12 +2469,17 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
     // #321).
     const auto opens_paragraph = [&] { return std::exchange(new_para, false) && !target->empty(); };
 
+    HeldIndex   index;
     std::size_t k = 0;
     // substrate generic algorithm: cursor scan: "Equivalent to:" looks one event ahead and
     // consumes it, so the index is the loop's state.
     while (k < events.size()) {
         const Event& event     = events[k++];
         const bool   was_fresh = std::exchange(fresh, false);
+        // What stands before a new paragraph number or a block ends the
+        // paragraph before it.
+        if (!std::holds_alternative<EvProse>(event))
+            index.settle(*target);
         std::visit(
             overloaded{
                 [&](const EvPnum& e) {
@@ -2360,16 +2491,28 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
                     }
                 },
                 [&](const EvProse& e) {
-                    if (was_fresh && e.text == "Equivalent to:" && k < events.size() &&
-                        std::holds_alternative<EvCode>(events[k])) {
+                    ir::Paragraph words = parse_prose(e.text);
+                    // Index entries alone leave what a `\pnum` or a tag said
+                    // to what comes after them.
+                    if (index.hold(words)) {
+                        fresh = was_fresh;
+                        return;
+                    }
+                    if (was_fresh && ir::without_index(words) == ir::Paragraph{ir::TextInline{"Equivalent to:"}} &&
+                        k < events.size() && std::holds_alternative<EvCode>(events[k])) {
+                        std::erase_if(words, [](const ir::Inline& piece) {
+                            return !std::holds_alternative<ir::IndexInline>(piece);
+                        });
+                        index.hold(words);
+                        index.settle(*target);
                         target->push_back(ir::EquivalentTo{parse_code(std::get<EvCode>(events[k]).code, true)});
                         ++k;
                         new_para = false;
                         return;
                     }
-                    // Text that is only index entries and spacing says nothing.
-                    if (ir::Paragraph words = parse_prose(e.text); !words.empty()) {
-                        target->push_back(ir::BodyParagraph{std::move(words), !new_para});
+                    // Text that is only spacing says nothing.
+                    if (!words.empty()) {
+                        target->push_back(ir::BodyParagraph{index.lead(std::move(words)), !new_para});
                         new_para = false;
                     }
                 },
@@ -2428,6 +2571,7 @@ ir::ItemDescr Importer::parse_description(Lines lines) {
                 }},
             event);
     }
+    index.finish(*target);
     return descr;
 }
 
@@ -2541,7 +2685,7 @@ std::vector<ir::Node> Importer::parse_region(Lines lines) {
         // the differ would show as a removed item.
         if (has_content()) {
             ir::ItemDescr descr = parse_description(loose);
-            if (ir::has_description(descr)) {
+            if (says_something(descr)) {
                 // The prose's own lines, without the blank ones around it.
                 const auto  blank = [](const std::string& l) { return trim(l).empty(); };
                 std::size_t first = loose_begin;
@@ -2567,6 +2711,19 @@ std::vector<ir::Node> Importer::parse_region(Lines lines) {
     while (i < lines.size()) {
         const std::string_view t = trim(lines[i]);
         if (t.starts_with("\\indexlibrary") && !inside_prose(loose, lines.subspan(i + 1))) {
+            // Before running text that no item takes it from, the entry heads
+            // the prose that begins here.
+            if (only_index_entries(t) && heads_prose(lines.subspan(i + 1))) {
+                const bool begun =
+                    !std::ranges::all_of(loose, [](const std::string& l) { return past_index_entries(l).empty(); });
+                if (begun)
+                    flush_loose();
+                if (loose.empty())
+                    loose_begin = i;
+                loose.push_back(lines[i]);
+                ++i;
+                continue;
+            }
             flush_loose();
             if (const auto entry = parse_index(t)) {
                 if (pending.empty())

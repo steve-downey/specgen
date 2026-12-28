@@ -1149,3 +1149,40 @@ TEST_CASE("diff - running prose does not pair with a description in an itemdescr
     CHECK_FALSE(beman::specgen::diff::pair_nodes({bare}, {prose}, {}).front().has_value());
     CHECK(beman::specgen::diff::pair_nodes({bare}, {bare}, {}).front() == std::optional<std::size_t>{0});
 }
+
+// An index entry in running text is not wording: revisions that differ only
+// there are the same, and a changed paragraph keeps the current one's entries.
+TEST_CASE("diff - an index entry is not a change, and the current revision's entries are kept") {
+    const auto indexed = [](std::string entry, std::string_view verb) {
+        Document  d     = gadget();
+        auto&     reset = std::get<SpecItem>(std::get<Section>(d.nodes[1]).children[1]);
+        Paragraph para{TextInline{std::string(verb) + " the "}};
+        if (!entry.empty())
+            para.push_back(IndexInline{std::move(entry)});
+        para.push_back(TextInline{"gadget."});
+        std::get<BodyParagraph>(reset.descr.elements[0].body[0]).text = std::move(para);
+        return d;
+    };
+    const Document plain = indexed("", "Resets");
+    const Document one   = indexed("\\indextext{reset}", "Resets");
+    CHECK(!diff::has_marks(diff::compare(plain, one, {.context = diff::Context::All})));
+    CHECK(!diff::has_marks(diff::compare(one, plain, {.context = diff::Context::All})));
+
+    const Document out = diff::compare(one, indexed("\\indextext{clear}", "Clears"), {.context = diff::Context::All});
+    const auto&    reset  = std::get<SpecItem>(std::get<Section>(out.nodes[1]).children[1]).descr.elements[0].body[0];
+    const Paragraph& para = std::get<BodyParagraph>(reset).text;
+    const auto       entry =
+        std::ranges::find_if(para, [](const Inline& piece) { return std::holds_alternative<IndexInline>(piece); });
+    REQUIRE(entry != para.end());
+    CHECK(std::get<IndexInline>(*entry).latex == "\\indextext{clear}");
+    CHECK(std::ranges::count_if(para,
+                                [](const Inline& piece) { return std::holds_alternative<IndexInline>(piece); }) == 1);
+}
+
+TEST_CASE("diff - how a caret or a reflection is spelled is not a change") {
+    namespace ir = beman::specgen::ir;
+    CHECK_FALSE(ir::is_wording(ir::Span{0, 1, ir::SpanKind::Caret, ""}));
+    CHECK_FALSE(ir::is_wording(ir::Span{0, 3, ir::SpanKind::Reflexpr, ""}));
+    const ir::CodeText marked{"^^x", {ir::Span{0, 3, ir::SpanKind::Reflexpr, ""}}};
+    CHECK(ir::without_typesetting(marked) == ir::without_typesetting(ir::CodeText{"^^x", {}}));
+}

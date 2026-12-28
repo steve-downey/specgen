@@ -1158,3 +1158,35 @@ TEST_CASE("org - an element's name is its macro's words") {
          beman::specgen::ir::TextInline{" element."}}}};
     CHECK(org::render_to_string(item).contains("The /Returns/: element."));
 }
+
+TEST_CASE("org - an index entry prints nothing") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading    = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Blocks on "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{block}"},
+                                                                beman::specgen::ir::TextInline{"the object. "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{end}"}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("Blocks on the object.\n"));
+    CHECK_FALSE(out.contains("indextext"));
+    // A paragraph that is entries alone is not one.
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Text."}}},
+                          beman::specgen::ir::BodyParagraph{{beman::specgen::ir::IndexInline{"\\indextext{x}"}}}};
+    beman::specgen::ir::SpecItem plain = item;
+    plain.descr.leading.pop_back();
+    CHECK(org::render_to_string(item) == org::render_to_string(plain));
+}
+
+TEST_CASE("org - a caret and a reflection print their characters") {
+    namespace ir = beman::specgen::ir;
+    const ir::CodeText code{"^^int ^ x",
+                            {ir::Span{0, 5, ir::SpanKind::Reflexpr, ""}, ir::Span{6, 7, ir::SpanKind::Caret, ""}}};
+    const auto         rendered = [](const ir::CodeText& text) {
+        ir::Document document;
+        ir::Synopsis synopsis;
+        synopsis.code = text;
+        document.nodes.push_back(synopsis);
+        return beman::specgen::backend::org::render_to_string(document);
+    };
+
+    CHECK(rendered(code).contains("^^int ^ x"));
+}

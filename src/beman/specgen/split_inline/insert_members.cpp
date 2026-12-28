@@ -49,6 +49,8 @@ constexpr std::array kPlain{
     ir::SpanKind::LibraryIndex,
     ir::SpanKind::ConceptName,
     ir::SpanKind::Keyword,
+    ir::SpanKind::Caret,
+    ir::SpanKind::Reflexpr,
 };
 
 // What in a declaration of the draft's is not C++, as the report says it;

@@ -101,6 +101,9 @@ struct InlineRange {
 struct InlineElementName {
     ir::ElementKind element = ir::ElementKind::Effects;
 }; // \returns and its kin away from the start of a line: an element's name
+struct InlineIndex {
+    std::string latex;
+}; // \indextext{x} and the other index macros, as written
 // The inlines a `\footnote{...}` holds: those of prose less the two a footnote
 // cannot, a table reference and another footnote (`ir::FootnotePiece`).
 using FootnoteProse = std::variant<InlineText,
@@ -118,7 +121,8 @@ using FootnoteProse = std::variant<InlineText,
                                    InlineMath,
                                    InlineHeader,
                                    InlineTcode,
-                                   InlineElementName>;
+                                   InlineElementName,
+                                   InlineIndex>;
 struct InlineFootnote {
     std::vector<FootnoteProse> content;
 }; // \footnote{...}: the draft's footnote, in running text
@@ -139,7 +143,8 @@ using ProseInline = std::variant<InlineText,
                                  InlineHeader,
                                  InlineFootnote,
                                  InlineTcode,
-                                 InlineElementName>;
+                                 InlineElementName,
+                                 InlineIndex>;
 // The element's macro `text` begins with, `\returns`, and how long it is: an
 // element's name where it does not start a docblock line.
 struct ElementMacro {

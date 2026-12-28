@@ -660,13 +660,19 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expe
   `\oldconceptname{X}`, `\newoldconcept{X}` and `\defnnewoldconcept{X}` are
   forms of a named requirement (`ir::OldConceptForm`). `\tcode{x}` is code
   read as the importer reads the draft's (`draft_import::parse_code_argument`),
-  with `\textit{words}` a span of its own (`Italic`), `\caret` the character
-  `^`, `\reflexpr{x}` the characters `^^x` and a `\tcode` inside it its own
+  with `\textit{words}` a span of its own (`Italic`), `\caret` a span over the
+  character `^` (`Caret`), `\reflexpr{x}` a span over `^^x` (`Reflexpr`; where
+  the argument holds a span of its own, the characters `^^` and that code) --
+  neither is wording (`ir::is_wording`) -- and a `\tcode` inside it its own
   argument. An element's
   macro away from the start of a docblock line, `\returns` in a sentence, in a
   `\item` or in a `\cell`, is that element's name (`ir::ElementNameInline`):
   LaTeX writes the macro, and the mpark and org backends the element's label
-  and a colon. A dollar sign
+  and a colon. An index macro, `\indextext{x}` and its family, is an entry kept
+  as written (`ir::IndexInline`, `ir::index_macro_length`): LaTeX writes it on
+  a line of its own with its `%`, mpark and org write nothing
+  (`ir::without_index`), and the wording diff compares without it, keeping
+  the current revision's entries. A dollar sign
   that is text is `\$`. Displayed mathematics is `\[ ... \]`, an
   `ir::MathInline` that is `bare` and holds its brackets (`ir::display_math`).
   Two backticks are the draft's opening quotation mark and text, not an empty
@@ -1201,7 +1207,8 @@ have no independent item description.
 - Itemdecl index entries are optional metadata with the draft's eight editorial
   kinds: global, constructor, destructor, member, memberx, memberexpos, zombie,
   and misc. The draft backend expands them to `\indexlibrary…`; others drop
-  them. Synopsis indexes use a `library-index` code span instead, because the
+  them. An index macro in a description's running text is not one of these but
+  an `ir::IndexInline` in the prose. Synopsis indexes use a `library-index` code span instead, because the
   migrating draft form both prints and indexes the covered name: an empty
   payload renders `\libglobal`, and an enclosing-class payload renders
   `\libmember`. Non-draft backends preserve the covered name and drop the index.
