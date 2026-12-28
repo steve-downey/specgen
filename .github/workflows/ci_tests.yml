@@ -22,6 +22,7 @@ permissions:
   contents: read
 
 jobs:
+  # Branch protection on main requires this check by name.
   beman-submodule-check:
     uses: bemanproject/infra-workflows/.github/workflows/reusable-beman-submodule-check.yml@42f9e3116a04fd5a2fcefaccb5a3cefecd20ea75 # 1.7.6
 

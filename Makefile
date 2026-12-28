@@ -33,7 +33,7 @@ TARGETS := test clean all ctest
 export
 
 .update-submodules:
-	git submodule update --init --recursive
+	if [ -f .gitmodules ]; then git submodule update --init --recursive; fi
 	touch .update-submodules
 
 .gitmodules: .update-submodules
@@ -71,7 +71,7 @@ else
 	_cmake_top_level?=$(_vcpkg_toolchain)
 	export PROJECT_VCPKG_TOOLCHAIN=$(_local_toolchain)
 	_toolchain:=$(_local_toolchain)
-	_args=-DVCPKG_OVERLAY_TRIPLETS=$(CURDIR)/cmake -DVCPKG_TARGET_TRIPLET=x64-linux-custom
+	_args=-DVCPKG_OVERLAY_TRIPLETS=$(CURDIR)/cmake -DVCPKG_TARGET_TRIPLET=x64-linux-custom -DVCPKG_HOST_TRIPLET=x64-linux-custom
 	# for debugging add 	-DVCPKG_INSTALL_OPTIONS="--debug"
 endif
 
@@ -433,6 +433,12 @@ subtree-split: ## Split infra changes into a branch for upstreaming as a PR
 .PHONY: subtree-add
 subtree-add: ## Initial import of infra as git subtree (squash)
 	git subtree add --squash --prefix=infra $(INFRA_REMOTE) $(INFRA_BRANCH)
+
+COPIER_REF ?= copier-extended
+
+.PHONY: copier-update
+copier-update: ## Merge template changes into this project with copier
+	uvx copier update --trust --vcs-ref=$(COPIER_REF)
 
 ifeq ($(UV),)
 define install_uv_cmd
