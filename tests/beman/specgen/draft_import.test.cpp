@@ -2594,3 +2594,45 @@ The second.
     REQUIRE_FALSE(section.children.empty());
     CHECK(rendered.contains("\\pnum\n\\indexlibraryglobal{x}%\n\\indexlibraryglobal{y}%\nThe second."));
 }
+
+TEST_CASE("draft_import - only the list end left after a lifted item is dropped") {
+    constexpr std::string_view tex = R"(\rSec2[demo.end]{End}
+
+\begin{itemize}
+\item
+The class has a member:
+\begin{itemdecl}
+void f();
+\end{itemdecl}
+\end{itemize}
+
+\pnum
+After.
+\end{itemize}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.end"}});
+    const auto&                s   = only_section(r);
+    REQUIRE(s.children.size() == 3);
+    const auto& after = std::get<ir::BodyParagraph>(item_at(s, 2).descr.leading.at(0)).text;
+    // The lifted item's list end is gone, and the second one, which ends
+    // nothing, is raw.
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(prose_of(after).starts_with("After."));
+    CHECK(std::ranges::any_of(after,
+                              [](const ir::Inline& piece) { return std::holds_alternative<ir::RawInline>(piece); }));
+    CHECK(latex.find("\\end{itemize}", latex.find("After.")) != std::string::npos);
+    CHECK(latex.find("\\end{itemize}", latex.find("\\end{itemdecl}")) > latex.find("After."));
+}
+
+TEST_CASE("draft_import - a list end with no list open is kept as raw LaTeX") {
+    constexpr std::string_view tex = R"(\rSec2[demo.stray]{Stray}
+
+\pnum
+One.
+\end{itemize}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.stray"}});
+    const auto& text               = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.at(0)).text;
+    CHECK(std::ranges::any_of(text,
+                              [](const ir::Inline& piece) { return std::holds_alternative<ir::RawInline>(piece); }));
+}

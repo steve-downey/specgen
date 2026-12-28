@@ -168,6 +168,9 @@ struct Importer {
     std::vector<Diagnostic> diagnostics;
     std::set<std::string>   reported;
     std::string             section;
+    // The `itemize` lists an item was lifted out of whose `\end` is still to
+    // come.
+    std::size_t lists_ended_early = 0;
 
     void report(Severity severity, std::string message) {
         if (reported.insert(std::format("{}|{}|{}", static_cast<int>(severity), section, message)).second)
@@ -1551,6 +1554,16 @@ bool heads_prose(Lines after) {
            });
 }
 
+// How many `itemize` lists begin among `lines` and do not end there.
+std::size_t open_lists(const std::vector<std::string>& lines) {
+    return std::ranges::fold_left(lines, std::size_t{0}, [](std::size_t open, const std::string& line) {
+        const std::string_view t = trim(line);
+        if (t.starts_with("\\begin{itemize}"))
+            return open + 1;
+        return open != 0 && t.starts_with("\\end{itemize}") ? open - 1 : open;
+    });
+}
+
 // Whether an index line among the `before` lines of running text, followed by
 // the `after` lines, stands inside it: in an environment that is still open, or
 // between two lines of one sentence. Such a line is not where an item begins.
@@ -2115,9 +2128,11 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events, bool el
             ++i;
             continue;
         }
-        // The list an item was lifted out of ends before the item, so its
-        // `\end`, left over after it, says nothing.
-        if (t.starts_with("\\end{itemize}")) {
+        // A list that an item was lifted out of ended before the item, so its
+        // `\end`, left over after it, says nothing. Any other unmatched one is
+        // kept, as raw LaTeX.
+        if (imp.lists_ended_early != 0 && t.starts_with("\\end{itemize}")) {
+            --imp.lists_ended_early;
             if (const std::string_view rest = trim(t.substr(std::string_view("\\end{itemize}").size())); !rest.empty())
                 prose.push_back(std::string(rest));
             ++i;
@@ -2669,6 +2684,7 @@ std::string declared_class(std::string_view code) {
 }
 
 std::vector<ir::Node> Importer::parse_region(Lines lines) {
+    lists_ended_early = 0;
     std::vector<ir::Node>       nodes;
     std::vector<std::string>    loose;
     std::vector<ir::IndexEntry> pending;
@@ -2735,6 +2751,7 @@ std::vector<ir::Node> Importer::parse_region(Lines lines) {
         }
         if (const auto name = begin_name(t)) {
             if (*name == "itemdecl") {
+                lists_ended_early += open_lists(loose);
                 flush_loose();
                 const std::size_t end = environment_end(lines, i, *name);
                 ir::SpecItem      item;

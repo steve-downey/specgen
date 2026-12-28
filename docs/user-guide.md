@@ -2533,7 +2533,9 @@ a paragraph, `\vspace` and an empty `\mbox{}`
 are dropped, and `\par` is read as the paragraph break it is. The
 `\indexlibrary...` entries of an item are written with its `itemdecl`; an
 index macro in running text is kept in the text where it stood, and one that
-stood alone between two blocks ends the paragraph before them.
+stood alone between two blocks ends the paragraph before them. The
+`\end{itemize}` left over where an item was lifted out of a list is dropped;
+any other list end with no list open is kept as raw LaTeX.
 The draft's line-break hints are kept; see below.
 The LaTeX backend writes `\caret` and `\reflexpr{x}` back; a `\reflexpr`
 whose argument holds a placeholder or mathematics is read as `^^` and its

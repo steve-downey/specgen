@@ -386,6 +386,10 @@ Step A8 drops any list end with no list open. Only the one after the lifted
 `emplace-deref` in [range.nonprop.cache] is dropped; any other stays raw
 LaTeX, so that the census shows it.
 
+Built: the importer counts the lists open at an `itemdecl` and drops that many
+later `\end{itemize}`, within the same run of a subclause's lines. The census
+did not move, so the 17 clauses hold no other unmatched list end.
+
 ### D3. An index line heads the paragraph it precedes
 
 Step C1 puts an index line that stands between two blocks, or before a
@@ -476,6 +480,7 @@ Descriptions that read back as written, of the 17 library clauses.
 | B3 the report of `conform --reorder` | 6,761 | 6,842 | 98.8% | 78 |
 | B4 output through pandoc | 6,761 | 6,842 | 98.8% | 78 |
 | D1 a header's `\itemdescr` | 6,761 | 6,842 | 98.8% | 78 |
+| D2 unmatched list ends | 6,761 | 6,842 | 98.8% | 78 |
 
 A2's three more descriptions with raw LaTeX are not new: it was in a note or a
 paragraph under a list item, which the writer had not been writing.
