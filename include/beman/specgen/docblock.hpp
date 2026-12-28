@@ -69,10 +69,18 @@ struct InlineTerm {
 struct InlinePhrase {
     ir::Phrase  phrase = ir::Phrase::ImplementationDefined;
     std::string index  = {};
-}; // \impldef{index}, \ntbs{}, \ntmbs{} (issue #355)
+    std::string name   = {}; // the second argument of \unicode{code point}{name}
+}; // \impldef{index}, \ntbs{}, \ntmbs{} (issue #355), and the other fixed phrases
 struct InlineKeyword {
     std::string name;
 }; // \keyword{x}: a keyword of the language, named as one
+struct InlineMacroName {
+    std::string name;
+}; // \mname{x}: the predefined macro __x__
+struct InlineVerbatim {
+    char        delimiter = '|';
+    std::string text;
+}; // \verb|x|: characters taken as they are
 struct InlineMath {
     ir::Inline read; // a code inline that says `mathematics`, or an ir::MathInline
 }; // $...$, and \bigoh{x}: read as the draft importer reads the same text
@@ -95,6 +103,8 @@ using FootnoteProse = std::variant<InlineText,
                                    InlineTerm,
                                    InlinePhrase,
                                    InlineKeyword,
+                                   InlineMacroName,
+                                   InlineVerbatim,
                                    InlineRange,
                                    InlineMath,
                                    InlineHeader>;
@@ -111,6 +121,8 @@ using ProseInline = std::variant<InlineText,
                                  InlineTerm,
                                  InlinePhrase,
                                  InlineKeyword,
+                                 InlineMacroName,
+                                 InlineVerbatim,
                                  InlineRange,
                                  InlineMath,
                                  InlineHeader,

@@ -56,6 +56,10 @@ std::string bracket_escape(const Span& span, std::string_view spelling) {
     case SpanKind::Macro:
     case SpanKind::Keyword:
         return "[macro:" + std::string(spelling) + ']';
+    case SpanKind::Mname:
+        return "[mname:" + span.payload + ']';
+    case SpanKind::Verbatim:
+        return "[verbatim:" + std::string(spelling) + ']';
     }
     return {};
 }

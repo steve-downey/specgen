@@ -11,7 +11,7 @@
 #include <beman/specgen/parse/parser.hpp>
 
 #include <algorithm>
-#include <format>
+#include <cctype>
 #include <concepts>
 #include <cstddef>
 #include <array>
@@ -109,7 +109,9 @@ inline constexpr auto kSpanKindNames =
                                 foundation::is<SpanKind::Macro>("macro"sv),
                                 foundation::is<SpanKind::Keyword>("keyword"sv),
                                 foundation::is<SpanKind::ExposConcept>("expos-concept"sv),
-                                foundation::is<SpanKind::Ellipsis>("ellipsis"sv));
+                                foundation::is<SpanKind::Ellipsis>("ellipsis"sv),
+                                foundation::is<SpanKind::Mname>("mname"sv),
+                                foundation::is<SpanKind::Verbatim>("verbatim"sv));
 
 inline constexpr auto kLayoutHintNames =
     foundation::table<LayoutHintKind>(foundation::is<LayoutHintKind::Break>("brk"sv),
@@ -133,7 +135,9 @@ inline constexpr auto kTermRoleNames =
                                 foundation::is<TermRole::Grammar>("grammar"sv),
                                 foundation::is<TermRole::FormatGrammar>("format-grammar"sv),
                                 foundation::is<TermRole::AdjectiveDefinition>("adjective-definition"sv),
-                                foundation::is<TermRole::Italic>("italic"sv));
+                                foundation::is<TermRole::Italic>("italic"sv),
+                                foundation::is<TermRole::Bold>("bold"sv),
+                                foundation::is<TermRole::Box>("box"sv));
 
 inline constexpr auto kTermMacros =
     foundation::table<TermRole>(foundation::is<TermRole::Term>("term"sv),
@@ -142,7 +146,9 @@ inline constexpr auto kTermMacros =
                                 foundation::is<TermRole::Grammar>("grammarterm"sv),
                                 foundation::is<TermRole::FormatGrammar>("fmtgrammarterm"sv),
                                 foundation::is<TermRole::AdjectiveDefinition>("defnadj"sv),
-                                foundation::is<TermRole::Italic>("textit"sv));
+                                foundation::is<TermRole::Italic>("textit"sv),
+                                foundation::is<TermRole::Bold>("textbf"sv),
+                                foundation::is<TermRole::Box>("mbox"sv));
 
 inline constexpr auto kPhraseNames =
     foundation::table<Phrase>(foundation::is<Phrase::ImplementationDefined>("implementation-defined"sv),
@@ -150,7 +156,14 @@ inline constexpr auto kPhraseNames =
                               foundation::is<Phrase::Ntmbs>("ntmbs"sv),
                               foundation::is<Phrase::Cpp>("cpp"sv),
                               foundation::is<Phrase::IsoC>("iso-c"sv),
-                              foundation::is<Phrase::Citation>("citation"sv));
+                              foundation::is<Phrase::Citation>("citation"sv),
+                              foundation::is<Phrase::CodePoint>("code-point"sv),
+                              foundation::is<Phrase::UnicodeName>("unicode-name"sv),
+                              foundation::is<Phrase::Unicode>("unicode"sv),
+                              foundation::is<Phrase::LogicalOperator>("logical-operator"sv),
+                              foundation::is<Phrase::Ellipsis>("ellipsis"sv),
+                              foundation::is<Phrase::IsoFloat>("iso-float"sv),
+                              foundation::is<Phrase::Registered>("registered"sv));
 
 inline constexpr auto kPhraseWords =
     foundation::table<Phrase>(foundation::is<Phrase::ImplementationDefined>("implementation-defined"sv),
@@ -158,7 +171,14 @@ inline constexpr auto kPhraseWords =
                               foundation::is<Phrase::Ntmbs>("NTMBS"sv),
                               foundation::is<Phrase::Cpp>("C++"sv),
                               foundation::is<Phrase::IsoC>("See also: ISO C, "sv),
-                              foundation::is<Phrase::Citation>("["sv));
+                              foundation::is<Phrase::Citation>("["sv),
+                              foundation::is<Phrase::CodePoint>("U+"sv),
+                              foundation::is<Phrase::UnicodeName>(""sv),
+                              foundation::is<Phrase::Unicode>(""sv),
+                              foundation::is<Phrase::LogicalOperator>(""sv),
+                              foundation::is<Phrase::Ellipsis>("..."sv),
+                              foundation::is<Phrase::IsoFloat>("ISO/IEC 60559"sv),
+                              foundation::is<Phrase::Registered>("®"sv));
 
 inline constexpr auto kPhraseMacros =
     foundation::table<Phrase>(foundation::is<Phrase::ImplementationDefined>("impldef"sv),
@@ -166,7 +186,14 @@ inline constexpr auto kPhraseMacros =
                               foundation::is<Phrase::Ntmbs>("ntmbs"sv),
                               foundation::is<Phrase::Cpp>("Cpp"sv),
                               foundation::is<Phrase::IsoC>("xrefc"sv),
-                              foundation::is<Phrase::Citation>("supercite"sv));
+                              foundation::is<Phrase::Citation>("supercite"sv),
+                              foundation::is<Phrase::CodePoint>("ucode"sv),
+                              foundation::is<Phrase::UnicodeName>("uname"sv),
+                              foundation::is<Phrase::Unicode>("unicode"sv),
+                              foundation::is<Phrase::LogicalOperator>("logop"sv),
+                              foundation::is<Phrase::Ellipsis>("ldots"sv),
+                              foundation::is<Phrase::IsoFloat>("IsoFloatUndated"sv),
+                              foundation::is<Phrase::Registered>("textregistered"sv));
 
 inline constexpr auto kRangeKindNames =
     foundation::table<RangeKind>(foundation::is<RangeKind::HalfOpen>("half-open"sv),
@@ -286,11 +313,41 @@ std::optional<Phrase> phrase_from_name(std::string_view s) { return enumerator_n
 std::string_view      phrase_words(Phrase p) { return kPhraseWords[p]; }
 std::string_view      phrase_macro(Phrase p) { return kPhraseMacros[p]; }
 std::optional<Phrase> phrase_from_macro(std::string_view s) { return enumerator_named(kPhraseMacros, s); }
-bool                  phrase_prints_argument(Phrase p) { return p == Phrase::IsoC || p == Phrase::Citation; }
-std::string           phrase_text(const PhraseInline& v) {
-    if (!phrase_prints_argument(v.phrase))
-        return std::string(phrase_words(v.phrase));
-    return std::format("{}{}{}", phrase_words(v.phrase), v.index, v.phrase == Phrase::Citation ? "]" : "");
+bool                  phrase_prints_argument(Phrase p) {
+    constexpr Phrase printing[]{
+        Phrase::IsoC,
+        Phrase::Citation,
+        Phrase::CodePoint,
+        Phrase::UnicodeName,
+        Phrase::Unicode,
+        Phrase::LogicalOperator,
+    };
+    return std::ranges::contains(printing, p);
+}
+std::string phrase_text(const PhraseInline& v) {
+    // What the draft sets in small capitals, in capitals.
+    const auto upper = [](std::string_view text) {
+        return text | std::views::transform([](char c) {
+                   return static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+               }) |
+               std::ranges::to<std::string>();
+    };
+    const auto words = [&] { return std::string(phrase_words(v.phrase)); };
+    return foundation::match(
+        v.phrase,
+        foundation::when<Phrase::ImplementationDefined>([&] { return words(); }),
+        foundation::when<Phrase::Ntbs>([&] { return words(); }),
+        foundation::when<Phrase::Ntmbs>([&] { return words(); }),
+        foundation::when<Phrase::Cpp>([&] { return words(); }),
+        foundation::when<Phrase::IsoC>([&] { return words() + v.index; }),
+        foundation::when<Phrase::Citation>([&] { return words() + v.index + ']'; }),
+        foundation::when<Phrase::CodePoint>([&] { return words() + upper(v.index); }),
+        foundation::when<Phrase::UnicodeName>([&] { return upper(v.index); }),
+        foundation::when<Phrase::Unicode>([&] { return "U+" + upper(v.index) + ' ' + upper(v.name); }),
+        foundation::when<Phrase::LogicalOperator>([&] { return upper(v.index); }),
+        foundation::when<Phrase::Ellipsis>([&] { return words(); }),
+        foundation::when<Phrase::IsoFloat>([&] { return words(); }),
+        foundation::when<Phrase::Registered>([&] { return words(); }));
 }
 
 std::string_view         range_kind_name(RangeKind k) { return kRangeKindNames[k]; }

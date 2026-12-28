@@ -536,6 +536,7 @@ struct json_descriptor<PhraseInline> {
         enum_field("phrase", &PhraseInline::phrase, ir::phrase_name, ir::phrase_from_name, "phrase"),
         defaulted_field("index", &PhraseInline::index),
         defaulted_field("bare", &PhraseInline::bare),
+        defaulted_field("name", &PhraseInline::name),
     };
 };
 

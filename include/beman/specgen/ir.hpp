@@ -55,6 +55,9 @@ enum class SpanKind {
     Keyword,           // payload = a keyword of the language, named as one (the draft's \keyword)
     ExposConcept,      // payload = kebab-case name of an exposition-only concept a use of it writes (the draft's
                        // \exposconcept in code)
+    Mname,             // payload = the name of a predefined macro (the draft's \mname); the text is "__name__"
+    Verbatim,          // payload = the delimiter of characters taken as they are (the draft's \verb|x|); the text
+                       // is what stands between them
 };
 
 } // namespace beman::specgen::ir
@@ -70,7 +73,8 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::SpanKind::Math,         beman::specgen::ir::SpanKind::Ordinal,
     beman::specgen::ir::SpanKind::ConceptName,  beman::specgen::ir::SpanKind::ConceptDefinition,
     beman::specgen::ir::SpanKind::Macro,        beman::specgen::ir::SpanKind::Keyword,
-    beman::specgen::ir::SpanKind::ExposConcept,
+    beman::specgen::ir::SpanKind::ExposConcept, beman::specgen::ir::SpanKind::Mname,
+    beman::specgen::ir::SpanKind::Verbatim,
 };
 
 namespace beman::specgen::ir {
@@ -482,8 +486,10 @@ struct RangeInline {
 // "adjective noun".
 //
 // And \textit{x}: words the draft only sets in italics, a variable of the
-// prose ("the property \textit{p}") or a word it stresses.
-enum class TermRole { Term, Definition, ElementName, Grammar, FormatGrammar, AdjectiveDefinition, Italic };
+// prose ("the property \textit{p}") or a word it stresses. \textbf{x} is the
+// same in bold, and \mbox{x} a box, which keeps its words on one line and
+// sets them as they are.
+enum class TermRole { Term, Definition, ElementName, Grammar, FormatGrammar, AdjectiveDefinition, Italic, Bold, Box };
 using TermPiece = std::variant<TextInline, CodeInline>;
 struct TermInline {
     std::vector<TermPiece> content;
@@ -507,7 +513,27 @@ struct TermInline {
 // which is then wording and not an index entry (`phrase_prints_argument`):
 // \xrefc{7.24.6}, "See also: ISO C, 7.24.6", and \supercite{key}, the
 // bibliography's entry of that key, raised.
-enum class Phrase { ImplementationDefined, Ntbs, Ntmbs, Cpp, IsoC, Citation };
+//
+// The characters of Unicode: \ucode{4dc0} prints "U+4DC0", \uname{x} a
+// character's name in small capitals, and \unicode{4dc0}{name} the two
+// together, so those print their arguments too, as \logop{and}, a logical
+// operator's name in small capitals, does. \ldots prints an ellipsis,
+// \IsoFloatUndated "ISO/IEC 60559" and \textregistered the registered mark.
+enum class Phrase {
+    ImplementationDefined,
+    Ntbs,
+    Ntmbs,
+    Cpp,
+    IsoC,
+    Citation,
+    CodePoint,
+    UnicodeName,
+    Unicode,
+    LogicalOperator,
+    Ellipsis,
+    IsoFloat,
+    Registered
+};
 struct PhraseInline {
     Phrase phrase = Phrase::ImplementationDefined;
     // The macro's argument: what \impldef indexes, the subclause of ISO C,
@@ -516,6 +542,8 @@ struct PhraseInline {
     // Typesetting, as `Span::no_correction` is: the draft wrote `\ntbs` with
     // no empty group, which it does before punctuation. Unset is `\ntbs{}`.
     bool bare = false;
+    // The second argument of the one that takes two, \unicode's name.
+    std::string name = {};
 
     friend bool operator==(const PhraseInline&, const PhraseInline&) = default;
 };
@@ -531,6 +559,8 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::TermRole::FormatGrammar,
     beman::specgen::ir::TermRole::AdjectiveDefinition,
     beman::specgen::ir::TermRole::Italic,
+    beman::specgen::ir::TermRole::Bold,
+    beman::specgen::ir::TermRole::Box,
 };
 
 template <>
@@ -556,6 +586,13 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::Phrase::Cpp,
     beman::specgen::ir::Phrase::IsoC,
     beman::specgen::ir::Phrase::Citation,
+    beman::specgen::ir::Phrase::CodePoint,
+    beman::specgen::ir::Phrase::UnicodeName,
+    beman::specgen::ir::Phrase::Unicode,
+    beman::specgen::ir::Phrase::LogicalOperator,
+    beman::specgen::ir::Phrase::Ellipsis,
+    beman::specgen::ir::Phrase::IsoFloat,
+    beman::specgen::ir::Phrase::Registered,
 };
 
 namespace beman::specgen::ir {

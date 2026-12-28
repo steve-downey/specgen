@@ -526,7 +526,7 @@ TEST_CASE("docblock - the draft's prose macros the importer reads are inline kin
         REQUIRE(open.diags.size() == 1);
         CHECK(open.diags.front().message == "unterminated \\" + std::string(macro) + " macro");
     }
-    auto other = parse_docblock("//! \\remarks A \\textbf{thing} and \\pageref{x}.\n");
+    auto other = parse_docblock("//! \\remarks A \\textsc{thing} and \\pageref{x}.\n");
     CHECK(other.ok());
     CHECK(paragraph(other.block.elements.front()).size() == 1);
 }

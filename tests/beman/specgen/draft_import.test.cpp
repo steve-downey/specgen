@@ -507,20 +507,20 @@ namespace std {
 TEST_CASE("draft_import - what the IR has no kind for is kept as raw LaTeX and reported") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum
-A \textbf{thing} costs $\cedef n$.
+A \textsc{thing} costs $\cedef n$.
 \begin{tokens}
 foo
 \end{tokens}
 )";
     const auto                 r   = import_sections(tex, Options{{"x"}});
-    CHECK(has_diag(r, Severity::Warning, "\\textbf has no IR kind"));
+    CHECK(has_diag(r, Severity::Warning, "\\textsc has no IR kind"));
     CHECK(has_diag(r, Severity::Warning, "mathematics holding \\cedef is kept as raw LaTeX"));
     CHECK(has_diag(r, Severity::Warning, "tokens environment"));
     for (const auto& d : r.diagnostics)
         CHECK(d.section == "x");
     const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
     CHECK(std::holds_alternative<ir::RawInline>(para[1]));
-    CHECK(std::get<ir::RawInline>(para[1]).latex == "\\textbf{thing}");
+    CHECK(std::get<ir::RawInline>(para[1]).latex == "\\textsc{thing}");
 }
 
 TEST_CASE("draft_import - a range macro is a range, and one with a bound it cannot read stays raw") {

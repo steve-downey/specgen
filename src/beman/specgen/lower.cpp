@@ -90,7 +90,8 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                                .content = term_pieces(t.body), .role = t.role, .index = t.second, .adjective = 0};
                        },
                        [](const grammar::InlinePhrase& p) -> ir::Inline {
-                           return ir::PhraseInline{p.phrase, p.index};
+                           return ir::PhraseInline{
+                               .phrase = p.phrase, .index = p.index, .bare = false, .name = p.name};
                        },
                        [](const grammar::InlineMath& m) -> ir::Inline { return m.read; },
                        [](const grammar::InlineHeader& h) -> ir::Inline { return h.header; },
@@ -113,6 +114,16 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                        },
                        // Code that is one span, as the draft importer reads the
                        // same macro, so the backends write it as they write that.
+                       [](const grammar::InlineMacroName& m) -> ir::Inline {
+                           const std::string text = "__" + m.name + "__";
+                           return ir::CodeInline{
+                               ir::CodeText{text, {ir::Span{0, text.size(), ir::SpanKind::Mname, m.name}}}};
+                       },
+                       [](const grammar::InlineVerbatim& v) -> ir::Inline {
+                           return ir::CodeInline{ir::CodeText{
+                               v.text,
+                               {ir::Span{0, v.text.size(), ir::SpanKind::Verbatim, std::string(1, v.delimiter)}}}};
+                       },
                        [](const grammar::InlineKeyword& k) -> ir::Inline {
                            return ir::CodeInline{
                                ir::CodeText{k.name, {ir::Span{0, k.name.size(), ir::SpanKind::Keyword, k.name}}}};

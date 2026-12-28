@@ -142,7 +142,10 @@ std::string escape_span(const ir::Span& span, std::string_view spelling) {
         foundation::when<ir::SpanKind::ConceptName>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::ConceptDefinition>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::Macro>([&] { return std::string(spelling); }),
-        foundation::when<ir::SpanKind::Keyword>([&] { return std::string(spelling); }));
+        foundation::when<ir::SpanKind::Keyword>([&] { return std::string(spelling); }),
+        // A predefined macro's name and verbatim characters are their text.
+        foundation::when<ir::SpanKind::Mname>([&] { return std::string(spelling); }),
+        foundation::when<ir::SpanKind::Verbatim>([&] { return std::string(spelling); }));
 }
 
 // Code text is the author's own tokens; it is never re-escaped, and in this
@@ -182,7 +185,10 @@ std::string escape_span_in_run(const ir::Span& span, std::string_view spelling) 
         foundation::when<ir::SpanKind::ConceptName>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::ConceptDefinition>([&] { return std::string(spelling); }),
         foundation::when<ir::SpanKind::Macro>([&] { return std::string(spelling); }),
-        foundation::when<ir::SpanKind::Keyword>([&] { return std::string(spelling); }));
+        foundation::when<ir::SpanKind::Keyword>([&] { return std::string(spelling); }),
+        // A predefined macro's name and verbatim characters are their text.
+        foundation::when<ir::SpanKind::Mname>([&] { return std::string(spelling); }),
+        foundation::when<ir::SpanKind::Verbatim>([&] { return std::string(spelling); }));
 }
 
 // A changed run of code in the framework's embedded-Markdown form:
@@ -293,12 +299,13 @@ struct PieceRenderer {
     // A term, italic as the draft sets it, its code in backticks; a fixed
     // phrase, as the words it prints (issue #355).
     std::string operator()(const ir::TermInline& v) const {
-        return '*' +
-               (v.content | std::views::transform([this](const ir::TermPiece& piece) {
-                    return std::visit([this](const auto& p) { return (*this)(p); }, piece);
-                }) |
-                std::views::join | std::ranges::to<std::string>()) +
-               '*';
+        const std::string_view mark = v.role == ir::TermRole::Bold ? "**" : v.role == ir::TermRole::Box ? "" : "*";
+        return std::format("{0}{1}{0}",
+                           mark,
+                           v.content | std::views::transform([this](const ir::TermPiece& piece) {
+                               return std::visit([this](const auto& p) { return (*this)(p); }, piece);
+                           }) | std::views::join |
+                               std::ranges::to<std::string>());
     }
     std::string operator()(const ir::PhraseInline& v) const { return ir::phrase_text(v); }
 

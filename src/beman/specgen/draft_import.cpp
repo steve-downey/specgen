@@ -422,6 +422,13 @@ std::optional<std::size_t> code_macro(std::string_view s, std::size_t pos, CodeB
         return named(ir::SpanKind::Macro);
     if (name == "keyword")
         return named(ir::SpanKind::Keyword);
+    if (name == "mname") {
+        const auto arg = read_braced(s, end);
+        if (!arg || arg->inner.contains('\\'))
+            return std::nullopt;
+        out.span(ir::SpanKind::Mname, arg->inner, "__" + arg->inner + "__");
+        return arg->next;
+    }
     if (name == "placeholder" || name == "placeholdernc")
         return named(ir::SpanKind::Placeholder, written(name == "placeholdernc"));
     if (name == "cvqual")
@@ -484,7 +491,9 @@ std::optional<std::string_view> text_escape(std::string_view s, std::size_t pos,
                                                                     {"\\_", "_"},
                                                                     {"\\textasciitilde{}", "~"},
                                                                     {"\\textasciicircum{}", "^"},
-                                                                    {"\\textbackslash{}", "\\"}};
+                                                                    {"\\textbackslash{}", "\\"},
+                                                                    // TeX eats the space after a control word.
+                                                                    {"\\textbackslash ", "\\"}};
     const auto it = std::ranges::find_if(table, [&](const auto& e) { return s.substr(pos).starts_with(e.first); });
     if (it == std::end(table))
         return std::nullopt;
@@ -1013,6 +1022,10 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             flush();
             out.push_back(code_inline_of(whole_named_span(ir::SpanKind::Keyword, arg->inner, false)));
             i = arg->next;
+        } else if (name == "mname" && arg && !arg->inner.contains('\\')) {
+            flush();
+            out.push_back(code_inline_of(whole_span(ir::SpanKind::Mname, arg->inner, "__" + arg->inner + "__")));
+            i = arg->next;
         } else if (name == "seebelow" || name == "seebelownc") {
             flush();
             out.push_back(code_inline_of(whole_span(ir::SpanKind::SeeBelow, "", "SEEBELOW", name == "seebelownc")));
@@ -1084,7 +1097,9 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             // An adjective is plain words: one piece of text.
             const bool adjective =
                 words && words->size() == 1 && std::holds_alternative<ir::TextInline>(words->front());
-            if (two && !second)
+            if (name == "mbox" && arg->inner.empty()) {
+                // An empty box holds a place on the page and says nothing.
+            } else if (two && !second)
                 raw(text.substr(i, next - i), "\\" + name + " lacks its second argument, and is kept as raw LaTeX");
             else if (!words || (name == "defnadj" && (!noun || !adjective)))
                 raw(text.substr(i, next - i), "\\" + name + " holds what a term cannot, and is kept as raw LaTeX");
@@ -1134,13 +1149,28 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             flush();
             out.push_back(ir::PhraseInline{*ir::phrase_from_macro(name), arg->inner});
             i = arg->next;
-        } else if (name == "ntbs" || name == "ntmbs" || name == "Cpp") {
+        } else if ((name == "ucode" || name == "uname" || name == "logop") && arg) {
+            flush();
+            out.push_back(ir::PhraseInline{*ir::phrase_from_macro(name), arg->inner});
+            i = arg->next;
+        } else if (const auto second = name == "unicode" && arg ? read_braced(text, arg->next) : std::nullopt;
+                   second) {
+            flush();
+            out.push_back(ir::PhraseInline{
+                .phrase = ir::Phrase::Unicode, .index = arg->inner, .bare = false, .name = second->inner});
+            i = second->next;
+        } else if (name == "ntbs" || name == "ntmbs" || name == "Cpp" || name == "ldots" ||
+                   name == "IsoFloatUndated" || name == "textregistered") {
             flush();
             // `\ntbs{}`: the empty group is the draft's spelling before a
             // space, and a bare `\ntbs` its spelling before punctuation.
+            // `\ntbs\ ` keeps the space TeX would otherwise eat, as the
+            // empty group does.
             const bool braced = arg && arg->inner.empty();
-            out.push_back(ir::PhraseInline{.phrase = *ir::phrase_from_macro(name), .index = {}, .bare = !braced});
-            i = braced ? arg->next : end;
+            const bool spaced = !braced && text.substr(end).starts_with("\\ ");
+            out.push_back(
+                ir::PhraseInline{.phrase = *ir::phrase_from_macro(name), .index = {}, .bare = !braced && !spaced});
+            i = braced ? arg->next : spaced ? end + 1 : end;
         } else if ((name == "iref" || name == "ref") && arg) {
             flush();
             out.push_back(ir::RefInline{.stable_name = arg->inner, .bare = name == "ref"});
@@ -1166,9 +1196,13 @@ ir::Paragraph Importer::parse_prose(std::string_view text) {
             const auto urgency = read_braced(text, end, '[', ']');
             i                  = urgency ? urgency->next : arg ? arg->next : end;
         } else if (const auto verbatim = verb_end(text, i)) {
-            // `\verb|^|` takes its characters as they are, so the macro and
-            // they are one piece.
-            raw(text.substr(i, *verbatim - i), "\\verb has no IR kind and is kept as raw LaTeX");
+            // `\verb|^|` takes its characters as they are: code, whose one
+            // span keeps the character that delimits it.
+            const std::size_t open = i + std::string_view("\\verb").size();
+            flush();
+            out.push_back(code_inline_of(whole_span(ir::SpanKind::Verbatim,
+                                                    std::string(1, text[open]),
+                                                    std::string(text.substr(open + 1, *verbatim - open - 2)))));
             i = *verbatim;
         } else {
             // Any other macro, with the groups that follow it, as written.

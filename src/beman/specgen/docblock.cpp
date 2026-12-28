@@ -188,12 +188,18 @@ struct RawMacro {
     std::optional<std::string> second = std::nullopt;
 };
 
+// `\verb|x|`: characters taken as they are, between the two of one delimiter.
+struct RawVerbatim {
+    char        delimiter;
+    std::string text;
+};
+
 // Displayed mathematics, the whole of `\[ ... \]`.
 struct RawDisplay {
     std::string tex;
 };
 
-using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro, RawMath, RawDisplay>;
+using RawInline = std::variant<RawText, RawCode, RawRef, RawMacro, RawMath, RawDisplay, RawVerbatim>;
 
 // The draft's prose macros the IR has an inline kind for, less `\iref`, which
 // has a parser of its own. They are the ones the draft importer reads, so a
@@ -217,12 +223,17 @@ constexpr std::string_view macro_prefixes[]{"\\placeholder{",   "\\cv{",
                                             "\\libheaderrefx{", "\\Cpp{",
                                             "\\textit{",        "\\xrefc{",
                                             "\\supercite{",     "\\eqref{",
-                                            "\\footnote{"};
+                                            "\\footnote{",      "\\textbf{",
+                                            "\\mbox{",          "\\mname{",
+                                            "\\ucode{",         "\\uname{",
+                                            "\\unicode{",       "\\logop{",
+                                            "\\ldots{",         "\\IsoFloatUndated{",
+                                            "\\textregistered{"};
 
 // The macros that take a second argument, directly after the first.
 bool takes_two_arguments(std::string_view macro) {
     return ir::range_from_macro(macro).has_value() || macro == "defnx" || macro == "defnadj" ||
-           macro == "libheaderrefx";
+           macro == "libheaderrefx" || macro == "unicode";
 }
 
 // Prose text as a docblock writes it, with `\&`, `\%`, `\#`, `\$` and `` \` `` read as
@@ -249,6 +260,31 @@ std::string_view macro_prefix_at(std::string_view rest) {
     return it == std::end(macro_prefixes) ? std::string_view{} : *it;
 }
 
+// The `\verb` that begins `rest`: the characters through the second of its
+// delimiter, or nothing where `rest` does not begin with one that ends.
+std::optional<std::string_view> verbatim_at(std::string_view rest) {
+    constexpr std::string_view macro = "\\verb";
+    if (!rest.starts_with(macro) || rest.size() == macro.size())
+        return std::nullopt;
+    const char delimiter = rest[macro.size()];
+    if (delimiter == ' ' || std::isalpha(static_cast<unsigned char>(delimiter)) != 0)
+        return std::nullopt;
+    const std::size_t close = rest.find(delimiter, macro.size() + 1);
+    return close == std::string_view::npos ? std::nullopt : std::optional{rest.substr(0, close + 1)};
+}
+
+auto verbatim_run() {
+    return parse::parser{[](parse::cursor cur) -> parse::parse_result<RawInline> {
+        const auto whole = verbatim_at(cur.remaining());
+        if (!whole)
+            return std::unexpected(parse::parse_error{cur.position(), "\\verb"});
+        constexpr std::size_t open = std::string_view("\\verb").size();
+        RawVerbatim           out{(*whole)[open], std::string(whole->substr(open + 1, whole->size() - open - 2))};
+        cur = std::ranges::fold_left(*whole, cur, [](parse::cursor at, char) { return at.bump(); });
+        return parse::parse_state<RawInline>{std::move(out), cur};
+    }};
+}
+
 auto text_run() {
     return parse::parser{[](parse::cursor cur) -> parse::parse_result<RawInline> {
         const parse::cursor start = cur;
@@ -256,7 +292,7 @@ auto text_run() {
         // variable-length delimiters; the cursor has no bulk-advance operation.
         while (!cur.empty() && (cur.peek() != '`' || cur.remaining().starts_with(kOpeningQuote)) &&
                cur.peek() != '$' && !cur.remaining().starts_with("\\iref{") && !opens_display_math(cur.remaining()) &&
-               macro_prefix_at(cur.remaining()).empty()) {
+               !verbatim_at(cur.remaining()) && macro_prefix_at(cur.remaining()).empty()) {
             // `\$` is a dollar sign, and opens no mathematics; `\`` is a
             // backtick, and opens no code; a quotation mark is both of its.
             if (cur.remaining().starts_with("\\$") || cur.remaining().starts_with("\\`") ||
@@ -388,7 +424,9 @@ auto math_run() {
 // never hits the commit-on-consumed-input hazard that rules out alternating
 // over shared-prefix spellings (foundation DIVERGENCES
 // OBS-4). Once a branch matches its delimiter it always succeeds.
-auto inline_segment() { return code_run() | math_run() | display_run() | ref_run() | macro_run() | text_run(); }
+auto inline_segment() {
+    return code_run() | math_run() | display_run() | ref_run() | verbatim_run() | macro_run() | text_run();
+}
 
 } // namespace
 
@@ -472,6 +510,7 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                     else
                         para.push_back(InlineMath{ir::MathInline{.tex = std::move(m.tex), .bare = true}});
                 },
+                [&](RawVerbatim& v) { para.push_back(InlineVerbatim{v.delimiter, std::move(v.text)}); },
                 [&](RawRef& ref) {
                     if (!ref.terminated) {
                         diags.push_back({Severity::Error, line, "unterminated \\iref reference"});
@@ -491,7 +530,8 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                         if (!m.body.empty())
                             diags.push_back({Severity::Error, line, "\\cv takes no argument"});
                         para.push_back(InlinePlaceholder{"cv"});
-                    } else if (m.macro == "ntbs" || m.macro == "ntmbs" || m.macro == "Cpp") {
+                    } else if (m.macro == "ntbs" || m.macro == "ntmbs" || m.macro == "Cpp" || m.macro == "ldots" ||
+                               m.macro == "IsoFloatUndated" || m.macro == "textregistered") {
                         if (!m.body.empty())
                             diags.push_back({Severity::Error, line, "\\" + m.macro + " takes no argument"});
                         para.push_back(InlinePhrase{*ir::phrase_from_macro(m.macro)});
@@ -540,6 +580,15 @@ ProseParagraph parse_inlines(std::string_view text, int line, std::vector<Diagno
                         } else {
                             para.push_back(InlineRange{*range, std::move(*first), std::move(*last)});
                         }
+                    } else if (m.macro == "mname") {
+                        para.push_back(InlineMacroName{std::move(m.body)});
+                    } else if (m.macro == "ucode" || m.macro == "uname" || m.macro == "logop") {
+                        para.push_back(InlinePhrase{*ir::phrase_from_macro(m.macro), std::move(m.body)});
+                    } else if (m.macro == "unicode") {
+                        if (!m.second)
+                            diags.push_back({Severity::Error, line, "\\unicode takes two arguments"});
+                        else
+                            para.push_back(InlinePhrase{ir::Phrase::Unicode, std::move(m.body), std::move(*m.second)});
                     } else if (m.macro == "keyword") {
                         para.push_back(InlineKeyword{std::move(m.body)});
                     } else if (m.macro == "placeholder") {

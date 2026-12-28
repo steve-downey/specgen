@@ -145,7 +145,11 @@ inline std::string draft_span_macro(const ir::Span& span, std::string_view spell
         foundation::when<ir::SpanKind::Macro>([&] { return std::format("\\libmacro{{{}}}", spelling); }),
         // A keyword named in prose, in the code font and indexed as a
         // keyword: `\keyword{explicit}`.
-        foundation::when<ir::SpanKind::Keyword>([&] { return std::format("\\keyword{{{}}}", spelling); }));
+        foundation::when<ir::SpanKind::Keyword>([&] { return std::format("\\keyword{{{}}}", spelling); }),
+        foundation::when<ir::SpanKind::Mname>([&] { return "\\mname{" + span.payload + '}'; }),
+        // Characters taken as they are, so none of them is escaped.
+        foundation::when<ir::SpanKind::Verbatim>(
+            [&] { return std::format("\\verb{0}{1}{0}", span.payload, spelling); }));
 }
 
 // Outside a codeblock we are already in LaTeX, so the macro is written
@@ -523,7 +527,16 @@ inline std::string draft_phrase(const ir::PhraseInline& v) {
         foundation::when<ir::Phrase::Ntmbs>([&] { return std::string{v.bare ? "\\ntmbs" : "\\ntmbs{}"}; }),
         foundation::when<ir::Phrase::Cpp>([&] { return std::string{v.bare ? "\\Cpp" : "\\Cpp{}"}; }),
         foundation::when<ir::Phrase::IsoC>([&] { return "\\xrefc{" + v.index + '}'; }),
-        foundation::when<ir::Phrase::Citation>([&] { return "\\supercite{" + v.index + '}'; }));
+        foundation::when<ir::Phrase::Citation>([&] { return "\\supercite{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::CodePoint>([&] { return "\\ucode{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::UnicodeName>([&] { return "\\uname{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::Unicode>([&] { return "\\unicode{" + v.index + "}{" + v.name + '}'; }),
+        foundation::when<ir::Phrase::LogicalOperator>([&] { return "\\logop{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::Ellipsis>([&] { return std::string{v.bare ? "\\ldots" : "\\ldots{}"}; }),
+        foundation::when<ir::Phrase::IsoFloat>(
+            [&] { return std::string{v.bare ? "\\IsoFloatUndated" : "\\IsoFloatUndated{}"}; }),
+        foundation::when<ir::Phrase::Registered>(
+            [&] { return std::string{v.bare ? "\\textregistered" : "\\textregistered{}"}; }));
 }
 
 } // namespace beman::specgen::backend

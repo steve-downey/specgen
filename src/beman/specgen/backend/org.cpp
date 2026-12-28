@@ -90,7 +90,7 @@ std::string escape_span(const ir::Span& span, std::string_view spelling) {
     // does not model.
     if (span.kind == ir::SpanKind::LibraryIndex || span.kind == ir::SpanKind::ConceptName ||
         span.kind == ir::SpanKind::ConceptDefinition || span.kind == ir::SpanKind::Macro ||
-        span.kind == ir::SpanKind::Keyword)
+        span.kind == ir::SpanKind::Keyword || span.kind == ir::SpanKind::Mname || span.kind == ir::SpanKind::Verbatim)
         return std::string(spelling);
     return backend::draft_span_codeblock(span, spelling);
 }
@@ -251,7 +251,9 @@ std::string html_span(const ir::Span& span, std::string_view spelling) {
         foundation::when<ir::SpanKind::ConceptName>([&] { return html_escape(spelling); }),
         foundation::when<ir::SpanKind::ConceptDefinition>([&] { return html_escape(spelling); }),
         foundation::when<ir::SpanKind::Macro>([&] { return html_escape(spelling); }),
-        foundation::when<ir::SpanKind::Keyword>([&] { return html_escape(spelling); }));
+        foundation::when<ir::SpanKind::Keyword>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Mname>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Verbatim>([&] { return html_escape(spelling); }));
 }
 
 std::string html_code_inline(const ir::CodeInline& v) {
@@ -388,13 +390,15 @@ struct PieceRenderer {
     // snippet, for the reason a placeholder is one, and italic words and code
     // in HTML.
     std::string operator()(const ir::TermInline& v) const {
-        const std::string html = v.content | std::views::transform([](const ir::TermPiece& piece) {
+        const std::string      html = v.content | std::views::transform([](const ir::TermPiece& piece) {
                                      if (const auto* text = std::get_if<ir::TextInline>(&piece))
                                          return html_escape(backend::quotation_marks(text->text));
                                      return html_code_inline(std::get<ir::CodeInline>(piece));
-                                 }) |
-                                 std::views::join | std::ranges::to<std::string>();
-        return "@@latex:" + backend::draft_term(v) + "@@@@html:<i>" + html + "</i>@@";
+                                      }) |
+                                      std::views::join | std::ranges::to<std::string>();
+        const std::string_view tag  = v.role == ir::TermRole::Bold ? "b" : v.role == ir::TermRole::Box ? "" : "i";
+        const std::string      set  = tag.empty() ? html : std::format("<{0}>{1}</{0}>", tag, html);
+        return "@@latex:" + backend::draft_term(v) + "@@@@html:" + set + "@@";
     }
     std::string operator()(const ir::PhraseInline& v) const {
         return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + ir::phrase_text(v) + "@@";
