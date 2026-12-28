@@ -272,25 +272,8 @@ void write_formula(Sink& sink, const ir::Formula& formula, std::size_t indent) {
 
 // --- lists and tables --------------------------------------------------------
 
-void write_list(Sink& sink, const ir::Itemize& list, std::size_t indent);
-
-// What an `\item` holds after its prose. The grammar reads a code block, a
-// formula and a list there, and nothing else.
-struct ItemBlockWriter {
-    Sink&       sink;
-    std::size_t indent;
-
-    void operator()(const ir::AuthoredCode& v) const { write_code_block(sink, v.code, indent); }
-    void operator()(const ir::Formula& v) const { write_formula(sink, v, indent); }
-    void operator()(const ir::Itemize& v) const { write_list(sink, v, indent); }
-    void operator()(const ir::BodyParagraph&) const { sink.finding("list item holds a block", "paragraph"); }
-    void operator()(const ir::Table2D&) const { sink.finding("list item holds a block", "table"); }
-    void operator()(const ir::Table1D&) const { sink.finding("list item holds a block", "table"); }
-    void operator()(const ir::Table&) const { sink.finding("list item holds a block", "table"); }
-    void operator()(const ir::EquivalentTo&) const { sink.finding("list item holds a block", "equivalent-to"); }
-    void operator()(const ir::Note&) const { sink.finding("list item holds a block", "note"); }
-    void operator()(const ir::Example&) const { sink.finding("list item holds a block", "example"); }
-};
+// What an `\item` holds after its prose, each written under it.
+void write_item_blocks(Sink& sink, const ir::DescriptionBody& blocks, std::size_t indent);
 
 void write_list(Sink& sink, const ir::Itemize& list, std::size_t indent) {
     sink.flush_head(indent);
@@ -301,121 +284,129 @@ void write_list(Sink& sink, const ir::Itemize& list, std::size_t indent) {
             sink.finding("list item without text");
         sink.head = "\\item";
         write_prose(sink, text, indent);
-        // substrate generic algorithm: tree walk: the blocks of one item, each written under it.
-        for (const ir::BodyBlock& block : item.blocks)
-            std::visit(ItemBlockWriter{sink, indent + kStep}, block);
+        write_item_blocks(sink, item.blocks, indent + kStep);
     }
 }
 
-void write_cell(Sink& sink, std::string_view tag, const ir::Paragraph& cell) {
-    sink.head = std::string(tag);
-    write_prose(sink, write_paragraph(sink, cell), 0);
+// A line that is only a tag, at `indent`.
+void write_tag(Sink& sink, std::string_view tag, std::size_t indent) {
+    sink.line(std::string(indent, ' ') + std::string(tag));
 }
 
-void write_table(Sink& sink, const ir::Table2D& table) {
+void write_cell(Sink& sink, std::string_view tag, const ir::Paragraph& cell, std::size_t indent) {
+    sink.head = std::string(tag);
+    write_prose(sink, write_paragraph(sink, cell), indent);
+}
+
+void write_table(Sink& sink, const ir::Table2D& table, std::size_t indent) {
     if (table.floattable_columns)
         sink.finding("table column layout", *table.floattable_columns);
-    sink.flush_head(0);
-    sink.line(std::format("\\lib2dtab2[{}]{{{}}}", table.stable_name, write_paragraph(sink, table.caption)));
-    write_cell(sink, "\\column", table.column1);
-    write_cell(sink, "\\column", table.column2);
+    sink.flush_head(indent);
+    write_tag(
+        sink, std::format("\\lib2dtab2[{}]{{{}}}", table.stable_name, write_paragraph(sink, table.caption)), indent);
+    write_cell(sink, "\\column", table.column1, indent);
+    write_cell(sink, "\\column", table.column2, indent);
     // substrate generic algorithm: effect walk: three lines of markup for each row.
     for (const ir::Table2DRow& row : table.rows) {
-        write_cell(sink, "\\row", row.header);
-        write_cell(sink, "\\cell", row.cell1);
-        write_cell(sink, "\\cell", row.cell2);
+        write_cell(sink, "\\row", row.header, indent);
+        write_cell(sink, "\\cell", row.cell1, indent);
+        write_cell(sink, "\\cell", row.cell2, indent);
     }
-    sink.line("\\endlib2dtab2");
+    write_tag(sink, "\\endlib2dtab2", indent);
 }
 
-void write_table(Sink& sink, const ir::Table1D& table) {
-    sink.flush_head(0);
-    sink.line(std::format("\\libtab2[{}]{{{}}}", table.stable_name, write_paragraph(sink, table.caption)));
-    write_cell(sink, "\\column", table.column1);
-    write_cell(sink, "\\column", table.column2);
+void write_table(Sink& sink, const ir::Table1D& table, std::size_t indent) {
+    sink.flush_head(indent);
+    write_tag(
+        sink, std::format("\\libtab2[{}]{{{}}}", table.stable_name, write_paragraph(sink, table.caption)), indent);
+    write_cell(sink, "\\column", table.column1, indent);
+    write_cell(sink, "\\column", table.column2, indent);
     // substrate generic algorithm: effect walk: two lines of markup for each row.
     for (const ir::Table1DRow& row : table.rows) {
-        write_cell(sink, "\\row", row.cell1);
-        write_cell(sink, "\\cell", row.cell2);
+        write_cell(sink, "\\row", row.cell1, indent);
+        write_cell(sink, "\\cell", row.cell2, indent);
     }
-    sink.line("\\endlibtab2");
+    write_tag(sink, "\\endlibtab2", indent);
 }
 
-void write_rule(Sink& sink, ir::TableRule rule) {
+void write_rule(Sink& sink, ir::TableRule rule, std::size_t indent) {
     if (rule != ir::TableRule::None)
-        sink.line(std::format("\\{}", ir::table_rule_name(rule)));
+        write_tag(sink, std::format("\\{}", ir::table_rule_name(rule)), indent);
 }
 
 // A rule the reader puts there itself is left to it: the `\topline` over a
 // table's own headings, the `\capsep` under them, and the `\topline` over the
 // ones a page break repeats.
-void write_table(Sink& sink, const ir::Table& table) {
+void write_table(Sink& sink, const ir::Table& table, std::size_t indent) {
     const ir::TableEnvironment* environment = ir::table_environment(table.environment);
     const bool                  own = environment == nullptr || environment->headings == ir::TableHeadings::Own;
-    sink.flush_head(0);
-    sink.line(std::format("\\table{{{}}}{}{{{}}}{{{}}}{}",
+    sink.flush_head(indent);
+    write_tag(sink,
+              std::format("\\table{{{}}}{}{{{}}}{{{}}}{}",
                           table.environment,
                           table.option ? std::format("[{}]", *table.option) : std::string{},
                           write_paragraph(sink, table.caption),
                           table.stable_name,
-                          table.layout ? std::format("{{{}}}", *table.layout) : std::string{}));
+                          table.layout ? std::format("{{{}}}", *table.layout) : std::string{}),
+              indent);
     if (table.top != ir::TableRule::TopLine)
-        write_rule(sink, table.top);
+        write_rule(sink, table.top, indent);
     const bool other_repeat = table.continued != ir::TableRule::None && table.continued != ir::TableRule::TopLine;
     // substrate generic algorithm: effect walk: the headings of each row, and the rule under it.
     for (const auto& [index, row] : table.header | std::views::enumerate) {
         // substrate generic algorithm: effect walk: a line of markup or more for each heading.
         for (const ir::Paragraph& cell : row.cells)
-            write_cell(sink, "\\column", cell);
+            write_cell(sink, "\\column", cell, indent);
         const bool last = index + 1 == std::ranges::ssize(table.header);
         if (!(own && last && row.rule == ir::TableRule::CapSep && !other_repeat))
-            write_rule(sink, row.rule);
+            write_rule(sink, row.rule, indent);
     }
     if (other_repeat)
-        write_rule(sink, table.continued);
+        write_rule(sink, table.continued, indent);
     // substrate generic algorithm: effect walk: the cells of each row, and the rule under it.
     for (const ir::TableRow& row : table.rows) {
-        sink.line("\\row");
+        write_tag(sink, "\\row", indent);
         // substrate generic algorithm: effect walk: a line of markup or more for each cell.
         for (const ir::Paragraph& cell : row.cells)
-            write_cell(sink, "\\cell", cell);
-        write_rule(sink, row.rule);
+            write_cell(sink, "\\cell", cell, indent);
+        write_rule(sink, row.rule, indent);
     }
-    sink.line("\\endtable");
+    write_tag(sink, "\\endtable", indent);
 }
 
 // --- bodies ------------------------------------------------------------------
 
 template <class Block>
-void write_body(Sink& sink, const std::vector<Block>& body, bool numbered);
+void write_body(Sink& sink, const std::vector<Block>& body, bool numbered, std::size_t indent);
 
 // One block of a body. The informative kinds are the leaves; a note and an
 // example hold a body of them.
 struct BlockWriter {
-    Sink& sink;
+    Sink&       sink;
+    std::size_t indent = 0;
 
-    void operator()(const ir::BodyParagraph& v) const { write_prose(sink, write_paragraph(sink, v.text), 0); }
-    void operator()(const ir::Itemize& v) const { write_list(sink, v, 0); }
-    void operator()(const ir::Table2D& v) const { write_table(sink, v); }
-    void operator()(const ir::Table1D& v) const { write_table(sink, v); }
-    void operator()(const ir::Table& v) const { write_table(sink, v); }
-    void operator()(const ir::AuthoredCode& v) const { write_code_block(sink, v.code, 0); }
-    void operator()(const ir::Formula& v) const { write_formula(sink, v, 0); }
+    void operator()(const ir::BodyParagraph& v) const { write_prose(sink, write_paragraph(sink, v.text), indent); }
+    void operator()(const ir::Itemize& v) const { write_list(sink, v, indent); }
+    void operator()(const ir::Table2D& v) const { write_table(sink, v, indent); }
+    void operator()(const ir::Table1D& v) const { write_table(sink, v, indent); }
+    void operator()(const ir::Table& v) const { write_table(sink, v, indent); }
+    void operator()(const ir::AuthoredCode& v) const { write_code_block(sink, v.code, indent); }
+    void operator()(const ir::Formula& v) const { write_formula(sink, v, indent); }
     // `Equivalent to:` and its code, which is the pair of blocks the reader
     // of wording takes for this one.
     void operator()(const ir::EquivalentTo& v) const {
-        write_prose(sink, "Equivalent to:", 0);
-        write_code_block(sink, v.code, 0);
+        write_prose(sink, "Equivalent to:", indent);
+        write_code_block(sink, v.code, indent);
     }
     void operator()(const ir::Note& v) const { informative("note", v.body); }
     void operator()(const ir::Example& v) const { informative("example", v.body); }
 
     void informative(std::string_view name, const ir::InformativeBody& body) const {
-        sink.flush_head(0);
+        sink.flush_head(indent);
         sink.head = std::format("\\{}", name);
-        write_body(sink, body, false);
-        sink.flush_head(0);
-        sink.line(std::format("\\end{}", name));
+        write_body(sink, body, false, indent);
+        sink.flush_head(indent);
+        write_tag(sink, std::format("\\end{}", name), indent);
     }
 };
 
@@ -448,6 +439,14 @@ bool starts_paragraph(const Block& block) {
     return std::visit(StartsParagraph{}, block);
 }
 
+// Whether `block` is a further paragraph of the numbered paragraph the
+// paragraph before it is in, which no number of blank lines says: a `\par`
+// line does.
+template <class Block>
+bool continues_a_paragraph(const Block& before, const Block& block) {
+    return is_paragraph(before) && is_paragraph(block) && !starts_paragraph(block);
+}
+
 // The blank lines that stand between two blocks of a body, which is where a
 // docblock says whether the second opens a numbered paragraph of its own
 // (design §4.1): two blank lines say it does, and after a list one blank line
@@ -455,11 +454,8 @@ bool starts_paragraph(const Block& block) {
 template <class Block>
 std::size_t blanks_between(Sink& sink, const Block& before, const Block& block, bool numbered) {
     const bool prose = is_paragraph(block) || is_equivalent_to(block);
-    if (is_paragraph(before) && prose) {
-        if (!starts_paragraph(block))
-            sink.finding("paragraph continues a paragraph");
+    if (is_paragraph(before) && prose)
         return 1;
-    }
     if (starts_paragraph(block)) {
         if (!numbered && !prose)
             return 0;
@@ -471,12 +467,34 @@ std::size_t blanks_between(Sink& sink, const Block& before, const Block& block, 
 }
 
 template <class Block>
-void write_body(Sink& sink, const std::vector<Block>& body, bool numbered) {
+void write_body(Sink& sink, const std::vector<Block>& body, bool numbered, std::size_t indent) {
     // substrate generic algorithm: effect walk: each block after the blank lines its place calls for.
     for (const auto [i, block] : body | std::views::enumerate) {
-        if (i > 0)
-            sink.blank(blanks_between(sink, body[static_cast<std::size_t>(i) - 1], block, numbered));
-        std::visit(BlockWriter{sink}, block);
+        if (i > 0) {
+            const Block& before = body[static_cast<std::size_t>(i) - 1];
+            if (continues_a_paragraph(before, block))
+                write_tag(sink, "\\par", indent);
+            else
+                sink.blank(blanks_between(sink, before, block, numbered));
+        }
+        std::visit(BlockWriter{sink, indent}, block);
+    }
+}
+
+// Under an item a paragraph is said by the `\par` before it, so no blank line
+// stands between its blocks. None of them is in a numbered paragraph, so none
+// can be said to continue one.
+void write_item_blocks(Sink& sink, const ir::DescriptionBody& blocks, std::size_t indent) {
+    // substrate generic algorithm: tree walk: each block of one item, a list's items holding blocks of their own.
+    for (const auto [i, block] : blocks | std::views::enumerate) {
+        const auto* paragraph = std::get_if<ir::BodyParagraph>(&block);
+        if (paragraph != nullptr && paragraph->continuation)
+            sink.finding("paragraph continues a paragraph", "in a list item");
+        if (paragraph != nullptr || is_equivalent_to(block))
+            write_tag(sink, "\\par", indent);
+        if (i > 0 && is_list(block) && is_list(blocks[static_cast<std::size_t>(i) - 1]))
+            sink.finding("list directly after a list");
+        std::visit(BlockWriter{sink, indent}, block);
     }
 }
 
@@ -488,7 +506,7 @@ void write_element(Sink& sink, const ir::DescriptionElement& element) {
     if (element.change != ir::Change::Same)
         sink.finding("change mark", ir::element_name(element.kind));
     sink.head = std::format("\\{}", ir::element_name(element.kind));
-    write_body(sink, element.body, true);
+    write_body(sink, element.body, true, 0);
     sink.flush_head(0);
 }
 
@@ -617,7 +635,7 @@ bool same_wording(const ir::ItemDescr& written, const ir::ItemDescr& read) {
 
 Written write_description(const ir::ItemDescr& descr) {
     Sink sink;
-    write_body(sink, descr.leading, true);
+    write_body(sink, descr.leading, true, 0);
     // substrate generic algorithm: effect walk: each element under its tag.
     for (const ir::DescriptionElement& element : descr.elements)
         write_element(sink, element);

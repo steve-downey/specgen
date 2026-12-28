@@ -484,6 +484,17 @@ TEST_CASE("org - an itemize with lead-in prose stays in that paragraph") {
     CHECK(org::render_to_string(item).find("/Constraints/: All of:\n\n- one.\n") != std::string::npos);
 }
 
+TEST_CASE("org - a further paragraph directly after an item's text stands apart from it") {
+    SpecItem           item;
+    DescriptionElement constraints;
+    constraints.kind = ElementKind::Constraints;
+    constraints.body.push_back(Itemize{{beman::specgen::ir::ListItem{
+        {TextInline{"one."}}, {beman::specgen::ir::BodyParagraph{{TextInline{"two."}}}}}}});
+    item.descr.elements.push_back(std::move(constraints));
+
+    CHECK(org::render_to_string(item).contains("- one.\n\n  two.\n"));
+}
+
 TEST_CASE("org - same-kind authored itemizes concatenate") {
     SpecItem           item;
     DescriptionElement first;

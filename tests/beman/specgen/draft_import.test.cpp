@@ -1530,6 +1530,30 @@ and five.
                             "\\end{example}\nand five.\n\\end{itemize}\n"));
 }
 
+TEST_CASE("draft_import - a table in a list item is the item's table") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+\effects
+\begin{itemize}
+\item
+One:
+\begin{libtab2}{Constants}{x.tab}
+{ll}
+{Constant}
+{Meaning}
+none & Nothing. \\
+\end{libtab2}
+\end{itemize}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& item = item_at(only_section(r), 0);
+    const auto& list = std::get<ir::Itemize>(item.descr.elements.front().body.front());
+    REQUIRE(list.items.size() == 1);
+    REQUIRE(list.items.front().blocks.size() == 1);
+    CHECK(std::get<ir::Table1D>(list.items.front().blocks.front()).rows.size() == 1);
+}
+
 TEST_CASE(
     "draft_import - a list item holding a numbered list is kept as raw LaTeX, and one holding a footnote is not") {
     // The IR has no numbered list. A footnote is part of the item's running

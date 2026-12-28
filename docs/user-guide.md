@@ -446,11 +446,11 @@ draft has:
 //! \effects Equivalent to: `return @\exposid{thunk-ptr}@(@\exposid{bound-entity}@, std::forward<ArgTypes>(args)...);`
 ```
 
-What a docblock cannot say at all, a note in a list item for one, is reported, in one
+What a docblock cannot say at all, a macro specgen has no kind for, is reported, in one
 line an item with the line of its docblock, and the nearest thing is written:
 
 ```text
-specgen header expand: function_ref.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: a docblock cannot say all of it, so the nearest thing is written: list item holds a block
+specgen header expand: function_ref.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: a docblock cannot say all of it, so the nearest thing is written: raw LaTeX
 ```
 
 The draft's line-break hints are typesetting and are not carried.
@@ -1359,6 +1359,20 @@ separates paragraphs, and the next tag ends the current element. Backticks mark
 code. Use `\iref{stable.name}` outside backticks for a reference in prose; it
 may name a standard subclause outside the generated document.
 
+A blank line separates numbered paragraphs. The draft also breaks one numbered
+paragraph into several, with no new number. A line holding `\par`, the draft's
+own macro, says the next paragraph is such a one:
+
+```cpp
+//! \effects Constructs the object.
+//! \par
+//! This is the second paragraph of the same numbered paragraph.
+```
+
+It is needed only between two paragraphs of prose: prose after a list, a code
+block, a formula, a table, a note or an example continues its paragraph
+already, unless two blank lines say otherwise.
+
 Inside backticks, an escape the draft's listings use is the span it stands
 for, as it is in a `\codeblock`: `` `@\exposid{val}@.reset()` `` names an
 exposition-only member the header does not declare, `` `@\placeholder{T}@&` ``
@@ -1436,8 +1450,10 @@ line closes the item. Another `\item` then continues the list; prose resumes
 the current body in the same numbered paragraph. A later `\item` starts a new list.
 A further blank within resumed prose starts a new numbered paragraph.
 
-A code block indented past its `\item` line belongs to that item, and the list
-goes on after it, as the draft writes an item that ends "equivalent to:":
+A block whose tag is indented past its `\item` line belongs to that item, and
+the list goes on after it: a `\codeblock`, a `\formula`, a `\note` or an
+`\example`, a table (`\libtab2`, `\lib2dtab2`, `\table`), or a further paragraph
+after `\par`. A code block, for one, as the draft writes an item that ends "equivalent to:":
 
 ```cpp
 //! \effects
@@ -1448,13 +1464,33 @@ goes on after it, as the draft writes an item that ends "equivalent to:":
 //! \item Otherwise, no effect.
 ```
 
-A `\codeblock` that is not indented past the `\item` ends the list and stands
+A further paragraph of an item is a `\par` line indented past the `\item`, and
+its text under it. Without the `\par`, a line after an item is more of the
+item's own text:
+
+```cpp
+//! \effects
+//! \item If `empty()`, equivalent to:
+//!   \codeblock
+//!   reset();
+//!   \endcodeblock
+//!   \par
+//!   and `size()` is then zero.
+//!   \note The capacity is kept.
+//!   \endnote
+//! \item Otherwise, no effect.
+```
+
+A note or an example under an item has lists of its own, and may stand under an
+item of a list that is itself in a note.
+
+A block that is not indented past the `\item` ends the list and stands
 on its own. The indentation a code block's lines share with its `\codeblock`
 line is the docblock's layout, and is not part of the code.
 
 An `\item` indented past the `\item` before it opens a list inside that item,
 the way the draft nests one, and an `\item` indented as the outer items are
-goes back to their list. A code block goes to the deepest item it is indented
+goes back to their list. A block goes to the deepest item it is indented
 past:
 
 ```cpp
@@ -1577,7 +1613,7 @@ read down each column, and rules between rows are not shown.
 Use `\note` / `\endnote` and `\example` / `\endexample` inside a
 leading description or a labelled element. Their bodies accept ordinary
 paragraphs, backticks, `\iref`, lists, tables, and code blocks. Notes and
-examples cannot nest. Their paragraphs do not advance the surrounding wording's
+examples cannot nest, except under an item of a list in one. Their paragraphs do not advance the surrounding wording's
 paragraph counter. Prose after a closed block continues the enclosing paragraph;
 a subsequent blank decorated line starts a new paragraph.
 
@@ -2457,8 +2493,8 @@ opens the element's paragraph and says nothing, as generated wording has it. A
 docblock writes this with two blank decorated lines before the block (see
 [Notes, examples, and authored code](#notes-examples-and-authored-code)).
 
-A list item can hold a code block, a nested list, a note, an example, and prose
-after any of them, inside the item; mpark and org indent them under the item.
+A list item can hold a code block, a formula, a nested list, a note, an example,
+a table, and prose after any of them, inside the item; mpark and org indent them under the item.
 A `tailnote` (the draft's note at the end of an item or a table cell) is a
 note, which the LaTeX backend writes back as a `tailnote`. A footnote is part
 of the running text it interrupts, in a paragraph or an item, and each backend
@@ -2479,7 +2515,7 @@ rules kept, and the LaTeX backend writes it back. Index entries among its rows
 are dropped, and `\br`, which breaks a line in a cell, is a line-break hint. A
 table is read whole or kept whole as raw LaTeX: one with a cell across several
 columns (`\multicolumn`), a code block or a list in a cell, or headings a
-later page does not repeat is kept, as is a table in a list item. A
+later page does not repeat is kept. A
 `tailnote` in a cell is kept as raw LaTeX about its words.
 
 The wording diff compares this too. A block that opens a numbered paragraph in

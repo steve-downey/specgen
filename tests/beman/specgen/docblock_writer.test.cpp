@@ -216,6 +216,31 @@ TEST_CASE("docblock_writer - blank lines say where a numbered paragraph begins")
     CHECK(trip.read.elements.front().body == descr.elements.front().body);
 }
 
+TEST_CASE("docblock_writer - a paragraph that continues a paragraph follows a \\par line") {
+    const auto descr = described(
+        {element(ir::ElementKind::Effects,
+                 {ir::BodyParagraph{{text("One.")}},
+                  ir::BodyParagraph{.text = {text("Two.")}, .continuation = true},
+                  ir::BodyParagraph{{text("Three.")}},
+                  ir::Note{.body = {ir::BodyParagraph{{text("Aside.")}},
+                                    ir::BodyParagraph{.text = {text("More of it.")}, .continuation = true}}}})});
+    const auto trip = round_trip(descr);
+    CHECK(trip.written.text == "\\effects One.\n"
+                               "\\par\n"
+                               "Two.\n"
+                               "\n"
+                               "Three.\n"
+                               "\\note Aside.\n"
+                               "\\par\n"
+                               "More of it.\n"
+                               "\\endnote");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    REQUIRE(trip.read.elements.size() == 1);
+    CHECK(trip.read.elements.front().body == descr.elements.front().body);
+}
+
 TEST_CASE("docblock_writer - a list in an item and code under an item are indented past it") {
     ir::ListItem outer{{text("If so, equivalent to:")}, {ir::AuthoredCode{{"a();\n\nb();", {}}}}};
     ir::ListItem holder{
@@ -239,6 +264,89 @@ TEST_CASE("docblock_writer - a list in an item and code under an item are indent
     CHECK(trip.same);
     REQUIRE(trip.read.elements.size() == 1);
     CHECK(trip.read.elements.front().body == descr.elements.front().body);
+}
+
+TEST_CASE("docblock_writer - every kind of block under an item is written indented past it and read back") {
+    const ir::BodyParagraph further{{text("A further paragraph.")}};
+    const ir::Note          note{
+        .body = {ir::BodyParagraph{{text("A note.")}},
+                 ir::BodyParagraph{.text = {text("Still the note's.")}, .continuation = true},
+                 ir::Itemize{.items = {ir::ListItem{{text("in the note")}, {ir::AuthoredCode{{"n();", {}}}}}}}}};
+    const ir::Example example{.body = {ir::AuthoredCode{{"e();", {}}}}};
+    const ir::Table2D table{.stable_name = "tab:x",
+                            .caption     = {text("Meanings")},
+                            .column1     = {text("True")},
+                            .column2     = {text("False")},
+                            .rows        = {ir::Table2DRow{{code("a")}, {text("yes")}, {text("no")}}}};
+    const ir::Table1D flat{.stable_name = "tab:y",
+                           .caption     = {text("Constants")},
+                           .column1     = {text("Constant")},
+                           .column2     = {text("Meaning")},
+                           .rows        = {ir::Table1DRow{{code("none")}, {text("Nothing.")}}}};
+    const ir::Table general{.environment = "libreqtab2",
+                            .stable_name = "tab:z",
+                            .caption     = {text("Requirements")},
+                            .top         = ir::TableRule::TopLine,
+                            .continued   = ir::TableRule::TopLine,
+                            .header = {ir::TableRow{{{text("Expression")}, {text("Result")}}, ir::TableRule::CapSep}},
+                            .rows   = {ir::TableRow{{{code("a")}, {text("b")}}, ir::TableRule::None}}};
+    const ir::Formula formula{"x.sum", "S = 1"};
+    const ir::Itemize nested{
+        .items = {ir::ListItem{{text("inner;")}, {note, further}}, ir::ListItem{{text("inner two.")}}}};
+    const ir::ListItem outer{{text("Outer:")},
+                             {further, note, further, example, table, flat, general, formula, nested}};
+    const auto         descr =
+        described({element(ir::ElementKind::Effects,
+                           {ir::Itemize{.items = {outer, ir::ListItem{{text("Last.")}, {further}}}},
+                            ir::BodyParagraph{.text = {text("After the list.")}, .continuation = true}})});
+    const auto trip = round_trip(descr);
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    REQUIRE(trip.read.elements.size() == 1);
+    CHECK(trip.read.elements.front().body == descr.elements.front().body);
+    CHECK(trip.written.text.contains("\\item Outer:\n"
+                                     "  \\par\n"
+                                     "  A further paragraph.\n"
+                                     "  \\note A note.\n"
+                                     "  \\par\n"
+                                     "  Still the note's.\n"
+                                     "  \\item in the note\n"
+                                     "    \\codeblock\n"
+                                     "    n();\n"
+                                     "    \\endcodeblock\n"
+                                     "  \\endnote\n"));
+    CHECK(trip.written.text.contains("  \\lib2dtab2[tab:x]{Meanings}\n  \\column True\n"));
+    CHECK(trip.written.text.contains("  \\item inner;\n    \\note A note.\n"));
+}
+
+TEST_CASE("docblock_writer - an example under an item of a note's list is read back") {
+    // [fs.path.nonmember]'s shape.
+    const ir::ListItem item{{text("Equality.")}, {ir::Example{.body = {ir::BodyParagraph{{text("Never so.")}}}}}};
+    const auto descr = described({element(ir::ElementKind::Returns,
+                                          {ir::BodyParagraph{{text("True.")}},
+                                           ir::Note{.body = {ir::BodyParagraph{{text("Two ways.")}},
+                                                             ir::Itemize{.items = {item, {text("Other.")}}}}}})});
+    const auto trip  = round_trip(descr);
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.diagnostics.empty());
+    CHECK(trip.same);
+    REQUIRE(trip.read.elements.size() == 1);
+    CHECK(trip.read.elements.front().body == descr.elements.front().body);
+}
+
+TEST_CASE("docblock_writer - Equivalent to under an item is a further paragraph and a code block") {
+    const ir::ListItem item{{text("Otherwise:")}, {ir::EquivalentTo{ir::CodeText{"f();", {}}}}};
+    const auto trip = round_trip(described({element(ir::ElementKind::Effects, {ir::Itemize{.items = {item}}})}));
+    CHECK(trip.written.text == "\\effects\n"
+                               "\\item Otherwise:\n"
+                               "  \\par\n"
+                               "  Equivalent to:\n"
+                               "  \\codeblock\n"
+                               "  f();\n"
+                               "  \\endcodeblock");
+    CHECK(trip.written.findings.empty());
+    CHECK(trip.same);
 }
 
 TEST_CASE("docblock_writer - Equivalent to is its sentence and a code block") {
@@ -433,17 +541,17 @@ TEST_CASE("docblock_writer - what a docblock cannot say is a finding, and is not
         // words, so the finding is all that says the typesetting is lost.
         CHECK(constructs(trip.written) == std::vector<std::string>{"mathematics"});
     }
-    SECTION("a note in a list item") {
-        ir::ListItem item{{text("An item.")}, {ir::Note{.body = {ir::BodyParagraph{{text("Aside.")}}}}}};
+    SECTION("a paragraph in a list item that says it continues one") {
+        ir::ListItem item{{text("An item.")}, {ir::BodyParagraph{.text = {text("More.")}, .continuation = true}}};
         const auto   trip = round_trip(described({element(ir::ElementKind::Effects, {ir::Itemize{.items = {item}}})}));
-        CHECK(trip.written.findings == std::vector{Finding{"list item holds a block", "note"}});
-        CHECK_FALSE(trip.same_given_names);
+        CHECK(trip.written.findings == std::vector{Finding{"paragraph continues a paragraph", "in a list item"}});
     }
-    SECTION("a paragraph that continues a paragraph") {
-        const auto written = write_description(described({element(
-            ir::ElementKind::Effects,
-            {ir::BodyParagraph{{text("One.")}}, ir::BodyParagraph{.text = {text("Two.")}, .continuation = true}})}));
-        CHECK(constructs(written) == std::vector<std::string>{"paragraph continues a paragraph"});
+    SECTION("a list directly after a list in a list item") {
+        const ir::Itemize inner{.items = {ir::ListItem{{text("inner.")}}}};
+        ir::ListItem      item{{text("An item.")}, {inner, inner}};
+        const auto        written =
+            write_description(described({element(ir::ElementKind::Effects, {ir::Itemize{.items = {item}}})}));
+        CHECK(constructs(written) == std::vector<std::string>{"list directly after a list"});
     }
     SECTION("a backtick in prose") {
         const auto trip = round_trip(

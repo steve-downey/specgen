@@ -1840,7 +1840,8 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                 std::vector<EvItem> items;
                 // The first environment that a list item cannot hold: one
                 // before any `\item`, or anything but a code block, a nested
-                // list, a note or an example (issues #367, #381, #389).
+                // list, a formula, a note, an example or a table (issues
+                // #367, #381, #389).
                 std::optional<std::string> nested;
                 const Lines                item_lines(body);
                 std::size_t                k = 0;
@@ -1861,8 +1862,12 @@ void scan_events(Importer& imp, Lines lines, std::vector<Event>& events) {
                                                    std::string_view{"example"},
                                                    std::string_view{"tailnote"},
                                                    std::string_view{"tailexample"},
-                                                   std::string_view{"footnote"}};
-                        if (!nested && (items.empty() || !std::ranges::contains(kHeld, *env)))
+                                                   std::string_view{"footnote"},
+                                                   std::string_view{"lib2dtab2"},
+                                                   std::string_view{"libtab2"},
+                                                   std::string_view{"floattable"}};
+                        const bool held = std::ranges::contains(kHeld, *env) || ir::table_environment(*env) != nullptr;
+                        if (!nested && (items.empty() || !held))
                             nested = env;
                         if (!items.empty())
                             items.back().lines.append_range(item_lines.subspan(k, close + 1 - k));

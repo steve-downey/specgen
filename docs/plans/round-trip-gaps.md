@@ -201,3 +201,8 @@ Descriptions that read back as written, of the 17 library clauses.
 |---|---|---|---|---|
 | The general table block (baseline) | 6,276 | 6,866 | 91.4% | 325 |
 | A1 footnotes | 6,355 | 6,866 | 92.6% | 325 |
+| A3 continuation paragraphs | 6,393 | 6,866 | 93.1% | 325 |
+| A2 blocks under a list item | 6,487 | 6,866 | 94.5% | 328 |
+
+A2's three more descriptions with raw LaTeX are not new: it was in a note or a
+paragraph under a list item, which the writer had not been writing.

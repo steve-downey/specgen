@@ -543,9 +543,9 @@ bool is_tag_char(char c) { return static_cast<bool>(std::isalnum(static_cast<uns
 // follow the same prose path wherever an author wraps the line (issue #253).
 bool is_docblock_tag(std::string_view name) {
     constexpr std::string_view block_tags[]{
-        "item",    "lib2dtab2",  "libtab2",   "endlib2dtab2", "endlibtab2", "column",     "row",          "cell",
-        "table",   "endtable",   "topline",   "rowsep",       "capsep",     "hline",      "note",         "endnote",
-        "example", "endexample", "codeblock", "endcodeblock", "formula",    "endformula", "returns-equiv"};
+        "item",    "lib2dtab2",  "libtab2",   "endlib2dtab2", "endlibtab2", "column",     "row",  "cell",
+        "table",   "endtable",   "topline",   "rowsep",       "capsep",     "hline",      "note", "endnote",
+        "example", "endexample", "codeblock", "endcodeblock", "formula",    "endformula", "par",  "returns-equiv"};
     return ir::element_from_name(name).has_value() || find_marker(name) != nullptr ||
            std::ranges::contains(block_tags, name);
 }
@@ -908,20 +908,37 @@ ParseResult parse_docblock(std::string_view raw) {
     InformativeBody* informative = nullptr;
     std::string_view informative_name;
     int              informative_line = 0;
-    bool             in_code          = false;
-    int              code_line        = 0;
+    // The note or example around the one being read, where that one is under
+    // an item of a list in it.
+    struct Informative {
+        InformativeBody*                        body = nullptr;
+        std::string_view                        name;
+        int                                     line = 0;
+        std::optional<std::vector<std::size_t>> lists_around;
+    };
+    std::vector<Informative> enclosing;
+    bool                     in_code   = false;
+    int                      code_line = 0;
     // Whether the code block or list being read opens a numbered paragraph of
     // its own (issue #340); read when the block is made.
     bool code_opens = false;
     bool item_opens = false;
     // The indentation of each open list's `\item` lines, the outermost first:
     // an `\item` indented past the last opens a list inside the item before it
-    // (issue #390). The depth of the `\item` being read, and of the item the
-    // code block being read is under, if it is (issue #367).
+    // (issue #390). The depth of the `\item` being read.
     std::vector<std::size_t> item_indents;
-    std::size_t              item_depth   = 0;
-    std::size_t              code_depth   = 0;
-    bool                     code_in_item = false;
+    std::size_t              item_depth = 0;
+    // The depth of the item that the code block, the table or the paragraph
+    // being read is under, if it is under one (issue #367).
+    std::optional<std::size_t> code_owner;
+    std::optional<std::size_t> table_owner;
+    std::optional<std::size_t> paragraph_owner;
+    // The lists around the note or the example being read, where it is under an
+    // item of one: the list goes on after it.
+    std::optional<std::vector<std::size_t>> lists_around;
+    // The table being read, in whichever body holds it.
+    Table2D* open_table = nullptr;
+    Table1D* open_flat  = nullptr;
     // The indentation of the `\codeblock` line, which its lines share and
     // which is the docblock's layout, not the code's.
     std::size_t              code_indent = 0;
@@ -934,27 +951,6 @@ ParseResult parse_docblock(std::string_view raw) {
 
     auto current_body = [&]() -> DescriptionBody& {
         return current_element() == nullptr ? block.leading : current_element()->body;
-    };
-    auto append_block = [&]<class T>(T value) {
-        if constexpr (std::constructible_from<InformativeBlock, T>) {
-            if (informative != nullptr) {
-                informative->emplace_back(std::move(value));
-                return;
-            }
-        }
-        current_body().emplace_back(std::move(value));
-    };
-    auto current_table = [&]() -> Table2D* {
-        if (informative != nullptr)
-            return informative->empty() ? nullptr : std::get_if<Table2D>(&informative->back());
-        auto& body = current_body();
-        return body.empty() ? nullptr : std::get_if<Table2D>(&body.back());
-    };
-    auto current_flat_table = [&]() -> Table1D* {
-        if (informative != nullptr)
-            return informative->empty() ? nullptr : std::get_if<Table1D>(&informative->back());
-        auto& body = current_body();
-        return body.empty() ? nullptr : std::get_if<Table1D>(&body.back());
     };
     // The list the items being read go into, if there is one.
     auto current_list = [&]() -> Itemize* {
@@ -974,6 +970,36 @@ ParseResult parse_docblock(std::string_view raw) {
                        : std::get_if<Itemize>(&list->items.back().blocks.back());
         return list;
     };
+    // Puts a block where it belongs: under the last item of the list at
+    // `owner`'s depth, or in the note, element or leading body being read.
+    auto place = [&]<class T>(std::optional<std::size_t> owner, T value) -> T* {
+        if (owner)
+            return &std::get<T>(list_at(*owner)->items.back().blocks.emplace_back(std::move(value)));
+        if constexpr (std::constructible_from<InformativeBlock, T>) {
+            if (informative != nullptr)
+                return &std::get<T>(informative->emplace_back(std::move(value)));
+        }
+        return &std::get<T>(current_body().emplace_back(std::move(value)));
+    };
+    // The depth of the item that a block's tag is under: the deepest open one it
+    // is indented past (issue #367). The list is then still open, and otherwise
+    // it has ended.
+    auto owner_of = [&](std::string_view line) -> std::optional<std::size_t> {
+        if (!std::exchange(in_itemize, false))
+            return std::nullopt;
+        const auto indent =
+            static_cast<std::size_t>(std::ranges::find_if_not(line, [](char c) { return c == ' '; }) - line.begin());
+        const auto under =
+            std::ranges::find_last_if(std::views::iota(std::size_t{0}, item_indents.size()), [&](std::size_t d) {
+                return item_indents[d] < indent && list_at(d) != nullptr && !list_at(d)->items.empty();
+            });
+        if (under.empty())
+            return std::nullopt;
+        const std::size_t depth = *under.begin();
+        item_indents.resize(depth + 1);
+        in_itemize = true;
+        return depth;
+    };
     auto finish_code = [&] {
         const auto dedent = [&](const std::string& code_line) {
             const std::size_t blanks =
@@ -985,16 +1011,15 @@ ParseResult parse_docblock(std::string_view raw) {
         std::string text =
             code_lines | std::views::transform(dedent) | std::views::join_with('\n') | std::ranges::to<std::string>();
         code_lines.clear();
-        in_code = false;
-        if (const auto label = std::exchange(formula_label, std::nullopt)) {
-            Formula formula{*label, std::move(text), std::exchange(code_opens, false)};
-            if (std::exchange(code_in_item, false)) {
-                formula.opens_paragraph = false;
-                list_at(code_depth)->items.back().blocks.emplace_back(std::move(formula));
-                return;
-            }
-            append_block(std::move(formula));
+        in_code          = false;
+        const auto owner = std::exchange(code_owner, std::nullopt);
+        const bool opens = std::exchange(code_opens, false) && !owner;
+        // The list goes on after a block that is under one of its items: a
+        // following `\item` is the next of them.
+        if (!owner)
             continuation_next = true;
+        if (const auto label = std::exchange(formula_label, std::nullopt)) {
+            place(owner, Formula{*label, std::move(text), opens});
             return;
         }
         // An escape the draft's listings use, `@\exposid{val}@`, is read as the
@@ -1003,14 +1028,7 @@ ParseResult parse_docblock(std::string_view raw) {
         // the importer has no kind for stays as written.
         ir::CodeText code = draft_import::parse_listing(text);
         code.origin       = {};
-        if (std::exchange(code_in_item, false)) {
-            // The list goes on: a following `\item` is the next of its items.
-            list_at(code_depth)->items.back().blocks.emplace_back(std::move(code));
-            code_opens = false;
-            return;
-        }
-        append_block(AuthoredCode{std::move(code), std::exchange(code_opens, false)});
-        continuation_next = true;
+        place(owner, AuthoredCode{std::move(code), opens});
     };
 
     auto flush_paragraph = [&] {
@@ -1021,7 +1039,12 @@ ParseResult parse_docblock(std::string_view raw) {
         std::string_view content = trim(joined);
         if (content.empty())
             return;
-        append_block(BodyParagraph{parse_inlines(content, para_line, diags), std::exchange(continuation_next, false)});
+        // A further paragraph under an item is in no numbered paragraph of its
+        // own to continue.
+        const auto owner = std::exchange(paragraph_owner, std::nullopt);
+        place(owner,
+              BodyParagraph{parse_inlines(content, para_line, diags),
+                            !owner && std::exchange(continuation_next, false)});
     };
 
     auto flush_item = [&] {
@@ -1066,9 +1089,9 @@ ParseResult parse_docblock(std::string_view raw) {
             table_part = TablePart::None;
             return;
         }
-        if (table_kind == TableKind::TwoD && current_table()) {
+        if (table_kind == TableKind::TwoD && open_table != nullptr) {
             ProseParagraph paragraph = parse_inlines(content, table_part_line, diags);
-            auto&          table     = *current_table();
+            auto&          table     = *open_table;
             foundation::match(
                 table_part,
                 foundation::when<TablePart::Caption>([&] { table.caption = std::move(paragraph); }),
@@ -1078,9 +1101,9 @@ ParseResult parse_docblock(std::string_view raw) {
                 foundation::when<TablePart::Cell1>([&] { table.rows.back().cell1 = std::move(paragraph); }),
                 foundation::when<TablePart::Cell2>([&] { table.rows.back().cell2 = std::move(paragraph); }),
                 foundation::when<TablePart::None>([] { std::unreachable(); }));
-        } else if (table_kind == TableKind::Flat && current_flat_table()) {
+        } else if (table_kind == TableKind::Flat && open_flat != nullptr) {
             ProseParagraph paragraph = parse_inlines(content, table_part_line, diags);
-            auto&          table     = *current_flat_table();
+            auto&          table     = *open_flat;
             foundation::match(
                 table_part,
                 foundation::when<TablePart::Caption>([&] { table.caption = std::move(paragraph); }),
@@ -1117,9 +1140,12 @@ ParseResult parse_docblock(std::string_view raw) {
                                          cell_arity_word(arity),
                                          cell_noun(arity),
                                          table_cells)});
-        in_table          = false;
-        continuation_next = true;
-        table_part        = TablePart::None;
+        in_table = false;
+        if (!std::exchange(table_owner, std::nullopt))
+            continuation_next = true;
+        open_table = nullptr;
+        open_flat  = nullptr;
+        table_part = TablePart::None;
     };
 
     auto handle_marker = [&](const MarkerInfo& info, std::string_view after, int lineno) {
@@ -1219,16 +1245,15 @@ ParseResult parse_docblock(std::string_view raw) {
         if (is_blank(line)) {
             if (in_table || general_table)
                 continue;
-            if (in_itemize)
-                flush_item();
-            else
-                flush_paragraph();
+            flush_item();
+            flush_paragraph();
             // One blank ends an item while preserving the enclosing
             // paragraph. Two end that paragraph, including after a table
             // terminator, so following prose starts a new one (issue #249).
             if (++blank_lines >= 2) {
                 in_itemize        = false;
                 continuation_next = false;
+                paragraph_owner.reset();
             }
             continue;
         }
@@ -1271,9 +1296,11 @@ ParseResult parse_docblock(std::string_view raw) {
                 diags.push_back({Severity::Error, lineno, "missing \\endtable"});
             else if (!after.empty())
                 diags.push_back({Severity::Warning, lineno, "trailing text after \\endtable ignored"});
-            append_block(general_table->finish(lineno));
+            const auto owner = std::exchange(table_owner, std::nullopt);
+            place(owner, general_table->finish(lineno));
             general_table.reset();
-            continuation_next = true;
+            if (!owner)
+                continuation_next = true;
             if (ended)
                 continue;
             // The tag that found the table open is read below.
@@ -1319,11 +1346,11 @@ ParseResult parse_docblock(std::string_view raw) {
                                                  table_cells)});
                 ++table_rows;
                 table_cells = 0;
-                if (current_element() != nullptr || informative != nullptr) {
-                    if (table_kind == TableKind::TwoD && current_table())
-                        current_table()->rows.emplace_back();
-                    else if (table_kind == TableKind::Flat && current_flat_table())
-                        current_flat_table()->rows.emplace_back();
+                if (open_table != nullptr || open_flat != nullptr) {
+                    if (table_kind == TableKind::TwoD && open_table != nullptr)
+                        open_table->rows.emplace_back();
+                    else if (table_kind == TableKind::Flat && open_flat != nullptr)
+                        open_flat->rows.emplace_back();
                 }
                 table_part      = TablePart::RowHeader;
                 table_part_line = lineno;
@@ -1374,6 +1401,10 @@ ParseResult parse_docblock(std::string_view raw) {
         if (tag->value && *tag->value != "iref") {
             std::string_view name  = *tag->value;
             std::string_view after = tag->rest.remaining();
+
+            // A `\par` with no paragraph before the next tag says nothing.
+            if (para_lines.empty())
+                paragraph_owner.reset();
 
             if (informative != nullptr && find_marker(name) != nullptr) {
                 diags.push_back({Severity::Error,
@@ -1427,17 +1458,24 @@ ParseResult parse_docblock(std::string_view raw) {
             if (name == "note" || name == "example") {
                 flush_item();
                 flush_paragraph();
-                in_itemize = false;
-                if (informative != nullptr) {
+                const auto owner = owner_of(line);
+                if (informative != nullptr && !owner) {
                     diags.push_back({Severity::Error, lineno, "notes and examples cannot nest"});
                     continue;
                 }
-                if (name == "note") {
-                    append_block(Note{.body = {}, .opens_paragraph = opens_here});
-                    informative = &std::get<Note>(current_body().back()).body;
-                } else {
-                    append_block(Example{.body = {}, .opens_paragraph = opens_here});
-                    informative = &std::get<Example>(current_body().back()).body;
+                const bool opens = opens_here && !owner;
+                if (informative != nullptr)
+                    enclosing.push_back(
+                        {informative, informative_name, informative_line, std::exchange(lists_around, std::nullopt)});
+                if (name == "note")
+                    informative = &place(owner, Note{.body = {}, .opens_paragraph = opens})->body;
+                else
+                    informative = &place(owner, Example{.body = {}, .opens_paragraph = opens})->body;
+                // Its own lists are read apart from the ones around it.
+                if (owner) {
+                    lists_around      = std::exchange(item_indents, {});
+                    in_itemize        = false;
+                    continuation_next = false;
                 }
                 informative_name = name == "note" ? "note" : "example";
                 informative_line = lineno;
@@ -1460,31 +1498,46 @@ ParseResult parse_docblock(std::string_view raw) {
                 if (!trim(after).empty())
                     diags.push_back(
                         {Severity::Warning, lineno, std::format("trailing text after \\{} ignored", name)});
-                informative       = nullptr;
-                informative_name  = {};
-                in_itemize        = false;
-                continuation_next = true;
+                // Under an item, the list goes on; otherwise the paragraph does.
+                in_itemize        = lists_around.has_value();
+                continuation_next = !in_itemize;
+                if (lists_around)
+                    item_indents = *std::exchange(lists_around, std::nullopt);
+                if (enclosing.empty()) {
+                    informative      = nullptr;
+                    informative_name = {};
+                } else {
+                    const Informative outer = std::move(enclosing.back());
+                    enclosing.pop_back();
+                    informative      = outer.body;
+                    informative_name = outer.name;
+                    informative_line = outer.line;
+                    lists_around     = outer.lists_around;
+                }
+                continue;
+            }
+            // The paragraph after `\par` is the draft's: a further paragraph
+            // of the numbered paragraph that the one before it is in, or,
+            // indented past an `\item`, a further paragraph of that item.
+            if (name == "par") {
+                flush_item();
+                flush_paragraph();
+                paragraph_owner = owner_of(line);
+                if (!paragraph_owner)
+                    continuation_next = true;
+                const auto lead = trim(after);
+                if (!lead.empty()) {
+                    para_line = lineno;
+                    para_lines.emplace_back(lead);
+                }
                 continue;
             }
             if (name == "codeblock" || name == "formula") {
                 flush_item();
                 flush_paragraph();
-                // Indented past the `\item` before it, the code block is that
-                // item's (issue #367), and the list is still open.
+                code_owner        = owner_of(line);
                 const auto indent = static_cast<std::size_t>(
                     std::ranges::find_if_not(line, [](char c) { return c == ' '; }) - line.begin());
-                // The deepest open item it is indented past.
-                const auto under = std::ranges::find_last_if(
-                    std::views::iota(std::size_t{0}, item_indents.size()), [&](std::size_t d) {
-                        return item_indents[d] < indent && list_at(d) != nullptr && !list_at(d)->items.empty();
-                    });
-                code_in_item = in_itemize && !under.empty();
-                if (code_in_item) {
-                    code_depth = *under.begin();
-                    item_indents.resize(code_depth + 1);
-                } else {
-                    in_itemize = false;
-                }
                 in_code     = true;
                 code_line   = lineno;
                 code_opens  = opens_here;
@@ -1518,6 +1571,8 @@ ParseResult parse_docblock(std::string_view raw) {
                                      std::format("missing \\end{} before element tag", informative_name)});
                     informative      = nullptr;
                     informative_name = {};
+                    lists_around.reset();
+                    enclosing.clear();
                 }
                 if (std::ranges::any_of(block.elements, [kind](const Element& e) { return e.kind == *kind; }))
                     diags.push_back(
@@ -1546,18 +1601,21 @@ ParseResult parse_docblock(std::string_view raw) {
                 const TableKind        kind     = name == "lib2dtab2" ? TableKind::TwoD : TableKind::Flat;
                 const std::string_view open_tag = table_open_name(kind);
                 const TableHead        head     = parse_table_head(after, lineno, diags, open_tag);
-                if (current_element() == nullptr && informative == nullptr)
+                table_owner                     = owner_of(line);
+                const bool opens                = opens_here && !table_owner;
+                if (current_element() == nullptr && informative == nullptr && !table_owner)
                     diags.push_back(
                         {Severity::Error, lineno, std::format("\\{} requires a preceding element tag", open_tag)});
                 else {
                     if (kind == TableKind::TwoD)
-                        append_block(Table2D{.stable_name = head.stable_name, .opens_paragraph = opens_here});
+                        open_table =
+                            place(table_owner, Table2D{.stable_name = head.stable_name, .opens_paragraph = opens});
                     else
-                        append_block(Table1D{.stable_name = head.stable_name, .opens_paragraph = opens_here});
+                        open_flat =
+                            place(table_owner, Table1D{.stable_name = head.stable_name, .opens_paragraph = opens});
                 }
                 in_table        = true;
                 table_kind      = kind;
-                in_itemize      = false;
                 table_columns   = 0;
                 table_rows      = 0;
                 table_cells     = 0;
@@ -1567,8 +1625,8 @@ ParseResult parse_docblock(std::string_view raw) {
             } else if (name == "table") {
                 flush_item();
                 flush_paragraph();
-                in_itemize = false;
-                general_table.emplace(after, lineno, opens_here, diags);
+                table_owner = owner_of(line);
+                general_table.emplace(after, lineno, opens_here && !table_owner, diags);
             } else if (name == "endtable") {
                 diags.push_back({Severity::Error, lineno, "\\endtable appears outside its block"});
             } else if (name == "endlib2dtab2" || name == "endlibtab2" || name == "column" || name == "row" ||
@@ -1663,7 +1721,8 @@ ParseResult parse_docblock(std::string_view raw) {
             item_lines.emplace_back(stripped);
             continue;
         }
-        if (std::exchange(in_itemize, false))
+        // The lines of an item's further paragraph leave its list open.
+        if (!paragraph_owner && std::exchange(in_itemize, false))
             continuation_next = true;
 
         // Prose line: accumulate into the pending paragraph.
@@ -1681,7 +1740,7 @@ ParseResult parse_docblock(std::string_view raw) {
     if (general_table) {
         const int last = static_cast<int>(lines.size());
         diags.push_back({Severity::Error, last, "missing \\endtable"});
-        append_block(general_table->finish(last));
+        place(table_owner, general_table->finish(last));
     }
     if (in_table)
         finish_table(lines.empty() ? 0 : static_cast<int>(lines.size()), true);

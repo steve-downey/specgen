@@ -1340,6 +1340,10 @@ void read_escapes(ir::DescriptionBody& body) {
             read_escapes(b->body);
         else if (auto* b = std::get_if<ir::Example>(&block))
             read_escapes(b->body);
+        else if (auto* b = std::get_if<ir::Itemize>(&block))
+            // substrate generic algorithm: tree walk: the blocks of each item are a body too.
+            for (ir::ListItem& item : b->items)
+                read_escapes(item.blocks);
     }
 }
 

@@ -604,11 +604,15 @@ std::string render_item_blocks(const ir::DescriptionBody& blocks, std::span<cons
 // An item's blocks (issue #367) are indented under it, which is how org puts
 // a block inside a list item.
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::Itemize& list) const {
-    const std::string items = list.items | std::views::transform([this](const ir::ListItem& item) {
-                                  return "- " + render_paragraph(item.text, new_roots) + '\n' +
-                                         backend::indent_lines(render_item_blocks(item.blocks, new_roots), "  ");
-                              }) |
-                              std::views::join | std::ranges::to<std::string>();
+    const std::string items =
+        list.items | std::views::transform([this](const ir::ListItem& item) {
+            // A paragraph directly after the item's text would run on
+            // from it.
+            const bool apart = !item.blocks.empty() && std::holds_alternative<ir::BodyParagraph>(item.blocks.front());
+            return "- " + render_paragraph(item.text, new_roots) + '\n' + (apart ? "\n" : "") +
+                   backend::indent_lines(render_item_blocks(item.blocks, new_roots), "  ");
+        }) |
+        std::views::join | std::ranges::to<std::string>();
     return {items, list.opens_paragraph, false};
 }
 
