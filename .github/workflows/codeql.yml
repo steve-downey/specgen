@@ -133,7 +133,7 @@ jobs:
       actions: read
       contents: read
     container:
-      image: ghcr.io/bemanproject/infra-containers-gcc:16
+      image: ghcr.io/bemanproject/infra-containers-gcc:16@sha256:58a2f9c343f73c778edfdeacffcf28bdb1d54fcfb5a0884e05ea33408efee9cc
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
