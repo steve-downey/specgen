@@ -1,0 +1,1 @@
+specgen header new: base: `using size_type = implementation-defined` holds `implementation-defined` in the draft, so it is not written

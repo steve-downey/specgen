@@ -1,10 +1,10 @@
 // tests/corpus/diff/vector_data_asdraft.hpp                        -*-C++-*-
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// `\asdraft` on an item whose draft description holds macros the importer
-// keeps as raw LaTeX, `\range` and `\keyword`, which it reports as warnings
-// (tests/corpus/standard-slices/vector.data.slice). Under
-// --warnings-as-errors those warnings fail the run (issue #372).
+// `\asdraft` on an item whose description, as tests/corpus/diff/
+// vector_data_raw.slice gives it, holds two macros the importer keeps as raw
+// LaTeX and reports as warnings. Under --warnings-as-errors those warnings
+// fail the run (issue #372).
 
 #ifndef BEMAN_SPECGEN_CORPUS_DIFF_VECTOR_DATA_ASDRAFT_HPP
 #define BEMAN_SPECGEN_CORPUS_DIFF_VECTOR_DATA_ASDRAFT_HPP

@@ -464,3 +464,75 @@ TEST_CASE("inherit - a namespace-scope expos description with no declaration rea
     CHECK(findings.front().severity == beman::specgen::Severity::Error);
     CHECK(findings.front().where == "thing_like");
 }
+
+TEST_CASE("inherit - fewer descriptions with no declaration than the baseline's section has is a warning") {
+    const auto bare = [](bool as_draft) {
+        SpecItem it;
+        it.bare_itemdescr = true;
+        it.as_draft       = as_draft;
+        return it;
+    };
+    const Document baseline = in_section("s", {bare(false), bare(false), bare(false)});
+
+    Document   current  = in_section("s", {bare(true)});
+    const auto findings = inherit::resolve(current, baseline);
+    REQUIRE(findings.size() == 1);
+    CHECK(findings.front().severity == beman::specgen::Severity::Warning);
+    CHECK(findings.front().where == "section s");
+    CHECK(findings.front().message ==
+          "the baseline has 3 descriptions with no declaration and the header 1; the last 2 are not inherited");
+
+    // Nothing of the section is asked for, or the baseline lacks it.
+    Document worded = in_section("s", {bare(false)});
+    CHECK(inherit::resolve(worded, baseline).empty());
+    Document elsewhere = in_section("t", {prose("Words.")});
+    CHECK(inherit::resolve(elsewhere, baseline).empty());
+}
+
+TEST_CASE("inherit - descriptions with no declaration pair by their order within the section") {
+    const auto bare = [](std::string words, bool as_draft) {
+        SpecItem it;
+        it.bare_itemdescr = true;
+        it.as_draft       = as_draft;
+        if (!words.empty())
+            it.descr.elements = {element(ElementKind::Effects, std::move(words))};
+        return it;
+    };
+    // The draft's index says of one what a header cannot: it pairs all the same.
+    SpecItem indexed          = bare("First.", false);
+    indexed.decl.entities     = {"f"};
+    const Document baseline   = in_section("s", {indexed, bare("Second.", false)});
+    const auto     effects_of = [](const Document& doc, std::size_t index) {
+        return element_of(item_at(doc, index), ElementKind::Effects)->body;
+    };
+    const auto body = [](std::string words) { return element(ElementKind::Effects, std::move(words)).body; };
+
+    Document both = in_section("s", {bare("", true), bare("", true)});
+    REQUIRE(inherit::resolve(both, baseline).empty());
+    CHECK(effects_of(both, 0) == body("First."));
+    CHECK(effects_of(both, 1) == body("Second."));
+
+    // One the document words itself has its place all the same.
+    Document mine = in_section("s", {bare("Mine.", false), bare("", true)});
+    REQUIRE(inherit::resolve(mine, baseline).empty());
+    CHECK(effects_of(mine, 0) == body("Mine."));
+    CHECK(effects_of(mine, 1) == body("Second."));
+
+    // More than the draft's section has: those that pair, and a finding for the rest.
+    Document   more     = in_section("s", {bare("", true), bare("", true), bare("", true)});
+    const auto findings = inherit::resolve(more, baseline);
+    REQUIRE(findings.size() == 1);
+    CHECK(findings.front().where == "a description with no declaration");
+    CHECK(findings.front().message == "\\asdraft: no item of the baseline's section s declares this");
+    CHECK(effects_of(more, 1) == body("Second."));
+    CHECK(item_at(more, 2).as_draft);
+
+    // Fewer: the first takes the first, and the one left is warned of.
+    Document   fewer = in_section("s", {bare("", true)});
+    const auto left  = inherit::resolve(fewer, baseline);
+    REQUIRE(left.size() == 1);
+    CHECK(left.front().severity == beman::specgen::Severity::Warning);
+    CHECK(left.front().message ==
+          "the baseline has 2 descriptions with no declaration and the header 1; the last one is not inherited");
+    CHECK(effects_of(fewer, 0) == body("First."));
+}

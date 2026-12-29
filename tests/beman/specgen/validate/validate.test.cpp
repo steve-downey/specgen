@@ -764,6 +764,34 @@ TEST_CASE("validate - malformed flat tables remain invalid after a JSON round tr
     CHECK(missing_row.back().message == "flat table requires at least one row");
 }
 
+TEST_CASE("validate - a table of any number of columns has a caption, a label and whole rows") {
+    const auto messages_of = [](ir::Table table) {
+        ir::SpecItem item;
+        item.decl.signatures.push_back({"void f();", {}});
+        item.descr.leading = {std::move(table)};
+        return validate(ir::Node{item}) | std::views::transform(&Diagnostic::message) |
+               std::ranges::to<std::vector<std::string>>();
+    };
+    const ir::Table good{.environment = "libreqtab2a",
+                         .stable_name = "x.req",
+                         .caption     = {ir::TextInline{"Caption"}},
+                         .header      = {{{{ir::TextInline{"A"}}, {ir::TextInline{"B"}}}}},
+                         .rows        = {{{{ir::TextInline{"a"}}, {}}}}};
+    CHECK(messages_of(good).empty());
+
+    CHECK(messages_of(ir::Table{.environment = "libreqtab2a"}) ==
+          std::vector<std::string>{
+              "table stable name is empty", "table caption is empty", "table requires at least one row"});
+    ir::Table short_row = good;
+    short_row.rows.push_back({{{ir::TextInline{"a"}}}});
+    CHECK(messages_of(short_row) == std::vector<std::string>{"table row 2 has 1 cells, and the table 2 columns"});
+    ir::Table unknown   = good;
+    unknown.environment = "tabular";
+    CHECK(messages_of(unknown) ==
+          std::vector<std::string>{"`tabular` is not a table environment",
+                                   "table column layout does not say how many columns there are"});
+}
+
 TEST_CASE("validate - an itemdecl and a free paragraph are leakage sites too") {
     ir::SpecItem item;
     item.decl.signatures.push_back({"void reset(cache_& c);", {}});
@@ -1437,7 +1465,7 @@ TEST_CASE("validate - a noexcept signature whose authored Throws says it throws 
 
 TEST_CASE("validate - neither noexcept finding is an Error, so --validate still renders") {
     // Not a restatement of the severity checks above: `has_errors` is what
-    // tools/specgen/main.cpp branches on to skip rendering entirely, so this
+    // tools/specgen/wording.cpp branches on to skip rendering entirely, so this
     // is the assertion that a wrong *Throws:* paragraph does not cost the
     // whole document. Promoting either finding to Error fails here.
     CHECK_FALSE(has_errors(validate(ir::Node{throwing_item({"void f() noexcept;"}, "std::bad_alloc.")})));

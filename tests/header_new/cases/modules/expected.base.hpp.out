@@ -1,0 +1,19 @@
+#ifndef BEMAN_DER_BASE_HPP
+#define BEMAN_DER_BASE_HPP
+
+#include <cstddef>
+
+namespace beman::der {
+
+class base {
+  public:
+    base();
+    int         count() const;
+    std::size_t size() const;
+};
+
+// \rSec2[der.base]{Class \tcode{base}}
+
+} // namespace beman::der
+
+#endif // BEMAN_DER_BASE_HPP

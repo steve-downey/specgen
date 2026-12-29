@@ -39,6 +39,16 @@ TEST_CASE("expos_spellings - template uses in prose retain surrounding code") {
     CHECK(std::get<ir::AuthoredCode>(description.leading[2]).code.text == "accepts_<T>();");
 }
 
+TEST_CASE("expos_spellings - code in a footnote is renamed as prose's is") {
+    namespace ir = beman::specgen::ir;
+    ir::ItemDescr description;
+    description.leading = {ir::BodyParagraph{{ir::FootnoteInline{{ir::CodeInline{{"value_", {}}}}}}}};
+    beman::specgen::frontend::rewrite_prose_expos(description, {{"value_", "value"}});
+    const auto& note =
+        std::get<ir::FootnoteInline>(std::get<ir::BodyParagraph>(description.leading[0]).text[0]).content;
+    CHECK(std::get<ir::CodeInline>(note[0]).code.text == "value");
+}
+
 TEST_CASE("expos_spellings - every use in a code span is renamed, by either spelling") {
     namespace ir         = beman::specgen::ir;
     const auto rewritten = [](std::string text, const std::set<std::string>& taken = {}) {

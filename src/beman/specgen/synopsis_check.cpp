@@ -10,6 +10,7 @@
 #include <beman/specgen/ir.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstddef>
 #include <format>
@@ -53,9 +54,13 @@ struct Decl {
     bool              is_noexcept  = false;
     // A placeholder in the `noexcept` operand (the draft's `noexcept(noex)`):
     // the declaration stands for both, so it agrees with either and is not patched.
-    bool        noexcept_any   = false;
-    bool        is_default     = false;
-    bool        is_delete      = false;
+    bool noexcept_any = false;
+    bool is_default   = false;
+    bool is_delete    = false;
+    // A deduction guide: `optional(T) -> optional<T>`. It has the class's
+    // name as a constructor has, and is no member, so it is a guide's pair
+    // and never a constructor's.
+    bool        is_guide       = false;
     std::size_t noexcept_begin = 0; // `noexcept` and its parenthesised operand, when there is one
     std::size_t noexcept_end   = 0;
     std::size_t tail_insert    = 0; // where a `noexcept` would go
@@ -238,17 +243,32 @@ std::optional<Decl> read_decl(std::string_view                                  
             d.name = folded(w.substr(op, open - op));
         }
     } else {
+        // The identifier that ends just before `from`, as [begin, end).
+        const auto word_before = [&](std::size_t from) {
+            std::size_t k = from;
+            // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
+            while (k > at && std::isspace(static_cast<unsigned char>(w[k - 1])) != 0)
+                --k;
+            const std::size_t e = k;
+            // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
+            while (k > at && (is_identifier_char(w[k - 1]) || w[k - 1] == '~'))
+                --k;
+            return std::pair{k, e};
+        };
         open = w.find('(', at);
         if (open == std::string_view::npos || open >= end)
             return std::nullopt;
-        std::size_t k = open;
-        // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
-        while (k > at && std::isspace(static_cast<unsigned char>(w[k - 1])) != 0)
-            --k;
-        std::size_t e = k;
-        // substrate generic algorithm: cursor scan over the text; the position is the loop's state.
-        while (k > at && (is_identifier_char(w[k - 1]) || w[k - 1] == '~'))
-            --k;
+        std::pair<std::size_t, std::size_t> word = word_before(open);
+        // A conditional `explicit(...)` is a specifier, and its parenthesis is
+        // not the parameter list's: the name is before the one after it.
+        if (w.substr(word.first, word.second - word.first) == "explicit") {
+            const std::size_t past = past_close(w, open, '(', ')');
+            open                   = past == std::string_view::npos ? past : w.find('(', past);
+            if (open == std::string_view::npos || open >= end)
+                return std::nullopt;
+            word = word_before(open);
+        }
+        const auto [k, e] = word;
         if (k == e)
             return std::nullopt;
         name_begin = k;
@@ -289,6 +309,10 @@ std::optional<Decl> read_decl(std::string_view                                  
         d.is_static    = d.is_static || word.word == "static";
         d.is_friend    = d.is_friend || word.word == "friend";
     }
+
+    // An arrow after the parameters with no `auto` before the name.
+    d.is_guide = w.substr(skip_space(w, d.params_end)).starts_with("->") &&
+                 std::ranges::none_of(d.prefix, [](const Decl::Word& word) { return word.word != "explicit"; });
 
     // The tail after the parameter list.
     d.tail_insert = end;
@@ -378,8 +402,9 @@ std::vector<Decl::Word>::const_iterator named(const std::vector<Decl::Word>& wor
 // The first of a pair is the synopsis's, and the second the declared one.
 diff::Matching pair_up(const std::vector<Decl>& synopsis, const std::vector<Decl>& declared) {
     return diff::best_first_matching(synopsis, declared, [](const Decl& s, const Decl& d) {
-        return s.name == d.name ? std::optional(diff::declaration_similarity({s.text, {}}, {d.text, {}}))
-                                : std::nullopt;
+        return s.name == d.name && s.is_guide == d.is_guide
+                   ? std::optional(diff::declaration_similarity({s.text, {}}, {d.text, {}}))
+                   : std::nullopt;
     });
 }
 
@@ -478,11 +503,62 @@ pair_elsewhere(const std::vector<Decl>& synopsis, std::vector<std::size_t> unpai
 
 } // namespace
 
-std::vector<Finding>
-compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::vector<ir::CodeText>& bases) {
-    const std::vector<Decl>              s       = declarations(synopsis);
-    const std::vector<Decl>              d       = declarations(declared);
-    const diff::Matching                 pairing = pair_up(s, d);
+namespace {
+
+// Whether the head `text`, what stands before a `{`, is a `class`'s: nothing,
+// when it is no class's head. The last class key is the class's own, those of
+// the template parameters before it.
+std::optional<bool> heads_a_class(std::string_view text) {
+    const std::array found{text.rfind("class "), text.rfind("struct "), text.rfind("union ")};
+    const auto       past = [](std::size_t at) { return at == std::string_view::npos ? std::size_t{0} : at + 1; };
+    const auto       last = std::ranges::max_element(found, {}, past);
+    return past(*last) == 0 ? std::nullopt : std::optional(last == found.begin());
+}
+
+// Whether the synopsis `text` has the declaration that begins at `at` in a
+// private part of its class: under a `private:` label, or above every label of
+// a `class`. A label begins its line.
+bool in_private_part(std::string_view text, std::size_t at) {
+    const std::string_view before  = text.substr(0, at);
+    auto                   opening = before | std::views::split('{') | std::views::transform([](auto&& part) {
+                       return heads_a_class(std::string_view(part.begin(), part.end()));
+                                     });
+    const auto head    = std::ranges::find_if(opening, [](std::optional<bool> key) { return key.has_value(); });
+    const bool initial = head != opening.end() && **head;
+    return std::ranges::fold_left(before | std::views::split('\n'), initial, [](bool hidden, auto&& part) {
+        std::string_view line(part.begin(), part.end());
+        line.remove_prefix(std::min(line.find_first_not_of(' '), line.size()));
+        if (line.starts_with("private:"))
+            return true;
+        return line.starts_with("public:") || line.starts_with("protected:") ? false : hidden;
+    });
+}
+
+} // namespace
+
+std::vector<Finding> compare(const ir::CodeText&              synopsis,
+                             const ir::CodeText&              declared,
+                             const std::vector<ir::CodeText>& bases,
+                             const ir::CodeText*              with_private) {
+    const std::vector<Decl> s       = declarations(synopsis);
+    std::vector<Decl>       d       = declarations(declared);
+    diff::Matching          pairing = pair_up(s, d);
+    // A declaration in a private part of the synopsis takes its pair from all
+    // the class declares, which stand after the rest in `d`.
+    if (with_private != nullptr) {
+        const std::vector<Decl> all        = declarations(*with_private);
+        const diff::Matching    hidden     = pair_up(s, all);
+        const std::size_t       past       = d.size();
+        const auto              is_private = [&](std::size_t i) { return in_private_part(synopsis.text, s[i].begin); };
+        std::erase_if(pairing.pairs, [&](const auto& pair) { return is_private(pair.first); });
+        std::erase_if(pairing.only_a, is_private);
+        d.append_range(all);
+        pairing.pairs.append_range(
+            hidden.pairs | std::views::filter([&](const auto& pair) { return is_private(pair.first); }) |
+            std::views::transform([&](const auto& pair) { return std::pair{pair.first, past + pair.second}; }));
+        pairing.only_a.append_range(hidden.only_a | std::views::filter(is_private));
+        std::ranges::sort(pairing.only_a);
+    }
     const std::vector<std::vector<Decl>> b =
         bases | std::views::transform(declarations) | std::ranges::to<std::vector>();
 
@@ -521,6 +597,18 @@ compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::v
     for (const std::size_t i : pairing.only_b)
         out.push_back({d[i].shown, "the code declares this, and the synopsis does not"});
     return out;
+}
+
+MemberPairs pair_members(const ir::CodeText& synopsis, const ir::CodeText& declared) {
+    const std::vector<Decl> s       = declarations(synopsis);
+    const std::vector<Decl> d       = declarations(declared);
+    const auto              members = [](const std::vector<Decl>& decls) {
+        return decls | std::views::transform([](const Decl& decl) {
+                   return Member{decl.name, decl.shown, decl.begin, decl.end};
+               }) |
+               std::ranges::to<std::vector>();
+    };
+    return MemberPairs{members(s), members(d), pair_up(s, d).pairs};
 }
 
 Elsewhere declared_elsewhere(std::span<const std::vector<ir::Node>* const> enclosing) {

@@ -299,6 +299,26 @@ Which kinds land first and which wait for a paper that needs them. `PlaceholderI
   is `\impdef`, set in italic with no index, where `\impldef` is roman and indexes its argument,
   so the round trip needs the argument kept. `floattable` and a list item holding a code block
   are still raw.
+- 2026-12-24: `RangeInline` landed, for `\range`, `\crange`, `\brange`, `\orange` and, beyond
+  the row above, `\countedrange{p}{n}`, which prints `p + [0, n)`. Its bounds are code read as
+  a `\tcode`'s argument is, so mathematics in one is a span. `\keyword{x}` became code that is
+  one `Keyword` span and not the bare `CodeInline` this plan gave it, so the LaTeX backend
+  writes the draft's macro back.
+- 2026-12-24: `\grammarterm`, `\fmtgrammarterm`, `\defnx` and `\defnadj` are roles of
+  `TermInline`. A `\defnx` keeps its index entry, as `\impldef` does, and a `\defnadj` its
+  words and where the adjective ends; neither is wording.
+- 2026-12-24: `MathInline` landed, for mathematics in prose that is not code and its
+  subscripts, and for `\bigoh{x}`. It holds the draft's LaTeX. The importer makes one only of
+  LaTeX every backend can set: standard mathematics and four of the draft's macros (`\tcode`,
+  `\exposid`, `\placeholder`, `\bigoh`), which mpark and org rewrite. A formula with any
+  other macro, such as [rand]'s `\state` and `\xor`, stays raw, and the warning names the
+  macro. A docblock writes `$...$`, read as the importer reads it, and a dollar sign that is
+  text is `\$`.
+- 2026-12-24: `HeaderInline` landed, for `\libheader`, `\libheaderdef`, `\libnoheader`,
+  `\libheaderref`, `\libdeprheaderref` and `\libheaderrefx`. It is its own inline and not the
+  `CodeInline` with an index span this plan gave it: the linking forms print a reference after
+  the name, which a span of code has nowhere to keep. `\libheaderx` and `\libheaderrefxx`,
+  which index one name and show another, are five uses and stay raw.
 - 2026-11-19: both are read (issue #367). A list item is an `ir::ListItem`, its paragraph and an
   informative body after it, which holds a code block and the prose after it; the item stays
   the array of inlines it was in the IR unless it has blocks, and is an object then, which an

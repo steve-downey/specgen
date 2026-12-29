@@ -3,6 +3,8 @@
 
 #include <beman/specgen/frontend/docblock_lookup.hpp>
 
+#include <beman/specgen/markers.hpp>
+
 #include <beman/specgen/diagnostic.hpp>
 #include <beman/specgen/docblock.hpp>
 #include <beman/specgen/document_build.hpp>
@@ -24,6 +26,7 @@
 #include <optional>
 #include <ranges>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <algorithm>
@@ -104,6 +107,12 @@ std::optional<std::pair<std::size_t, std::size_t>> synopsis_comment_marker(llvm:
 
 bool is_docblock_comment(llvm::StringRef raw) { return docblock_start(raw).has_value(); }
 
+beman::specgen::ir::NodeOrigin
+raw_comment_origin(const clang::RawComment* rc, std::size_t markup_start, const clang::SourceManager& sm) {
+    const auto [file, begin] = sm.getDecomposedLoc(sm.getFileLoc(rc->getBeginLoc()));
+    return docblock_origin(sm, file, begin + markup_start, begin + rc->getRawText(sm).size());
+}
+
 std::vector<beman::specgen::document_build::Diagnostic>
 docblock_diagnostics(const clang::RawComment*                rc,
                      std::size_t                             markup_start,
@@ -121,7 +130,17 @@ docblock_diagnostics(const clang::RawComment*                rc,
            std::ranges::to<std::vector<beman::specgen::document_build::Diagnostic>>();
 }
 
-const clang::RawComment* attached_raw_comment(const clang::Decl* decl) {
+bool lone_asdraft(const grammar::Docblock& block) {
+    grammar::Markers only_asdraft;
+    only_asdraft.asdraft = true;
+    return block.markers == only_asdraft && block.leading.empty() && block.elements.empty() &&
+           block.kind_covers.empty() && !block.verbatim_itemdecl;
+}
+
+namespace {
+
+// The comment Clang's rules give the declaration.
+const clang::RawComment* found_raw_comment(const clang::Decl* decl) {
     const clang::TemplateDecl* described = decl->getDescribedTemplate();
     const clang::Decl*         target    = described != nullptr ? described : decl;
     const clang::ASTContext&   ctx       = decl->getASTContext();
@@ -159,6 +178,38 @@ const clang::RawComment* attached_raw_comment(const clang::Decl* decl) {
         return found;
     const llvm::StringRef between = sm.getBufferData(file).slice(end, decl_begin);
     return between.find_first_of(";{}#@") == llvm::StringRef::npos ? before : found;
+}
+
+// Whether `found` is a docblock that stands by itself for having a blank line
+// under it, and so is not the declaration's below it: an `\itemdescr` one, or
+// a lone `\asdraft`.
+bool stands_alone(const clang::RawComment& found, const clang::Decl& decl) {
+    const clang::SourceManager&      sm    = decl.getASTContext().getSourceManager();
+    const llvm::StringRef            raw   = found.getRawText(sm);
+    const std::optional<std::size_t> start = docblock_start(raw);
+    if (!start)
+        return false;
+    const auto parsed = beman::specgen::grammar::parse_docblock(raw.substr(*start).str());
+    if (!parsed.block.markers.itemdescr && !lone_asdraft(parsed.block))
+        return false;
+    const auto [comment_file, comment_end] = sm.getDecomposedLoc(found.getEndLoc());
+    const auto [decl_file, decl_begin]     = sm.getDecomposedLoc(sm.getFileLoc(decl.getBeginLoc()));
+    if (comment_file != decl_file || decl_begin <= comment_end)
+        return false;
+    // A blank line between is two line ends with nothing but blanks between.
+    const std::string between =
+        std::string_view(sm.getBufferData(decl_file)).substr(comment_end, decl_begin - comment_end) |
+        std::views::filter([](char c) { return c != ' ' && c != '\t' && c != '\r'; }) | std::ranges::to<std::string>();
+    return between.contains("\n\n");
+}
+
+} // namespace
+
+const clang::RawComment* attached_raw_comment(const clang::Decl* decl) {
+    const clang::RawComment*   found     = found_raw_comment(decl);
+    const clang::TemplateDecl* described = decl->getDescribedTemplate();
+    const clang::Decl&         target    = described != nullptr ? *described : *decl;
+    return found != nullptr && stands_alone(*found, target) ? nullptr : found;
 }
 
 bool has_docblock(const clang::Decl* decl, const clang::SourceManager& sm) {

@@ -28,9 +28,10 @@ namespace beman::specgen::backend {
 // is deliberately not in the LaTeX backend either: that backend never needs a
 // label, because the macro carries it, while every backend that is *not*
 // writing draft LaTeX -- mpark, org -- needs this exact table.
-constexpr std::array<std::pair<ir::ElementKind, std::string_view>, 14> kElementLabels{{
+constexpr std::array<std::pair<ir::ElementKind, std::string_view>, 21> kElementLabels{{
     {ir::ElementKind::Constraints, "Constraints"},
     {ir::ElementKind::Mandates, "Mandates"},
+    {ir::ElementKind::ConstantWhen, "Constant When"},
     {ir::ElementKind::Expects, "Preconditions"},
     {ir::ElementKind::HardExpects, "Hardened preconditions"},
     {ir::ElementKind::Effects, "Effects"},
@@ -43,6 +44,12 @@ constexpr std::array<std::pair<ir::ElementKind, std::string_view>, 14> kElementL
     {ir::ElementKind::Remarks, "Remarks"},
     {ir::ElementKind::Errors, "Error conditions"},
     {ir::ElementKind::Recommended, "Recommended practice"},
+    {ir::ElementKind::Type, "Type"},
+    {ir::ElementKind::TemplAlias, "Alias template"},
+    {ir::ElementKind::ImplLimits, "Implementation limits"},
+    {ir::ElementKind::Required, "Required behavior"},
+    {ir::ElementKind::ReturnType, "Return type"},
+    {ir::ElementKind::Default, "Default behavior"},
 }};
 
 constexpr std::string_view element_label(ir::ElementKind kind) {

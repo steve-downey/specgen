@@ -11,6 +11,7 @@
 #include <beman/specgen/frontend/build_failure.hpp>
 #include <beman/specgen/frontend/compile_args.hpp>
 
+#include <clang/Basic/Diagnostic.h>
 #include <clang/Frontend/ASTUnit.h>
 
 #include <memory>
@@ -44,7 +45,12 @@ struct ParsedHeader {
 // uses, plus whatever `options` resolves to. `ast` is null on either
 // failure so callers share one "give up" check; see ParsedHeader for why a
 // non-null `ast` is not by itself "the parse went fine".
-ParsedHeader parse_header(std::string_view header_path, const ParseOptions& options);
+//
+// Clang's diagnostics go to `diagnostics` when it is given, and to standard
+// error, as text, when it is not.
+ParsedHeader parse_header(std::string_view           header_path,
+                          const ParseOptions&        options,
+                          clang::DiagnosticConsumer* diagnostics = nullptr);
 
 // Every file the parse read, for build_document_with_sources (build_document.hpp):
 // `header_path` first, then the non-system files the preprocessor opened,

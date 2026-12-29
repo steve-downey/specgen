@@ -164,6 +164,7 @@ elseif(specgen_llvm_link STREQUAL "static")
         clangTooling
         clangToolingCore
         clangToolingInclusions
+        clangToolingInclusionsStdlib
         clangFormat
         clangFrontend
         clangSerialization

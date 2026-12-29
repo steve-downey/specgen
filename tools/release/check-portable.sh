@@ -38,8 +38,7 @@ fail() {
 }
 
 # check_binary <executable>: the portability rules above, for one of the
-# executables the tree carries. Both specgen and split_inline are static
-# against Clang, so both have to pass; the smoke test is the driver's alone.
+# executables the tree carries: specgen, which is static against Clang.
 check_binary() {
     exe=$1
     echo "== $exe"

@@ -10,6 +10,7 @@
 
 #include <string>
 #include <variant>
+#include <vector>
 
 using namespace beman::specgen::lowering;
 namespace grammar = beman::specgen::grammar;
@@ -85,6 +86,17 @@ TEST_CASE("lower - emplace shape: several elements, canonical order enforced") {
     REQUIRE(body_test::paragraph(out.descr.elements[1], 0).size() == 1);
     CHECK(text_of(body_test::paragraph(out.descr.elements[1], 0)[0]) ==
           "Destroys the contained value if there is one.");
+}
+
+TEST_CASE("lower - Constant When sits between Mandates and Preconditions") {
+    auto out = lower_text("//! \\expects `p` is not null.\n"
+                          "//! \\constantwhen `T` has no constexpr-unknown representation.\n"
+                          "//! \\mandates `T` is complete.\n");
+
+    REQUIRE(out.descr.elements.size() == 3);
+    CHECK(out.descr.elements[0].kind == ir::ElementKind::Mandates);
+    CHECK(out.descr.elements[1].kind == ir::ElementKind::ConstantWhen);
+    CHECK(out.descr.elements[2].kind == ir::ElementKind::Expects);
 }
 
 TEST_CASE("lower - hardened preconditions remain distinct and precede effects") {
@@ -265,4 +277,52 @@ TEST_CASE("lower - covers naming an element lowers to a claim for the inherited 
     CHECK(lowered.inherited_covers.front().kind == ir::ElementKind::Constraints);
     CHECK_FALSE(lowered.inherited_covers.front().claim.empty());
     CHECK(lowered.descr.elements.empty());
+}
+
+TEST_CASE("lower - \\keyword is code that is one keyword span, as the draft importer reads it") {
+    auto out = lower_text("//! \\remarks The expression inside \\keyword{explicit} is `true`.\n");
+    REQUIRE(out.descr.elements.size() == 1);
+    const auto& text = std::get<ir::BodyParagraph>(out.descr.elements[0].body.at(0)).text;
+    REQUIRE(text.size() == 5);
+    const auto& code = std::get<ir::CodeInline>(text[1]).code;
+    CHECK(code.text == "explicit");
+    CHECK(code.spans == std::vector{ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}});
+    CHECK(std::get<ir::CodeInline>(text[3]).code.spans.empty());
+}
+
+TEST_CASE("lower - a range macro is a range, as the draft importer reads it") {
+    auto out = lower_text("//! \\expects \\range{first}{last} is a valid range.\n");
+    REQUIRE(out.descr.elements.size() == 1);
+    const auto& text = std::get<ir::BodyParagraph>(out.descr.elements[0].body.at(0)).text;
+    REQUIRE(text.size() == 2);
+    CHECK(std::get<ir::RangeInline>(text[0]) ==
+          ir::RangeInline{ir::RangeKind::HalfOpen, ir::CodeText{"first", {}}, ir::CodeText{"last", {}}});
+}
+
+TEST_CASE("lower - an indexed definition and an adjective definition are terms, as the importer reads them") {
+    auto out = lower_text("//! \\remarks The \\defnx{contained value}{contained value!x} of a "
+                          "\\defnadj{contiguous}{container}.\n");
+    REQUIRE(out.descr.elements.size() == 1);
+    const auto& text = std::get<ir::BodyParagraph>(out.descr.elements[0].body.at(0)).text;
+    REQUIRE(text.size() == 5);
+    CHECK(std::get<ir::TermInline>(text[1]).index == "contained value!x");
+    CHECK(std::get<ir::TermInline>(text[3]) ==
+          ir::adjective_definition(ir::TextInline{"contiguous"}, {ir::TextInline{"container"}}));
+}
+
+TEST_CASE("lower - mathematics is what the draft importer reads of the same text") {
+    auto out = lower_text("//! \\complexity At most $N \\log N$ steps for $i$.\n");
+    REQUIRE(out.descr.elements.size() == 1);
+    const auto& text = std::get<ir::BodyParagraph>(out.descr.elements[0].body.at(0)).text;
+    REQUIRE(text.size() == 5);
+    CHECK(std::get<ir::MathInline>(text[1]) == ir::MathInline{"N \\log N"});
+    CHECK(std::get<ir::CodeInline>(text[3]).mathematics);
+}
+
+TEST_CASE("lower - a header is the header the draft importer reads of the same macro") {
+    auto out = lower_text("//! \\remarks Declared in \\libheaderref{vector}.\n");
+    REQUIRE(out.descr.elements.size() == 1);
+    const auto& text = std::get<ir::BodyParagraph>(out.descr.elements[0].body.at(0)).text;
+    REQUIRE(text.size() == 3);
+    CHECK(std::get<ir::HeaderInline>(text[1]) == ir::HeaderInline{"vector", ir::HeaderRole::Named, "vector.syn"});
 }

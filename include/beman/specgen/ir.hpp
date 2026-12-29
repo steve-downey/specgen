@@ -52,29 +52,33 @@ enum class SpanKind {
     ConceptName,   // payload = the name of a concept a use of it writes (the draft's \libconcept in code)
     ConceptDefinition, // payload = the name of a concept its own definition declares (the draft's \deflibconcept)
     Macro,             // payload = the name of a library macro its `#define` declares (the draft's \libmacro)
+    Keyword,           // payload = a keyword of the language, named as one (the draft's \keyword)
+    ExposConcept,      // payload = kebab-case name of an exposition-only concept a use of it writes (the draft's
+                       // \exposconcept in code)
+    Mname,             // payload = the name of a predefined macro (the draft's \mname); the text is "__name__"
+    Verbatim,          // payload = the delimiter of characters taken as they are (the draft's \verb|x|); the text
+                       // is what stands between them
+    Italic,            // payload = words in italic among code (the draft's \textit in \tcode)
+    Caret,             // the character "^" the draft writes as \caret
+    Reflexpr,          // the text "^^x", which the draft writes as \reflexpr{x}
 };
 
 } // namespace beman::specgen::ir
 
 template <>
 inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::SpanKind> = std::array{
-    beman::specgen::ir::SpanKind::ExposId,
-    beman::specgen::ir::SpanKind::SeeBelow,
-    beman::specgen::ir::SpanKind::ImplDefined,
-    beman::specgen::ir::SpanKind::Placeholder,
-    beman::specgen::ir::SpanKind::Ref,
-    beman::specgen::ir::SpanKind::LibraryIndex,
-    beman::specgen::ir::SpanKind::CvQualifier,
-    beman::specgen::ir::SpanKind::Optional,
-    beman::specgen::ir::SpanKind::MathVariable,
-    beman::specgen::ir::SpanKind::Subscript,
-    beman::specgen::ir::SpanKind::Ellipsis,
-    beman::specgen::ir::SpanKind::CodeSubscript,
-    beman::specgen::ir::SpanKind::Math,
-    beman::specgen::ir::SpanKind::Ordinal,
-    beman::specgen::ir::SpanKind::ConceptName,
-    beman::specgen::ir::SpanKind::ConceptDefinition,
-    beman::specgen::ir::SpanKind::Macro,
+    beman::specgen::ir::SpanKind::ExposId,      beman::specgen::ir::SpanKind::SeeBelow,
+    beman::specgen::ir::SpanKind::ImplDefined,  beman::specgen::ir::SpanKind::Placeholder,
+    beman::specgen::ir::SpanKind::Ref,          beman::specgen::ir::SpanKind::LibraryIndex,
+    beman::specgen::ir::SpanKind::CvQualifier,  beman::specgen::ir::SpanKind::Optional,
+    beman::specgen::ir::SpanKind::MathVariable, beman::specgen::ir::SpanKind::Subscript,
+    beman::specgen::ir::SpanKind::Ellipsis,     beman::specgen::ir::SpanKind::CodeSubscript,
+    beman::specgen::ir::SpanKind::Math,         beman::specgen::ir::SpanKind::Ordinal,
+    beman::specgen::ir::SpanKind::ConceptName,  beman::specgen::ir::SpanKind::ConceptDefinition,
+    beman::specgen::ir::SpanKind::Macro,        beman::specgen::ir::SpanKind::Keyword,
+    beman::specgen::ir::SpanKind::ExposConcept, beman::specgen::ir::SpanKind::Mname,
+    beman::specgen::ir::SpanKind::Verbatim,     beman::specgen::ir::SpanKind::Italic,
+    beman::specgen::ir::SpanKind::Caret,        beman::specgen::ir::SpanKind::Reflexpr,
 };
 
 namespace beman::specgen::ir {
@@ -144,7 +148,11 @@ struct Span {
 // name, `\libglobal{x}` printing `x`: the draft writes it on some heads and not
 // others, and a name is the same name with or without its entry, so the
 // wording diff and `--apply-to-draft` read it as the name alone (issue #354).
-constexpr bool is_wording(const Span& span) { return span.kind != SpanKind::LibraryIndex; }
+// `\caret` and `\reflexpr{x}` likewise say how the draft spells characters the
+// text already holds.
+constexpr bool is_wording(const Span& span) {
+    return span.kind != SpanKind::LibraryIndex && span.kind != SpanKind::Caret && span.kind != SpanKind::Reflexpr;
+}
 
 // A run of changed bytes in a CodeText: a second table beside `spans` rather
 // than two more `SpanKind`s, because a change run *contains* semantic spans
@@ -164,12 +172,16 @@ struct ChangeRun {
 // would overfill a line, and like `Span::no_correction` they are typesetting
 // that inherited wording has to carry to come back out as the draft spells it.
 enum class LayoutHintKind {
-    Break,     // \brk: the line may break here, with no hyphen
-    Hyphen,    // \-: the line may break here, with a hyphen
-    LineBreak, // \linebreak: break here if it helps
-    NewLine,   // \newline: break here
-    Tie,       // ~: the space at this offset is one the line may not break at
-    MathOpen,  // $\tcode{: the code from here to the subscript after it is inside that subscript's mathematics
+    Break,       // \brk: the line may break here, with no hyphen
+    Hyphen,      // \-: the line may break here, with a hyphen
+    LineBreak,   // \linebreak: break here if it helps
+    NewLine,     // \newline: break here
+    Tie,         // ~: the space at this offset is one the line may not break at
+    CellBreak,   // \br: break here, in a table cell
+    MathOpen,    // $\tcode{: the code from here to the subscript after it is inside that subscript's mathematics
+    ForcedBreak, // \\\\: end the line here
+    Reflexpr,    // \reflexpr{: stands for the two carets here, around an argument that holds spans
+    ReflexprEnd, // the brace that closes it
 };
 
 } // namespace beman::specgen::ir
@@ -181,12 +193,17 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::LayoutHintKind::LineBreak,
     beman::specgen::ir::LayoutHintKind::NewLine,
     beman::specgen::ir::LayoutHintKind::Tie,
+    beman::specgen::ir::LayoutHintKind::CellBreak,
     beman::specgen::ir::LayoutHintKind::MathOpen,
+    beman::specgen::ir::LayoutHintKind::ForcedBreak,
+    beman::specgen::ir::LayoutHintKind::Reflexpr,
+    beman::specgen::ir::LayoutHintKind::ReflexprEnd,
 };
 
 namespace beman::specgen::ir {
 
-std::string_view layout_hint_name(LayoutHintKind); // "brk", "hyphen", "linebreak", "newline", "tie", "math-open"
+// "brk", "hyphen", "linebreak", "newline", "tie", "br", "math-open", "forced-break", "reflexpr", "reflexpr-end"
+std::string_view              layout_hint_name(LayoutHintKind);
 std::optional<LayoutHintKind> layout_hint_from_name(std::string_view);
 
 // One hint, between two bytes of a text -- a CodeText's, a TextInline's, or the
@@ -209,6 +226,14 @@ std::optional<LayoutHintKind> layout_hint_from_name(std::string_view);
 // is also the one hint with a meaning outside LaTeX, and the other backends
 // write a tie in running text as their own no-break space.
 //
+// `Reflexpr` and `ReflexprEnd` are a pair, around the draft's `\reflexpr{x}`
+// where the argument holds spans (`\reflexpr{$T$}`), which a
+// `SpanKind::Reflexpr` span cannot: spans do not nest. The text has the two
+// carets and the argument, with the argument's own spans and hints, so what
+// does not write draft LaTeX reads characters and the spans as anywhere else.
+// `Reflexpr`, like a tie, stands for bytes: the carets at `at`. Code in a
+// listing has neither, the writers of one not writing a hint outside a span.
+//
 // `MathOpen` is not about line breaking at all, and is here because it is
 // typesetting of the same standing: a spelling the draft chose that changes
 // nothing a reader sees. A subscript on code is written `T$_i$` or
@@ -229,6 +254,16 @@ struct LayoutHint {
 // writes it in place of.
 constexpr bool tied_space(const LayoutHint& hint, std::string_view text) {
     return hint.kind == LayoutHintKind::Tie && hint.at < text.size() && text[hint.at] == ' ';
+}
+
+// How many bytes of `text` a writer that writes the hint puts it in place of:
+// a tie's space, or the carets `\reflexpr{` prints.
+constexpr std::size_t hint_width(const LayoutHint& hint, std::string_view text) {
+    if (tied_space(hint, text))
+        return 1;
+    return hint.kind == LayoutHintKind::Reflexpr && hint.at <= text.size() && text.substr(hint.at).starts_with("^^")
+               ? 2
+               : 0;
 }
 
 // Where a code text was read from: the draft source file, and for each byte
@@ -284,6 +319,54 @@ struct CodeText {
     friend bool operator==(const CodeText&, const CodeText&) = default;
 };
 
+// --- description elements --------------------------------------------------
+// Declaration order IS canonical [structure.specifications] order.
+// (Verify against the current working draft when bumping the target.)
+enum class ElementKind {
+    // The six that [structure.specifications] does not list follow the ones
+    // it does, in that order.
+    Constraints,
+    Mandates,
+    ConstantWhen, // Constant When
+    Expects,      // Preconditions
+    HardExpects,  // Hardened preconditions
+    Effects,
+    Sync,    // Synchronization
+    Ensures, // Postconditions
+    Result,
+    Returns,
+    Throws,
+    Complexity,
+    Remarks,
+    Errors,      // Error conditions
+    Recommended, // Recommended practice
+    Type,        // \\ctype: the type a trait or a typedef names
+    TemplAlias,  // Alias template
+    ImplLimits,  // Implementation limits
+    Required,    // Required behavior
+    ReturnType,  // Return type
+    Default,     // Default behavior
+};
+
+} // namespace beman::specgen::ir
+
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::ElementKind> = std::array{
+    beman::specgen::ir::ElementKind::Constraints,  beman::specgen::ir::ElementKind::Mandates,
+    beman::specgen::ir::ElementKind::ConstantWhen, beman::specgen::ir::ElementKind::Expects,
+    beman::specgen::ir::ElementKind::HardExpects,  beman::specgen::ir::ElementKind::Effects,
+    beman::specgen::ir::ElementKind::Sync,         beman::specgen::ir::ElementKind::Ensures,
+    beman::specgen::ir::ElementKind::Result,       beman::specgen::ir::ElementKind::Returns,
+    beman::specgen::ir::ElementKind::Throws,       beman::specgen::ir::ElementKind::Complexity,
+    beman::specgen::ir::ElementKind::Remarks,      beman::specgen::ir::ElementKind::Errors,
+    beman::specgen::ir::ElementKind::Recommended,  beman::specgen::ir::ElementKind::Type,
+    beman::specgen::ir::ElementKind::TemplAlias,   beman::specgen::ir::ElementKind::ImplLimits,
+    beman::specgen::ir::ElementKind::Required,     beman::specgen::ir::ElementKind::ReturnType,
+    beman::specgen::ir::ElementKind::Default,
+};
+
+namespace beman::specgen::ir {
+
 // --- prose -----------------------------------------------------------------
 // Running text. `hints` are the draft's line-break hints in it, as
 // `CodeText::hints` are for code: offsets into `text`, sorted, typesetting and
@@ -319,9 +402,13 @@ struct CodeInline {
 // that annotates what precedes it ("the requirements (22.10.17)"), and
 // \ref{x} is the number alone, which the sentence around it reads as a noun
 // ("Within subclause 22.10.17, ..."). `bare` is the second.
+//
+// A third form names a formula: \eqref{x}, its number in parentheses.
+// `equation` is that one, and `bare` is then unset.
 struct RefInline {
     std::string stable_name;
-    bool        bare = false;
+    bool        bare     = false;
+    bool        equation = false;
 
     friend bool operator==(const RefInline&, const RefInline&) = default;
 };
@@ -344,6 +431,10 @@ struct ConceptRef {
     // The draft's line-break hints inside the name (`\libconcept{con\-cept}`):
     // offsets into `name`, which is the name without them.
     std::vector<LayoutHint> hints = {};
+    // The second argument of the draft's \exposconceptx{name}{index}: the
+    // name the index files it under. LaTeX for the index, not wording; empty
+    // for \exposconcept.
+    std::string index = {};
 
     friend bool operator==(const ConceptRef&, const ConceptRef&) = default;
 };
@@ -365,19 +456,50 @@ struct PlaceholderInline {
 
     friend bool operator==(const PlaceholderInline&, const PlaceholderInline&) = default;
 };
+// How a named requirement is written: \oldconcept{X}, a use, which prints
+// "Cpp17X" in italics; \defnoldconcept{X}, where it is defined; \oldconceptname{X},
+// the bare name, upright; and \newoldconcept{X} and \defnnewoldconcept{X}, a
+// requirement added after C++17, which prints "X" in italics.
+enum class OldConceptForm { Use, Definition, Name, New, NewDefinition };
+
+} // namespace beman::specgen::ir
+
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::OldConceptForm> = std::array{
+    beman::specgen::ir::OldConceptForm::Use,
+    beman::specgen::ir::OldConceptForm::Definition,
+    beman::specgen::ir::OldConceptForm::Name,
+    beman::specgen::ir::OldConceptForm::New,
+    beman::specgen::ir::OldConceptForm::NewDefinition,
+};
+
+namespace beman::specgen::ir {
+
+// "use", "definition", "name", "new", "new-definition"
+std::string_view              old_concept_form_name(OldConceptForm);
+std::optional<OldConceptForm> old_concept_form_from_name(std::string_view);
+// The draft's macro for a form, without its backslash, and the form a macro of
+// that name is.
+std::string_view              old_concept_macro(OldConceptForm);
+std::optional<OldConceptForm> old_concept_from_macro(std::string_view);
+
 // A named requirement from the C++17 library tables, the draft's
-// \oldconcept{X}, which prints "Cpp17X" in italics. `name` is the X.
+// \oldconcept{X} and its kin. `name` is the X.
 struct OldConceptRef {
     std::string name;
     // The draft's line-break hints inside the name
     // (`\oldconcept{Unary\-Type\-Trait}`): offsets into `name`.
     std::vector<LayoutHint> hints = {};
+    OldConceptForm          form  = OldConceptForm::Use;
 
     friend bool operator==(const OldConceptRef&, const OldConceptRef&) = default;
 };
+// The words a named requirement prints, and whether they are italic.
+std::string old_concept_text(const OldConceptRef&);
+bool        old_concept_is_italic(const OldConceptRef&);
 // A reference to a table by its stable name: the draft's \tref{x}, which
 // prints "Table N" and links to the table's caption. A table's stable name is
-// the one its `libtab2` or `lib2dtab2` carries.
+// the one its environment (`libtab2`, `floattable`, `libreqtab4b`) carries.
 struct TableRef {
     std::string stable_name;
 
@@ -391,16 +513,125 @@ struct RawInline {
 
     friend bool operator==(const RawInline&, const RawInline&) = default;
 };
+// A library header named in running text, the draft's `\libheader{vector}`:
+// `<vector>` in the code font. What the draft's macro adds to that is the
+// role, which is the index entry it makes, and `ref`, the subclause the linking
+// forms (`\libheaderref`, `\libheaderrefx`, `\libdeprheaderref`) refer to
+// after the name, as an `\iref` does.
+enum class HeaderRole {
+    Named,   // \libheader: indexed as a use
+    Defined, // \libheaderdef: indexed as the header's definition
+    Absent,  // \libnoheader: indexed as a header the library does not have
+};
+struct HeaderInline {
+    std::string name;
+    HeaderRole  role = HeaderRole::Named;
+    std::string ref; // stable name; empty when the macro refers to none
+
+    friend bool operator==(const HeaderInline&, const HeaderInline&) = default;
+};
+// The header a draft macro names, for the macros that name one; `second` is
+// the stable name `\libheaderrefx` takes. Nothing for any other macro, and
+// for `\libheaderrefx` without its second argument.
+std::optional<HeaderInline>
+header_from_macro(std::string_view macro, std::string_view name, const std::string_view* second = nullptr);
+// The macro's name alone names a header: one of those `header_from_macro` reads.
+bool is_header_macro(std::string_view macro);
+// The header as the draft writes it: the macro for its role and reference.
+std::string header_macro_text(const HeaderInline&);
+// The header as the code it prints as: `<name>`.
+CodeText                  header_code(const HeaderInline&);
+std::string_view          header_role_name(HeaderRole); // "named", "defined", "absent"
+std::optional<HeaderRole> header_role_from_name(std::string_view);
+// Mathematics in running text that is not code and its subscripts (those are a
+// `CodeInline` that says `mathematics`): the draft's `$N \log N$`, kept as the
+// LaTeX between the dollar signs. The importer makes one only of LaTeX every
+// backend can set (`unportable_math_macro`), so a backend that does not write
+// LaTeX hands it to its own mathematics, the draft's own macros rewritten
+// (`portable_math`).
+struct MathInline {
+    std::string tex;
+    // The draft wrote a macro that sets its own mathematics, `\bigoh{N}`, with
+    // no dollar signs around it. Typesetting, as `Span::no_correction` is.
+    bool bare = false;
+
+    friend bool operator==(const MathInline&, const MathInline&) = default;
+};
+
+// The mathematics of a displayed `\[ ... \]`, without its brackets; nothing for
+// any other mathematics. `tex` holds the brackets, so `bare` is set.
+inline std::optional<std::string_view> display_math(const MathInline& math) {
+    const std::string_view tex = math.tex;
+    if (!math.bare || !tex.starts_with("\\[") || !tex.ends_with("\\]"))
+        return std::nullopt;
+    return tex.substr(2, tex.size() - 4);
+}
+// The first macro of `tex` that only the draft's LaTeX can set, or nothing:
+// a control word that is neither standard mathematics nor one of the draft's
+// macros `portable_math` rewrites. Named with its backslash.
+std::optional<std::string> unportable_math_macro(std::string_view tex);
+// `tex` for a reader that is not the draft's LaTeX: `\tcode{x}` as
+// `\mathtt{x}`, `\exposid{x}` and `\placeholder{x}` as `\mathit{x}`, and
+// `\bigoh{x}` as `\mathcal{O}(x)`.
+std::string portable_math(std::string_view tex);
+// A range of the wording, as the draft's range macros write one: its two
+// bounds are code, and the brackets and the comma between them are
+// mathematics. \range{a}{b} is [a, b), \crange [a, b], \brange (a, b],
+// \orange (a, b), and \countedrange{p}{n} is p + [0, n).
+enum class RangeKind { HalfOpen, Closed, OpenClosed, Open, Counted };
+struct RangeInline {
+    RangeKind kind = RangeKind::HalfOpen;
+    CodeText  first;
+    CodeText  last;
+
+    friend bool operator==(const RangeInline&, const RangeInline&) = default;
+};
 // An italic term of the wording (issue #355): the draft's \term{x}, a term
 // used apart from its definition; \defn{x}, a term defined where it stands;
 // and \Fundescx{X}, an element named in running text ("the expressions in the
 // *Effects*"). The words may hold code, as `\term{valid value type for
 // \tcode{expected}}` does, so they are text and code pieces.
-enum class TermRole { Term, Definition, ElementName };
-using TermPiece = std::variant<TextInline, CodeInline>;
+//
+// Three more roles are the draft's other macros for words set as a term:
+// \grammarterm{x} and \fmtgrammarterm{x}, a nonterminal of the language's
+// grammar and of a format string's; and \defnadj{adjective}{noun}, a term
+// defined where it stands and indexed under its noun, which prints
+// "adjective noun".
+//
+// And \textit{x}: words the draft only sets in italics, a variable of the
+// prose ("the property \textit{p}") or a word it stresses. \textbf{x} is the
+// same in bold, and \mbox{x} a box, which keeps its words on one line and
+// sets them as they are.
+//
+// \regrammarterm{x} and \locgrammarterm{x} are nonterminals of the grammars of
+// regular expressions and of number formats. \defnadjx{adjective}{noun}{index}
+// is \defnadj with the noun the index files it under said apart, which is what
+// `index` then is.
+enum class TermRole {
+    Term,
+    Definition,
+    ElementName,
+    Grammar,
+    FormatGrammar,
+    AdjectiveDefinition,
+    Italic,
+    Bold,
+    Box,
+    RegexGrammar,
+    LocaleGrammar
+};
+using TermPiece = std::variant<TextInline, CodeInline, OldConceptRef>;
 struct TermInline {
     std::vector<TermPiece> content;
     TermRole               role = TermRole::Term;
+    // The index entry of a definition that is indexed under other words than
+    // its own, the draft's \defnx{words}{index}: LaTeX for the index, never
+    // printed, and not wording. Empty for \defn.
+    std::string index = {};
+    // Where an adjective definition's adjective ends: a count of bytes of the
+    // first piece, which is text, with a space after them and the noun after
+    // that. Not wording either: the words are the same wherever it falls.
+    std::size_t adjective = 0;
 
     friend bool operator==(const TermInline&, const TermInline&) = default;
 };
@@ -408,17 +639,53 @@ struct TermInline {
 // A phrase the draft writes with a macro of its own (issue #355):
 // \impldef{index} prints "implementation-defined" and indexes `index`, which
 // is LaTeX for the index and never printed; \ntbs and \ntmbs print "NTBS" and
-// "NTMBS" in small capitals.
-enum class Phrase { ImplementationDefined, Ntbs, Ntmbs };
+// "NTMBS" in small capitals. \Cpp{} prints "C++". Two print their argument,
+// which is then wording and not an index entry (`phrase_prints_argument`):
+// \xrefc{7.24.6}, "See also: ISO C, 7.24.6", and \supercite{key}, the
+// bibliography's entry of that key, raised.
+//
+// The characters of Unicode: \ucode{4dc0} prints "U+4DC0", \uname{x} a
+// character's name in small capitals, and \unicode{4dc0}{name} the two
+// together, so those print their arguments too, as \logop{and}, a logical
+// operator's name in small capitals, does. \ldots prints an ellipsis,
+// \IsoFloatUndated "ISO/IEC 60559" and \textregistered the registered mark.
+// \state{e}{i}, state i of engine e, prints e in the code font with i as a
+// subscript.
+enum class Phrase {
+    ImplementationDefined,
+    Ntbs,
+    Ntmbs,
+    Cpp,
+    IsoC,
+    Citation,
+    CodePoint,
+    UnicodeName,
+    Unicode,
+    LogicalOperator,
+    Ellipsis,
+    IsoFloat,
+    Registered,
+    State
+};
 struct PhraseInline {
-    Phrase      phrase = Phrase::ImplementationDefined;
-    std::string index  = {};
+    Phrase phrase = Phrase::ImplementationDefined;
+    // The macro's argument: what \impldef indexes, the subclause of ISO C,
+    // the key of the citation.
+    std::string index = {};
     // Typesetting, as `Span::no_correction` is: the draft wrote `\ntbs` with
     // no empty group, which it does before punctuation. Unset is `\ntbs{}`.
     bool bare = false;
+    // The second argument of the two that take two, \unicode's name and
+    // \state's number.
+    std::string name = {};
 
     friend bool operator==(const PhraseInline&, const PhraseInline&) = default;
 };
+
+// How a piece of a grammar is set (`grammar_lines`): a nonterminal is italic
+// and a terminal in the code font; the rest is the draft's ordinary and bold
+// text, and a Unicode character's name, in small capitals.
+enum class GrammarKind { Nonterminal, Terminal, Prose, Strong, SmallCaps };
 
 } // namespace beman::specgen::ir
 
@@ -427,6 +694,38 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::TermRole::Term,
     beman::specgen::ir::TermRole::Definition,
     beman::specgen::ir::TermRole::ElementName,
+    beman::specgen::ir::TermRole::Grammar,
+    beman::specgen::ir::TermRole::FormatGrammar,
+    beman::specgen::ir::TermRole::AdjectiveDefinition,
+    beman::specgen::ir::TermRole::Italic,
+    beman::specgen::ir::TermRole::Bold,
+    beman::specgen::ir::TermRole::Box,
+    beman::specgen::ir::TermRole::RegexGrammar,
+    beman::specgen::ir::TermRole::LocaleGrammar,
+};
+
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::HeaderRole> = std::array{
+    beman::specgen::ir::HeaderRole::Named,
+    beman::specgen::ir::HeaderRole::Defined,
+    beman::specgen::ir::HeaderRole::Absent,
+};
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::RangeKind> = std::array{
+    beman::specgen::ir::RangeKind::HalfOpen,
+    beman::specgen::ir::RangeKind::Closed,
+    beman::specgen::ir::RangeKind::OpenClosed,
+    beman::specgen::ir::RangeKind::Open,
+    beman::specgen::ir::RangeKind::Counted,
+};
+
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::GrammarKind> = std::array{
+    beman::specgen::ir::GrammarKind::Nonterminal,
+    beman::specgen::ir::GrammarKind::Terminal,
+    beman::specgen::ir::GrammarKind::Prose,
+    beman::specgen::ir::GrammarKind::Strong,
+    beman::specgen::ir::GrammarKind::SmallCaps,
 };
 
 template <>
@@ -434,24 +733,140 @@ inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir
     beman::specgen::ir::Phrase::ImplementationDefined,
     beman::specgen::ir::Phrase::Ntbs,
     beman::specgen::ir::Phrase::Ntmbs,
+    beman::specgen::ir::Phrase::Cpp,
+    beman::specgen::ir::Phrase::IsoC,
+    beman::specgen::ir::Phrase::Citation,
+    beman::specgen::ir::Phrase::CodePoint,
+    beman::specgen::ir::Phrase::UnicodeName,
+    beman::specgen::ir::Phrase::Unicode,
+    beman::specgen::ir::Phrase::LogicalOperator,
+    beman::specgen::ir::Phrase::Ellipsis,
+    beman::specgen::ir::Phrase::IsoFloat,
+    beman::specgen::ir::Phrase::Registered,
+    beman::specgen::ir::Phrase::State,
 };
 
 namespace beman::specgen::ir {
 
-std::string_view        term_role_name(TermRole); // "term", "definition", "element-name"
+// "term", "definition", "element-name", "grammar", "format-grammar", "adjective-definition"
+std::string_view        term_role_name(TermRole);
 std::optional<TermRole> term_role_from_name(std::string_view);
-std::string_view        phrase_name(Phrase); // "implementation-defined", "ntbs", "ntmbs"
-std::optional<Phrase>   phrase_from_name(std::string_view);
+// The draft's macro for a role, without its backslash: "term", "defn",
+// "Fundescx", "grammarterm", "fmtgrammarterm", "defnadj"; and the role a
+// macro of that name is, \defnx being a definition too.
+std::string_view        term_macro(TermRole);
+std::optional<TermRole> term_from_macro(std::string_view);
+// An adjective definition of `adjective` and the pieces of its noun: the
+// words "adjective noun", and where the adjective ends.
+TermInline adjective_definition(TextInline adjective, std::vector<TermPiece> noun);
+// The two arguments of an adjective definition, its adjective and its noun.
+// Nothing for a term that is not one, or whose `adjective` does not fall
+// before a space of its first piece.
+struct AdjectiveParts {
+    TextInline             adjective;
+    std::vector<TermPiece> noun;
+};
+std::optional<AdjectiveParts> adjective_parts(const TermInline&);
+// "implementation-defined", "ntbs", "ntmbs", "cpp", "iso-c", "citation"
+std::string_view      phrase_name(Phrase);
+std::optional<Phrase> phrase_from_name(std::string_view);
 // The words a phrase prints, for a backend that does not write the draft's
-// macro: "implementation-defined", "NTBS", "NTMBS".
+// macro: "implementation-defined", "NTBS", "NTMBS", "C++"; of the two that
+// print their argument, what stands before it.
 std::string_view phrase_words(Phrase);
+// The draft's macro for a phrase, without its backslash: "impldef", "xrefc".
+std::string_view      phrase_macro(Phrase);
+std::optional<Phrase> phrase_from_macro(std::string_view);
+// Whether the phrase prints its argument, which is then wording.
+bool phrase_prints_argument(Phrase);
+// A phrase as words, its argument with them where it is printed:
+// "See also: ISO C, 7.24.6", "[blas1]".
+std::string phrase_text(const PhraseInline&);
+// The part of a phrase the draft sets in small capitals, a logical operator's,
+// a Unicode character's name or `\ntbs` and `\ntmbs`, for a backend whose format has them: the text
+// before it, as `phrase_text` prints it, and the words in lower case, which is
+// what small capitals are made of. None for any other phrase.
+struct SmallCapitals {
+    std::string before;
+    std::string words;
+};
+std::optional<SmallCapitals> small_capitals(const PhraseInline& phrase);
 
-// A footnote (issue #401): the draft's `\begin{footnote}...\end{footnote}`,
-// which it writes inside running text, so its words belong to the paragraph it
+std::string_view         range_kind_name(RangeKind); // "half-open", "closed", "open-closed", "open", "counted"
+std::optional<RangeKind> range_kind_from_name(std::string_view);
+// The draft's macro for a range, without its backslash: "range", "crange",
+// "brange", "orange", "countedrange"; and the kind a macro of that name is.
+std::string_view         range_macro(RangeKind);
+std::optional<RangeKind> range_from_macro(std::string_view);
+// What a range prints around its bounds: "[", ", " and ")" for a half-open
+// one, and nothing, " + [0, " and ")" for a counted one.
+struct RangeFrame {
+    std::string_view opening;
+    std::string_view separator;
+    std::string_view closing;
+};
+RangeFrame range_frame(RangeKind);
+// A range as the code it prints as, `[first, last)`, the bounds' spans, hints
+// and marks moved along: what a backend with no macro for a range writes, and
+// what a reader of the paragraph's code and words sees.
+CodeText range_code(const RangeInline&);
+
+// The name of a description element where no element starts: in a sentence
+// ("the argument order in the `\returns` element"), at the start of a line of
+// a list item, or as the label that opens a requirement-table cell. It prints
+// as an element's label does, the label and a colon.
+struct ElementNameInline {
+    ElementKind element = ElementKind::Effects;
+
+    friend bool operator==(const ElementNameInline&, const ElementNameInline&) = default;
+};
+
+// One of the draft's index macros standing in running text,
+// `\indextext{block (execution)}`: the macro as written, its name and its
+// arguments. It makes an index entry and prints nothing, so it is not wording:
+// a writer of draft LaTeX writes it back, the other backends write nothing,
+// and the wording diff compares without it. The entries that stand with a
+// declaration are `ItemDecl::index`.
+//
+// The other members say how the source laid it out, so that LaTeX written from
+// an import is the draft's there; they are typesetting. All unset is the
+// common layout, a line of its own ending in `%`: the space before the entry
+// becomes its line's break, and an entry set against a word stays there
+// unless it ends the paragraph. The importer sets only what departs from that.
+// A docblock does not say any of them.
+struct IndexInline {
+    std::string latex;
+    bool        own_line    = false; // starts a line where the common layout would not
+    bool        after_text  = false; // follows something on its line
+    bool        before_text = false; // something follows it on its line
+    bool        no_percent  = false; // ends its line with no `%`
+    bool        space_after = false; // a space after it that the text does not have
+    bool        below_label = false; // heads an element's words below its macro, not above it
+
+    friend bool operator==(const IndexInline&, const IndexInline&) = default;
+};
+
+// How long the index macro that `text` begins with is, its arguments and all,
+// or nothing where `text` does not begin with one that ends.
+std::optional<std::size_t> index_macro_length(std::string_view text);
+
+// A footnote (issue #401): the draft's `\begin{footnote}...\end{footnote}`
+// (or `\footnote{...}`), which it writes inside running text, so its words belong to the paragraph it
 // interrupts. What it says is prose of the kinds that hold no prose of their
 // own; a footnote holding anything else is kept as raw LaTeX.
-using FootnotePiece = std::
-    variant<TextInline, CodeInline, RefInline, ConceptRef, PlaceholderInline, OldConceptRef, TermInline, PhraseInline>;
+using FootnotePiece = std::variant<TextInline,
+                                   CodeInline,
+                                   RefInline,
+                                   ConceptRef,
+                                   PlaceholderInline,
+                                   OldConceptRef,
+                                   TermInline,
+                                   PhraseInline,
+                                   RangeInline,
+                                   MathInline,
+                                   HeaderInline,
+                                   ElementNameInline,
+                                   IndexInline>;
 struct FootnoteInline {
     std::vector<FootnotePiece> content;
 
@@ -473,7 +888,12 @@ using PlainInline = std::variant<TextInline,
                                  RawInline,
                                  TermInline,
                                  PhraseInline,
-                                 FootnoteInline>;
+                                 RangeInline,
+                                 MathInline,
+                                 HeaderInline,
+                                 FootnoteInline,
+                                 ElementNameInline,
+                                 IndexInline>;
 
 // A marked run of prose: the wording diff's `[...]{.add}` / `\added{...}`.
 // One mark covers the whole run, so a backend writes one span per run rather
@@ -495,7 +915,12 @@ using Inline = std::variant<TextInline,
                             RawInline,
                             TermInline,
                             PhraseInline,
+                            RangeInline,
+                            MathInline,
+                            HeaderInline,
                             FootnoteInline,
+                            ElementNameInline,
+                            IndexInline,
                             ChangedInline>;
 
 // One piece of a footnote as an inline of a run, which every kind of piece is.
@@ -504,9 +929,14 @@ inline PlainInline plain_inline(const FootnotePiece& piece) {
 }
 using Paragraph = std::vector<Inline>;
 
+// `piece` as a piece of a footnote, or nothing for a kind a footnote cannot
+// hold: a table reference, raw LaTeX, a changed run or another footnote.
+std::optional<FootnotePiece> footnote_piece(const Inline& piece);
+
 // The inline kinds that hold no other inline. A term, a footnote and a changed
 // run are the three that do, and what they hold is prose of the paragraph they
-// stand in.
+// stand in. A range is not one either: its leaf is the code it prints as
+// (`range_code`).
 using LeafInline = std::variant<TextInline,
                                 CodeInline,
                                 RefInline,
@@ -515,7 +945,9 @@ using LeafInline = std::variant<TextInline,
                                 OldConceptRef,
                                 TableRef,
                                 RawInline,
-                                PhraseInline>;
+                                PhraseInline,
+                                MathInline,
+                                ElementNameInline>;
 
 // The leaves of an inline, or of a paragraph, in reading order: a term's
 // pieces, a footnote's and a changed run's in place of each, all the way
@@ -535,6 +967,12 @@ std::vector<LeafInline> leaf_inlines(const Paragraph&);
 std::string inline_text(const LeafInline&);
 std::string inline_text(const PlainInline&);
 std::string paragraph_text(const Paragraph&);
+// Whether a paragraph is index entries and nothing else, which prints nothing.
+bool is_index_only(const Paragraph&);
+// A paragraph without its index entries: the text on each side of one joined,
+// and no space left at the end where the entry was. What a backend that has no
+// index prints.
+Paragraph without_index(const Paragraph&);
 
 // A piece of wording with the draft's typesetting taken off: the choice
 // between a macro and its no-italic-correction twin, and the line-break
@@ -544,48 +982,6 @@ std::string paragraph_text(const Paragraph&);
 // which form of its macro a span takes, and the index entries (`is_wording`).
 CodeText    without_typesetting(CodeText code);
 PlainInline without_typesetting(PlainInline piece);
-
-// --- description elements --------------------------------------------------
-// Declaration order IS canonical [structure.specifications] order.
-// (Verify against the current working draft when bumping the target.)
-enum class ElementKind {
-    Constraints,
-    Mandates,
-    Expects,     // Preconditions
-    HardExpects, // Hardened preconditions
-    Effects,
-    Sync,    // Synchronization
-    Ensures, // Postconditions
-    Result,
-    Returns,
-    Throws,
-    Complexity,
-    Remarks,
-    Errors,      // Error conditions
-    Recommended, // Recommended practice
-};
-
-} // namespace beman::specgen::ir
-
-template <>
-inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::ElementKind> = std::array{
-    beman::specgen::ir::ElementKind::Constraints,
-    beman::specgen::ir::ElementKind::Mandates,
-    beman::specgen::ir::ElementKind::Expects,
-    beman::specgen::ir::ElementKind::HardExpects,
-    beman::specgen::ir::ElementKind::Effects,
-    beman::specgen::ir::ElementKind::Sync,
-    beman::specgen::ir::ElementKind::Ensures,
-    beman::specgen::ir::ElementKind::Result,
-    beman::specgen::ir::ElementKind::Returns,
-    beman::specgen::ir::ElementKind::Throws,
-    beman::specgen::ir::ElementKind::Complexity,
-    beman::specgen::ir::ElementKind::Remarks,
-    beman::specgen::ir::ElementKind::Errors,
-    beman::specgen::ir::ElementKind::Recommended,
-};
-
-namespace beman::specgen::ir {
 
 constexpr int canonical_rank(ElementKind k) { return static_cast<int>(k); }
 
@@ -686,6 +1082,114 @@ struct Table1D {
     friend bool operator==(const Table1D&, const Table1D&) = default;
 };
 
+// The horizontal rule the draft writes at a place in a table: which macro, or
+// none. `\topline`, `\rowsep` and `\hline` draw one line and `\capsep` two, so
+// the kind is the spelling.
+enum class TableRule {
+    None,
+    TopLine, // \topline: above the headings
+    RowSep,  // \rowsep: between two rows
+    CapSep,  // \capsep: under the headings, or between two groups of rows
+    HLine,   // \hline: LaTeX's own, which the draft writes in place of any of the others
+};
+
+// Where a table environment's column headings come from: the rows the table
+// itself writes, the environment's definition, or two of its arguments.
+enum class TableHeadings { Own, BuiltIn, Arguments };
+
+} // namespace beman::specgen::ir
+
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::TableRule> = std::array{
+    beman::specgen::ir::TableRule::None,
+    beman::specgen::ir::TableRule::TopLine,
+    beman::specgen::ir::TableRule::RowSep,
+    beman::specgen::ir::TableRule::CapSep,
+    beman::specgen::ir::TableRule::HLine,
+};
+
+template <>
+inline constexpr auto beman::specgen::foundation::enumerators<beman::specgen::ir::TableHeadings> = std::array{
+    beman::specgen::ir::TableHeadings::Own,
+    beman::specgen::ir::TableHeadings::BuiltIn,
+    beman::specgen::ir::TableHeadings::Arguments,
+};
+
+namespace beman::specgen::ir {
+
+std::string_view         table_rule_name(TableRule); // the macro's name, and "none"
+std::optional<TableRule> table_rule_from_name(std::string_view);
+
+// One of the draft's table environments, as its tables.tex defines them: what
+// arguments it takes besides the caption and the label, and what it supplies.
+struct TableEnvironment {
+    std::string_view name;
+    std::size_t      columns      = 0; // none where the layout argument says
+    TableHeadings    headings     = TableHeadings::Own;
+    bool             layout       = false; // takes a column layout, `{lx{.8\hsize}}`
+    bool             option       = false; // takes an argument in brackets before the caption
+    bool             breaks_pages = false; // is a longtable, whose headings are written again for the next page
+    // The headings of a `BuiltIn` one, one for each column.
+    std::array<std::string_view, 3> built_in = {};
+};
+
+// The environment of that name, if a `Table` can be one.
+const TableEnvironment* table_environment(std::string_view name);
+
+// A cell of a `Table` is what an `\item` of a list is: its text, and the blocks
+// written after it, a code block, a list, a note or an example. It converts
+// from a paragraph, since almost every cell is one and nothing more.
+using TableCell = ListItem;
+
+// One row of a table and the rule after it.
+struct TableRow {
+    std::vector<TableCell> cells;
+    TableRule              rule = TableRule::None;
+
+    friend bool operator==(const TableRow&, const TableRow&) = default;
+};
+
+// Any other table of the draft: an environment of tables.tex with any number
+// of columns. `Table2D` and `Table1D` above are the two shapes read before it.
+struct Table {
+    std::string environment;
+    // The argument in brackets, `[floattable]` or `[x{2.1in}]`, and the column
+    // layout, `lx{0.35\hsize}`, each as written; unset where there is none.
+    std::optional<std::string> option      = std::nullopt;
+    std::string                stable_name = {};
+    Paragraph                  caption     = {};
+    std::optional<std::string> layout      = std::nullopt;
+    // The rule above everything else, and the one above the headings where a
+    // table that breaks across pages writes them again. The second set of
+    // headings is the first, so it is not kept.
+    TableRule top       = TableRule::None;
+    TableRule continued = TableRule::None;
+    // The heading rows the table writes, and the rows under them. No heading
+    // rows where the environment supplies the headings, or there are none.
+    std::vector<TableRow> header = {};
+    std::vector<TableRow> rows   = {};
+    Change                change = Change::Same;
+    // Whether the block opens a numbered paragraph of its own (`opens_paragraph`
+    // below). Unset, it belongs to the paragraph before it.
+    bool opens_paragraph = false;
+
+    friend bool operator==(const Table&, const Table&) = default;
+};
+
+// How many columns a table of `environment` has, by its definition or by the
+// layout given; 0 where neither says.
+std::size_t table_columns(std::string_view environment, const std::optional<std::string>& layout);
+// Whether the table is a longtable: a `libreqtab4b[floattable]` is not.
+bool table_breaks_pages(std::string_view environment, const std::optional<std::string>& option);
+// Whether the draft writes the table's headings with `\hdstyle`, and not with
+// `\lhdr`, `\chdr` and `\rhdr`, which draw the lines at the table's edges and
+// so none inside it: in a `concepttable`, and where the layout has a line of
+// its own between two columns.
+bool table_plain_headings(std::string_view environment, const std::optional<std::string>& layout);
+// One heading for each column: the environment's, or the table's own heading
+// rows read down each column. Empty where the table has none.
+std::vector<Paragraph> table_headings(const Table& table);
+
 // A paragraph either opens a numbered paragraph or continues the paragraph
 // containing the preceding list/table (decision ordered-description-bodies).
 // An Elided paragraph is an unnumbered ellipsis, including in an itemdescr.
@@ -706,10 +1210,75 @@ struct AuthoredCode {
     friend bool operator==(const AuthoredCode&, const AuthoredCode&) = default;
 };
 
+// A displayed formula: the draft's `\begin{formula}{label}...\end{formula}`,
+// which stands after a sentence as a code block does. `tex` is the
+// mathematics as the draft wrote it, and `label` what an `\eqref` names.
+struct Formula {
+    std::string label;
+    std::string tex;
+    Change      change = Change::Same;
+    // Whether the block opens a numbered paragraph of its own (`opens_paragraph`
+    // below). Unset, it belongs to the paragraph before it.
+    bool opens_paragraph = false;
+
+    friend bool operator==(const Formula&, const Formula&) = default;
+};
+
+// A block whose text is LaTeX of its own small kind, kept as written: the
+// draft's grammar environments (`ncbnf`, `ncrebnf` and their siblings) and
+// `outputblock`, a program's output. `environment` is its name and `text` the
+// lines between its `\begin` and `\end`.
+struct EnvironmentBlock {
+    std::string environment;
+    std::string text;
+    Change      change = Change::Same;
+    // Whether the block opens a numbered paragraph of its own (`opens_paragraph`
+    // below). Unset, it belongs to the paragraph before it.
+    bool opens_paragraph = false;
+
+    friend bool operator==(const EnvironmentBlock&, const EnvironmentBlock&) = default;
+};
+
+// Whether `name` is one of the draft's grammar environments (macros.tex).
+bool is_grammar_environment(std::string_view name);
+// Whether an `EnvironmentBlock` can be of that environment: a grammar
+// environment or `outputblock`.
+bool is_environment_block(std::string_view name);
+// The block's text for a preformatted block, outside the draft's LaTeX: a
+// grammar's macros rewritten to what they print, and a program's output as it
+// is.
+std::string preformatted_text(const EnvironmentBlock& block);
+
+// A grammar as the Standard's renderings set it, for a backend that typesets
+// it: its lines, each a run of pieces.
+struct GrammarPiece {
+    GrammarKind kind = GrammarKind::Nonterminal;
+    std::string text;
+    // A space stands before the piece.
+    bool spaced = false;
+    // The piece, or the group it ends, is the draft's \opt: "opt" follows it as
+    // a subscript.
+    bool optional = false;
+
+    friend bool operator==(const GrammarPiece&, const GrammarPiece&) = default;
+};
+struct GrammarLine {
+    // Levels of indentation: none for the line naming what is defined, one for
+    // an alternative under it, and one more for each \bnfindent.
+    std::size_t               indent = 0;
+    std::vector<GrammarPiece> pieces;
+
+    friend bool operator==(const GrammarLine&, const GrammarLine&) = default;
+};
+// The block's lines; none where the block is no grammar or holds something this
+// does not read, so the caller keeps `preformatted_text`.
+std::optional<std::vector<GrammarLine>> grammar_lines(const EnvironmentBlock& block);
+
 // Informative bodies have no recursive informative position: notes and
 // examples contain prose, code, lists, and tables, but cannot nest each other.
-using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode>;
-using InformativeBody  = std::vector<InformativeBlock>;
+using InformativeBlock =
+    std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula, Table, EnvironmentBlock>;
+using InformativeBody = std::vector<InformativeBlock>;
 
 struct Note {
     InformativeBody body;
@@ -738,7 +1307,17 @@ struct Example {
     friend bool operator==(const Example&, const Example&) = default;
 };
 
-using BodyBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, EquivalentTo, AuthoredCode, Note, Example>;
+using BodyBlock       = std::variant<BodyParagraph,
+                                     Itemize,
+                                     Table2D,
+                                     Table1D,
+                                     EquivalentTo,
+                                     AuthoredCode,
+                                     Note,
+                                     Example,
+                                     Formula,
+                                     Table,
+                                     EnvironmentBlock>;
 using DescriptionBody = std::vector<BodyBlock>;
 
 // A list item's blocks, after its paragraph: prose, a code block, a list, a
@@ -774,6 +1353,19 @@ Change block_change(const InformativeBlock&);
 // inherited wording keeps the draft's paragraph numbers (issue #321), and a
 // docblock sets it with two blank lines before the block (issue #340).
 bool opens_paragraph(const BodyBlock&);
+
+// Whether a block of a body prints anything where no index is built: all but a
+// paragraph of index entries alone.
+template <class Block>
+bool prints(const Block& block) {
+    const auto* paragraph = std::get_if<BodyParagraph>(&block);
+    return paragraph == nullptr || !is_index_only(paragraph->text);
+}
+
+// Whether an element whose body begins with `block` has no paragraph number of
+// its own: the block is prose marked a continuation, which the draft writes as
+// an element's macro with no `\pnum` before it.
+bool is_continuation(const BodyBlock& block);
 
 struct DescriptionElement {
     ElementKind     kind = ElementKind::Effects;
@@ -930,6 +1522,11 @@ struct SpecItem {
     // baseline's declaration (inherit.hpp, issue #332). Set only with
     // `as_draft`, and cleared with it when resolved.
     bool describes_synopsis = false;
+    // A description that stands in an `itemdescr` of its own, with no
+    // `itemdecl`: "The expression `m.lock()` ... has the following
+    // semantics:". `decl.signatures` is empty, as it is for running prose,
+    // which stands in no `itemdescr`.
+    bool bare_itemdescr = false;
     // Where the draft importer read the item, its index entries to the end of
     // its description, and where it read the description's paragraphs, inside
     // the `itemdescr` (`NodeOrigin`).

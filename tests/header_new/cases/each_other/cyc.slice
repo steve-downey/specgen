@@ -1,0 +1,27 @@
+% Not of the working draft: two classes made up for this case, each naming
+% the other, which no pair of the slices under tests/corpus/standard-slices does.
+\rSec1[cyc]{Cycle}
+
+\rSec2[cyc.a]{Class \tcode{a}}
+
+\begin{codeblock}
+namespace std {
+  class a {
+  public:
+    a();
+    void take(const b& other);
+  };
+}
+\end{codeblock}
+
+\rSec2[cyc.b]{Class \tcode{b}}
+
+\begin{codeblock}
+namespace std {
+  class b {
+  public:
+    b();
+    void take(const a& other);
+  };
+}
+\end{codeblock}

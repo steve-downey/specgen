@@ -1,0 +1,34 @@
+#include <utility>
+
+namespace beman::gad {
+
+class gadget {
+  public:
+    // \ref{gad.ctor}, constructors
+    gadget();
+    explicit gadget(int n);
+};
+
+// \rSec1[gad]{Gadgets}
+
+// \rSec2[gad.ctor]{Constructors}
+
+//! \asdraft
+
+//! \itemdescr
+//! \asdraft
+
+//! \asdraft
+inline gadget::gadget() { std::unreachable(); }
+
+//! \asdraft
+
+//! \itemdescr
+//! \asdraft
+
+//! \asdraft
+inline gadget::gadget(int n) { std::unreachable(); }
+
+//! \asdraft
+
+} // namespace beman::gad

@@ -9,7 +9,7 @@ project(
     beman.specgen
     DESCRIPTION "Standard-library description wording generator"
     LANGUAGES CXX
-    VERSION 0.69.8
+    VERSION 0.70.0
 )
 
 # The language floor is C++26, and the GCC that builds it is 16 (decision
@@ -318,19 +318,19 @@ add_subdirectory(vendor/algorithms-check)
 
 if(BEMAN_SPECGEN_BUILD_TOOLS)
     add_subdirectory(tools/specgen)
-    add_subdirectory(tools/split_inline)
+    add_subdirectory(tools/docblock_census)
 endif()
 
 if(BEMAN_SPECGEN_BUILD_TESTS)
     enable_testing()
 
-    # The ratchet on `cursor scan` and `awaiting rewrite` loop markers per
-    # file (docs/CODING_RULES.md, "No raw loops"): plain CMake over the
-    # sources, so it runs with or without the plugin toolchain.
+    # The ratchet on `cursor scan` loop markers per file
+    # (docs/CODING_RULES.md, "No raw loops"): plain CMake over the sources, so
+    # it runs with or without the plugin toolchain.
     algorithms_check_marker_baseline(
         NAME style.marker-baseline
         BASELINE "${PROJECT_SOURCE_DIR}/tools/tidy/marker-baseline.tsv"
-        KINDS "cursor scan" "awaiting rewrite"
+        KINDS "cursor scan"
         GLOBS
             "src/*.cpp"
             "src/*.hpp"
@@ -393,8 +393,35 @@ if(BEMAN_SPECGEN_BUILD_TESTS)
                 "-DWORK_DIR=${PROJECT_BINARY_DIR}/tests/standard-streams" -P
                 "${PROJECT_SOURCE_DIR}/tests/run-standard-streams.cmake"
         )
+        # The cases of the header commands whose header includes the standard
+        # library parse it with the build compiler's own, where that is GCC.
+        # Clang's search for a GCC does not reach a toolset under /opt/rh,
+        # which is all the release image has, so it is named, as
+        # tools/release/smoke.sh names it there.
+        set(BEMAN_SPECGEN_TEST_STDLIB_ARG "")
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            execute_process(
+                COMMAND "${CMAKE_CXX_COMPILER}" -print-libgcc-file-name
+                OUTPUT_VARIABLE beman_specgen_libgcc
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                RESULT_VARIABLE beman_specgen_libgcc_failed
+            )
+            if(NOT beman_specgen_libgcc_failed AND beman_specgen_libgcc)
+                get_filename_component(
+                    beman_specgen_gcc_dir
+                    "${beman_specgen_libgcc}"
+                    DIRECTORY
+                )
+                set(BEMAN_SPECGEN_TEST_STDLIB_ARG
+                    "--gcc-install-dir=${beman_specgen_gcc_dir}"
+                )
+            endif()
+        endif()
         add_subdirectory(tests/golden)
         add_subdirectory(tests/split_inline)
+        add_subdirectory(tests/header_conform)
+        add_subdirectory(tests/header_expand)
+        add_subdirectory(tests/header_new)
     endif()
     add_subdirectory(tests/examples)
 endif()

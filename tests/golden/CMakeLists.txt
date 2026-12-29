@@ -892,6 +892,99 @@ specgen_add_golden(
     INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_func_wrap_ref/expected.json"
 )
 
+# [bit.cast] has a Constant When element (issue #566), which the draft added to
+# [structure.specifications] between Mandates and Preconditions. It is an
+# element of its own in the IR and in every backend, and the import reports
+# nothing about it.
+specgen_add_golden(
+    draft_bit_cast
+    MODE import
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/bit.cast.slice"
+    SECTION bit.cast
+)
+specgen_add_golden(
+    draft_bit_cast_findings
+    MODE import-diagnose
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/bit.cast.slice"
+    SECTION bit.cast
+)
+specgen_add_golden(
+    draft_bit_cast_wording
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_bit_cast/expected.json"
+)
+specgen_add_golden(
+    draft_bit_cast_wording
+    BACKEND mpark
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_bit_cast/expected.json"
+)
+specgen_add_golden(
+    draft_bit_cast_wording
+    BACKEND org
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_bit_cast/expected.json"
+)
+
+# A keyword named in prose: [optional.ctor] writes "the expression inside
+# \keyword{explicit}" three times. It is code that is one keyword span, which
+# the LaTeX backend writes back as the macro and the others as code, and the
+# import reports nothing about it.
+specgen_add_golden(
+    draft_optional_ctor
+    MODE import
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/optional.ctor.slice"
+    SECTION optional.ctor
+)
+specgen_add_golden(
+    draft_optional_ctor_findings
+    MODE import-diagnose
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/optional.ctor.slice"
+    SECTION optional.ctor
+)
+specgen_add_golden(
+    draft_optional_ctor_wording
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_optional_ctor/expected.json"
+)
+specgen_add_golden(
+    draft_optional_ctor_wording
+    BACKEND mpark
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_optional_ctor/expected.json"
+)
+specgen_add_golden(
+    draft_optional_ctor_wording
+    BACKEND org
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_optional_ctor/expected.json"
+)
+
+# A range in prose: [vector.data] says "\range{data()}{data() + size()} is a
+# valid range". It is a range inline, which the LaTeX backend writes back as
+# the macro and the others as the code it prints as, and the import reports
+# nothing about it.
+specgen_add_golden(
+    draft_vector_data
+    MODE import
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/vector.data.slice"
+    SECTION vector.data
+)
+specgen_add_golden(
+    draft_vector_data_findings
+    MODE import-diagnose
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/vector.data.slice"
+    SECTION vector.data
+)
+specgen_add_golden(
+    draft_vector_data_wording
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_vector_data/expected.json"
+)
+specgen_add_golden(
+    draft_vector_data_wording
+    BACKEND mpark
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_vector_data/expected.json"
+)
+specgen_add_golden(
+    draft_vector_data_wording
+    BACKEND org
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/draft_vector_data/expected.json"
+)
+
 # A list item holding a code block (issue #367): [expected.object.assign]
 # writes three `\item`s whose text ends "equivalent to:" and a codeblock. The
 # item is its paragraph and the code block after it, in every backend.
@@ -1286,6 +1379,32 @@ specgen_add_golden(
     free_functions
     MODE generate
     INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_free_functions.hpp"
+)
+
+# An authored `\constantwhen` (issue #566): the Constant When element, between
+# Mandates and Returns, in every backend.
+specgen_add_golden(
+    constant_when
+    MODE generate
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_constant_when.hpp"
+)
+specgen_add_golden(
+    constant_when
+    MODE render
+    BACKEND latex
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/constant_when/expected.json"
+)
+specgen_add_golden(
+    constant_when
+    MODE render
+    BACKEND mpark
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/constant_when/expected.json"
+)
+specgen_add_golden(
+    constant_when
+    MODE render
+    BACKEND org
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/constant_when/expected.json"
 )
 
 # Structural markers (design §4.3) — `\also` overload grouping and
@@ -3564,15 +3683,17 @@ set_tests_properties(
 )
 
 # A warning from reading the draft fails the run under --warnings-as-errors too
-# (issue #372): the importer keeps [vector.data]'s `\range` and `\keyword` as raw
-# LaTeX and says so, whether the draft is read for `\asdraft`
+# (issue #372): the importer keeps a macro it has no kind for as raw LaTeX and
+# says so, whether the draft is read for `\asdraft`
 # (--inherit-draft) or as the baseline (--baseline-draft). The wording is still
 # written, as for a header's own finding. Without the flag the run passes.
+# The text read is [vector.data] with two macros the draft does not have, so
+# the warnings stay whatever the importer learns to read.
 set(_vector_data_header
     "${PROJECT_SOURCE_DIR}/tests/corpus/diff/vector_data_asdraft.hpp"
 )
 set(_vector_data_slice
-    "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/vector.data.slice"
+    "${PROJECT_SOURCE_DIR}/tests/corpus/diff/vector_data_raw.slice"
 )
 configure_file(
     "${_vector_data_slice}"
@@ -3634,6 +3755,47 @@ add_test(
         "${CMAKE_CURRENT_BINARY_DIR}/warnings_as_errors.draft_without_flag.tex"
 )
 
+# `\itemdescr` (docs/plans/round-trip-gaps.md, D1): a docblock of its own that
+# is a description with no declaration. Under `--inherit-draft` the second of
+# a section's takes the draft's second, the first being worded here; what it
+# refuses, and the blank line that makes it its own, are the diagnose case.
+specgen_add_golden(
+    inherit_itemdescr
+    MODE generate
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_itemdescr.hpp"
+    INHERIT_DRAFT_SLICE
+        "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/bare.itemdescr.slice"
+)
+specgen_add_golden(
+    inherit_itemdescr_wording
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/inherit_itemdescr/expected.json"
+)
+specgen_add_golden(
+    inherit_itemdescr_wording
+    BACKEND mpark
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/inherit_itemdescr/expected.json"
+)
+specgen_add_golden(
+    inherit_itemdescr_wording
+    BACKEND org
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/inherit_itemdescr/expected.json"
+)
+# A section with fewer of them than the draft's is warned of: the draft's last
+# are in neither.
+specgen_add_golden(
+    inherit_itemdescr_short
+    MODE diagnose
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_itemdescr_short.hpp"
+    INHERIT_DRAFT_SLICE
+        "${PROJECT_SOURCE_DIR}/tests/corpus/standard-slices/bare.itemdescr.slice"
+)
+specgen_add_golden(
+    itemdescr_diagnostics
+    MODE diagnose
+    EXPECT_EXIT 1
+    INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_itemdescr_diagnostics.hpp"
+)
+
 # Regeneration is wholesale and lands in the diff, never silent.
 add_custom_target(
     goldens
@@ -3642,3 +3804,21 @@ add_custom_target(
     COMMENT "Regenerating golden files"
     VERBATIM
 )
+
+# `pandoc.html` and `pandoc.latex`: every Markdown golden through the tool that
+# reads it (docs/building.md, "Output through pandoc"). Skipped, not left out,
+# where there is no pandoc.
+find_program(PANDOC pandoc)
+foreach(format IN ITEMS html latex)
+    add_test(
+        NAME pandoc.${format}
+        COMMAND
+            ${CMAKE_COMMAND} "-DPANDOC=$<$<BOOL:${PANDOC}>:${PANDOC}>"
+            "-DGOLDEN_DIR=${CMAKE_CURRENT_SOURCE_DIR}" -DTO=${format} -P
+            "${CMAKE_CURRENT_SOURCE_DIR}/run-pandoc.cmake"
+    )
+    set_tests_properties(
+        pandoc.${format}
+        PROPERTIES SKIP_REGULAR_EXPRESSION "pandoc not found; skipped"
+    )
+endforeach()

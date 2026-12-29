@@ -69,6 +69,10 @@ std::optional<std::pair<std::size_t, std::size_t>> synopsis_comment_marker(llvm:
 // Does `raw` carry markup anywhere (see docblock_start)?
 bool is_docblock_comment(llvm::StringRef raw);
 
+// Whether a docblock is `\asdraft` and nothing else, which, detached, is a
+// section's running prose taken from the baseline.
+bool lone_asdraft(const grammar::Docblock& block);
+
 // Translate a decl's docblock findings into document_build::Diagnostics
 // (design §9's "diagnostics are golden text"): same severity, same
 // message, with the docblock-relative line turned into a main-file line so a
@@ -84,6 +88,11 @@ bool is_docblock_comment(llvm::StringRef raw);
 // and `\effects-equiv` are mutually exclusive, and its `\returns` twin), which
 // belong to no single line; they report against the docblock's first line
 // rather than against line 0 of the file, which does not exist.
+// Where the markup of the docblock `rc`, which begins `markup_start` bytes
+// into it, was read (file_views.hpp's docblock_origin).
+beman::specgen::ir::NodeOrigin
+raw_comment_origin(const clang::RawComment* rc, std::size_t markup_start, const clang::SourceManager& sm);
+
 std::vector<beman::specgen::document_build::Diagnostic>
 docblock_diagnostics(const clang::RawComment*                rc,
                      std::size_t                             markup_start,
@@ -115,6 +124,9 @@ docblock_diagnostics(const clang::RawComment*                rc,
 // docblock stands directly before the declaration, the docblock is the
 // answer, so an implementation note after a member does not cost it its
 // `\expos` or `\omit`.
+//
+// Another is not the declaration's at all: an `\itemdescr` docblock with a
+// blank line under it, a description of its own.
 const clang::RawComment* attached_raw_comment(const clang::Decl* decl);
 
 // Does `decl` carry a `//!`/`/*!` docblock of its own? The two-step the

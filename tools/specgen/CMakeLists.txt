@@ -4,7 +4,21 @@
 # The driver. Its render path runs no compiler, which is what lets the backend
 # goldens run on checked-in IR alone; generate parses through the front end.
 add_executable(specgen)
-target_sources(specgen PRIVATE main.cpp)
+target_sources(
+    specgen
+    PRIVATE
+        conform.cpp
+        new.cpp
+        expand.cpp
+        driver.cpp
+        dump_decls.cpp
+        generate.cpp
+        header.cpp
+        import.cpp
+        main.cpp
+        render.cpp
+        wording.cpp
+)
 target_link_libraries(specgen PRIVATE beman::specgen)
 target_compile_features(specgen PRIVATE cxx_std_26)
 target_compile_definitions(
@@ -17,7 +31,10 @@ target_compile_definitions(
 # The front end is unconditional: find_package(Clang) is REQUIRED at the top
 # level, so there is no build without it — `generate` is the driver's reason
 # to exist.
-target_link_libraries(specgen PRIVATE beman::specgen.frontend)
+target_link_libraries(
+    specgen
+    PRIVATE beman::specgen.frontend beman::specgen.split_inline
+)
 
 # Clang's builtin headers (<stddef.h>, <stdarg.h>, ...), which the front end
 # finds at `<driver dir>/../lib/clang/<major>` -- Clang's own rule, asked of the

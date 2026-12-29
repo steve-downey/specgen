@@ -1,0 +1,35 @@
+% Not of the working draft: requirements made up for the case, with
+% descriptions that no declaration stands before and no class, as the
+% subclauses of [thread.req.lockable] have them.
+\rSec1[req]{Requirements}
+
+\rSec2[req.general]{General}
+
+\pnum
+A type meets these requirements if the expressions below are well-formed.
+
+\rSec2[req.lock]{Locking}
+
+\pnum
+In this subclause, \tcode{m} denotes a value of a lockable type.
+
+\pnum
+The expression \tcode{m.lock()} is well-formed and has the following semantics:
+
+\begin{itemdescr}
+\pnum
+\effects
+Blocks until a lock can be obtained.
+\end{itemdescr}
+
+\pnum
+The expression \tcode{m.unlock()} is well-formed and has the following semantics:
+
+\begin{itemdescr}
+\pnum
+\effects
+Releases the lock.
+\end{itemdescr}
+
+\pnum
+A lock is not recursive.

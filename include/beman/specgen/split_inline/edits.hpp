@@ -10,6 +10,8 @@
 #ifndef BEMAN_SPECGEN_SPLIT_INLINE_EDITS_HPP
 #define BEMAN_SPECGEN_SPLIT_INLINE_EDITS_HPP
 
+#include <algorithm>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,6 +33,17 @@ struct Span {
     unsigned end                           = 0;
     bool     operator==(const Span&) const = default;
 };
+
+// The offsets in [begin, end) at which a line of `source` starts; `begin` is
+// one.
+inline std::vector<unsigned> line_starts(std::string_view source, unsigned begin, unsigned end) {
+    const unsigned         limit = std::max(begin, end);
+    const std::string_view text  = source.substr(begin, limit - begin);
+    return text | std::views::split('\n') | std::views::transform([&](const auto& line) {
+               return begin + static_cast<unsigned>(line.begin() - text.begin());
+           }) |
+           std::views::filter([&](unsigned at) { return at < limit; }) | std::ranges::to<std::vector>();
+}
 
 // `source` with `edits` applied, and where each *insertion* (an edit with
 // begin == end: a definition block, a section header) landed in the result.

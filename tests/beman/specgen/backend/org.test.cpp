@@ -15,6 +15,7 @@
 #include <beman/specgen/backend/element_label.hpp>
 
 #include <beman/specgen/body_test.hpp>
+#include <beman/specgen/draft_import.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -46,10 +47,16 @@ TEST_CASE("org - a term and a fixed phrase are the draft's macros, and italic wo
                                             TermInline{{TextInline{"valid "}, CodeInline{{"T", {}}}}},
                                             TextInline{" in the "},
                                             TermInline{{TextInline{"Effects"}}, TermRole::ElementName},
-                                            TextInline{"."}}}};
+                                            TextInline{" of "},
+                                            PhraseInline{Phrase::Cpp},
+                                            PhraseInline{Phrase::Citation, "blas1"},
+                                            TextInline{". "},
+                                            PhraseInline{Phrase::IsoC, "7.24.6"}}}};
     const std::string out = org::render_to_string(item);
+    CHECK(out.contains("@@latex:\\Cpp{}@@@@html:C++@@@@latex:\\supercite{blas1}@@@@html:[blas1]@@. "
+                       "@@latex:\\xrefc{7.24.6}@@@@html:See also: ISO C, 7.24.6@@"));
     CHECK(out.contains("An @@latex:\\impldef{what}@@@@html:implementation-defined@@ "));
-    CHECK(out.contains("@@latex:\\ntbs{}@@@@html:NTBS@@"));
+    CHECK(out.contains("@@latex:\\ntbs{}@@@@html:<span style=\"font-variant: small-caps\">ntbs</span>@@"));
     CHECK(out.contains("@@latex:\\term{valid \\tcode{T}}@@@@html:<i>valid <code>T</code></i>@@"));
     CHECK(out.contains("@@latex:\\Fundescx{Effects}@@@@html:<i>Effects</i>@@"));
 }
@@ -393,7 +400,7 @@ TEST_CASE("org - a concept reference is code font") {
 // --- elements ---------------------------------------------------------------
 
 TEST_CASE("org - every element kind renders as its draft label, in italics") {
-    for (int i = 0; i <= static_cast<int>(ElementKind::Recommended); ++i) {
+    for (int i = 0; i <= static_cast<int>(ElementKind::Default); ++i) {
         const auto         kind = static_cast<ElementKind>(i);
         SpecItem           item;
         DescriptionElement element;
@@ -476,6 +483,17 @@ TEST_CASE("org - an itemize with lead-in prose stays in that paragraph") {
     item.descr.elements.push_back(std::move(constraints));
 
     CHECK(org::render_to_string(item).find("/Constraints/: All of:\n\n- one.\n") != std::string::npos);
+}
+
+TEST_CASE("org - a further paragraph directly after an item's text stands apart from it") {
+    SpecItem           item;
+    DescriptionElement constraints;
+    constraints.kind = ElementKind::Constraints;
+    constraints.body.push_back(Itemize{{beman::specgen::ir::ListItem{
+        {TextInline{"one."}}, {beman::specgen::ir::BodyParagraph{{TextInline{"two."}}}}}}});
+    item.descr.elements.push_back(std::move(constraints));
+
+    CHECK(org::render_to_string(item).contains("- one.\n\n  two.\n"));
 }
 
 TEST_CASE("org - same-kind authored itemizes concatenate") {
@@ -979,4 +997,287 @@ TEST_CASE("org - a math span, an ordinal, an expression subscript, and mathemati
     CHECK(out.contains("@@html:<code>a[</code>\\(\\rho\\)<code>] + <var>p</var><sub><var>i</var>-1</sub></code>@@"));
     CHECK(out.contains("the @@latex:$i^\\text{th}$@@@@html:<var>i</var><sup>th</sup>@@ of "
                        "@@latex:$\\tcode{T}_i$@@@@html:<code>T</code><sub><var>i</var></sub>@@."));
+}
+
+TEST_CASE("org - a range is the draft's macro in LaTeX and the code it prints as in HTML") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"In "},
+                                         RangeInline{RangeKind::Closed, CodeText{"first", {}}, CodeText{"last", {}}},
+                                         TextInline{"."}}}};
+    CHECK(org::render_to_string(item).contains(
+        "In @@latex:\\crange{first}{last}@@@@html:<code>[first, last]</code>@@."));
+}
+
+TEST_CASE("org - a grammar term and an adjective definition are the draft's macros, and italic words in HTML") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TermInline{{TextInline{"type-id"}}, TermRole::Grammar},
+                                         TextInline{" "},
+                                         adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}})}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("@@latex:\\grammarterm{type-id}@@@@html:<i>type-id</i>@@"));
+    CHECK(out.contains("@@latex:\\defnadj{contiguous}{container}@@@@html:<i>contiguous container</i>@@"));
+}
+
+TEST_CASE("org - mathematics is the draft's in LaTeX and MathJax's in HTML") {
+    SpecItem item;
+    item.descr.leading    = {BodyParagraph{{TextInline{"At most "},
+                                            MathInline{"E(\\tcode{i}) \\le N \\log N"},
+                                            TextInline{" steps, or "},
+                                            MathInline{.tex = "\\bigoh{N}", .bare = true},
+                                            TextInline{"."}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("@@latex:$E(\\tcode{i}) \\le N \\log N$@@@@html:\\(E(\\mathtt{i}) \\le N \\log N\\)@@"));
+    CHECK(out.contains("@@latex:\\bigoh{N}@@@@html:\\(\\mathcal{O}(N)\\)@@"));
+}
+
+TEST_CASE("org - a header is code, and the reference the draft prints after it") {
+    SpecItem item;
+    item.descr.leading    = {BodyParagraph{{TextInline{"The header "},
+                                            HeaderInline{"vector", HeaderRole::Named, "vector.syn"},
+                                            TextInline{" and "},
+                                            HeaderInline{"new", HeaderRole::Defined, ""},
+                                            TextInline{"."}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("~<vector>~ ([[https://eel.is/c++draft/vector.syn]"));
+    CHECK(out.contains(" and ~<new>~."));
+}
+
+TEST_CASE("org - a formula is the draft's environment in LaTeX and display mathematics in HTML") {
+    SpecItem item;
+    item.descr.leading = {Formula{"x.sum", "S = \\sum_i \\tcode{g.min()} \\cdot R^i"}};
+    const auto out     = org::render_to_string(item);
+    CHECK(out.contains("#+begin_export latex\n\\begin{formula}{x.sum}\nS = \\sum_i \\tcode{g.min()} \\cdot R^i\n"
+                       "\\end{formula}\n#+end_export\n"));
+    CHECK(out.contains("#+begin_export html\n<a id=\"eq:x.sum\"></a>\n"
+                       "\\[S = \\sum_i \\mathtt{g.min()} \\cdot R^i \\tag{1}\\]\n#+end_export\n"));
+}
+
+TEST_CASE("org - a reference to a formula is the draft's in LaTeX and a link to it in HTML") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
+                          Formula{"x.sum", "S"}};
+    CHECK(org::render_to_string(item).contains("As @@latex:\\eqref{x.sum}@@@@html:<a href=\"#eq:x.sum\">(1)</a>@@\n"));
+    // With no such formula it is written as a subclause's reference is.
+    item.descr.leading.pop_back();
+    CHECK(org::render_to_string(item).contains(
+        "As [[https://eel.is/c++draft/x.sum][@@html:[x.sum]@@@@latex:{[}x.sum{]}@@]]\n"));
+}
+
+TEST_CASE("org - formulas are numbered in the document's order") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "},
+                                         RefInline{.stable_name = "x.two", .equation = true},
+                                         TextInline{" and "},
+                                         RefInline{.stable_name = "x.one", .equation = true}}},
+                          Formula{"x.one", "a < b"},
+                          Formula{"x.two", "d"}};
+    const auto out     = org::render_to_string(item);
+    CHECK(out.contains("href=\"#eq:x.two\">(2)</a>@@"));
+    CHECK(out.contains("href=\"#eq:x.one\">(1)</a>@@"));
+    CHECK(out.contains("\\[a &lt; b \\tag{1}\\]"));
+    CHECK(out.contains("\\[d \\tag{2}\\]"));
+    // The LaTeX export's environment numbers itself.
+    CHECK(out.contains("\\begin{formula}{x.two}\nd\n\\end{formula}"));
+    CHECK_FALSE(out.contains('\x1e'));
+}
+
+TEST_CASE("org - a table of any number of columns is an org table") {
+    Table    table{.environment = "libreqtab3a",
+                   .stable_name = "x.req",
+                   .caption     = {TextInline{"The "}, CodeInline{{"X", {}}}, TextInline{" requirements"}},
+                   .top         = TableRule::TopLine,
+                   .continued   = TableRule::TopLine,
+                   .header      = {{{{TextInline{"Expression"}}, {TextInline{"Operational"}}, {TextInline{"Note"}}}},
+                                   {{{}, {TextInline{"semantics"}}, {}}, TableRule::CapSep}},
+                   .rows        = {{{{CodeInline{{"a|b", {}}}}, {TextInline{"none"}}, {}}, TableRule::RowSep},
+                                   {{{}, {TextInline{"R&D"}}, {TextInline{"last"}}}}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(org::render_to_string(item).contains("#+name: x.req\n#+caption: The ~X~ requirements\n"
+                                               "| Expression | Operational semantics | Note |\n"
+                                               "|-\n"
+                                               "| ~a\\vert{}b~ | none |  |\n"
+                                               "|  | R&D | last |\n"));
+    // The environment's own headings, and none at all.
+    table.environment  = "libsumtab";
+    item.descr.leading = {table};
+    CHECK(org::render_to_string(item).contains("requirements\n|  | Subclause | Header |\n|-\n"));
+    table.environment = "floattable";
+    table.header.clear();
+    item.descr.leading = {table};
+    CHECK(org::render_to_string(item).contains("requirements\n| ~a\\vert{}b~ | none |  |\n"));
+}
+
+TEST_CASE("org - the draft's quotation marks and displayed mathematics") {
+    SpecItem item;
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{
+        {TextInline{"The ``as if'' rule, a ` and "},
+         beman::specgen::ir::MathInline{.tex = "\\[ a \\cdot b \\]", .bare = true}}}};
+    CHECK(org::render_to_string(item).contains("The @@latex:``@@@@html:\"@@as if@@latex:''@@@@html:\"@@ rule, a ` and "
+                                               "@@latex:\\[ a \\cdot b \\]@@@@html:\\[ a \\cdot b \\]@@"));
+}
+
+TEST_CASE("org - the small inline forms are the draft's macros, and what they print in HTML") {
+    SpecItem item;
+    item.descr.leading    = {BodyParagraph{{PhraseInline{Phrase::CodePoint, "4dc0"},
+                                            TextInline{" "},
+                                            TermInline{{TextInline{"b"}}, TermRole::Bold},
+                                            TextInline{" "},
+                                            TermInline{{TextInline{"box"}}, TermRole::Box},
+                                            TextInline{" "},
+                                            OldConceptRef{"Erasable", {}, OldConceptForm::Name}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(
+        out.contains("@@latex:\\ucode{4dc0}@@@@html:U+4DC0@@ @@latex:\\textbf{b}@@@@html:<b>b</b>@@ "
+                     "@@latex:\\mbox{box}@@@@html:box@@ @@latex:\\oldconceptname{Erasable}@@@@html:Cpp17Erasable@@"));
+}
+
+TEST_CASE("org - logical operators and Unicode names are in small capitals in HTML") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{PhraseInline{Phrase::LogicalOperator, "and"},
+                                         TextInline{" "},
+                                         PhraseInline{.phrase = Phrase::Unicode, .index = "1f921", .name = "CLOWN"}}},
+                          EnvironmentBlock{"ncbnf", "\\nontermdef{x}\\br\n    \\unicode{005e}{circumflex accent}"}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("@@latex:\\logop{and}@@@@html:<span style=\"font-variant: small-caps\">and</span>@@ "
+                       "@@latex:\\unicode{1f921}{CLOWN}@@@@html:U+1F921 "
+                       "<span style=\"font-variant: small-caps\">clown</span>@@"));
+    CHECK(out.contains("<i>U+005E</i> <span style=\"font-variant: small-caps\">circumflex accent</span>\n</p>"));
+}
+
+TEST_CASE("org - italic words in code are a variable in HTML") {
+    SpecItem item;
+    item.descr.leading    = {BodyParagraph{{CodeInline{{"f(args)", {{2, 6, SpanKind::Italic, "args"}}}}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("<code>f(<var>args</var>)</code>"));
+}
+
+TEST_CASE("org - a grammar is the draft's environment in LaTeX and typeset in HTML") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading = {EnvironmentBlock{
+        "ncbnf", "\\nontermdef{x}\\br\n    \\opt{y} \\terminal{<} \\textnormal{or \\textbf{not} A\\&B}\\br\n    z"}};
+    const auto out     = org::render_to_string(item);
+    CHECK(out.contains("#+begin_export latex\n\\begin{ncbnf}\n\\nontermdef{x}\\br\n"
+                       "    \\opt{y} \\terminal{<} \\textnormal{or \\textbf{not} A\\&B}\\br\n    z\n"
+                       "\\end{ncbnf}\n#+end_export\n"));
+    CHECK(out.contains("#+begin_export html\n<p class=\"grammar\">\n"
+                       "<i>x</i>:<br>\n"
+                       "&nbsp;&nbsp;&nbsp;&nbsp;<i>y</i><sub><i>opt</i></sub> <code>&lt;</code> or <b>not</b> "
+                       "A&amp;B<br>\n"));
+}
+
+TEST_CASE("org - output, and a grammar with an unknown macro, are preformatted in HTML") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading = {EnvironmentBlock{"ncbnf", "\\nontermdef{r}\\br\n* \\unknown{z}"},
+                          EnvironmentBlock{"outputblock", "* not a headline\n#+end_export\n  a<b"}};
+    const auto out     = org::render_to_string(item);
+    CHECK(out.contains("#+begin_export latex\n\\begin{ncbnf}\n\\nontermdef{r}\\br\n{}* \\unknown{z}\n"
+                       "\\end{ncbnf}\n#+end_export\n"
+                       "#+begin_export html\n<pre class=\"example\">\nr:\n&#42; \\unknown{z}\n</pre>\n"
+                       "#+end_export\n"));
+    CHECK(out.contains("\\begin{outputblock}\n@@* not a headline\n"));
+    CHECK(out.contains("<pre class=\"example\">\n&#42; not a headline\n&#35;+end_export\n  a&lt;b\n</pre>\n"));
+}
+
+TEST_CASE("org - a table with a block in a cell is a list, a row to an item") {
+    TableCell cell{{TextInline{"Equivalent to"}}};
+    cell.blocks = {AuthoredCode{{"f();", {}}}};
+    Table    table{.environment = "libefftab",
+                   .stable_name = "x.eff",
+                   .caption     = {TextInline{"Cap"}},
+                   .rows        = {{{{TextInline{"a"}}, cell}, TableRule::RowSep}, {{{TextInline{"b"}}, {}}}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(org::render_to_string(item).contains("<<x.eff>>Table: Cap\n\n"
+                                               "- /Element/: a\n"
+                                               "\n"
+                                               "  /Effect(s) if set/: Equivalent to\n"
+                                               "\n"
+                                               "  #+begin_codeblock\n"
+                                               "  f();\n"
+                                               "  #+end_codeblock\n"
+                                               "- /Element/: b\n"
+                                               "\n"
+                                               "  /Effect(s) if set/:\n"));
+}
+
+TEST_CASE("org - an element with no paragraph number of its own takes none") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.elements = {{beman::specgen::ir::ElementKind::Mandates,
+                            {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"One."}}}}},
+                           {beman::specgen::ir::ElementKind::Returns,
+                            {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Two."}}, true}}}};
+    const auto out      = org::render_to_string(item);
+    CHECK(out.contains("\n\n/Returns/: Two."));
+}
+
+TEST_CASE("org - an element's name is its macro's words") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{
+        {beman::specgen::ir::TextInline{"The "},
+         beman::specgen::ir::ElementNameInline{beman::specgen::ir::ElementKind::Returns},
+         beman::specgen::ir::TextInline{" element."}}}};
+    CHECK(org::render_to_string(item).contains("The /Returns/: element."));
+}
+
+TEST_CASE("org - an index entry prints nothing") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading    = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Blocks on "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{block}"},
+                                                                beman::specgen::ir::TextInline{"the object. "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{end}"}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("Blocks on the object.\n"));
+    CHECK_FALSE(out.contains("indextext"));
+    // A paragraph that is entries alone is not one.
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Text."}}},
+                          beman::specgen::ir::BodyParagraph{{beman::specgen::ir::IndexInline{"\\indextext{x}"}}}};
+    beman::specgen::ir::SpecItem plain = item;
+    plain.descr.leading.pop_back();
+    CHECK(org::render_to_string(item) == org::render_to_string(plain));
+}
+
+TEST_CASE("org - a caret and a reflection print their characters") {
+    namespace ir = beman::specgen::ir;
+    const ir::CodeText code{"^^int ^ x",
+                            {ir::Span{0, 5, ir::SpanKind::Reflexpr, ""}, ir::Span{6, 7, ir::SpanKind::Caret, ""}}};
+    const auto         rendered = [](const ir::CodeText& text) {
+        ir::Document document;
+        ir::Synopsis synopsis;
+        synopsis.code = text;
+        document.nodes.push_back(synopsis);
+        return beman::specgen::backend::org::render_to_string(document);
+    };
+
+    CHECK(rendered(code).contains("^^int ^ x"));
+}
+
+TEST_CASE("org - a reflection around spans is the draft's macro in LaTeX and carets elsewhere") {
+    const auto code = beman::specgen::draft_import::parse_code_argument("\\reflexpr{$T$}");
+    REQUIRE(code);
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading    = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::CodeInline{*code}}}};
+    const std::string out = org::render_to_string(item);
+    CHECK(out.contains("\\reflexpr{$T$}"));
+    CHECK(out.contains("^^"));
+}
+
+TEST_CASE("org - a description with no declaration is its elements and no declaration block") {
+    beman::specgen::ir::SpecItem item;
+    item.bare_itemdescr = true;
+    beman::specgen::ir::DescriptionElement throws;
+    throws.kind         = beman::specgen::ir::ElementKind::Throws;
+    throws.body         = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Nothing."}}}};
+    item.descr.elements = {throws};
+    CHECK(org::render_to_string(item) == "#+begin_pnum\n/Throws/: Nothing.\n#+end_pnum\n");
+}
+
+TEST_CASE("org - an NTMBS is in small capitals in HTML and the draft's macro in LaTeX") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{PhraseInline{Phrase::Ntmbs}}}};
+    CHECK(org::render_to_string(item).contains(
+        "@@latex:\\ntmbs{}@@@@html:<span style=\"font-variant: small-caps\">ntmbs</span>@@"));
 }

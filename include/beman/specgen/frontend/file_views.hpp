@@ -8,6 +8,8 @@
 #ifndef BEMAN_SPECGEN_FRONTEND_FILE_VIEWS_HPP
 #define BEMAN_SPECGEN_FRONTEND_FILE_VIEWS_HPP
 
+#include <beman/specgen/ir.hpp>
+
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/RawCommentList.h>
 #include <clang/Basic/SourceLocation.h>
@@ -15,6 +17,7 @@
 #include <clang/Frontend/ASTUnit.h>
 #include <llvm/ADT/StringRef.h>
 
+#include <cstddef>
 #include <map>
 #include <string>
 #include <vector>
@@ -36,6 +39,12 @@ file_comments(const clang::ASTContext& ctx, const clang::SourceManager& sm, clan
 // file's own directory when the file is under it -- `document/errors.hpp` --
 // so a finding reads the way the `#include` that pulled the file in does.
 std::string diagnostic_file_name(const clang::SourceManager& sm, clang::FileID file);
+
+// Where a docblock's markup was read: the bytes `begin` to `end` of `file`,
+// which is named as a diagnostic names it. `specgen header expand` writes
+// there (ir::SpecItem::descr_origin).
+beman::specgen::ir::NodeOrigin
+docblock_origin(const clang::SourceManager& sm, clang::FileID file, std::size_t begin, std::size_t end);
 
 // A skipped preprocessor range, and the file it is in: the ranges are compared
 // against offsets local to one declaration's own file, and a document can span

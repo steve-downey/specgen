@@ -12,6 +12,7 @@
 #include <beman/specgen/ir.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <format>
 #include <functional>
@@ -88,6 +89,8 @@ inline std::string draft_span_macro(const ir::Span& span, std::string_view spell
         span.kind,
         foundation::when<ir::SpanKind::ExposId>(
             [&] { return (nc ? "\\exposidnc{" : "\\exposid{") + span.payload + '}'; }),
+        foundation::when<ir::SpanKind::ExposConcept>(
+            [&] { return (nc ? "\\exposconceptnc{" : "\\exposconcept{") + span.payload + '}'; }),
         foundation::when<ir::SpanKind::SeeBelow>([&] { return std::string{nc ? "\\seebelownc" : "\\seebelow"}; }),
         foundation::when<ir::SpanKind::ImplDefined>([&] { return std::string{nc ? "\\impdefnc" : "\\impdef"}; }),
         // \cv{} is the one placeholder the draft gives its own macro, which the
@@ -140,7 +143,24 @@ inline std::string draft_span_macro(const ir::Span& span, std::string_view spell
             [&] { return std::format("\\deflibconcept{{{}}}", spelling); }),
         // A macro a header synopsis specifies, in the code font and indexed
         // as a global name, as the draft writes `#define @\libmacro{errno}@`.
-        foundation::when<ir::SpanKind::Macro>([&] { return std::format("\\libmacro{{{}}}", spelling); }));
+        foundation::when<ir::SpanKind::Macro>([&] { return std::format("\\libmacro{{{}}}", spelling); }),
+        // A keyword named in prose, in the code font and indexed as a
+        // keyword: `\keyword{explicit}`.
+        foundation::when<ir::SpanKind::Keyword>([&] { return std::format("\\keyword{{{}}}", spelling); }),
+        foundation::when<ir::SpanKind::Mname>([&] { return "\\mname{" + span.payload + '}'; }),
+        // Characters taken as they are, so none of them is escaped.
+        foundation::when<ir::SpanKind::Verbatim>(
+            [&] { return std::format("\\verb{0}{1}{0}", span.payload, spelling); }),
+        foundation::when<ir::SpanKind::Italic>(
+            [&] { return "\\textit{" + draft_escape_code_text(span.payload) + '}'; }),
+        foundation::when<ir::SpanKind::Caret>([&] { return std::string{"\\caret"}; }),
+        // The argument is what follows the two carets. A span a diff has cut
+        // short of them is its characters.
+        foundation::when<ir::SpanKind::Reflexpr>([&] {
+            if (!spelling.starts_with("^^"))
+                return draft_escape_code_text(spelling);
+            return "\\reflexpr{" + draft_escape_code_text(spelling.substr(2)) + '}';
+        }));
 }
 
 // Outside a codeblock we are already in LaTeX, so the macro is written
@@ -166,6 +186,10 @@ inline std::string draft_span_prose(const ir::Span& span, std::string_view spell
 // code renders as, the run having opened the escape already
 // (docs/plans/wording-diff.md). A Ref is the bare `\ref` either way.
 inline std::string draft_span_escaped(const ir::Span& span, std::string_view spelling) {
+    // Nothing after it here says where its name ends, so it takes the empty
+    // group, as the draft writes `@\caret{}@`.
+    if (span.kind == ir::SpanKind::Caret)
+        return "\\caret{}";
     return draft_span_macro(span, spelling);
 }
 
@@ -229,6 +253,20 @@ inline std::optional<std::string_view> draft_change_environment(ir::Change chang
         foundation::when<ir::Change::Elided>([] { return std::optional<std::string_view>{}; }));
 }
 
+// Whether a hint's macro is a control word, which a letter would run into.
+inline bool draft_hint_is_control_word(ir::LayoutHintKind kind) {
+    return foundation::table<ir::LayoutHintKind>(foundation::is<ir::LayoutHintKind::Break>(true),
+                                                 foundation::is<ir::LayoutHintKind::Hyphen>(false),
+                                                 foundation::is<ir::LayoutHintKind::LineBreak>(true),
+                                                 foundation::is<ir::LayoutHintKind::NewLine>(true),
+                                                 foundation::is<ir::LayoutHintKind::Tie>(false),
+                                                 foundation::is<ir::LayoutHintKind::CellBreak>(true),
+                                                 foundation::is<ir::LayoutHintKind::MathOpen>(false),
+                                                 foundation::is<ir::LayoutHintKind::ForcedBreak>(false),
+                                                 foundation::is<ir::LayoutHintKind::Reflexpr>(false),
+                                                 foundation::is<ir::LayoutHintKind::ReflexprEnd>(false))[kind];
+}
+
 // One of the draft's line-break hints, as the draft writes it: the macro, and
 // the empty group after it when the source had one; or `~` for a tie. A control word with no
 // group must not run into a letter, so it takes the space TeX would discard;
@@ -241,12 +279,18 @@ inline std::string draft_layout_hint_macro(const ir::LayoutHint& hint, std::stri
                           foundation::when<ir::LayoutHintKind::LineBreak>([] { return std::string{"\\linebreak"}; }),
                           foundation::when<ir::LayoutHintKind::NewLine>([] { return std::string{"\\newline"}; }),
                           foundation::when<ir::LayoutHintKind::Tie>([] { return std::string{"~"}; }),
+                          foundation::when<ir::LayoutHintKind::CellBreak>([] { return std::string{"\\br"}; }),
                           // Not a macro at a point: it opens mathematics that a
                           // subscript closes, and only `draft_code_inline`, which
                           // sees both ends, writes it.
-                          foundation::when<ir::LayoutHintKind::MathOpen>([] { return std::string{}; }));
+                          foundation::when<ir::LayoutHintKind::MathOpen>([] { return std::string{}; }),
+                          foundation::when<ir::LayoutHintKind::ForcedBreak>([] { return std::string{"\\\\"}; }),
+                          foundation::when<ir::LayoutHintKind::Reflexpr>([] { return std::string{"\\reflexpr{"}; }),
+                          foundation::when<ir::LayoutHintKind::ReflexprEnd>([] { return std::string{"}"}; }));
     // A tie is a character, not a control word: nothing follows it.
-    if (hint.kind == ir::LayoutHintKind::Tie || hint.kind == ir::LayoutHintKind::MathOpen)
+    // `\\` is a control symbol: it swallows no space and runs into no letter.
+    // A brace, opening or closing, takes nothing either.
+    if (!draft_hint_is_control_word(hint.kind) && hint.kind != ir::LayoutHintKind::Hyphen)
         return macro;
     if (hint.braced)
         return macro + "{}";
@@ -280,7 +324,8 @@ inline std::string draft_escape_prose_text(std::string_view text) {
 // running text, or the name in a prose inline's argument. The text between
 // hints goes through `escape_text`, the hints do not. A control word that ends
 // the text takes a space as one before a letter does: what follows is another
-// inline's macro, and the draft mostly writes the space.
+// inline's macro, and the draft mostly writes the space. The one after a `\\br`
+// is in the text already, where the draft has it.
 template <typename EscapeText = std::identity>
 std::string
 draft_hinted_text(std::string_view text, const std::vector<ir::LayoutHint>& hints, EscapeText&& escape_text = {}) {
@@ -293,12 +338,12 @@ draft_hinted_text(std::string_view text, const std::vector<ir::LayoutHint>& hint
             continue; // defensive: out of order, or past the end
         out += escape_text(text.substr(pos, hint.at - pos));
         out += draft_layout_hint_macro(hint, text.substr(hint.at));
-        const bool control_word = hint.kind != ir::LayoutHintKind::Hyphen && hint.kind != ir::LayoutHintKind::Tie &&
-                                  hint.kind != ir::LayoutHintKind::MathOpen;
-        if (!hint.braced && control_word && hint.at == text.size())
+        // `\br` takes none at the end: the space after one is in the text.
+        if (!hint.braced && draft_hint_is_control_word(hint.kind) && hint.kind != ir::LayoutHintKind::CellBreak &&
+            hint.at == text.size())
             out += ' ';
         // A tie stands in place of the space it is on.
-        pos = hint.at + (ir::tied_space(hint, text) ? 1 : 0);
+        pos = hint.at + ir::hint_width(hint, text);
     }
     out += escape_text(text.substr(pos));
     return out;
@@ -337,14 +382,16 @@ inline std::string draft_placeholder(const ir::PlaceholderInline& v) {
 inline std::string draft_concept(const ir::ConceptRef& v) {
     const std::string name  = draft_hinted_text(v.name, v.hints);
     const std::string macro = !v.exposition ? "\\libconcept{" + name + '}'
-                                            : (v.no_correction ? "\\exposconceptnc{" : "\\exposconcept{") + name + '}';
+                              : !v.index.empty()
+                                  ? std::format("\\exposconceptx{{{}}}{{{}}}", name, v.index)
+                                  : (v.no_correction ? "\\exposconceptnc{" : "\\exposconcept{") + name + '}';
     return v.in_tcode ? "\\tcode{" + macro + '}' : macro;
 }
 
 // A C++17 named requirement in prose: \oldconcept, which prints the Cpp17
-// prefix itself.
+// prefix itself, or the macro for the form it is written in.
 inline std::string draft_old_concept(const ir::OldConceptRef& v) {
-    return "\\oldconcept{" + draft_hinted_text(v.name, v.hints) + '}';
+    return std::format("\\{}{{{}}}", ir::old_concept_macro(v.form), draft_hinted_text(v.name, v.hints));
 }
 
 // A code inline, in prose, as the draft writes one. Shared for the same
@@ -352,25 +399,9 @@ inline std::string draft_old_concept(const ir::OldConceptRef& v) {
 // `@@latex:...@@` export snippet, because org's own `~code~` markup is
 // verbatim and cannot carry a span.
 //
-// A code inline that is *entirely* one span renders as the bare macro: the
-// draft's \exposid/\seebelow already set the code font, so wrapping them in
-// \tcode would double up. Partial spans still need the wrapper
-// (`x.\exposid{val}`).
-inline std::string draft_code_inline(const ir::CodeInline& v) {
-    // A placeholder is the exception: `\placeholder` sets italic, not the code
-    // font, and the draft writes `\tcode{\placeholder{x}}` for it. `\cvqual`
-    // is the same italic, `\opt` sets its argument in whatever font
-    // surrounds it, and mathematics is mathematics, so those keep the wrapper
-    // as well.
-    const auto sets_code_font = [](ir::SpanKind kind) {
-        return kind != ir::SpanKind::Placeholder && kind != ir::SpanKind::CvQualifier &&
-               kind != ir::SpanKind::Optional && kind != ir::SpanKind::MathVariable &&
-               kind != ir::SpanKind::Subscript && kind != ir::SpanKind::Ellipsis &&
-               kind != ir::SpanKind::CodeSubscript && kind != ir::SpanKind::Math && kind != ir::SpanKind::Ordinal;
-    };
-    const bool whole_span = v.code.spans.size() == 1 && v.code.spans.front().begin == 0 &&
-                            v.code.spans.front().end == v.code.text.size() &&
-                            sets_code_font(v.code.spans.front().kind);
+// Code as the draft writes it where the code font is already set: the
+// argument of a \tcode, and each bound of a \range.
+inline std::string draft_code_argument(const ir::CodeText& code) {
     // A subscript and what it is on are one run of mathematics, as the draft
     // writes them: `$r_K$` for a variable and its subscript, where a span each
     // would give `$r$$_K$`, and `$\tcode{T}_i$` where a `MathOpen` hint says
@@ -387,16 +418,25 @@ inline std::string draft_code_inline(const ir::CodeInline& v) {
         return kind == ir::SpanKind::Subscript || kind == ir::SpanKind::CodeSubscript || kind == ir::SpanKind::Ordinal;
     };
     const auto subscript_begins_at = [&](std::size_t at) {
-        return std::ranges::any_of(v.code.spans,
+        return std::ranges::any_of(code.spans,
                                    [&](const ir::Span& span) { return span.begin == at && is_suffix(span.kind); });
     };
     const auto math_opens_at = [&](std::size_t at) {
-        return std::ranges::any_of(v.code.hints, [&](const ir::LayoutHint& hint) {
+        return std::ranges::any_of(code.hints, [&](const ir::LayoutHint& hint) {
             return hint.at == at && hint.kind == ir::LayoutHintKind::MathOpen;
         });
     };
     const auto write_span = [&](const ir::Span& span, std::string_view spelling) {
         std::string macro = draft_span_prose(span, spelling);
+        // A control word takes a space before a letter, which TeX discards,
+        // and an empty group before a space, which it would discard too.
+        if (span.kind == ir::SpanKind::Caret && span.end < code.text.size()) {
+            const char next = code.text[span.end];
+            if (std::isalpha(static_cast<unsigned char>(next)) != 0)
+                macro += ' ';
+            else if (next == ' ')
+                macro += "{}";
+        }
         if (is_suffix(span.kind) && open != Open::Nothing) {
             // The mathematics is open: no `$` of its own, and the code's group closes first.
             if (open == Open::Code && grouped && span.kind == ir::SpanKind::Subscript && span.payload.size() == 1)
@@ -408,13 +448,13 @@ inline std::string draft_code_inline(const ir::CodeInline& v) {
             open = Open::Nothing;
         } else if ((span.kind == ir::SpanKind::MathVariable || span.kind == ir::SpanKind::Placeholder) &&
                    subscript_begins_at(span.end)) {
-            const bool code = span.kind == ir::SpanKind::Placeholder && math_opens_at(span.begin);
+            const bool in_code = span.kind == ir::SpanKind::Placeholder && math_opens_at(span.begin);
             if (span.kind == ir::SpanKind::Placeholder)
-                macro = (code ? "$\\tcode{" : "$") + macro + '$';
+                macro = (in_code ? "$\\tcode{" : "$") + macro + '$';
             macro.pop_back(); // the subscript that follows closes it
-            open = code ? Open::Code : Open::Variable;
-            if (code)
-                grouped = std::ranges::any_of(v.code.hints, [&](const ir::LayoutHint& hint) {
+            open = in_code ? Open::Code : Open::Variable;
+            if (in_code)
+                grouped = std::ranges::any_of(code.hints, [&](const ir::LayoutHint& hint) {
                     return hint.at == span.begin && hint.kind == ir::LayoutHintKind::MathOpen && hint.braced;
                 });
             return macro;
@@ -442,33 +482,84 @@ inline std::string draft_code_inline(const ir::CodeInline& v) {
     // inline), so the run hooks are the plain ones. The walk is taken for a
     // whole-span inline too: it is what writes a line-break hint inside the
     // span's name, and around one span it yields the bare macro.
-    const std::string code = render_code_spans(
-        v.code,
+    return render_code_spans(
+        code,
         write_span,
         write_span,
         [](ir::Change, std::string_view text) { return std::string(text); },
         draft_escape_code_text,
         write_hint);
+}
+
+// A code inline that is *entirely* one span renders as the bare macro: the
+// draft's \exposid/\seebelow already set the code font, so wrapping them in
+// \tcode would double up. Partial spans still need the wrapper
+// (`x.\exposid{val}`).
+inline std::string draft_code_inline(const ir::CodeInline& v) {
+    // A placeholder is the exception: `\placeholder` sets italic, not the code
+    // font, and the draft writes `\tcode{\placeholder{x}}` for it. `\cvqual`
+    // is the same italic, `\opt` sets its argument in whatever font
+    // surrounds it, and mathematics is mathematics, so those keep the wrapper
+    // as well.
+    const auto sets_code_font = [](ir::SpanKind kind) {
+        return kind != ir::SpanKind::Placeholder && kind != ir::SpanKind::CvQualifier &&
+               kind != ir::SpanKind::Optional && kind != ir::SpanKind::MathVariable &&
+               kind != ir::SpanKind::Subscript && kind != ir::SpanKind::Ellipsis &&
+               kind != ir::SpanKind::CodeSubscript && kind != ir::SpanKind::Math && kind != ir::SpanKind::Ordinal &&
+               kind != ir::SpanKind::Italic && kind != ir::SpanKind::Caret && kind != ir::SpanKind::Reflexpr;
+    };
+    const bool        whole_span = v.code.spans.size() == 1 && v.code.spans.front().begin == 0 &&
+                                   v.code.spans.front().end == v.code.text.size() &&
+                                   sets_code_font(v.code.spans.front().kind);
+    const std::string code       = draft_code_argument(v.code);
     return whole_span || v.mathematics ? code : "\\tcode{" + code + '}';
 }
 
 // A term in prose (issue #355): the draft's macro for its role, around its
 // words and code as prose writes them. Shared with the org backend for the
 // reason the code inline is.
+//
+// `write` writes one piece, so a docblock's writer, which marks code with
+// backticks, gives the macros the same shape: the role's macro around the
+// words, \defnx with its index entry for a definition that has one, and
+// \defnadj with its two arguments.
+template <class WritePiece>
+std::string draft_term_with(const ir::TermInline& v, WritePiece write) {
+    const auto words = [&](const std::vector<ir::TermPiece>& pieces) {
+        return pieces | std::views::transform(write) | std::views::join | std::ranges::to<std::string>();
+    };
+    if (const auto parts = ir::adjective_parts(v); parts && !v.index.empty())
+        return std::format(
+            "\\defnadjx{{{}}}{{{}}}{{{}}}", write(ir::TermPiece{parts->adjective}), words(parts->noun), v.index);
+    else if (parts)
+        return std::format("\\defnadj{{{}}}{{{}}}", write(ir::TermPiece{parts->adjective}), words(parts->noun));
+    if (v.role == ir::TermRole::Definition && !v.index.empty())
+        return std::format("\\defnx{{{}}}{{{}}}", words(v.content), v.index);
+    // An adjective definition that does not say where its adjective ends is a
+    // definition of its words.
+    const ir::TermRole role = v.role == ir::TermRole::AdjectiveDefinition ? ir::TermRole::Definition : v.role;
+    return std::format("\\{}{{{}}}", ir::term_macro(role), words(v.content));
+}
 inline std::string draft_term(const ir::TermInline& v) {
-    const std::string_view macro =
-        foundation::match(v.role,
-                          foundation::when<ir::TermRole::Term>([] { return std::string_view{"\\term{"}; }),
-                          foundation::when<ir::TermRole::Definition>([] { return std::string_view{"\\defn{"}; }),
-                          foundation::when<ir::TermRole::ElementName>([] { return std::string_view{"\\Fundescx{"}; }));
-    const auto piece_text = [](const ir::TermPiece& piece) -> std::string {
+    return draft_term_with(v, [](const ir::TermPiece& piece) {
         if (const auto* text = std::get_if<ir::TextInline>(&piece))
             return draft_hinted_text(text->text, text->hints, draft_escape_prose_text);
+        if (const auto* concept_ref = std::get_if<ir::OldConceptRef>(&piece))
+            return draft_old_concept(*concept_ref);
         return draft_code_inline(std::get<ir::CodeInline>(piece));
-    };
-    std::string out{macro};
-    out.append_range(v.content | std::views::transform(piece_text) | std::views::join);
-    return out + '}';
+    });
+}
+
+// Mathematics in prose as the draft writes it: between dollar signs, or bare
+// for a macro that sets its own.
+inline std::string draft_math(const ir::MathInline& v) { return v.bare ? v.tex : '$' + v.tex + '$'; }
+
+// A range in prose as the draft writes it: its macro, around the two bounds
+// as a \tcode's argument is written. Shared with the org backend for the
+// reason the code inline is.
+inline std::string draft_range(const ir::RangeInline& v) {
+    return std::format(
+        "\\{}{{{}}}{{{}}}", ir::range_macro(v.kind), draft_code_argument(v.first), draft_code_argument(v.last));
 }
 
 // A fixed phrase in prose as the draft writes it (issue #355). `\ntbs` takes
@@ -479,7 +570,20 @@ inline std::string draft_phrase(const ir::PhraseInline& v) {
         v.phrase,
         foundation::when<ir::Phrase::ImplementationDefined>([&] { return "\\impldef{" + v.index + '}'; }),
         foundation::when<ir::Phrase::Ntbs>([&] { return std::string{v.bare ? "\\ntbs" : "\\ntbs{}"}; }),
-        foundation::when<ir::Phrase::Ntmbs>([&] { return std::string{v.bare ? "\\ntmbs" : "\\ntmbs{}"}; }));
+        foundation::when<ir::Phrase::Ntmbs>([&] { return std::string{v.bare ? "\\ntmbs" : "\\ntmbs{}"}; }),
+        foundation::when<ir::Phrase::Cpp>([&] { return std::string{v.bare ? "\\Cpp" : "\\Cpp{}"}; }),
+        foundation::when<ir::Phrase::IsoC>([&] { return "\\xrefc{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::Citation>([&] { return "\\supercite{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::CodePoint>([&] { return "\\ucode{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::UnicodeName>([&] { return "\\uname{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::Unicode>([&] { return "\\unicode{" + v.index + "}{" + v.name + '}'; }),
+        foundation::when<ir::Phrase::LogicalOperator>([&] { return "\\logop{" + v.index + '}'; }),
+        foundation::when<ir::Phrase::Ellipsis>([&] { return std::string{v.bare ? "\\ldots" : "\\ldots{}"}; }),
+        foundation::when<ir::Phrase::IsoFloat>(
+            [&] { return std::string{v.bare ? "\\IsoFloatUndated" : "\\IsoFloatUndated{}"}; }),
+        foundation::when<ir::Phrase::Registered>(
+            [&] { return std::string{v.bare ? "\\textregistered" : "\\textregistered{}"}; }),
+        foundation::when<ir::Phrase::State>([&] { return "\\state{" + v.index + "}{" + v.name + '}'; }));
 }
 
 } // namespace beman::specgen::backend

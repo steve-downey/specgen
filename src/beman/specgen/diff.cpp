@@ -3,13 +3,14 @@
 
 #include <beman/specgen/diff.hpp>
 
-#include <beman/specgen/foundation/identifier.hpp>
+#include <beman/specgen/code_tokens.hpp>
 #include <beman/specgen/diff/matching.hpp>
 #include <beman/specgen/diff/sequence.hpp>
 #include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/foundation/enumeration.hpp>
 #include <beman/specgen/foundation/overloaded.hpp>
 #include <beman/specgen/ir.hpp>
+#include <beman/specgen/pairing.hpp>
 
 #include <algorithm>
 #include <concepts>
@@ -54,7 +55,7 @@ double similarity(const std::vector<std::string>& a, const std::vector<std::stri
 
 // --- prose tokens -------------------------------------------------------------
 
-bool is_space(char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'; }
+using code_tokens::is_space;
 
 // The words of a text, each carrying the whitespace after it, the way `wdiff`
 // and `git diff --word-diff` cut: a leading run of whitespace is a word of
@@ -129,6 +130,17 @@ struct PlainTokenizer {
     std::vector<ProseToken> operator()(const ir::RawInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::TermInline& v) const { return {v}; }
     std::vector<ProseToken> operator()(const ir::PhraseInline& v) const { return {v}; }
+    std::vector<ProseToken> operator()(const ir::ElementNameInline& v) const { return {v}; }
+    std::vector<ProseToken> operator()(const ir::IndexInline& v) const { return {v}; }
+    std::vector<ProseToken> operator()(const ir::RangeInline& v) const { return {v}; }
+    std::vector<ProseToken> operator()(const ir::MathInline& v) const { return {v}; }
+    // A header is the code it prints as, and the reference after it.
+    std::vector<ProseToken> operator()(const ir::HeaderInline& v) const {
+        std::vector<ProseToken> tokens = (*this)(ir::CodeInline{ir::header_code(v)});
+        if (!v.ref.empty())
+            tokens.append_range((*this)(ir::RefInline{v.ref}));
+        return tokens;
+    }
     std::vector<ProseToken> operator()(const ir::FootnoteInline& v) const { return {v}; }
 };
 
@@ -148,6 +160,28 @@ std::vector<ProseToken> prose_tokens(const ir::Paragraph& paragraph) {
            std::views::join | std::ranges::to<std::vector>();
 }
 
+// Whether a token is an index entry, which is not wording: the comparison
+// leaves it out, and a paragraph built from a comparison takes the current
+// revision's entries where they stood, unmarked.
+bool is_index_token(const ProseToken& token) { return std::holds_alternative<ir::IndexInline>(token); }
+
+// A paragraph's tokens apart from its index entries, each entry beside the
+// number of tokens that stand before it.
+struct Indexed {
+    std::vector<ProseToken>                         words;
+    std::vector<std::pair<std::size_t, ProseToken>> entries;
+};
+
+Indexed without_index_tokens(const std::vector<ProseToken>& tokens) {
+    return std::ranges::fold_left(tokens, Indexed{}, [](Indexed out, const ProseToken& token) {
+        if (is_index_token(token))
+            out.entries.emplace_back(out.words.size(), token);
+        else
+            out.words.push_back(token);
+        return out;
+    });
+}
+
 // A token's key for the similarity measure: what it says (`ir::inline_text`),
 // with its kind in front so a word and a code inline of the same spelling stay
 // distinct. The kind is the token's alternative in its variant, so no two
@@ -161,7 +195,8 @@ std::string token_key(const ProseToken& token) {
 }
 
 std::vector<std::string> token_keys(const std::vector<ProseToken>& tokens) {
-    return tokens | std::views::transform(token_key) | std::ranges::to<std::vector>();
+    return tokens | std::views::filter([](const ProseToken& token) { return !is_index_token(token); }) |
+           std::views::transform(token_key) | std::ranges::to<std::vector>();
 }
 
 bool similar_paragraphs(const ir::Paragraph& a, const ir::Paragraph& b, const Options& options) {
@@ -198,14 +233,16 @@ void append_inline(ir::Paragraph& out, ir::PlainInline piece) { append_widened(o
 
 // The paragraph a token script spells: kept tokens as plain inlines, each
 // change run as one marked run -- deletions first, then insertions, which is
-// the order `join_islands` leaves a change run in.
-ir::Paragraph assemble_paragraph(const std::vector<ProseToken>& a,
-                                 const std::vector<ProseToken>& b,
-                                 const std::vector<Edit>&       script) {
+// the order `join_islands` leaves a change run in. `b`'s index entries go
+// before the token of `b`'s they stood before.
+ir::Paragraph
+assemble_paragraph(const std::vector<ProseToken>& a, const Indexed& current, const std::vector<Edit>& script) {
+    const std::vector<ProseToken>& b = current.words;
     struct State {
         ir::Paragraph                out;
         std::optional<ir::Change>    open;
         std::vector<ir::PlainInline> run;
+        std::size_t                  entry = 0; // the next of `current.entries` to place
     };
     const auto flush = [](State& s) {
         if (s.open && !s.run.empty())
@@ -213,7 +250,20 @@ ir::Paragraph assemble_paragraph(const std::vector<ProseToken>& a,
         s.run.clear();
         s.open.reset();
     };
+    // The entries that stand before the `upto`th token, each outside any mark.
+    const auto place = [&](State& s, std::size_t upto) {
+        // substrate generic algorithm: effect walk: each entry due, after the run it would interrupt.
+        for (const auto& [before, entry] : current.entries | std::views::drop(s.entry)) {
+            if (before > upto)
+                break;
+            flush(s);
+            append_inline(s.out, entry);
+            ++s.entry;
+        }
+    };
     State state = std::ranges::fold_left(script, State{}, [&](State s, const Edit& e) {
+        if (e.op != Op::Delete)
+            place(s, e.b);
         const ir::Change change = e.op == Op::Keep     ? ir::Change::Same
                                   : e.op == Op::Delete ? ir::Change::Removed
                                                        : ir::Change::Added;
@@ -228,6 +278,7 @@ ir::Paragraph assemble_paragraph(const std::vector<ProseToken>& a,
         append_plain(s.run, e.op == Op::Delete ? a[e.a] : b[e.b]);
         return s;
     });
+    place(state, b.size());
     flush(state);
     return std::move(state.out);
 }
@@ -302,24 +353,31 @@ ir::Paragraph settle_whitespace(ir::Paragraph in) {
 ir::Paragraph diff_paragraph(const ir::Paragraph& a, const ir::Paragraph& b, const Options& options) {
     if (a == b)
         return b;
-    const std::vector<ProseToken> ta = prose_tokens(a);
-    const std::vector<ProseToken> tb = prose_tokens(b);
+    const Indexed ta = without_index_tokens(prose_tokens(a));
+    const Indexed tb = without_index_tokens(prose_tokens(b));
     return settle_whitespace(
-        assemble_paragraph(ta, tb, join_islands(edit_script(ta, tb, same_prose), options.island)));
+        assemble_paragraph(ta.words, tb, join_islands(edit_script(ta.words, tb.words, same_prose), options.island)));
 }
 
 // A whole paragraph marked, as one run holding everything it says.
 ir::Paragraph marked_paragraph(const ir::Paragraph& paragraph, ir::Change change) {
-    const std::vector<ir::PlainInline> run =
-        std::ranges::fold_left(prose_tokens(paragraph),
-                               std::vector<ir::PlainInline>{},
-                               [](std::vector<ir::PlainInline> so_far, const ProseToken& t) {
-                                   append_plain(so_far, t);
-                                   return so_far;
-                               });
+    // An added paragraph keeps its index entries, ahead of the mark; a removed
+    // one's go with it.
+    const Indexed                      tokens = without_index_tokens(prose_tokens(paragraph));
+    const std::vector<ir::PlainInline> run    = std::ranges::fold_left(
+        tokens.words, std::vector<ir::PlainInline>{}, [](std::vector<ir::PlainInline> so_far, const ProseToken& t) {
+            append_plain(so_far, t);
+            return so_far;
+        });
+    ir::Paragraph out;
+    if (change == ir::Change::Added)
+        // substrate generic algorithm: effect walk: each entry of the added paragraph.
+        for (const auto& entry : tokens.entries)
+            append_inline(out, entry.second);
     if (run.empty())
-        return {};
-    return settle_whitespace({ir::ChangedInline{change, std::move(run)}});
+        return out;
+    out.append_range(settle_whitespace({ir::ChangedInline{change, std::move(run)}}));
+    return out;
 }
 
 // --- code tokens --------------------------------------------------------------
@@ -370,12 +428,10 @@ std::vector<Line> lines_of(const ir::CodeText& code) {
     return out;
 }
 
-using foundation::is_identifier_char;
-
-// One token of a code line: a span, whole, or a lexical token -- an
-// identifier or number, or one punctuation character -- with the whitespace
-// after it. A span inside a token's whitespace never happens: spans cover
-// identifiers.
+// One token of a code line (code_tokens.hpp): a span, whole, or a lexical
+// token -- an identifier or number, or one punctuation character -- with the
+// whitespace after it, which is what an edit script over tokens must carry to
+// put a line back together.
 struct CodeToken {
     std::string             text;
     std::optional<ir::Span> span; // relative to the token, covering [0, text.size()) less trailing space
@@ -383,57 +439,23 @@ struct CodeToken {
 
 // Two tokens are the same token whatever whitespace follows them, as two
 // words are; the kept one takes the current revision's spacing.
-//
-// A name inside an index entry is the same token as the name: the entry's span
-// covers the name and nothing else, so the two tokens have the same text.
 bool same_code_token(const CodeToken& a, const CodeToken& b) {
-    const auto wording = [](const CodeToken& t) { return t.span && ir::is_wording(*t.span) ? t.span : std::nullopt; };
-    const std::optional<ir::Span> sa = wording(a);
-    const std::optional<ir::Span> sb = wording(b);
-    return rstripped(a.text) == rstripped(b.text) && sa.has_value() == sb.has_value() && (!sa || same_span(*sa, *sb));
+    return code_tokens::same(
+        rstripped(a.text), a.span ? &*a.span : nullptr, rstripped(b.text), b.span ? &*b.span : nullptr);
 }
 
-std::vector<CodeToken> code_tokens(const Line& line) {
-    std::vector<CodeToken> out;
-    std::size_t            pos        = 0;
-    auto                   span       = line.spans.begin();
-    const auto             take_space = [&](std::size_t end) {
-        // substrate generic algorithm: cursor scan: the lexer's inner step, over the
-        // whitespace a token carries.
-        while (end < line.text.size() && is_space(line.text[end]))
-            ++end;
-        return end;
-    };
-    // substrate generic algorithm: cursor scan: a position-tracking scan over the line,
-    // the lexer itself.
-    while (pos < line.text.size()) {
-        if (span != line.spans.end() && span->begin == pos) {
-            const std::size_t end      = take_space(span->end);
-            ir::Span          relative = *span;
-            relative.begin             = 0;
-            relative.end               = span->end - pos;
-            out.push_back(CodeToken{line.text.substr(pos, end - pos), relative});
-            ++span;
-            pos = end;
-            continue;
-        }
-        std::size_t end = pos;
-        if (is_space(line.text[pos])) {
-            end = take_space(pos);
-        } else if (is_identifier_char(line.text[pos])) {
-            // substrate generic algorithm: cursor scan: the lexer's inner step, to the end
-            // of an identifier or number, stopping short of a span.
-            while (end < line.text.size() && is_identifier_char(line.text[end]) &&
-                   (span == line.spans.end() || end < span->begin))
-                ++end;
-            end = take_space(end);
-        } else {
-            end = take_space(pos + 1);
-        }
-        out.push_back(CodeToken{line.text.substr(pos, end - pos), std::nullopt});
-        pos = end;
-    }
-    return out;
+std::vector<CodeToken> code_tokens_of(const Line& line) {
+    return code_tokens::tokens(line.text, line.spans) | std::views::transform([&](const code_tokens::Token& t) {
+               CodeToken out{line.text.substr(t.begin, t.next - t.begin), std::nullopt};
+               if (t.span != nullptr) {
+                   ir::Span relative = *t.span;
+                   relative.begin    = 0;
+                   relative.end      = t.end - t.begin;
+                   out.span          = relative;
+               }
+               return out;
+           }) |
+           std::ranges::to<std::vector>();
 }
 
 std::vector<std::string> code_keys(const std::vector<CodeToken>& tokens) {
@@ -544,8 +566,8 @@ void append_script(BuiltCode&                    out,
 
 // Two similar lines, token by token.
 void append_merged_line(BuiltCode& out, const Line& a, const Line& b, const Options& options) {
-    const std::vector<CodeToken> ta = code_tokens(a);
-    const std::vector<CodeToken> tb = code_tokens(b);
+    const std::vector<CodeToken> ta = code_tokens_of(a);
+    const std::vector<CodeToken> tb = code_tokens_of(b);
     append_script(out, ta, tb, join_islands(edit_script(ta, tb, same_code_token), options.island), [](std::size_t) {});
 }
 
@@ -562,7 +584,7 @@ void append_merged_group(BuiltCode&                      out,
                          const std::vector<std::size_t>& inserted,
                          const Options&                  options) {
     const std::vector<CodeToken> ta =
-        deleted | std::views::transform([&](std::size_t d) { return code_tokens(la[d]); }) | std::views::join |
+        deleted | std::views::transform([&](std::size_t d) { return code_tokens_of(la[d]); }) | std::views::join |
         std::views::filter([](const CodeToken& t) { return !rstripped(t.text).empty(); }) |
         std::ranges::to<std::vector>();
     std::vector<CodeToken>   tb_all;
@@ -572,7 +594,7 @@ void append_merged_group(BuiltCode&                      out,
         const auto& [n, j] = entry;
         if (n > 0)
             tb_all.push_back(CodeToken{"\n", std::nullopt});
-        std::ranges::for_each(code_tokens(lb[j]), [&](const CodeToken& t) {
+        std::ranges::for_each(code_tokens_of(lb[j]), [&](const CodeToken& t) {
             if (!rstripped(t.text).empty()) {
                 real.push_back(tb_all.size());
                 tb.push_back(t);
@@ -628,7 +650,8 @@ ir::CodeText diff_code(const ir::CodeText& a, const ir::CodeText& b, const Optio
         // tokens when it reads as nearly the same, so a line break is not a change.
         if (!deleted.empty() && !inserted.empty() && deleted.size() != inserted.size()) {
             const auto keys = [&](const std::vector<Line>& lines, const std::vector<std::size_t>& which) {
-                return which | std::views::transform([&](std::size_t n) { return code_keys(code_tokens(lines[n])); }) |
+                return which |
+                       std::views::transform([&](std::size_t n) { return code_keys(code_tokens_of(lines[n])); }) |
                        std::views::join | std::views::filter([](const std::string& k) { return !k.empty(); }) |
                        std::ranges::to<std::vector>();
             };
@@ -650,7 +673,8 @@ ir::CodeText diff_code(const ir::CodeText& a, const ir::CodeText& b, const Optio
         // substrate generic algorithm: effect walk: writes each pair in step, as one line or as a removal.
         std::ranges::for_each(std::views::zip(deleted, inserted), [&](const auto& pair) {
             const auto [d, i] = pair;
-            if (similarity(code_keys(code_tokens(la[d])), code_keys(code_tokens(lb[i]))) < options.pairing_threshold) {
+            if (similarity(code_keys(code_tokens_of(la[d])), code_keys(code_tokens_of(lb[i]))) <
+                options.pairing_threshold) {
                 removed(d);
                 added_tail.push_back(i);
                 return;
@@ -707,8 +731,8 @@ diff_code_list(const std::vector<ir::CodeText>& a, const std::vector<ir::CodeTex
     if (a == b)
         return b;
     const auto similar = [&](const ir::CodeText& x, const ir::CodeText& y) {
-        return x == y || similarity(code_keys(code_tokens(Line{x.text, x.spans})),
-                                    code_keys(code_tokens(Line{y.text, y.spans}))) >= options.pairing_threshold;
+        return x == y || similarity(code_keys(code_tokens_of(Line{x.text, x.spans})),
+                                    code_keys(code_tokens_of(Line{y.text, y.spans}))) >= options.pairing_threshold;
     };
     const std::vector<Edit> script = edit_script(a, b, similar);
     return script | std::views::transform([&](const Edit& e) {
@@ -774,6 +798,26 @@ struct Pairable {
     bool operator()(const ir::AuthoredCode&) const { return true; }
     bool operator()(const ir::Note&) const { return true; }
     bool operator()(const ir::Example&) const { return true; }
+    // A formula is one piece: another is the same formula or a different one.
+    bool operator()(const ir::Formula& x) const {
+        const auto& y = std::get<ir::Formula>(other);
+        return x.label == y.label && x.tex == y.tex;
+    }
+    bool operator()(const ir::EnvironmentBlock& x) const {
+        const auto& y = std::get<ir::EnvironmentBlock>(other);
+        return x.environment == y.environment && x.text == y.text;
+    }
+    // Cell by cell, so the two need the same rows and columns; a table that
+    // gained or lost any is removed and added.
+    bool operator()(const ir::Table& x) const {
+        const auto& y       = std::get<ir::Table>(other);
+        const auto  columns = [](const std::vector<ir::TableRow>& rows) {
+            return rows | std::views::transform([](const ir::TableRow& row) { return row.cells.size(); });
+        };
+        return x.environment == y.environment && x.stable_name == y.stable_name &&
+               std::ranges::equal(columns(x.header), columns(y.header)) &&
+               std::ranges::equal(columns(x.rows), columns(y.rows));
+    }
 };
 
 template <class Block>
@@ -856,6 +900,43 @@ struct BlockDiffer {
         const auto& y = std::get<ir::Example>(other);
         return ir::Example{diff_blocks(x.body, y.body, options), ir::Change::Same, y.opens_paragraph};
     }
+    // Paired only with the same one (`Pairable`), whole: the current block.
+    Block operator()(const ir::Formula&) const {
+        ir::Formula out = std::get<ir::Formula>(other);
+        out.change      = ir::Change::Same;
+        return out;
+    }
+    Block operator()(const ir::EnvironmentBlock&) const {
+        ir::EnvironmentBlock out = std::get<ir::EnvironmentBlock>(other);
+        out.change               = ir::Change::Same;
+        return out;
+    }
+    Block operator()(const ir::Table& x) const {
+        const auto& y    = std::get<ir::Table>(other);
+        const auto  rows = [this](const std::vector<ir::TableRow>& before, const std::vector<ir::TableRow>& after) {
+            return std::views::zip_transform(
+                       [this](const ir::TableRow& r, const ir::TableRow& s) {
+                           return ir::TableRow{std::views::zip_transform(
+                                                   [this](const ir::TableCell& c, const ir::TableCell& d) {
+                                                       return ir::TableCell{diff_paragraph(c.text, d.text, options),
+                                                                            diff_blocks(c.blocks, d.blocks, options)};
+                                                   },
+                                                   r.cells,
+                                                   s.cells) |
+                                                   std::ranges::to<std::vector>(),
+                                               s.rule};
+                       },
+                       before,
+                       after) |
+                   std::ranges::to<std::vector>();
+        };
+        ir::Table out = y;
+        out.caption   = diff_paragraph(x.caption, y.caption, options);
+        out.header    = rows(x.header, y.header);
+        out.rows      = rows(x.rows, y.rows);
+        out.change    = ir::Change::Same;
+        return out;
+    }
 };
 
 // A block with its mark replaced, whichever kind it is.
@@ -882,7 +963,15 @@ std::vector<Block> diff_blocks(const std::vector<Block>& a, const std::vector<Bl
     // A lone block replaced by a lone block of its kind is that block edited,
     // however thorough the edit: the alternative strands an element's label
     // on a struck paragraph and leaves the new one unlabelled.
-    const bool lone_pair = a.size() == 1 && b.size() == 1 && a.front().index() == b.front().index();
+    // Not so a block that is not edited in part: a table whose rows or columns
+    // are not the other's, which has no cells to pair, and a formula, a
+    // grammar or a program's output that differs.
+    const auto whole = [](const Block& block) {
+        return std::holds_alternative<ir::Table>(block) || std::holds_alternative<ir::Formula>(block) ||
+               std::holds_alternative<ir::EnvironmentBlock>(block);
+    };
+    const bool lone_pair = a.size() == 1 && b.size() == 1 && a.front().index() == b.front().index() &&
+                           (!whole(a.front()) || pairable(a.front(), b.front(), options));
     // In a description, a block that opens a numbered paragraph in one
     // revision and belongs to the paragraph before it in the other is not the
     // same block (issue #365): pairing it would mark nothing while every
@@ -999,15 +1088,17 @@ struct NodeKeyOf {
                 false};
     }
     NodeKey operator()(const ir::SpecItem& s) const {
-        // Distinct: an `\also` group names its entity once per signature, and
-        // the draft's index names it once.
-        std::vector<std::string> entities = s.decl.entities;
-        std::ranges::sort(entities);
-        entities.erase(std::ranges::unique(entities).begin(), entities.end());
-        const std::string names = entities | std::views::join_with(',') | std::ranges::to<std::string>();
-        const std::string sigs  = s.decl.signatures | std::views::transform(&ir::CodeText::text) |
-                                  std::views::join_with('|') | std::ranges::to<std::string>();
-        return {"I:E:" + names + "|" + sigs, entities.empty() ? std::string{} : "E:" + names, false};
+        // A description with no declaration has no name to pair by: a header
+        // cannot say what the draft indexes it as, so those of a section pair
+        // by their order, the first with the first.
+        if (s.bare_itemdescr)
+            return {"D:", {}, false};
+        const std::vector<std::string> entities = pairing::entity_names(s);
+        const std::string              names = entities | std::views::join_with(',') | std::ranges::to<std::string>();
+        const std::string              sigs  = s.decl.signatures | std::views::transform(&ir::CodeText::text) |
+                                               std::views::join_with('|') | std::ranges::to<std::string>();
+        // Running prose and a bare `itemdescr` are two kinds of description.
+        return {std::format("I:E:{}|{}", names, sigs), entities.empty() ? std::string{} : "E:" + names, false};
     }
     NodeKey operator()(const ir::FreeParagraph&) const { return {{}, {}, true}; }
 };
@@ -1019,16 +1110,12 @@ struct NodeKeyOf {
 // A description with no declaration -- a class's own wording, or a section's
 // detached prose -- pairs only with another.
 std::optional<double> items_alike(const ir::SpecItem& x, const ir::SpecItem& y) {
+    // A description in an `itemdescr` of its own is not running prose.
+    if (x.bare_itemdescr != y.bare_itemdescr)
+        return std::nullopt;
     if (x.decl.signatures.empty() || y.decl.signatures.empty())
         return x.decl.signatures.empty() && y.decl.signatures.empty() ? std::optional(1.0) : std::nullopt;
-    const auto scores =
-        std::views::cartesian_product(x.decl.signatures, y.decl.signatures) |
-        std::views::transform([](const auto& pair) {
-            const ir::CodeText p = draft_import::read_typed_listing(std::get<0>(pair));
-            const ir::CodeText q = draft_import::read_typed_listing(std::get<1>(pair));
-            return ir::without_typesetting(p) == ir::without_typesetting(q) ? 1.0 : declaration_similarity(p, q);
-        });
-    return std::ranges::fold_left(scores, 0.0, [](double best, double score) { return std::max(best, score); });
+    return pairing::signatures_alike(x, y);
 }
 
 std::vector<ir::Node>
@@ -1084,6 +1171,17 @@ struct BlockChanged {
     bool operator()(const ir::AuthoredCode& b) const { return b.change != ir::Change::Same || code_changed(b.code); }
     bool operator()(const ir::Note& b) const { return b.change != ir::Change::Same || blocks_changed(b.body); }
     bool operator()(const ir::Example& b) const { return b.change != ir::Change::Same || blocks_changed(b.body); }
+    bool operator()(const ir::Formula& b) const { return b.change != ir::Change::Same; }
+    bool operator()(const ir::EnvironmentBlock& b) const { return b.change != ir::Change::Same; }
+    bool operator()(const ir::Table& b) const {
+        const auto row_changed = [](const ir::TableRow& row) {
+            return std::ranges::any_of(row.cells, [](const ir::TableCell& cell) {
+                return paragraph_changed(cell.text) || blocks_changed(cell.blocks);
+            });
+        };
+        return b.change != ir::Change::Same || paragraph_changed(b.caption) ||
+               std::ranges::any_of(b.header, row_changed) || std::ranges::any_of(b.rows, row_changed);
+    }
 };
 
 template <class Block>
@@ -1203,7 +1301,8 @@ std::vector<ir::Node> apply_context(std::vector<ir::Node> nodes, Context context
 } // namespace
 
 double declaration_similarity(const ir::CodeText& x, const ir::CodeText& y) {
-    return similarity(code_keys(code_tokens(Line{x.text, x.spans})), code_keys(code_tokens(Line{y.text, y.spans})));
+    return similarity(code_keys(code_tokens_of(Line{x.text, x.spans})),
+                      code_keys(code_tokens_of(Line{y.text, y.spans})));
 }
 
 std::vector<std::optional<std::size_t>> pair_nodes(const std::vector<ir::Node>& baseline,
@@ -1313,6 +1412,14 @@ void read_escapes(ir::DescriptionBody& body) {
             read_escapes(b->body);
         else if (auto* b = std::get_if<ir::Example>(&block))
             read_escapes(b->body);
+        else if (auto* b = std::get_if<ir::Itemize>(&block))
+            // substrate generic algorithm: tree walk: the blocks of each item are a body too.
+            for (ir::ListItem& item : b->items)
+                read_escapes(item.blocks);
+        else if (auto* b = std::get_if<ir::Table>(&block))
+            // substrate generic algorithm: tree walk: the blocks of each cell are a body too.
+            for (ir::TableCell& cell : b->rows | std::views::transform(&ir::TableRow::cells) | std::views::join)
+                read_escapes(cell.blocks);
     }
 }
 

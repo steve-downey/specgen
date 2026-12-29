@@ -47,6 +47,7 @@
 #include <beman/specgen/backend/code_spans.hpp>
 #include <beman/specgen/backend/draft_spans.hpp>
 #include <beman/specgen/backend/element_label.hpp>
+#include <beman/specgen/backend/equation_refs.hpp>
 #include <beman/specgen/backend/indent_lines.hpp>
 #include <beman/specgen/backend/iref_spacing.hpp>
 #include <beman/specgen/backend/render_fold.hpp>
@@ -89,7 +90,9 @@ std::string escape_span(const ir::Span& span, std::string_view spelling) {
     // macro, nor \libmacro, in code: its HTML export stops at an escape it
     // does not model.
     if (span.kind == ir::SpanKind::LibraryIndex || span.kind == ir::SpanKind::ConceptName ||
-        span.kind == ir::SpanKind::ConceptDefinition || span.kind == ir::SpanKind::Macro)
+        span.kind == ir::SpanKind::ConceptDefinition || span.kind == ir::SpanKind::Macro ||
+        span.kind == ir::SpanKind::Keyword || span.kind == ir::SpanKind::Mname ||
+        span.kind == ir::SpanKind::Verbatim || span.kind == ir::SpanKind::Caret || span.kind == ir::SpanKind::Reflexpr)
         return std::string(spelling);
     return backend::draft_span_codeblock(span, spelling);
 }
@@ -216,6 +219,7 @@ std::string html_span(const ir::Span& span, std::string_view spelling) {
     return foundation::match(
         span.kind,
         foundation::when<ir::SpanKind::ExposId>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }),
+        foundation::when<ir::SpanKind::ExposConcept>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }),
         foundation::when<ir::SpanKind::SeeBelow>([&] { return "<var>see below</var>"; }),
         foundation::when<ir::SpanKind::ImplDefined>([&] { return "<var>implementation-defined</var>"; }),
         foundation::when<ir::SpanKind::Placeholder>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }),
@@ -248,7 +252,13 @@ std::string html_span(const ir::Span& span, std::string_view spelling) {
         foundation::when<ir::SpanKind::Ordinal>([&] { return "<sup>" + html_escape(span.payload) + "</sup>"; }),
         foundation::when<ir::SpanKind::ConceptName>([&] { return html_escape(spelling); }),
         foundation::when<ir::SpanKind::ConceptDefinition>([&] { return html_escape(spelling); }),
-        foundation::when<ir::SpanKind::Macro>([&] { return html_escape(spelling); }));
+        foundation::when<ir::SpanKind::Macro>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Keyword>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Mname>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Verbatim>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Italic>([&] { return "<var>" + html_escape(span.payload) + "</var>"; }),
+        foundation::when<ir::SpanKind::Caret>([&] { return html_escape(spelling); }),
+        foundation::when<ir::SpanKind::Reflexpr>([&] { return html_escape(spelling); }));
 }
 
 std::string html_code_inline(const ir::CodeInline& v) {
@@ -293,10 +303,86 @@ std::string html_mathematics(const ir::CodeInline& v) {
     return state.out + code(text.substr(state.pos));
 }
 
+// --- grammars and program output ----------------------------------------------
+//
+// Written twice, as a formula is: the draft's environment for the LaTeX export,
+// and HTML for the HTML one, an export block of each. Org markup, a verse or an
+// example block, cannot be confined to one export.
+
+// The block's lines in the LaTeX export block, where a line opening as a
+// headline does would end it: such a line takes a prefix that prints nothing,
+// the empty escape in a listing and the empty group in a grammar.
+std::string org_latex_lines(const ir::EnvironmentBlock& block) {
+    const std::string_view guard = ir::is_grammar_environment(block.environment) ? "{}" : "@@";
+    return block.text | std::views::split('\n') | std::views::transform([guard](auto&& part) {
+               const std::string_view line(part.begin(), part.end());
+               const std::size_t      stars    = line.find_first_not_of('*');
+               const bool             headline = stars != 0 && stars != std::string_view::npos && line[stars] == ' ';
+               return std::format("{}{}", headline ? guard : "", line);
+           }) |
+           std::views::join_with('\n') | std::ranges::to<std::string>();
+}
+
+// Preformatted text in the HTML export block. A line opening as a headline or
+// a keyword does is written with its first character as a reference.
+std::string html_preformatted(std::string_view text) {
+    const std::string lines = text | std::views::split('\n') | std::views::transform([](auto&& part) {
+                                  const std::string_view line(part.begin(), part.end());
+                                  if (line.starts_with('*'))
+                                      return "&#42;" + html_escape(line.substr(1));
+                                  if (line.starts_with("#+"))
+                                      return "&#35;" + html_escape(line.substr(1));
+                                  return html_escape(line);
+                              }) |
+                              std::views::join_with('\n') | std::ranges::to<std::string>();
+    return "<pre class=\"example\">\n" + lines + "\n</pre>";
+}
+
+// Small capitals, of words in lower case.
+std::string html_small_capitals(std::string_view words) {
+    return "<span style=\"font-variant: small-caps\">" + html_escape(words) + "</span>";
+}
+
+std::string html_piece(const ir::GrammarPiece& piece) {
+    const std::string words = html_escape(piece.text);
+    const std::string body  = foundation::match(
+        piece.kind,
+        foundation::when<ir::GrammarKind::Nonterminal>([&] { return "<i>" + words + "</i>"; }),
+        foundation::when<ir::GrammarKind::Terminal>([&] { return "<code>" + words + "</code>"; }),
+        foundation::when<ir::GrammarKind::Prose>([&] { return words; }),
+        foundation::when<ir::GrammarKind::Strong>([&] { return "<b>" + words + "</b>"; }),
+        foundation::when<ir::GrammarKind::SmallCaps>([&] { return html_small_capitals(piece.text); }));
+    return std::format("{}{}{}", piece.spaced ? " " : "", body, piece.optional ? "<sub><i>opt</i></sub>" : "");
+}
+
+// A typeset grammar: a paragraph, a line break after each line but the last,
+// and no-break spaces for the indentation.
+std::string html_grammar(const std::vector<ir::GrammarLine>& lines) {
+    const std::string set = lines | std::views::transform([](const ir::GrammarLine& line) {
+                                const std::string indent =
+                                    std::views::iota(std::size_t{0}, 4 * line.indent) |
+                                    std::views::transform([](std::size_t) { return std::string_view{"&nbsp;"}; }) |
+                                    std::views::join | std::ranges::to<std::string>();
+                                return indent + (line.pieces | std::views::transform(html_piece) | std::views::join |
+                                                 std::ranges::to<std::string>());
+                            }) |
+                            std::views::join_with(std::string_view{"<br>\n"}) | std::ranges::to<std::string>();
+    return "<p class=\"grammar\">\n" + set + "\n</p>";
+}
+
 bool under_new_root(std::string_view name, std::span<const std::string> new_roots) {
     return std::ranges::any_of(new_roots, [name](std::string_view root) {
         return name == root || (name.starts_with(root) && name.size() > root.size() && name[root.size()] == '.');
     });
+}
+
+// A formula's anchor in the HTML export, under the draft's own label for the
+// equation, `eq:` and the formula's label, which the draft's environment
+// defines for LaTeX; and a reference to it. An org target would be exported
+// under an identifier of the exporter's choosing.
+std::string equation_anchor(std::string_view label) { return std::format("<a id=\"eq:{}\"></a>", label); }
+std::string equation_link(std::string_view label, std::string_view shown) {
+    return std::format("@@latex:\\eqref{{{0}}}@@@@html:<a href=\"#eq:{0}\">({1})</a>@@", label, shown);
 }
 
 // Dispatches one Inline (a Paragraph's Piece) to its org rendering. Four
@@ -314,8 +400,12 @@ struct PieceRenderer {
     // wording inside a code inline, where they are protected, and an escaper
     // guessing at authored prose would corrupt more than it saved. The
     // draft's tie is written as org's entity for a no-break space, which
-    // exports to `~` in LaTeX and to `&nbsp;` in HTML.
-    std::string operator()(const ir::TextInline& v) const { return backend::tied_text(v, "\\nbsp{}"); }
+    // exports to `~` in LaTeX and to `&nbsp;` in HTML. Its quotation marks are
+    // export snippets, the draft's own pair for LaTeX, which sets them as
+    // opening and closing marks, and `"` for HTML.
+    std::string operator()(const ir::TextInline& v) const {
+        return backend::tied_text(v, "\\nbsp{}", "@@latex:``@@@@html:\"@@", "@@latex:''@@@@html:\"@@");
+    }
 
     // A code inline. Org-native when org can express it, and a LaTeX export
     // snippet when it cannot -- which is a span (org's code markup is
@@ -334,12 +424,24 @@ struct PieceRenderer {
     // the IR still distinguishes it from authored prose and C++ punctuation.
     // A bare reference, the draft's `\ref{x}`, is the same link without the
     // parentheses around it.
+    //
+    // The draft's `\eqref` is written per export: the macro for LaTeX, and for
+    // HTML a link to the formula's anchor printing its number
+    // (`resolve_equation_refs` puts the number in, and sees to one whose
+    // formula is elsewhere).
     std::string operator()(const ir::RefInline& v) const {
+        if (v.equation)
+            return equation_link(v.stable_name, v.stable_name);
+        return reference(v);
+    }
+
+    // A reference as a link to a subclause.
+    std::string reference(const ir::RefInline& v) const {
         const std::string target =
             (under_new_root(v.stable_name, new_roots) ? "#" : "https://eel.is/c++draft/") + v.stable_name;
         const std::string link =
             "[[" + target + "][@@html:[" + v.stable_name + "]@@@@latex:{[}" + v.stable_name + "{]}@@]]";
-        return v.bare ? link : '(' + link + ')';
+        return v.bare || v.equation ? link : '(' + link + ')';
     }
 
     // A library concept name. The draft's \libconcept sets the code font and
@@ -364,7 +466,9 @@ struct PieceRenderer {
         return "@@latex:" + backend::draft_placeholder(v) + "@@@@html:<i>" + v.text + "</i>@@";
     }
     std::string operator()(const ir::OldConceptRef& v) const {
-        return "@@latex:" + backend::draft_old_concept(v) + "@@@@html:<i>Cpp17" + v.name + "</i>@@";
+        const std::string words = ir::old_concept_text(v);
+        return "@@latex:" + backend::draft_old_concept(v) +
+               "@@@@html:" + (ir::old_concept_is_italic(v) ? "<i>" + words + "</i>" : words) + "@@";
     }
 
     // A reference to a table: a link to its `#+name`, the bracketed stable name
@@ -381,16 +485,56 @@ struct PieceRenderer {
     // snippet, for the reason a placeholder is one, and italic words and code
     // in HTML.
     std::string operator()(const ir::TermInline& v) const {
-        const std::string html = v.content | std::views::transform([](const ir::TermPiece& piece) {
+        const std::string      html = v.content | std::views::transform([](const ir::TermPiece& piece) {
                                      if (const auto* text = std::get_if<ir::TextInline>(&piece))
-                                         return html_escape(text->text);
+                                         return html_escape(backend::quotation_marks(text->text));
+                                     if (const auto* concept_ref = std::get_if<ir::OldConceptRef>(&piece))
+                                         return ir::old_concept_text(*concept_ref);
                                      return html_code_inline(std::get<ir::CodeInline>(piece));
-                                 }) |
-                                 std::views::join | std::ranges::to<std::string>();
-        return "@@latex:" + backend::draft_term(v) + "@@@@html:<i>" + html + "</i>@@";
+                                      }) |
+                                      std::views::join | std::ranges::to<std::string>();
+        const std::string_view tag  = v.role == ir::TermRole::Bold ? "b" : v.role == ir::TermRole::Box ? "" : "i";
+        const std::string      set  = tag.empty() ? html : std::format("<{0}>{1}</{0}>", tag, html);
+        return "@@latex:" + backend::draft_term(v) + "@@@@html:" + set + "@@";
     }
     std::string operator()(const ir::PhraseInline& v) const {
-        return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + std::string(ir::phrase_words(v.phrase)) + "@@";
+        const auto        capitals = ir::small_capitals(v);
+        const std::string words =
+            capitals ? capitals->before + html_small_capitals(capitals->words) : ir::phrase_text(v);
+        const std::string html = v.phrase == ir::Phrase::State ? "<code>" + html_escape(v.index) + "</code><sub>" +
+                                                                     html_escape(v.name) + "</sub>"
+                                                               : words;
+        return "@@latex:" + backend::draft_phrase(v) + "@@@@html:" + html + "@@";
+    }
+
+    // An element's name is its label, as the draft's macro prints it.
+    // An index entry prints nothing (`render_paragraph` takes it out).
+    std::string operator()(const ir::IndexInline&) const { return {}; }
+    std::string operator()(const ir::ElementNameInline& v) const {
+        return std::format("/{}/:", backend::element_label(v.element));
+    }
+
+    // A header is its name in the code font, and the reference the draft
+    // prints after it for the forms that link to the header's synopsis.
+    std::string operator()(const ir::HeaderInline& v) const {
+        const std::string code = (*this)(ir::CodeInline{ir::header_code(v)});
+        return v.ref.empty() ? code : code + ' ' + (*this)(ir::RefInline{v.ref});
+    }
+
+    // Mathematics: as the draft wrote it in the LaTeX export, and MathJax's,
+    // the draft's own macros rewritten, in the HTML one.
+    std::string operator()(const ir::MathInline& v) const {
+        const auto        display = ir::display_math(v);
+        const std::string mathjax = html_escape(ir::portable_math(display.value_or(v.tex)));
+        return "@@latex:" + backend::draft_math(v) +
+               "@@@@html:" + (display ? "\\[" + mathjax + "\\]" : "\\(" + mathjax + "\\)") + "@@";
+    }
+
+    // A range: the draft's macro in the LaTeX export, and the code it prints
+    // as in the HTML one.
+    std::string operator()(const ir::RangeInline& v) const {
+        return "@@latex:" + backend::draft_range(v) +
+               "@@@@html:" + html_code_inline(ir::CodeInline{ir::range_code(v)}) + "@@";
     }
 
     // A footnote (issue #401): org's inline footnote, `[fn::...]`, where the
@@ -429,6 +573,11 @@ struct RunPieceRenderer {
     std::string operator()(const ir::RawInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::TermInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::PhraseInline& v) const { return PieceRenderer{}(v); }
+    std::string operator()(const ir::ElementNameInline& v) const { return PieceRenderer{}(v); }
+    std::string operator()(const ir::IndexInline& v) const { return PieceRenderer{}(v); }
+    std::string operator()(const ir::RangeInline& v) const { return PieceRenderer{}(v); }
+    std::string operator()(const ir::MathInline& v) const { return PieceRenderer{}(v); }
+    std::string operator()(const ir::HeaderInline& v) const { return PieceRenderer{}(v); }
     std::string operator()(const ir::FootnoteInline& v) const { return PieceRenderer{}(v); }
 };
 
@@ -449,7 +598,7 @@ std::string PieceRenderer::operator()(const ir::ChangedInline& run) const {
 }
 
 std::string render_paragraph(const ir::Paragraph& para, std::span<const std::string> new_roots) {
-    return backend::join_with_iref_spacing(para, [new_roots](const ir::Inline& piece) {
+    return backend::join_with_iref_spacing(ir::without_index(para), [new_roots](const ir::Inline& piece) {
         return std::visit(overloaded{PieceRenderer{new_roots}}, piece);
     });
 }
@@ -497,6 +646,64 @@ std::string render_flat_table(const ir::Table1D& table, std::span<const std::str
     return out;
 }
 
+// Any other table of the draft, a named and captioned org table of as many
+// columns, under one row of headings if it has any. The widths are left to
+// the exporter: the draft's layout is in LaTeX's own units.
+// A list item's blocks, or a table cell's.
+std::string render_item_blocks(const ir::DescriptionBody& blocks, std::span<const std::string> new_roots);
+
+// A table with a block in a cell, which org's tables cannot hold, one line to
+// a row: a list, an item to a row, and in it each cell under its heading.
+std::string render_listed_table(const ir::Table& table, std::span<const std::string> new_roots) {
+    const std::vector<ir::Paragraph> headings = ir::table_headings(table);
+    const auto                       cell     = [&](std::size_t column, const ir::TableCell& given) {
+        const std::string heading = column < headings.size() && !headings[column].empty()
+                                        ? std::format("/{}/: ", render_paragraph(headings[column], new_roots))
+                                        : std::string{};
+        const std::string words   = heading + render_paragraph(given.text, new_roots);
+        const std::string text    = words.substr(0, words.find_last_not_of(' ') + 1) + '\n';
+        return given.blocks.empty() ? text : text + '\n' + render_item_blocks(given.blocks, new_roots);
+    };
+    const std::string rows =
+        table.rows | std::views::transform([&](const ir::TableRow& row) {
+            const std::string cells = row.cells | std::views::enumerate |
+                                      std::views::transform([&](const auto& entry) {
+                                          const auto& [column, given] = entry;
+                                          return cell(static_cast<std::size_t>(column), given);
+                                      }) |
+                                      std::views::join_with('\n') | std::ranges::to<std::string>();
+            // The first line is the item's own, and the rest are under it.
+            const std::size_t first = cells.find('\n') + 1;
+            return "- " + cells.substr(0, first) + backend::indent_lines(cells.substr(first), "  ");
+        }) |
+        std::views::join | std::ranges::to<std::string>();
+    return std::format("<<{}>>Table: {}\n\n{}", table.stable_name, render_paragraph(table.caption, new_roots), rows);
+}
+
+std::string render_general_table(const ir::Table& table, std::span<const std::string> new_roots) {
+    if (std::ranges::any_of(table.rows, [](const ir::TableRow& row) {
+            return std::ranges::any_of(row.cells, [](const ir::TableCell& cell) { return !cell.blocks.empty(); });
+        }))
+        return render_listed_table(table, new_roots);
+    const auto row = [new_roots](const std::vector<ir::Paragraph>& cells) {
+        return std::format("| {} |\n",
+                           cells | std::views::transform([new_roots](const ir::Paragraph& cell) {
+                               return render_table_cell(cell, new_roots);
+                           }) | std::views::join_with(std::string_view{" | "}) |
+                               std::ranges::to<std::string>());
+    };
+    const std::vector<ir::Paragraph> headings = ir::table_headings(table);
+    return std::format("#+name: {}\n#+caption: {}\n{}{}",
+                       table.stable_name,
+                       render_paragraph(table.caption, new_roots),
+                       headings.empty() ? std::string{} : row(headings) + "|-\n",
+                       table.rows | std::views::transform([&](const ir::TableRow& body_row) {
+                           return row(body_row.cells | std::views::transform(&ir::TableCell::text) |
+                                      std::ranges::to<std::vector>());
+                       }) | std::views::join |
+                           std::ranges::to<std::string>());
+}
+
 // --- items --------------------------------------------------------------
 
 // One DescriptionElement's paragraphs, in emission order -- the counterpart of
@@ -528,6 +735,41 @@ struct LeafBodyRenderer {
     // Extraction retains its semantic introduction and its own paragraph.
     RenderedBodyBlock operator()(const ir::EquivalentTo& e) const;
     RenderedBodyBlock operator()(const ir::AuthoredCode& code) const;
+    // A grammar or a program's output: the draft's environment in the LaTeX
+    // export; in the HTML one the grammar typeset, and output, or a grammar
+    // `ir::grammar_lines` does not read, preformatted.
+    RenderedBodyBlock operator()(const ir::EnvironmentBlock& block) const {
+        const auto lines = ir::grammar_lines(block);
+        return {std::format("#+begin_export latex\n\\begin{{{0}}}\n{1}\n\\end{{{0}}}\n#+end_export\n"
+                            "#+begin_export html\n{2}\n#+end_export\n",
+                            block.environment,
+                            org_latex_lines(block),
+                            lines ? html_grammar(*lines) : html_preformatted(ir::preformatted_text(block))),
+                block.opens_paragraph,
+                false};
+    }
+    // A formula: the draft's environment in the LaTeX export, and MathJax's
+    // display mathematics, the draft's own macros rewritten, in the HTML one,
+    // tagged with its number. The LaTeX export numbers its own. One with no
+    // label is numbered too, as the draft's environment numbers it; one the
+    // wording diff removes is not.
+    RenderedBodyBlock operator()(const ir::Formula& formula) const {
+        const std::string anchor = formula.label.empty() || formula.change == ir::Change::Removed
+                                       ? std::string{}
+                                       : equation_anchor(formula.label) + '\n';
+        const std::string tex    = html_escape(ir::portable_math(formula.tex));
+        return {std::format("#+begin_export latex\n\\begin{{formula}}{{{}}}\n{}\n\\end{{formula}}\n#+end_export\n"
+                            "#+begin_export html\n{}\\[{}\\]\n#+end_export\n",
+                            formula.label,
+                            formula.tex,
+                            anchor,
+                            formula.change == ir::Change::Removed ? tex : backend::tagged_formula(tex)),
+                formula.opens_paragraph,
+                false};
+    }
+    RenderedBodyBlock operator()(const ir::Table& t) const {
+        return {render_general_table(t, new_roots), t.opens_paragraph, false};
+    }
 };
 
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::BodyParagraph& p) const {
@@ -543,11 +785,15 @@ std::string render_item_blocks(const ir::DescriptionBody& blocks, std::span<cons
 // An item's blocks (issue #367) are indented under it, which is how org puts
 // a block inside a list item.
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::Itemize& list) const {
-    const std::string items = list.items | std::views::transform([this](const ir::ListItem& item) {
-                                  return "- " + render_paragraph(item.text, new_roots) + '\n' +
-                                         backend::indent_lines(render_item_blocks(item.blocks, new_roots), "  ");
-                              }) |
-                              std::views::join | std::ranges::to<std::string>();
+    const std::string items =
+        list.items | std::views::transform([this](const ir::ListItem& item) {
+            // A paragraph directly after the item's text would run on
+            // from it.
+            const bool apart = !item.blocks.empty() && std::holds_alternative<ir::BodyParagraph>(item.blocks.front());
+            return "- " + render_paragraph(item.text, new_roots) + '\n' + (apart ? "\n" : "") +
+                   backend::indent_lines(render_item_blocks(item.blocks, new_roots), "  ");
+        }) |
+        std::views::join | std::ranges::to<std::string>();
     return {items, list.opens_paragraph, false};
 }
 
@@ -568,7 +814,8 @@ RenderedBodyBlock LeafBodyRenderer::operator()(const ir::AuthoredCode& code) con
 }
 
 std::string render_informative_body(const ir::InformativeBody& body, std::span<const std::string> new_roots) {
-    return body | std::views::transform([new_roots](const ir::InformativeBlock& block) {
+    return body | std::views::filter(ir::prints<ir::InformativeBlock>) |
+           std::views::transform([new_roots](const ir::InformativeBlock& block) {
                return wrap_block(ir::block_change(block),
                                  std::visit(overloaded{LeafBodyRenderer{new_roots}}, block).text);
            }) |
@@ -594,7 +841,8 @@ RenderedBodyBlock BodyRenderer::operator()(const ir::Example& example) const {
 }
 
 std::string render_item_blocks(const ir::DescriptionBody& blocks, std::span<const std::string> new_roots) {
-    return blocks | std::views::transform([new_roots](const ir::BodyBlock& block) {
+    return blocks | std::views::filter(ir::prints<ir::BodyBlock>) |
+           std::views::transform([new_roots](const ir::BodyBlock& block) {
                return wrap_block(ir::block_change(block),
                                  std::visit(overloaded{BodyRenderer{{new_roots}}}, block).text);
            }) |
@@ -617,9 +865,12 @@ std::vector<std::string> body_blocks(const ir::DescriptionBody&     body,
     struct Numbered {
         std::string text;
         ir::Change  change;
+        bool        numbered = true;
     };
     auto blocks = std::ranges::fold_left(
-        body, std::vector<Numbered>{}, [&](std::vector<Numbered> out, const ir::BodyBlock& block) {
+        body | std::views::filter(ir::prints<ir::BodyBlock>),
+        std::vector<Numbered>{},
+        [&](std::vector<Numbered> out, const ir::BodyBlock& block) {
             auto             rendered = std::visit(overloaded{BodyRenderer{{new_roots}}}, block);
             const bool       first    = out.empty();
             const ir::Change change   = ir::block_change(block);
@@ -628,15 +879,17 @@ std::vector<std::string> body_blocks(const ir::DescriptionBody&     body,
             } else if (first || rendered.starts_paragraph) {
                 const std::string prefix =
                     first && kind ? label + (rendered.inline_label ? ": " : ":\n\n") : std::string{};
-                out.push_back(Numbered{prefix + rendered.text, change});
+                out.push_back(
+                    Numbered{prefix + rendered.text, change, !(first && kind && ir::is_continuation(block))});
             } else {
                 out.back().text += '\n' + wrap_block(change, rendered.text);
             }
             return out;
         });
     return blocks | std::views::transform([](Numbered& b) {
-               return b.change == ir::Change::Elided ? std::move(b.text)
-                                                     : wrap_block(b.change, wrap_pnum(std::move(b.text)));
+               if (b.change == ir::Change::Elided)
+                   return std::move(b.text);
+               return wrap_block(b.change, b.numbered ? wrap_pnum(std::move(b.text)) : std::move(b.text));
            }) |
            std::ranges::to<std::vector>();
 }
@@ -823,6 +1076,17 @@ std::string render_node_to_string(const ir::Node& node, const RenderCtx& ctx, st
         Seeded{&node, ctx});
 }
 
+// A rendered fragment with its formulas numbered and its references to them
+// completed; one to a formula it does not hold is written as a reference to a
+// subclause is.
+std::string resolve_equation_refs(std::string text, std::span<const std::string> new_roots) {
+    return backend::resolve_formulas(
+        std::move(text), "@@latex:\\eqref{", '}', equation_anchor, equation_link, [new_roots](std::string_view label) {
+            return PieceRenderer{new_roots}.reference(
+                ir::RefInline{.stable_name = std::string(label), .equation = true});
+        });
+}
+
 } // namespace
 
 std::string render_to_string(const ir::Document& doc, const Options& options) {
@@ -849,14 +1113,16 @@ std::string render_to_string(const ir::Document& doc, const Options& options) {
                     options.new_roots));
         }) |
         std::ranges::to<std::vector>();
-    return number_added_pnums(rendered | std::views::join_with('\n') | std::ranges::to<std::string>());
+    return number_added_pnums(resolve_equation_refs(
+        rendered | std::views::join_with('\n') | std::ranges::to<std::string>(), options.new_roots));
 }
 
 std::string render_to_string(const ir::SpecItem& item, const Options& options) {
     const ir::Change change = options.paper_mode ? ir::Change::Added : item.change;
     ir::SpecItem     copy   = item;
     copy.change             = ir::Change::Same;
-    return number_added_pnums(wrap_block(change, render_item(copy, options.new_roots)));
+    return number_added_pnums(
+        wrap_block(change, resolve_equation_refs(render_item(copy, options.new_roots), options.new_roots)));
 }
 
 } // namespace beman::specgen::backend::org

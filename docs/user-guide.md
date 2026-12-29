@@ -101,7 +101,6 @@ names: decompress it and run `llvm-symbolizer --obj=specgen.debug <offset>`.
 The report ends with a numbered *Stack dump* naming the declarations specgen
 was working on, outermost first, each with its line and column in the header;
 the last one is where to start cutting the header down to a reproduction.
-`split_inline` reports a crash the same way.
 
 ## Start with one header
 
@@ -200,17 +199,45 @@ include and generated-header directories.
 ## Converting an existing header
 
 A header written the ordinary way defines its members where it declares them.
-`split_inline`, installed beside `specgen`, restructures it into the shape
-above: every in-class member function definition moves out of line, after the
+`specgen header split` restructures it into the shape above: every in-class member function definition moves out of line, after the
 class and inside the namespace block that already encloses it, so nothing is
 reopened and no free function can silently become a new one. Hidden friends,
 `= default` and `= delete` members stay in the class, as the input contract
 wants them.
 
 ```sh
-split_inline widget.hpp -o widget.split.hpp
-split_inline widget.hpp --in-place
+specgen header split widget.hpp -o widget.split.hpp
+specgen header split widget.hpp --in-place
 ```
+
+`specgen header tidy` does the same and then puts the `\ref` groups of each
+class body into the order the Standard's class synopses keep: constructors,
+destructor, assignment, swap, iterators, capacity, element access, modifiers,
+observers, comparisons. A group is its `// \ref{stable}, title` comment and
+the lines under it; it moves whole, and only between the same two access
+specifiers. A group whose title is none of those travels with the group above
+it. A class is refused, and left as written, when ordering its groups would
+change the order of its non-static data members or a preprocessor directive
+stands among them. `--validate` notes the same order (the group-order Note),
+from the same table. Last, each run of out-of-line member definitions is put
+into the order of the declarations in the class body, each definition with the
+comment lines directly above it; a `\rSec` section header, or anything else
+between two definitions, ends a run, so a definition stays in its section. A
+definition with nothing written above it that follows one with a docblock is
+of that one's item, as `generate` reads it, and the two move as one.
+Before that, where `\rSec` sections follow the class, a definition that sits
+under another section than the one its `\ref` group names moves to the end of
+its own (written after the last, at the first one's depth, when the class has
+sections but none for that group), and the sections are put into the order of the class's groups; a
+section no group names travels with the one above it. Before it writes
+anything, `tidy` checks that the result declares what the header did: the same
+classes with the same bases and the same data members in the same order, and
+the same functions with the same types.
+
+`header` is the group of commands that rewrite a header; no other command
+writes one, and none in the group reads markup into wording. `header split`
+was first released as a separate executable, `split_inline`, which is no
+longer installed: `specgen header split` takes the same arguments.
 
 Compile arguments resolve exactly as `specgen generate`'s do: a `--` tail, a
 `--compile-commands` directory, or the database found above the header.
@@ -243,6 +270,379 @@ still converted, and the exit status is then 1. Before writing, the tool
 parses its own output again under the same arguments and refuses to write a
 result that no longer parses; `--unchecked` writes it anyway for inspection.
 The design is in [`docs/plans/split-inline.md`](plans/split-inline.md).
+
+`specgen header conform` compares a header with the working draft and writes
+nothing. It takes the draft's `source` directory and the subclauses to read:
+
+```sh
+specgen header conform function_ref.hpp --draft ~/draft/source --section func.wrap.ref
+```
+
+Each class the header defines is set beside the draft's synopsis of the class
+of the same name, found anywhere in those subclauses, and their member
+declarations are paired by name and then by how alike they read. A partial
+specialization is the class of the same template arguments in its head, and
+is named with them: `optional<T&>` is not `optional`. Where the draft's head
+holds a placeholder, as `function_ref<R(ArgTypes...) cv noexcept(noex)>` does,
+its synopsis is of each specialization of that name the draft has no synopsis
+of its own for. A deduction guide pairs
+with a deduction guide, and never with a constructor. The report,
+on standard error, is one line for each declaration only one of them has and
+for each pair that differs in `constexpr`, `explicit`, `noexcept`, `static`,
+`friend`, `= default` or `= delete`; a `noexcept` whose operand is a
+placeholder in the draft agrees with either. A class with no synopsis in the
+subclauses, and a synopsis with no class in the header, is a line too. The
+header needs no markup for this: the declarations are read as `generate` reads
+them for a synopsis, and a member the draft has in a private part of its class
+is looked for among the header's private members too, which a synopsis leaves
+out. A private member the draft does not declare is not reported. The exit
+status is 0 when nothing is reported.
+
+With `-o <file>` or `--in-place` the command also writes the header, with the
+draft's groups in its classes. The draft's synopsis heads its members with
+group comments, `// [func.wrap.ref.ctor], constructors and assignment
+operators`; each member function the class declares has the group of the
+draft's declaration it pairs with, and `// \ref{stable}, title` is written
+above the first run of a group's members, over the comment lines directly
+above the first of them. A member of a group that stands elsewhere, after
+another group has begun, is reported with its line and left where it is. A
+group the class already has a heading for is left alone, so a second run
+writes nothing new.
+
+It writes `//! \asdraft` as well, directly above the definition outside the
+class of each member the draft has an item for, so that `generate
+--inherit-draft` gives the member the draft's description. A definition that
+has a docblock already is left as it is. A member that is defaulted or deleted
+in the class can have no such definition, and takes the marker on its
+declaration there. Any other described member with no definition outside the
+class is reported with its line and why: it is defined in the class (`header
+split` moves it out), or the header does not define it. Nothing else is
+written inside a class but the headings.
+
+The draft describes several declarations in one item where they read alike,
+`operator->() const` and `operator->()`, and an item of the header's pairs
+with one item of the draft's. So the definitions of one item's declarations
+are put together, in the item's order, where the first of them stands, with
+the marker on the first alone: a definition with nothing above it is of the
+item above it. Only a definition whose docblock is the marker and nothing
+more is moved.
+
+`generate --inherit-draft` pairs an `\asdraft` item with the draft's inside
+the `\rSec` section of the same stable name, so the command writes the draft's
+sections too: after the class, a `// \rSecN[stable]{Title}` header for each
+subclause the synopsis's groups name and for each subclause that encloses one,
+at the draft's depths. A group's header goes above the first of the class's
+definitions of its members; a group the class defines nothing of gets an empty
+section where the group before it ends; a class with no definition outside it
+gets them all after its closing brace. A subclause that encloses the
+subclauses of several classes of the header is headed once, above the first of
+them. A class that already has a header for
+any of those subclauses is left alone, and one whose definitions of a group are
+not together is reported and gets none.
+
+A member the header declares and the draft does not is still the author's to
+mark: an undocumented definition that follows a marked one joins its item, and
+`generate` then finds no item of the draft's with both names. `\omit` or a
+docblock of its own settles it.
+
+Only these comment lines are inserted, and nothing is written unless the
+result parses and declares what the header did. `header tidy` then orders the
+groups and the sections.
+
+`--insert`, with `-o` or `--in-place`, also writes into each class the public
+member functions the draft's synopsis declares and the class does not, as the
+draft declares them and in the header's own style (its `.clang-format`). Each
+goes where the draft has it: after the class's member for the draft's nearest
+one before it; or, when that one is in another group, above the first member
+the class has of its own group; or, when the class has no member of its group,
+after the nearest one before it under a heading of its own. Two kinds are
+reported and not written: a declaration the draft does not write in C++ and
+does not describe, with what it holds (`see below`, a placeholder such as *cv*
+or `noex`, or an exposition-only name), and one the class has nothing to place
+by. A defaulted
+or deleted member the draft describes is written with its `//! \asdraft`. The result must parse and
+declare everything the header did.
+
+Any other member the draft describes also gets a definition: a stub, after the
+class and under the `\rSec` section of its group, with `//! \asdraft` above it
+and the body `{ std::unreachable(); }`, so that `generate --inherit-draft` has
+the draft's description of it and the header says plainly that nothing is
+implemented. `#include <utility>` is added where the header lacks it. A member
+the draft declares and does not describe is written as a declaration only.
+
+A member the draft describes and does not write in C++ cannot be declared in
+the class. It is written after the class instead, in the section of its group,
+as a detached item with the declaration as the draft's item has it. It goes
+where the draft has it: under the section's `\rSec` header where the draft has
+nothing before it there, and otherwise above the first of the definitions of
+the items the draft has after it, or at the end of the section. `generate`
+keeps a detached item where it is written, ahead of what follows it in the
+header.
+
+```cpp
+//! \asdraft
+//! \verbatim-itemdecl
+//! R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);
+```
+
+`generate --inherit-draft` gives it the draft's description. Declaring the
+member in C++ is the author's: the class and the definition under that item's
+place. One whose group has no section in the header is reported, with the
+section's name, and not written.
+
+Where the draft describes several declarations as one item and one of them is
+not C++, the whole item is detached: all its declarations are in the one
+`\verbatim-itemdecl`, and those that are C++ are declared in the class with
+neither a stub nor a marker, since the item after the class describes them.
+
+A description of the draft's that has no declaration, in a section of one of
+the class's groups, is written as a detached item too, with `--insert`:
+
+```cpp
+//! \itemdescr
+//! \asdraft
+```
+
+It goes under the section's `\rSec` header where the draft has no item before
+it there, and otherwise above the first of the definitions of the items the
+draft has after it, or at the end of the section. A section that already has as
+many `\itemdescr` docblocks as the draft has such descriptions up to this one
+has it. One whose section the header lacks is reported and not written.
+
+The running prose of those sections, and of the subclauses that enclose them
+("The following element applies to all functions in ..."), is written the same
+way, a detached `//! \asdraft` for each run of it, in the draft's order among
+the section's `\itemdescr` items and definitions. A section has a run already
+when it has that many detached prose docblocks, `//! \asdraft` or paragraphs of
+the header's own with no element and no marker. Prose of a section the header
+lacks is reported, once a section, and not written.
+
+`--reorder`, with `-o` or `--in-place`, puts the member functions of each class
+into the order of the draft's synopsis, members within a group included, which
+`header tidy`'s table of groups cannot give. A member the draft has under
+another access than the header goes first to the end of the first part of the
+class with that access, with its comment, and so changes its access. Where the
+class has no such part one is written where the draft has it: under the part
+of the access before it in the draft's synopsis, or above them all, where
+members with no specifier over them get the one that says what they were.
+
+The members between two access specifiers are then ordered among themselves.
+A member moves with the comment lines above it; a member the draft lacks goes with the one
+above it; the heading of a group goes above the first of its members, and a
+blank line stands between groups and nowhere else among what moved, as in the
+draft's synopses. A run in which a non-static data member or a
+preprocessor directive stands among what would move is reported and left as
+written. A member keeps its bytes where it goes, and nothing around it is
+re-aligned: run `clang-format` over the header afterwards. The out-of-line
+definitions are not moved: `header tidy` puts them in declaration order.
+
+With `--insert` or `--reorder` the report leaves out what writing the header
+resolves, so a member they write or put where the draft has it is not listed,
+and the exit status follows the report. Without `-o` and `--in-place` the run
+is the same and writes nothing: it says what would remain. Without `--insert`
+and `--reorder`, and when nothing can be written, the report is of the header
+as given.
+
+```text
+specgen header conform: function_ref.hpp: function_ref<R(ArgTypes...)>: `template<class F> constexpr function_ref(F&&) noexcept`: the draft has `constexpr` and the header does not
+specgen header conform: function_ref.hpp: function_ref<R(ArgTypes...)>: `void reset() noexcept`: the header declares this, and the draft does not
+```
+
+`specgen header expand` writes the draft's description where an `\asdraft`
+stands for it, for the items a paper is about to change:
+
+```sh
+specgen header expand function_ref.hpp --draft ~/draft/source func.wrap.ref.inv --in-place
+```
+
+A name is the stable name of a section, for every `\asdraft` item in it and in
+its subsections, or the name an item declares (`operator=`); `--all` is every
+marked item of the header. An `\itemdescr` item declares no name, so a section
+or `--all` selects it. It writes with `-o <file>` or `--in-place`. An item
+pairs with the draft's as it does for `generate --inherit-draft`, and the
+`//! \asdraft` line of its docblock becomes the description of the draft's
+item as docblock markup:
+
+```cpp
+//! \effects Equivalent to: `return @\exposid{thunk-ptr}@(@\exposid{bound-entity}@, std::forward<ArgTypes>(args)...);`
+//! \verbatim-itemdecl
+//! R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);
+```
+
+The description is the draft's alone: what the header derives for the item,
+from a requires-clause say, it derives again. A docblock with markup of its
+own beside `\asdraft`, other than an `\itemdescr` above it or a
+`\verbatim-itemdecl` after it, is the
+author's wording over the draft's, and is reported and left; so is an item the
+draft's subclauses have no pair for, and one whose description says nothing.
+The class's own description and an `\asdraft-synopsis` are not expanded.
+
+A name the header does not declare, and a placeholder, are written inside
+backticks in the draft's own `@...@` escape, which reads back as what the
+draft has:
+
+```cpp
+//! \effects Equivalent to: `return @\exposid{thunk-ptr}@(@\exposid{bound-entity}@, std::forward<ArgTypes>(args)...);`
+```
+
+What a docblock cannot say at all, a macro specgen has no kind for, is reported, in one
+line an item with the line of its docblock, and the nearest thing is written:
+
+```text
+specgen header expand: function_ref.hpp:74: `R operator()(ArgTypes... args) const noexcept(@\placeholder{noex}@);`: a docblock cannot say all of it, so the nearest thing is written: raw LaTeX
+```
+
+The draft's line-break hints are typesetting and are not carried.
+
+Exit status is 0 when every item named was expanded and nothing was reported,
+1 when anything is reported, 2 for a usage error.
+
+`specgen header new` writes the skeleton of a header that does not exist yet,
+from the draft's synopses:
+
+```sh
+specgen header new --draft ~/draft/source --section expected.unexpected \
+    --namespace beman::expected -o unexpected.hpp
+```
+
+Each class the subclauses have a synopsis of is written in the namespace
+given, which is required and is never `std`, with what `header conform
+--insert` writes into a class: the public member functions the draft declares
+in C++ under the draft's `// \ref` group headings, a definition after the class
+for each one a group's subclause describes, with `//! \asdraft` above it and
+the body `{ std::unreachable(); }`, and the draft's `// \rSecN` section
+headers. The running prose of those sections and each description of the
+draft's with no declaration are written there too, as `header conform
+--insert` writes them. The class's alias declarations are written too. `generate
+--inherit-draft` on the result gives the draft's wording for the members it
+describes.
+
+The classes are in the draft's order, but for one that derives from another
+written here, which goes after it: the draft has `bad_expected_access<E>`
+before the `bad_expected_access<void>` it is derived from. Where a name has a
+specialization among them, the template and its specializations are declared
+before any class. A class whose synopsis has no groups has one section, the
+subclause the synopsis is in, and its definitions are under that; `header
+conform` writes that section too.
+
+The draft writes its synopses inside `std`, and so names the rest of the
+library bare. Each such name is written `std::`, by Clang's lookup and not
+from a list, and the standard headers that declare the names used are
+included:
+
+```cpp
+#include <initializer_list>
+#include <utility>
+
+namespace beman::expected {
+
+template <class E>
+class unexpected {
+  public:
+    // \ref{expected.un.cons}, constructors
+    constexpr unexpected(const unexpected&) = default;
+    template <class U, class... Args>
+    constexpr explicit unexpected(std::in_place_t, std::initializer_list<U>, Args&&...);
+```
+
+A class of the library's written here stands in place of its standard header,
+so what else that header declares is the author's to declare and not the
+library's: a skeleton of `expected` alone leaves `unexpected` as the draft
+names it, and says so. It does not compile until `unexpected` is declared;
+giving `--section expected.unexpected` as well writes that class with it. The
+library's tags are the exception, a class with nothing in it or an object of
+one: `nullopt_t`, `nullopt` and `unexpect` are written `std::`, as the header's
+class is called with the library's.
+
+```text
+specgen header new: `unexpected` is declared by <expected>, which this header writes `expected` of, and is not written here, so it is left without `std::`; the header does not parse until it is declared
+```
+
+Each `--section` is a header of its own. With more than one, `-o` names a
+directory, made if it is not there, and each header is written in it under
+its class's name: the class the section's stable name ends in
+(`unexpected.hpp` for [expected.unexpected], `expected.hpp` for [expected]),
+or else the first class it holds.
+
+```sh
+specgen header new --draft ~/draft/source --section expected.unexpected \
+    --section expected --namespace beman::expected -o include/beman/expected
+```
+
+A header holds the classes of its subclause that no narrower `--section`
+names, so `expected.hpp` above has `bad_expected_access` and both `expected`
+and not `unexpected`; and a specialization is in the header of its class
+template, whichever section names it. A header that names a class of another
+includes it, in the order the sections are given, by its path under the
+namespace's names: `#include <beman/expected/unexpected.hpp>` in the namespace
+`beman::expected`. `--include-prefix <dir>` gives another directory, and an
+empty one the file's name alone, `#include "unexpected.hpp"`. The headers are
+written in the one directory whatever the path; to read one that includes
+another, give the front end the directory that path is found from (`-- -I
+<dir>`). Two headers cannot include each other: where the second names a class
+of the first, which includes it, the class is declared there and the pair
+reported. A base class cannot be only declared, so the header of a class's
+base class is written first and always included.
+
+`--modules` writes a module unit for each header beside it, named for its
+module: `beman.expected.unexpected.cppm` is `export module
+beman.expected.unexpected;`, with the header included in its global module
+fragment and the header's classes exported from the namespace by
+using-declarations, so the header is still one to include. A unit imports the
+units of the headers its header includes, and `beman.expected.cppm` exports
+them all. Module imports cannot go round, so headers that name each other's
+classes are one unit, named for each of them, which is reported:
+
+```text
+specgen header new: a.hpp and b.hpp name each other's classes, so they are the one module unit `beman.cyc.a_b`
+```
+
+A unit is parsed as it is written without its imports, which need the other
+units built.
+
+```text
+specgen header new: b.hpp names `a`, and a.hpp includes b.hpp, so b.hpp declares `a` and does not include a.hpp
+```
+
+Each header is checked as it stands in the directory, with what it includes.
+A class named only in a plain comment is not a use. Under `-o -`, and with one
+section, all the classes are one header, as before; `-o` naming a file that is
+there, when the sections make several headers, is a usage error.
+
+What the draft does not write in C++ is not written as C++. A member with
+`see below` or a placeholder in it goes after the class as a detached
+`//! \asdraft` / `//! \verbatim-itemdecl` item when the draft describes it (a
+description of the draft's with no declaration is a `//! \itemdescr` /
+`//! \asdraft` item), and
+is reported when it does not. A declaration that is C++ and does not parse in
+the class, because it names a type the draft leaves to the implementation or
+a member that was not written, is treated the same, with what Clang said of
+it:
+
+```text
+specgen header new: unexpected: `constexpr void swap(unexpected& other) noexcept(see below)` holds `see below` in the draft, so it is not inserted
+specgen header new: unexpected: `friend constexpr void swap(unexpected& x, unexpected& y) noexcept(noexcept(x.swap(y)))` does not parse in the class as it is written here (no member named 'swap' in 'beman::expected::unexpected<E>'), so it is not inserted
+```
+
+A class whose head the draft does not write in C++, `function_ref<R(ArgTypes...)
+cv noexcept(noex)>`, is reported and not written. Only the members under a
+group heading of the synopsis are paired with the draft's items, as for
+`header conform`, so a member of a class whose synopsis has no heading for it
+is declared and gets no stub. A header written to a file gets an include guard
+made of the namespace and the file's name, `BEMAN_EXPECTED_UNEXPECTED_HPP`; one
+written to standard output has none.
+
+A section with a description that has no declaration is written whether or not
+a class's synopsis names it, as the mutex requirements of
+[thread.mutex.requirements.mutex.general] are: its `\rSec` header, and under it
+its running prose and descriptions as detached docblocks, in the draft's order.
+A section above such a one and with none of its own is written as its header
+alone. A section with neither a class nor such a description is not written.
+Of several `--section`, one that has no class is a header too when it has such
+a description, named for the last part of its stable name.
+
+Exit status is 0 when the header was written and nothing reported, 1 when
+anything is reported or nothing could be written, 2 for a usage error.
 
 ## The authoring loop
 
@@ -977,12 +1377,20 @@ A specgen docblock contains only the elements that apply. The complete element
 vocabulary, in canonical output order, is:
 
 ```text
-\constraints  \mandates  \expects  \hardexpects  \effects  \sync
-\ensures      \result    \returns  \throws       \complexity
-\remarks      \errors    \recommended
+\constraints  \mandates    \constantwhen \expects    \hardexpects
+\effects      \sync        \ensures      \result     \returns
+\throws       \complexity  \remarks      \errors     \recommended
+\ctype        \templalias  \implimits    \required   \returntype
+\default
 ```
 
-The display labels include *Preconditions* for `\expects`, *Hardened
+Six of them are not in [structure.specifications]: `\ctype` (*Type*),
+`\templalias` (*Alias template*), `\implimits` (*Implementation limits*),
+`\required` (*Required behavior*), `\returntype` (*Return type*) and
+`\default` (*Default behavior*). They follow the elements that
+[structure.specifications] lists, in that order.
+
+The display labels include *Constant When* for `\constantwhen`, *Preconditions* for `\expects`, *Hardened
 preconditions* for `\hardexpects`, *Postconditions* for `\ensures`, and *Error
 conditions* for `\errors`, and *Recommended practice* for `\recommended`.
 Authored order does not determine output order: an
@@ -998,10 +1406,89 @@ the entire description, or lead into labelled requirements. Blank decorated
 lines separate its numbered paragraphs. Classes can carry the same prose;
 `\at` routes their description independently of the synopsis.
 
+### A description with no declaration
+
+The draft has `itemdescr`s that no `itemdecl` stands before: "The following
+element applies to all functions in [indirect.ctor]:" and then its *Throws*, or
+the requirements on an expression such as `m.lock()`. A header writes one as a
+docblock of its own whose first line is `\itemdescr`, followed by the usual
+prose and element tags, or by `\asdraft` to take the draft's:
+
+```cpp
+// \rSec3[indirect.ctor]{Constructors}
+
+//! \itemdescr
+//! \throws Nothing unless `allocator_traits<Allocator>::allocate` or
+//! `allocator_traits<Allocator>::construct` throws.
+```
+
+It stands in the section where it is written, among the section's items in the
+order of the header, and every backend writes its description with no
+declaration block. A blank line under the docblock makes it its own: Clang
+would otherwise give a lone comment to the declaration below it, and an
+`\itemdescr` directly above a declaration is an error. `\itemdescr` anywhere
+but on the first line is an error, and so is any marker beside it but
+`\asdraft`, and so is an `\itemdescr` with neither `\asdraft` nor a
+description after it. One outside every section is the error that detached prose is.
+
+`\itemdescr` with `\asdraft` takes the draft's description with no declaration
+of the same section by order: the first of the header's section is the draft's
+first, the second its second, whether or not the header words the first itself.
+A header's section that inherits anything and has fewer `\itemdescr` docblocks
+than the draft's has descriptions with no declaration is a warning, since the
+draft's last ones are in neither:
+
+```text
+specgen: spec_itemdescr_short.hpp: warning: section gad.ctor: the baseline has 2 descriptions with no declaration and the header 1; the last one is not inherited
+```
+
 Text after a tag begins the element's first paragraph. A blank decorated line
 separates paragraphs, and the next tag ends the current element. Backticks mark
 code. Use `\iref{stable.name}` outside backticks for a reference in prose; it
 may name a standard subclause outside the generated document.
+
+A blank line separates numbered paragraphs. The draft also breaks one numbered
+paragraph into several, with no new number. A line holding `\par`, the draft's
+own macro, says the next paragraph is such a one:
+
+```cpp
+//! \effects Constructs the object.
+//! \par
+//! This is the second paragraph of the same numbered paragraph.
+```
+
+It is needed only between two paragraphs of prose: prose after a list, a code
+block, a formula, a table, a note or an example continues its paragraph
+already, unless two blank lines say otherwise.
+
+The draft also writes an element's macro with no `\pnum` before it, so the
+element has no paragraph number of its own. A `\par` line before the tag says
+so:
+
+```cpp
+//! Components do not change `errno`.
+//! \par
+//! \recommended Implementations should not either.
+```
+
+Inside backticks, an escape the draft's listings use is the span it stands
+for, as it is in a `\codeblock`: `` `@\exposid{val}@.reset()` `` names an
+exposition-only member the header does not declare, `` `@\placeholder{T}@&` ``
+a placeholder, `` `@\cv{}@ T` `` the *cv* of the draft, and `` `get<@$i$@>(u)` ``
+and `` `T@$_i$@` `` mathematics in code: a variable and a subscript. A name the header does
+declare needs none: it is marked from the class. An escape specgen has no kind
+for stays as written.
+
+Code an escape cannot hold, such as a name beside an `@` that belongs to the
+code, or code with a backtick in it, is the draft's own `\tcode{...}`, with the
+draft's macros inside and a brace of the code's own written `\{`:
+
+```cpp
+//! \returns \tcode{v.\exposid{is-ordered} \&\& 0 @ v.\exposid{value}}.
+```
+
+It is read as the importer reads the draft's inline code. A `\tcode` holding a
+macro specgen has no kind for is text, and stays as written.
 
 The draft's other prose macros that specgen has a kind for are read outside
 backticks too, and each backend writes them in its own form:
@@ -1014,10 +1501,75 @@ backticks too, and each backend writes them in its own form:
 | `\libconcept{c}` | a library concept |
 | `\exposconcept{c}` | an exposition-only concept |
 | `\placeholder{p}`, `\cv{}` | a placeholder |
+| `\tcode{x}` | code, with the draft's macros in it, `\textit{words}` among them |
 | `\cvqual{cv2}` | a placeholder for cv-qualifiers |
 | `\oldconcept{X}` | a C++17 named requirement, printed "Cpp17X" |
+| `\defnoldconcept{X}`, `\oldconceptname{X}` | the same where it is defined, and its bare name, not italic |
+| `\newoldconcept{X}`, `\defnnewoldconcept{X}` | a named requirement added after C++17, printed "X" |
+| `\exposconceptx{c}{index}` | an exposition-only concept indexed under `index` |
+| `\defnadjx{adjective}{noun}{index}` | a term defined here, indexed under `index` |
+| `\regrammarterm{x}`, `\locgrammarterm{x}` | a nonterminal of a regular expression's grammar, or of a number format's |
+| `\textbf{words}`, `\mbox{words}` | words in bold, and words kept on one line |
+| `\mname{LINE}` | the predefined macro `__LINE__` |
+| `\verb\|x\|` | characters taken as they are, between any one delimiter |
+| `\state{e}{i}` | state `i` of engine `e`, `e` with a subscript |
+| `\logop{and}` | a logical operator, in small capitals |
+| `\ucode{4dc0}`, `\uname{space}`, `\unicode{0020}{space}` | a Unicode code point, a character's name, and both |
+| `\ldots{}`, `\IsoFloatUndated{}`, `\textregistered{}` | an ellipsis, "ISO/IEC 60559", the registered mark |
+| `\keyword{k}` | a keyword of the language, named as one: code, and `\keyword{k}` again in draft LaTeX |
+| `\range{a}{b}` | the range [a, b); `\crange` is [a, b], `\brange` (a, b], `\orange` (a, b) |
+| `\countedrange{p}{n}` | the range p + [0, n) |
+| `$...$` | mathematics, as LaTeX; a dollar sign that is text is `\$` |
+| `\[ ... \]` | displayed mathematics, as LaTeX |
+| ` ``words'' ` | the draft's quotation marks; one backtick opens code, and is text as ``\` `` |
+| `\bigoh{x}` | the order of `x`, with the draft's script O |
+| `\libheader{x}`, `\libheaderdef{x}`, `\libnoheader{x}` | the header `<x>`; the three differ in the index entry the draft makes |
+| `\libheaderref{x}`, `\libdeprheaderref{x}`, `\libheaderrefx{x}{sec}` | the header `<x>` and a reference to its synopsis: [x.syn], [depr.x.syn], or `sec` |
 | `\term{x}`, `\defn{x}`, `\Fundescx{X}` | a term, italic; backticks inside mark code |
+| `\grammarterm{x}`, `\fmtgrammarterm{x}` | a nonterminal of the grammar, or of a format string's |
+| `\defnx{words}{index}` | a term defined here and indexed under `index` |
+| `\defnadj{adjective}{noun}` | a term defined here, "adjective noun", indexed under its noun |
+| `\textit{words}` | words only set in italics: a variable of the prose, or a word stressed |
 | `\impldef{index}`, `\ntbs{}`, `\ntmbs{}` | "implementation-defined", "NTBS", "NTMBS" |
+| `\Cpp{}` | "C++" |
+| `\xrefc{7.24.6}` | a reference to ISO C, "See also: ISO C, 7.24.6" |
+| `\supercite{key}` | a citation of the bibliography's entry `key` |
+| `\footnote{text}` | a footnote on what precedes it |
+
+Two backticks together are never a code span: they open a quotation, which the
+draft closes with two apostrophes. The LaTeX backend writes both as they are,
+and the mpark and org backends write each as `"`. Displayed mathematics is
+written `$$...$$` by the mpark backend and `\[...\]` by the org backend. A
+backslash that is not a macro's cannot be written. The importer keeps the
+draft's forced line break, `\\`, beside the text as it does `\-` and `\brk{}`,
+so a docblock does not say it, and drops the spacing macro `\@`.
+
+A footnote's text is prose: it holds what a paragraph holds, code spans and the
+macros above included, less `\tref` and another footnote. Its braces balance;
+one in a code span, in `$...$` or written `\{` does not count. The mark stands
+where the macro does, so write it against the word it annotates:
+`fails.\footnote{Or aborts.}`.
+
+An element's macro is its tag only at the start of a docblock line. Anywhere
+else on a line, after `\item` or `\cell` too, it is the element's name, which
+prints as the element's label and a colon:
+
+```cpp
+//! \remarks The order in the \returns element is reversed.
+//! \item \mandates The expression is well-formed.
+```
+
+A further paragraph that begins with an element's name stands on the line of
+its `\par`, `\par \expects ...`, where the name does not start the line.
+
+One of the draft's index macros in running text, `\indextext{block (execution)}`,
+`\indexlibraryglobal{x}` and the rest of the `\index...` family, is written as
+the draft writes it, at the place its entry belongs, the start of a line
+included. It prints nothing: the LaTeX backend writes it back on a line of its
+own, ended with `%`, the mpark and org backends leave it out, and the wording
+diff does not count it. Entries that head an element's first paragraph are
+written after the tag, `\effects \indextext{x}Blocks ...`, and the LaTeX
+backend puts them above the element's macro, where the draft has them.
 
 These are the macros `specgen import` reads from the draft's own text (see
 [Reading the working draft's LaTeX](#reading-the-working-drafts-latex) for how
@@ -1051,8 +1603,11 @@ line closes the item. Another `\item` then continues the list; prose resumes
 the current body in the same numbered paragraph. A later `\item` starts a new list.
 A further blank within resumed prose starts a new numbered paragraph.
 
-A code block indented past its `\item` line belongs to that item, and the list
-goes on after it, as the draft writes an item that ends "equivalent to:":
+A block whose tag is indented past its `\item` line belongs to that item, and
+the list goes on after it: a `\codeblock`, a `\formula`, a `\bnf`, an
+`\outputblock`, a `\note` or an
+`\example`, a table (`\libtab2`, `\lib2dtab2`, `\table`), or a further paragraph
+after `\par`. A code block, for one, as the draft writes an item that ends "equivalent to:":
 
 ```cpp
 //! \effects
@@ -1063,13 +1618,35 @@ goes on after it, as the draft writes an item that ends "equivalent to:":
 //! \item Otherwise, no effect.
 ```
 
-A `\codeblock` that is not indented past the `\item` ends the list and stands
+An `\item` may have no text of its own, only a block indented under it.
+
+A further paragraph of an item is a `\par` line indented past the `\item`, and
+its text under it. Without the `\par`, a line after an item is more of the
+item's own text:
+
+```cpp
+//! \effects
+//! \item If `empty()`, equivalent to:
+//!   \codeblock
+//!   reset();
+//!   \endcodeblock
+//!   \par
+//!   and `size()` is then zero.
+//!   \note The capacity is kept.
+//!   \endnote
+//! \item Otherwise, no effect.
+```
+
+A note or an example under an item has lists of its own, and may stand under an
+item of a list that is itself in a note.
+
+A block that is not indented past the `\item` ends the list and stands
 on its own. The indentation a code block's lines share with its `\codeblock`
 line is the docblock's layout, and is not part of the code.
 
 An `\item` indented past the `\item` before it opens a list inside that item,
 the way the draft nests one, and an `\item` indented as the outer items are
-goes back to their list. A code block goes to the deepest item it is indented
+goes back to their list. A block goes to the deepest item it is indented
 past:
 
 ```cpp
@@ -1137,14 +1714,99 @@ two data cells. `\libtab2` is the ordinary two-column form: each `\row` is its
 first data cell, followed by one `\cell`. Both require two column headings and
 at least one row. Both preserve their position among the element's prose and lists.
 
+`\table` is any other table of the draft: one of the table environments its
+`tables.tex` defines, with any number of columns. The line opens as the draft's
+`\begin` does, `\table{environment}{caption}{label}`, and `\endtable` closes it:
+
+```cpp
+//! \remarks The expressions have the semantics shown in \tref{example.req}.
+//! \table{libreqtab4b}[floattable]{Requirements of `It`}{example.req}
+//! \column Expression
+//! \column Return type
+//! \column Operational semantics
+//! \column Assertion
+//! \row
+//! \cell `*r`
+//! \cell unspecified
+//! \cell
+//! \cell `r` is dereferenceable, which a cell
+//!   may take several lines to say.
+//! \rowsep
+//! \row
+//! \cell `++r`
+//! \cell `X&`
+//! \cell
+//! \cell
+//! \endtable
+```
+
+- The environment's other arguments are where the draft writes them: an
+  argument in brackets, which `libreqtab4b` and `libsumtab` take, before the
+  caption, and the column layout, which `floattable`, `concepttable` and
+  `libtab2` require, after the label, as in
+  `\table{floattable}{Caption}{example.t}{lx{0.35\hsize}x{0.35\hsize}}`.
+- `\row` stands alone on its line, and each of its cells, the first too, is a
+  `\cell`. A row has as many as the environment or the layout has columns; a
+  `\cell` with no text is an empty one.
+- Each `\column` is a heading. More of them than there are columns make a
+  second row of headings. `libsumtab` and the `libefftab` family have headings of
+  their own and take no `\column`; a `floattable` may go without.
+- `\rowsep`, `\capsep` and `\hline`, each on a line of its own after a row's
+  cells, are the rule the draft draws after that row. The rules nearly every
+  table has are not written: `\topline` over the headings and `\capsep` under
+  them. Another rule in either place is, before the first `\column` or after the
+  last. Where the environment breaks across pages, one more after the headings'
+  own is the rule over the headings the next page repeats, a `\topline` unless
+  another is written.
+
+A block whose tag is indented past its `\cell` line belongs to that cell, by the
+rule that puts one under an `\item`: a `\codeblock`, a list of `\item`s, a
+`\note` or an `\example`, a `\formula`, a `\bnf`, an `\outputblock`, or a
+further paragraph after `\par`. The lines under it that are indented as far are
+the cell's too. A `\column` takes no blocks.
+
+```cpp
+//! \row
+//! \cell `a`
+//! \cell If `precision` is specified, equivalent to
+//!   \codeblock
+//!   to_chars(first, last, value, chars_format::hex, precision)
+//!   \endcodeblock
+//!   \par otherwise.
+```
+
+The draft ends a cell or a list item with `tailnote` or `tailexample`, which a
+docblock writes `\tailnote` / `\endtailnote` and `\tailexample` /
+`\endtailexample`; see below.
+
+The LaTeX backend writes the environment with its arguments, headings and
+rules. Mpark writes a pipe table and org an org table of as many columns, under
+the table's headings or the environment's; headings in several rows become one,
+read down each column, and rules between rows are not shown. Neither of those
+tables holds a block, so a table with one in a cell is written another way:
+mpark writes pandoc's grid table, and org a list with an item for each row, the
+cells under their headings, after a `Table:` line with the caption.
+
 ### Notes, examples, and authored code
 
 Use `\note` / `\endnote` and `\example` / `\endexample` inside a
 leading description or a labelled element. Their bodies accept ordinary
 paragraphs, backticks, `\iref`, lists, tables, and code blocks. Notes and
-examples cannot nest. Their paragraphs do not advance the surrounding wording's
+examples cannot nest, except under an item of a list in one. Their paragraphs do not advance the surrounding wording's
 paragraph counter. Prose after a closed block continues the enclosing paragraph;
 a subsequent blank decorated line starts a new paragraph.
+
+`\tailnote` / `\endtailnote` and `\tailexample` / `\endtailexample` are the
+draft's forms with no paragraph break after them, used at the end of a list
+item or a table cell. They are read as a note and an example are; the LaTeX
+backend writes the form that was written, and mpark and org write them as a
+note and an example.
+
+```cpp
+//! \item Otherwise, no effect.
+//!   \tailnote The capacity is kept.
+//!   \endtailnote
+```
 
 A note or an example is part of the paragraph before it, as the draft's
 `\begin{note}` is when no `\pnum` precedes it. Two consecutive blank decorated
@@ -1175,6 +1837,79 @@ draft's: `@\exposid{val}@` is the exposition-only name, which every backend
 writes in its own form (`$val$` under mpark), and likewise `@\placeholder{x}@`,
 `@\seebelow@` and the draft's other code macros. Any other escape is kept as
 authored.
+
+`\formula{label}` / `\endformula` is a displayed formula, the draft's
+`formula` environment: the lines between are its mathematics, kept as written,
+and the label is what `\eqref{label}` in prose refers to.
+
+```cpp
+//! \effects Computes the sum
+//! \formula{rand.gencanonical}
+//! S = \sum_{i=0}^{k-1} (g_i - \tcode{g.min()}) \cdot R^i
+//! \endformula
+//! as \eqref{rand.gencanonical} gives it.
+```
+
+Like a code block it belongs to the paragraph before it unless two blank
+lines precede it, and indented past an `\item` it is that item's. The LaTeX
+backend writes the environment and `\eqref`; mpark writes pandoc's display
+mathematics (`$$...$$`) and org MathJax's (`\[...\]`) beside the environment
+for its LaTeX export, with the draft's own macros rewritten as they are in
+`$...$`. Both number the formulas of the rendered document in order, 1, 2,
+and so on, with `\tag{n}` at the end of the mathematics, which sets `(n)` to
+the formula's right, and each links `\eqref{label}` to its formula, printing
+that number in parentheses, under the id `eq:label`: mpark writes an empty span
+`[]{#eq:label}` before the mathematics and `[(1)](#eq:label)`; org writes an
+HTML anchor in the formula's HTML block, and for the reference the draft's
+`\eqref{label}` for LaTeX beside an HTML link. The numbers are the document's
+own, so they differ from the Standard's wherever the document is part of a
+clause: each `--split` fragment, and each document of a paper written whole,
+starts at 1. A reference to a formula the rendered document does not hold, as
+one in another fragment, is written as a reference to a subclause is, with the
+label. A formula with no label is numbered too, as the draft's environment
+numbers it. Pandoc shows the number with `--mathjax`, `--katex` and in LaTeX;
+its HTML output with no mathematics option drops it.
+
+`\bnf{ncbnf}` / `\endbnf` is a grammar, the draft's environment of the name in
+braces (`ncbnf`, `ncrebnf`, `ncsimplebnf` or `bnf`), and `\outputblock` /
+`\endoutputblock` is a program's output, the draft's `outputblock`. The lines
+between are kept as written, less the indentation of the opening tag.
+
+```cpp
+//! \remarks The format is
+//! \bnf{ncbnf}
+//! \fmtnontermdef{thread-id-format-spec}\br
+//!     \opt{fill-and-align} \opt{width}
+//! \endbnf
+//! and the program prints
+//! \outputblock
+//! Hello, World!
+//! \endoutputblock
+```
+
+They are placed as a code block is. A block holding a line that reads as its own
+end tag cannot be written in a docblock, and `specgen header expand` leaves it
+out and says so; a formula is the same. The LaTeX backend writes the
+environment.
+
+Mpark typesets a grammar as a pandoc line block: a line naming what is defined,
+`*x*:` (`*x*::` in a regular-expression grammar), and each alternative on a line
+of its own under it, indented further for each `\bnfindent`. A nonterminal is
+italic, a terminal is in the code font, `\textnormal{x}` is ordinary text, and
+a Unicode character's name is
+in small capitals, and `\opt{x}` is followed by a subscript "opt". `\br` or a blank line ends a line;
+any other line break is a space, as in LaTeX. A grammar holding a macro that is
+not read this way, or mathematics or a bare group, is written as the whole block
+preformatted: a `text` code fence with the grammar macros rewritten to what they
+print (`x:`, `x_opt`), and a macro with no rewriting as written. Output is
+always a `text` code fence, as it is.
+
+Org writes a grammar or output twice, as it does a formula. The LaTeX export
+gets the draft's environment with the lines as written. The HTML export gets
+HTML: a grammar typeset the same way (`<i>` for a nonterminal, `<code>` for a
+terminal, `<sub><i>opt</i></sub>`, `<br>` between lines), and output, or a
+grammar that is not read, as a `<pre class="example">`. Other org exports print
+neither.
 
 The LaTeX backend writes the draft's note, example, and codeblock environments.
 Mpark uses note/example divs and fenced C++ blocks. Org uses `note`, `wgexample`,
@@ -1397,7 +2132,9 @@ class move_only_function<R(ArgTypes...)> { /* ... */ };
 ```
 
 A description with no declaration pairs with a baseline description with no
-declaration of the same section, in order. `\asdraft` pairs members and
+declaration of the same section, in order; the draft's `itemdescr`s with no
+`itemdecl` ([above](#a-description-with-no-declaration)) pair with the header's
+`\itemdescr` ones, and running prose with running prose. `\asdraft` pairs members and
 descriptions only; the synopsis is a separate request, below.
 `--emit-ir` with no baseline keeps the marker in the IR (`as_draft`, and
 `covers` for the claims), and `render --from-ir` with `--baseline-ir` resolves
@@ -1845,10 +2582,26 @@ file.
 The importer reads what the LaTeX backend writes, so a subclause the backend
 wrote comes back as the same wording: `\rSecN`, `\pnum`, the element tags,
 `itemdecl` and `itemdescr` (with one item per `itemdecl`, its declarations split
-at the `;`), `codeblock`, `itemize`, `note` and `example`, and the inline
+at the `;`; an `itemdescr` with no `itemdecl` before it is an item with no
+declaration, and is written back so), `codeblock`, `itemize`, `note` and `example`, and the inline
 macros the IR has a kind for. The exceptions are layout only: line breaks inside
-a paragraph and `\index...` entries other than `\indexlibrary...` are dropped.
+a paragraph, `\vspace` and an empty `\mbox{}`
+are dropped, and `\par` is read as the paragraph break it is. The
+`\indexlibrary...` entries of an item are written with its `itemdecl`; an
+index macro in running text is kept in the text where it stood, and one that
+stood alone between two blocks heads the paragraph that follows, or, where a
+block follows it or nothing does, ends the paragraph before. How the draft laid
+such an entry out is kept too (with or without `%`, in the middle of a line,
+above or below an element's macro), so the LaTeX backend writes it as the draft
+did; a docblock does not say that, and an item written through one comes back
+in the common layout. The
+`\end{itemize}` left over where an item was lifted out of a list is dropped;
+any other list end with no list open is kept as raw LaTeX.
 The draft's line-break hints are kept; see below.
+The LaTeX backend writes `\caret` and `\reflexpr{x}` back, around an argument
+that holds a placeholder or mathematics too. Markdown and org print `^^` and
+the argument, as that code prints anywhere else. A docblock writes the
+characters, and they read back as characters.
 
 The draft's own vocabulary is read too, where the IR has a kind for it. In
 prose:
@@ -1862,11 +2615,39 @@ prose:
 | `\placeholder{p}`, `\cv{}` | a placeholder | `*p*` | italic |
 | `\cvqual{cv2}` | a placeholder for cv-qualifiers | `*cv2*` | italic |
 | `\oldconcept{X}` | a C++17 named requirement | `*Cpp17X*` | italic |
+| `\keyword{k}` | a keyword, named as one | `` `k` `` | code; `\keyword{k}` in its LaTeX export |
 | `\tref{t}` | a reference to a table | a link to its caption | a link |
 | `\term{x}`, `\defn{x}` | a term, used or defined | `*x*` | italic |
 | `\Fundescx{X}` | an element named in running text | `*X*` | italic |
+| `\indextext{x}` and the other index macros | an index entry, kept as written | nothing | nothing |
+| `\caret`, `\reflexpr{x}` in code | the characters `^` and `^^x`, with the macro noted | the characters | the characters |
+| `\returns` and the other element macros, away from where an element starts | the element's name | `*Returns*:` | italic label and a colon |
 | `\impldef{index}` | "implementation-defined", indexed | the words | the words |
-| `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | the words | the words |
+| `\ntbs`, `\ntmbs` | "NTBS", "NTMBS" in small capitals | `[ntbs]{.smallcaps}`, `[ntmbs]{.smallcaps}` | a small-capitals span in HTML |
+| `\Cpp{}` | "C++" | `C++` | `C++` |
+| `\ldots`, `\IsoFloatUndated`, `\textregistered` | an ellipsis, "ISO/IEC 60559", a mark | `...`, the words, `®` | the same |
+| `\ucode{4dc0}`, `\uname{x}`, `\unicode{4dc0}{x}` | a code point, a name in small capitals, both | `U+4DC0`, `[x]{.smallcaps}`, `U+4DC0 [x]{.smallcaps}` | the same, the name in a small-capitals span in HTML |
+| `\logop{and}` | a logical operator in small capitals | `[and]{.smallcaps}` | a small-capitals span in HTML |
+| `\state{e}{i}` | state `i` of engine `e` | `` `e`~_i_~ `` | code and a subscript |
+| `\mname{LINE}` | the macro `__LINE__` | `` `__LINE__` `` | code; `\mname` in its LaTeX export |
+| `\verb\|x\|` | characters as they are | `` `x` `` | code; `\verb` in its LaTeX export |
+| `\textbf{x}`, `\mbox{x}` | bold, or one line | `**x**`, `x` | bold, or plain |
+| `\regrammarterm{x}`, `\locgrammarterm{x}` | a nonterminal | `*x*` | italic |
+| `\exposconceptx{c}{index}` | an exposition-only concept | `` `$c$` `` | italic code |
+| `\defnadjx{adjective}{noun}{index}` | a term defined here | `*adjective noun*` | italic |
+| `\defnoldconcept{X}` | a named requirement, defined | `*Cpp17X*` | italic |
+| `\oldconceptname{X}` | its bare name | `Cpp17X` | upright |
+| `\newoldconcept{X}` | a named requirement after C++17 | `*X*` | italic |
+| `\xrefc{7.24.6}` | "See also: ISO C, 7.24.6" | the words | the words |
+| `\supercite{key}` | the entry's number, raised | `[key]` | `[key]` |
+| `$N \log N$` | mathematics | pandoc mathematics, `$N \log N$` | `\(N \log N\)` for MathJax; as written in its LaTeX export |
+| `\bigoh{x}` | the order of `x` | `$\mathcal{O}(x)$` | `\(\mathcal{O}(x)\)`; the macro in its LaTeX export |
+| `\libheader{x}` | a library header | `` `<x>` `` | `~<x>~` |
+| `\libheaderref{x}` | a header and its synopsis | `` `<x>` `` and the link to [x.syn] | `~<x>~` and the link |
+| `\grammarterm{x}`, `\fmtgrammarterm{x}` | a nonterminal | `*x*` | italic |
+| `\defnx{words}{index}`, `\defnadj{adjective}{noun}` | a term defined here | `*words*`, `*adjective noun*` | italic |
+| `\range{a}{b}` and `\crange`, `\brange`, `\orange` | a range, by its kind | `` `[a, b)` `` | code; the macro in its LaTeX export |
+| `\countedrange{p}{n}` | a counted range | `` `p + [0, n)` `` | code; the macro in its LaTeX export |
 
 A term's words may hold code, as `\term{valid value type for \tcode{expected}}`
 does; anything else in them keeps the whole term as raw LaTeX. The LaTeX
@@ -1991,20 +2772,30 @@ opens the element's paragraph and says nothing, as generated wording has it. A
 docblock writes this with two blank decorated lines before the block (see
 [Notes, examples, and authored code](#notes-examples-and-authored-code)).
 
-A list item can hold a code block, a nested list, a note, an example, and prose
-after any of them, inside the item; mpark and org indent them under the item.
+A list item can hold a code block, a formula, a grammar, an output block, a
+nested list, a note, an example, a table, and prose after any of them, inside the item; mpark and org indent them under the item.
 A `tailnote` (the draft's note at the end of an item or a table cell) is a
 note, which the LaTeX backend writes back as a `tailnote`. A footnote is part
 of the running text it interrupts, in a paragraph or an item, and each backend
 writes it in its own form: the draft's `footnote` environment, pandoc's
-`^[...]`, org's `[fn::...]`. A footnote holding a macro the IR has no kind for
-(`\IsoC`, say) is kept as raw LaTeX, as the macro would be. A list item holding a
+`^[...]`, org's `[fn::...]`. The draft's `\footnote{...}` is read as the same. A
+footnote holding what one cannot, a list or a macro the IR has no kind for
+(`\IsoC`, say), is kept whole as raw LaTeX. A list item holding a
 numbered (`enumerate`) list is still kept as raw LaTeX. A `floattable` in the shape of a `lib2dtab2` (a row-heading column
 and two data columns, `\chdr` and `\rhdr` over them and `\lhdr` on each row,
 as [expected.object.swap] has) is read as the same two-dimensional table, and
 the LaTeX backend writes it back as the `floattable` it was, with its column
-specification; mpark and org write it as any such table. A `floattable` of
-another shape is kept as raw LaTeX.
+specification; mpark and org write it as any such table.
+
+Any other table of the draft, a `floattable`, a `libsumtab`, one of the
+`libreqtab` or `libefftab` families, is the `\table` of [the docblock
+grammar](#notes-examples-and-authored-code), with its environment, arguments and
+rules kept, and the LaTeX backend writes it back. Index entries on lines of
+their own among its rows are dropped, and `\br`, which breaks a line in a cell, is a line-break hint. A
+table is read whole or kept whole as raw LaTeX: one with a cell across several
+columns (`\multicolumn`), a code block or a list in a cell, or headings a
+later page does not repeat is kept. A
+`tailnote` in a cell is kept as raw LaTeX about its words.
 
 The wording diff compares this too. A block that opens a numbered paragraph in
 one revision and belongs to the paragraph before it in the other is marked
@@ -2013,7 +2804,8 @@ so a paper whose paragraph numbers diverge from the draft's shows where.
 
 A macro or environment the IR has no kind for is kept as raw LaTeX, which the
 mpark and org backends write as a raw inline, and the command warns, naming the
-macro and the subclause:
+macro and the subclause. In Markdown, raw LaTeX of several lines is instead a
+fenced `latex` code block, so that HTML and LaTeX output both show its source:
 
 ```text
 specgen: warning: optional.ctor: \keyword has no IR kind and is kept as raw LaTeX
@@ -2061,7 +2853,7 @@ specgen generate include/beman/example/example.hpp \
 
 `specgen --help` prints the current command-line summary, and
 `specgen --version` prints the installed version and source revision as
-`specgen 0.69.8 (git <commit>)`. A source archive without Git metadata can set
+`specgen 0.70.0 (git <commit>)`. A source archive without Git metadata can set
 `BEMAN_SPECGEN_GIT_COMMIT` explicitly when it is configured; otherwise the
 revision is reported as `unknown`.
 
@@ -2080,7 +2872,8 @@ list item that holds blocks after its paragraph is written as an object
 (`{"text": [...], "blocks": [...]}`) where every other item is the array of
 inlines it always was, and an older renderer rejects it. A table's
 `floattable` field is added: an older renderer skips it and writes a
-`lib2dtab2`. A block's `opens_paragraph` is an
+`lib2dtab2`. A table of any number of columns is a block of a kind of its own,
+`general-table`, which an older renderer rejects. A block's `opens_paragraph` is an
 added field, which only the draft importer sets: an older renderer skips it and
 writes the block in the paragraph before it, so the words are all there and the
 paragraph numbers after it are one lower.
@@ -2095,7 +2888,9 @@ where it is written among the section's items: a paragraph between the
 out-of-line members, which otherwise take their order from the class.
 A detached block outside every section reports an error. Inside a bounded
 header synopsis, detached prose follows the assembled synopsis alongside the
-classes' own descriptions. Labelled description elements require a declaration.
+classes' own descriptions. Labelled description elements require a
+declaration, or `\itemdescr`
+([A description with no declaration](#a-description-with-no-declaration)).
 
 ## Explicit constraint coverage
 

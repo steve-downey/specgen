@@ -1,0 +1,59 @@
+% Not of the working draft: a class made up for the case, with descriptions
+% that no declaration stands before, as [indirect.ctor] opens with one.
+\rSec1[gad]{Gadgets}
+
+\rSec2[gad.syn]{Synopsis}
+
+\begin{codeblock}
+namespace std {
+  class gadget {
+  public:
+    // \ref{gad.ctor}, constructors
+    gadget();
+    explicit gadget(int n);
+  };
+}
+\end{codeblock}
+
+\rSec2[gad.ctor]{Constructors}
+
+\pnum
+The following element applies to all functions in \ref{gad.ctor}:
+
+\begin{itemdescr}
+\pnum
+\throws
+Nothing.
+\end{itemdescr}
+
+\begin{itemdecl}
+gadget();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Makes a gadget.
+\end{itemdescr}
+
+\pnum
+A gadget of \tcode{n} parts has the following semantics:
+
+\begin{itemdescr}
+\pnum
+\expects
+\tcode{n} is positive.
+\end{itemdescr}
+
+\begin{itemdecl}
+explicit gadget(int n);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+Makes a gadget of \tcode{n} parts.
+\end{itemdescr}
+
+\pnum
+A gadget can be moved, and not copied.

@@ -278,3 +278,84 @@ TEST_CASE("synopsis_check - a finding names the declaration as written, escapes 
     REQUIRE(findings.size() == 1);
     CHECK(findings.front().declaration == "R call(Args...) @\\cv{}@ noexcept(@\\placeholder{noex}@)");
 }
+
+TEST_CASE("synopsis_check - a conditional explicit is a specifier, and the name is after it") {
+    // The parenthesis of `explicit(...)` is not the parameter list's: the
+    // constructor is `pair`, and pairs with the class's `pair`.
+    const CodeText                    draft = code("struct pair {\n"
+                                                   "  constexpr explicit(see-below) pair();\n"
+                                                   "  constexpr explicit(see-below) pair(const T1& x, const T2& y);\n"
+                                                   "  void swap(pair& p);\n"
+                                                   "};");
+    const CodeText                    declared = code("struct pair {\n"
+                                                      "  constexpr explicit pair();\n"
+                                                      "  constexpr pair(const T1& x, const T2& y);\n"
+                                                      "  void swap(pair& p);\n"
+                                                      "};");
+    const std::vector<check::Finding> findings = check::compare(draft, declared);
+    REQUIRE(findings.size() == 1);
+    CHECK(findings[0].declaration == "constexpr explicit(see-below) pair(const T1& x, const T2& y)");
+    CHECK(findings[0].message == "the synopsis has `explicit` and the declaration does not");
+}
+
+TEST_CASE("synopsis_check - a deduction guide pairs with a deduction guide, never with a constructor") {
+    // The header has a defaulted constructor the draft does not, and no
+    // guide: the guide is not that constructor with other specifiers.
+    const auto findings = check::compare(code(R"(namespace std {
+  template<class T>
+  class optional {
+  public:
+    optional(const optional&);
+  };
+  template<class T>
+    optional(T) -> optional<T>;
+})"),
+                                         code(R"(namespace std {
+  template<class T>
+  class optional {
+  public:
+    optional(const optional&);
+    constexpr optional() = default;
+  };
+})"));
+    REQUIRE(findings.size() == 2);
+    CHECK(findings[0].declaration == "template<class T> optional(T) -> optional<T>");
+    CHECK(findings[0].message == "the synopsis declares this, and the code does not");
+    CHECK(findings[1].declaration == "constexpr optional() = default");
+    CHECK(findings[1].message == "the code declares this, and the synopsis does not");
+
+    // And a guide on both sides is a pair.
+    const char* both = R"(namespace std {
+  template<class T> class optional { public: optional(); };
+  template<class T> optional(T) -> optional<T>;
+})";
+    CHECK(check::compare(code(both), code(both)).empty());
+}
+
+TEST_CASE("synopsis_check - a private declaration is found among the private members") {
+    const CodeText draft  = code(R"(namespace std {
+  template<class T>
+  class box {
+    int hidden() const; // exposition only
+  public:
+    void shown();
+  private:
+    void grow();
+  };
+})");
+    const CodeText shown  = code("template<class T>\nclass box {\npublic:\n    void shown();\n};");
+    const CodeText whole  = code("template<class T>\nclass box {\n    constexpr int hidden() const;\n"
+                                 "public:\n    void shown();\nprivate:\n    void grow();\n    void own();\n};");
+    const auto     before = check::compare(draft, shown);
+    CHECK(before.size() == 2);
+    const auto after = check::compare(draft, shown, {}, &whole);
+    REQUIRE(after.size() == 1);
+    CHECK(after.front().message == "the synopsis does not have `constexpr` and the declaration does");
+}
+
+TEST_CASE("synopsis_check - a public declaration is not looked for among the private members") {
+    const CodeText draft = code("struct box {\n    void shown();\n};");
+    const CodeText shown = code("struct box {\n};");
+    const CodeText whole = code("struct box {\nprivate:\n    void shown();\n};");
+    CHECK(check::compare(draft, shown, {}, &whole).size() == 1);
+}

@@ -245,6 +245,37 @@ package gcovr brings with it.
   `docs/let-paragraph/rendered/` are published as committed.
   The repository's Pages source must be set to "GitHub Actions" once.
 
+## Output through pandoc
+
+`ctest -R pandoc` converts every Markdown golden under `tests/golden` with
+pandoc, to HTML (`pandoc.html`, with `--mathjax`) and to LaTeX
+(`pandoc.latex`), and fails when pandoc exits non-zero or writes anything to
+standard error. Where configure finds no pandoc (`find_program(PANDOC pandoc)`)
+the two are reported as skipped; CI and the build container have none. It was
+written against pandoc 3.1.3. It needs no build, so a machine with pandoc and
+CMake can run either alone:
+
+```sh
+cmake -DPANDOC="$(command -v pandoc)" -DGOLDEN_DIR="$PWD/tests/golden" -DTO=html \
+  -P tests/golden/run-pandoc.cmake
+```
+
+The goldens are small. Before trusting a change to the mpark backend on the
+draft's own wording, render a clause and convert that by hand:
+
+```sh
+specgen import draft/source/numerics.tex --section numerics -o numerics.json
+specgen render --from-ir numerics.json --backend mpark > numerics.md
+pandoc -f markdown -t html --mathjax numerics.md -o numerics.html
+pandoc -f markdown -t latex numerics.md -o numerics.latex
+```
+
+Pandoc should print nothing. In the HTML, outside code and mathematics, look
+for backslashes, `@@`, `$`, `**` and `{=latex}` left as text, and for an
+`href="#x"` with no `id="x"`; a reference to a table of another clause has none.
+Plain pandoc does not read the `@...@` and `$...$` that the mpark/wg21 filter
+reads inside code.
+
 ## Release binary
 
 Every push to `main` publishes a GitHub Release carrying a portable driver,
@@ -293,7 +324,7 @@ the image's own `cc`/`c++`. Scripts in `tools/release/` do the rest, and the
 workflow runs them the same way a local build does:
 
 - `stage.sh <build> <out>` installs the `specgen_Runtime` component (the
-  driver and `split_inline`), adds `LICENSE` and the archive's README
+  driver), adds `LICENSE` and the archive's README
   (`packaging/release/README.md`), splits out and compresses each
   executable's debug information, strips the executables, and writes the
   archives and their checksums. Every file in an archive carries the
@@ -308,7 +339,7 @@ workflow runs them the same way a local build does:
   (which includes the host's `<cstddef>` and `<optional>`), and the
   `--emit-ir` / `render --from-ir` round trip.
 - `consumers.sh <staged dir> [<clang argument>...]` runs `specgen generate` and
-  `split_inline` over the headers specgen's consumers write, snapshotted under
+  `specgen header split` over the headers specgen's consumers write, snapshotted under
   `tools/release/consumers/<consumer>/` with a `consumer.txt` naming the commit,
   the Clang arguments and the headers (issue #534). Only a signal fails it; a
   finding or an exit of 1 is reported and is the consumer's business. It runs
@@ -368,8 +399,7 @@ returns 404. Production publication remains pending, tracked by
 
 The [cutover checklist](plans/pypi-cutover.md) ties publication to the tested,
 merged fixes and verification of the trusted publisher. Once published,
-`uv tool install beman-specgen` will install the `specgen` and `split_inline`
-commands.
+`uv tool install beman-specgen` will install the `specgen` command.
 
 The release workflow builds and checks the wheel on every run and uploads it
 as the `beman-specgen-wheel` artifact. It publishes only when the repository

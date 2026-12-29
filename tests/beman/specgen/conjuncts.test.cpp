@@ -48,7 +48,12 @@ std::string plain_prose(const PlainInline& piece) {
                           [](const RawInline& v) { return v.latex; },
                           [](const TermInline&) { return std::string("<term>"); },
                           [](const PhraseInline&) { return std::string("<phrase>"); },
+                          [](const RangeInline& v) { return range_code(v).text; },
+                          [](const MathInline& v) { return v.tex; },
+                          [](const HeaderInline& v) { return v.name; },
                           [](const FootnoteInline&) { return std::string("<footnote>"); },
+                          [](const ElementNameInline& v) { return std::string(element_name(v.element)); },
+                          [](const IndexInline&) { return std::string(); },
                       },
                       piece);
 }
@@ -67,7 +72,12 @@ std::string prose(const Paragraph& paragraph) {
                               [](const RawInline& v) { return plain_prose(v); },
                               [](const TermInline& v) { return plain_prose(v); },
                               [](const PhraseInline& v) { return plain_prose(v); },
+                              [](const RangeInline& v) { return plain_prose(v); },
+                              [](const MathInline& v) { return plain_prose(v); },
+                              [](const HeaderInline& v) { return plain_prose(v); },
                               [](const FootnoteInline& v) { return plain_prose(v); },
+                              [](const ElementNameInline& v) { return plain_prose(v); },
+                              [](const IndexInline& v) { return plain_prose(v); },
                               // A changed run (the wording diff's mark) flattens to its contents;
                               // no conjunct carries one, so the mark itself is not shown.
                               [](const ChangedInline& v) {

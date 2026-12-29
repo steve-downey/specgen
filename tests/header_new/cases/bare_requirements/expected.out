@@ -1,0 +1,20 @@
+
+namespace beman::req {
+
+// \rSec1[req]{Requirements}
+
+// \rSec2[req.lock]{Locking}
+
+//! \asdraft
+
+//! \itemdescr
+//! \asdraft
+
+//! \asdraft
+
+//! \itemdescr
+//! \asdraft
+
+//! \asdraft
+
+} // namespace beman::req

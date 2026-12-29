@@ -85,7 +85,7 @@ bool has_errors(const Diagnostics& diagnostics);
 
 /// Renders one finding as `"<context>: <severity>: <message>"` -- the same
 /// `<location>: <level>: text` shape every other driver message uses
-/// (tools/specgen/main.cpp), so warning and error text cannot drift apart.
+/// (tools/specgen/), so warning and error text cannot drift apart.
 std::string format_diagnostic(const Diagnostic& diagnostic);
 
 } // namespace beman::specgen::validate

@@ -21,6 +21,8 @@ std::string bracket_escape(const Span& span, std::string_view spelling) {
     switch (span.kind) {
     case SpanKind::ExposId:
         return "[expos:" + span.payload + ']';
+    case SpanKind::ExposConcept:
+        return "[expos-concept:" + span.payload + ']';
     case SpanKind::SeeBelow:
         return "[seebelow]";
     case SpanKind::ImplDefined:
@@ -52,7 +54,18 @@ std::string bracket_escape(const Span& span, std::string_view spelling) {
     case SpanKind::ConceptDefinition:
         return "[defconcept:" + std::string(spelling) + ']';
     case SpanKind::Macro:
+    case SpanKind::Keyword:
         return "[macro:" + std::string(spelling) + ']';
+    case SpanKind::Mname:
+        return "[mname:" + span.payload + ']';
+    case SpanKind::Verbatim:
+        return "[verbatim:" + std::string(spelling) + ']';
+    case SpanKind::Italic:
+        return "[italic:" + span.payload + ']';
+    case SpanKind::Caret:
+        return "[caret]";
+    case SpanKind::Reflexpr:
+        return "[reflexpr:" + std::string(spelling) + ']';
     }
     return {};
 }

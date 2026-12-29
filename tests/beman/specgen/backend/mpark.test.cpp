@@ -12,6 +12,7 @@
 #include <beman/specgen/backend/element_label.hpp>
 
 #include <beman/specgen/body_test.hpp>
+#include <beman/specgen/draft_import.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -90,8 +91,14 @@ TEST_CASE("mpark - a term is italic and a fixed phrase is its words") {
                                          TermInline{{TextInline{"valid "}, CodeInline{{"T", {}}}}},
                                          TextInline{" in the "},
                                          TermInline{{TextInline{"Effects"}}, TermRole::ElementName},
-                                         TextInline{"."}}}};
-    CHECK(mpark::render_to_string(item).contains("An implementation-defined NTBS is a *valid `T`* in the *Effects*."));
+                                         TextInline{" of "},
+                                         PhraseInline{Phrase::Cpp},
+                                         PhraseInline{Phrase::Citation, "blas1"},
+                                         TextInline{". "},
+                                         PhraseInline{Phrase::IsoC, "7.24.6"}}}};
+    CHECK(mpark::render_to_string(item).contains(
+        "An implementation-defined [ntbs]{.smallcaps} is a *valid `T`* in the *Effects* of "
+        "C++[blas1]. See also: ISO C, 7.24.6"));
 }
 
 TEST_CASE("mpark - spans use the framework's embedded-Markdown convention") {
@@ -313,7 +320,7 @@ TEST_CASE("mpark - a concept reference is code font") {
 }
 
 TEST_CASE("mpark - every element kind renders as its draft label") {
-    for (int i = 0; i <= static_cast<int>(ElementKind::Recommended); ++i) {
+    for (int i = 0; i <= static_cast<int>(ElementKind::Default); ++i) {
         const auto kind = static_cast<ElementKind>(i);
         SpecItem   item;
         item.decl.signatures.push_back({"int f();", {}});
@@ -1176,4 +1183,303 @@ TEST_CASE("mpark - code in running text and multi-byte characters do not ask for
     CHECK(line.size() > mpark::kStockCodeColumns);
     CHECK_FALSE(mpark::render_to_string(synopsis_of(line)).contains("=latex"));
     CHECK(mpark::render_to_string(synopsis_of(line + "\xC3\xA9")).contains("=latex"));
+}
+
+TEST_CASE("mpark - a range is the code it prints as") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"In "},
+                                         RangeInline{RangeKind::HalfOpen, CodeText{"first", {}}, CodeText{"last", {}}},
+                                         TextInline{" and "},
+                                         RangeInline{RangeKind::Counted, CodeText{"p", {}}, CodeText{"n", {}}},
+                                         TextInline{"."}}}};
+    CHECK(mpark::render_to_string(item).contains("In `[first, last)` and `p + [0, n)`."));
+}
+
+TEST_CASE("mpark - a grammar term and an adjective definition are italic words") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"A "},
+                                         TermInline{{TextInline{"type-id"}}, TermRole::Grammar},
+                                         TextInline{" and a "},
+                                         adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}}),
+                                         TextInline{"."}}}};
+    CHECK(mpark::render_to_string(item).contains("A *type-id* and a *contiguous container*."));
+}
+
+TEST_CASE("mpark - mathematics is pandoc's, the draft's macros rewritten") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"At most "},
+                                         MathInline{"E(\\tcode{i}) \\le N \\log N"},
+                                         TextInline{" steps, or "},
+                                         MathInline{.tex = "\\bigoh{N}", .bare = true},
+                                         TextInline{"."}}}};
+    CHECK(mpark::render_to_string(item).contains(
+        "At most $E(\\mathtt{i}) \\le N \\log N$ steps, or $\\mathcal{O}(N)$."));
+}
+
+TEST_CASE("mpark - a header is code, and the reference the draft prints after it") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"The header "},
+                                         HeaderInline{"vector", HeaderRole::Named, "vector.syn"},
+                                         TextInline{" and "},
+                                         HeaderInline{"new", HeaderRole::Defined, ""},
+                                         TextInline{"."}}}};
+    CHECK(mpark::render_to_string(item).contains("The header `<vector>` ([vector.syn](){.sref}) and `<new>`."));
+}
+
+TEST_CASE("mpark - italics inside a term take an underscore outside") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TermInline{
+        .content = {OldConceptRef{.name = "DefaultInsertable"}, TextInline{" into "}, CodeInline{{"X", {}}}},
+        .role    = TermRole::Term}}}};
+    CHECK(mpark::render_to_string(item).contains("_*Cpp17DefaultInsertable* into `X`_"));
+}
+
+TEST_CASE("mpark - mathematics has no space inside its dollars") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"to "}, MathInline{.tex = " 2^{w-1} "}, TextInline{"."}}}};
+    CHECK(mpark::render_to_string(item).contains("to $2^{w-1}$."));
+}
+
+TEST_CASE("mpark - raw LaTeX of several lines is a code block of LaTeX") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{RawInline{"\\begin{tabbing}\n\n\\kill%\n\\end{tabbing}"}}}};
+    CHECK(mpark::render_to_string(item).contains("\n\n```latex\n\\begin{tabbing}\n\n\\kill%\n\\end{tabbing}\n```\n"));
+}
+
+TEST_CASE("mpark - a formula is display mathematics") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
+                          Formula{"x.sum", "S = \\sum_i \\tcode{g.min()} \\cdot R^i"}};
+    const auto out     = mpark::render_to_string(item);
+    CHECK(out.contains("As [(1)](#eq:x.sum)\n"));
+    CHECK(out.contains("[]{#eq:x.sum}$$S = \\sum_i \\mathtt{g.min()} \\cdot R^i \\tag{1}$$\n"));
+}
+
+TEST_CASE("mpark - formulas are numbered in the document's order") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "},
+                                         RefInline{.stable_name = "x.two", .equation = true},
+                                         TextInline{" and "},
+                                         RefInline{.stable_name = "x.one", .equation = true},
+                                         TextInline{" say, not "},
+                                         RefInline{.stable_name = "x.none", .equation = true}}},
+                          Formula{"x.one", "a"},
+                          Formula{"", "b % c"},
+                          Formula{"x.two", "d"}};
+    const auto out     = mpark::render_to_string(item);
+    CHECK(out.contains("As [(3)](#eq:x.two) and [(1)](#eq:x.one) say, not [x.none](){.sref}\n"));
+    CHECK(out.contains("[]{#eq:x.one}$$a \\tag{1}$$\n"));
+    // One with no label is numbered and has no anchor; a `%` does not take the
+    // tag with it.
+    CHECK(out.contains("$$b % c\n\\tag{2}$$\n"));
+    CHECK(out.contains("[]{#eq:x.two}$$d \\tag{3}$$\n"));
+    CHECK_FALSE(out.contains('\x1e'));
+}
+
+TEST_CASE("mpark - a reference to a formula the document does not hold is a subclause's") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
+                          Formula{"x.other", "S"}};
+    const auto out     = mpark::render_to_string(item);
+    CHECK(out.contains("As [x.sum](){.sref}\n"));
+    CHECK(out.contains("[]{#eq:x.other}$$S \\tag{1}$$\n"));
+}
+
+TEST_CASE("mpark - a table of any number of columns is a pipe table") {
+    Table    table{.environment = "libreqtab3a",
+                   .stable_name = "x.req",
+                   .caption     = {TextInline{"The "}, CodeInline{{"X", {}}}, TextInline{" requirements"}},
+                   .top         = TableRule::TopLine,
+                   .continued   = TableRule::TopLine,
+                   .header      = {{{{TextInline{"Expression"}}, {TextInline{"Operational"}}, {TextInline{"Note"}}}},
+                                   {{{}, {TextInline{"semantics"}}, {}}, TableRule::CapSep}},
+                   .rows        = {{{{CodeInline{{"a|b", {}}}}, {TextInline{"none"}}, {}}, TableRule::RowSep},
+                                   {{{}, {TextInline{"R&D"}}, {TextInline{"last"}}}}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(mpark::render_to_string(item).contains("| Expression | Operational semantics | Note |\n"
+                                                 "|---|---|---|\n"
+                                                 "| `a\\|b` | none |  |\n"
+                                                 "|  | R&D | last |\n"
+                                                 ": [The `X` requirements]{#x.req}\n"));
+    // The environment's own headings, and none at all.
+    table.environment  = "libsumtab";
+    item.descr.leading = {table};
+    CHECK(mpark::render_to_string(item).contains("|  | Subclause | Header |\n|---|---|---|\n"));
+    table.environment = "floattable";
+    table.header.clear();
+    item.descr.leading = {table};
+    CHECK(mpark::render_to_string(item).contains("|  |  |  |\n|---|---|---|\n"));
+}
+
+TEST_CASE("mpark - the draft's quotation marks and displayed mathematics") {
+    SpecItem item;
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{
+        {TextInline{"The ``as if'' rule, a ` and "},
+         beman::specgen::ir::MathInline{.tex = "\\[ a \\cdot b \\]", .bare = true}}}};
+    CHECK(mpark::render_to_string(item).contains("The \"as if\" rule, a \\` and $$ a \\cdot b $$"));
+}
+
+TEST_CASE("mpark - the small inline forms are what they print") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{PhraseInline{.phrase = Phrase::State, .index = "e", .name = "i"},
+                                         TextInline{" "},
+                                         PhraseInline{.phrase = Phrase::Unicode, .index = "1f921", .name = "clown"},
+                                         TextInline{" "},
+                                         PhraseInline{Phrase::LogicalOperator, "or"},
+                                         TextInline{" "},
+                                         TermInline{{TextInline{"b"}}, TermRole::Bold},
+                                         TextInline{" "},
+                                         TermInline{{TextInline{"box"}}, TermRole::Box},
+                                         TextInline{" "},
+                                         CodeInline{{"__LINE__", {{0, 8, SpanKind::Mname, "LINE"}}}},
+                                         TextInline{" "},
+                                         OldConceptRef{"Formatter", {}, OldConceptForm::New},
+                                         TextInline{" "},
+                                         OldConceptRef{"Erasable", {}, OldConceptForm::Name}}}};
+    CHECK(mpark::render_to_string(item).contains(
+        "`e`~_i_~ U+1F921 [clown]{.smallcaps} [or]{.smallcaps} **b** box `__LINE__` *Formatter* Cpp17Erasable"));
+}
+
+TEST_CASE("mpark - italic words in code are the framework's italic shorthand") {
+    const beman::specgen::ir::CodeText code{"f(args)", {{2, 6, SpanKind::Italic, "args"}}};
+    SpecItem                           item;
+    item.decl.signatures.push_back(code);
+    item.descr.leading    = {BodyParagraph{{CodeInline{code}}}};
+    const std::string out = mpark::render_to_string(item);
+    CHECK(out.contains("\nf($args$)\n"));
+    CHECK(out.contains("`f($args$)`"));
+}
+
+TEST_CASE("mpark - a grammar is typeset, a line to an alternative") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading = {
+        EnvironmentBlock{"ncbnf",
+                         "\\fmtnontermdef{x-spec} \\textnormal{one of}\\br\n"
+                         "    \\opt{fill-and-align} \\opt{\\terminal{\\{}} \\grammarterm{digit}{s} \\br\n"
+                         "    \\bnfindent more_words\\br % a comment\n"
+                         "    \\textnormal{any but \\tcode{\\}} or \\terminal{\\%}} \\terminal{\\caret `}"},
+        EnvironmentBlock{"ncrebnf", "\\renontermdef{ClassName}\\br\n  \\textbf{but not} \\unicode{4a}{a*b}"}};
+    const auto out = mpark::render_to_string(item);
+    CHECK(out.contains("| *x-spec*: one of\n"
+                       "|     *fill-and-align*~_opt_~ `{`~_opt_~ *digits*\n"
+                       "|         *more\\_words*\n"
+                       "|     any but `}` or `%` `` ^ ` ``\n"));
+    CHECK(out.contains("| *ClassName*::\n"
+                       "|     **but not** *U+4A* [a\\*b]{.smallcaps}\n"));
+}
+
+TEST_CASE("mpark - a grammar with an unknown macro stays preformatted, as output does") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading = {EnvironmentBlock{"ncbnf", "\\nontermdef{r}\\br\n    \\impldefrootname{} \\unknown{z} \\#"},
+                          EnvironmentBlock{"outputblock", "\\opt{kept} {as} is"}};
+    const auto out     = mpark::render_to_string(item);
+    CHECK(out.contains("```text\nr:\n    implementation-defined \\unknown{z} #\n```\n"));
+    CHECK(out.contains("```text\n\\opt{kept} {as} is\n```\n"));
+}
+
+TEST_CASE("mpark - a table with a block in a cell is a grid table") {
+    TableCell cell{{TextInline{"Équivalent to"}}};
+    cell.blocks = {AuthoredCode{{"f(a | b);", {}}}};
+    Table    table{.environment = "libefftab",
+                   .stable_name = "x.eff",
+                   .caption     = {TextInline{"Cap"}},
+                   .rows        = {{{{TextInline{"a"}}, cell}, TableRule::RowSep}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(mpark::render_to_string(item).contains("+---------+------------------+\n"
+                                                 "| Element | Effect(s) if set |\n"
+                                                 "+=========+==================+\n"
+                                                 "| a       | Équivalent to    |\n"
+                                                 "|         |                  |\n"
+                                                 "|         | ```cpp           |\n"
+                                                 "|         | f(a | b);        |\n"
+                                                 "|         | ```              |\n"
+                                                 "+---------+------------------+\n"
+                                                 "\n: [Cap]{#x.eff}\n"));
+}
+
+TEST_CASE("mpark - an element with no paragraph number of its own takes none") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.elements = {{beman::specgen::ir::ElementKind::Mandates,
+                            {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"One."}}}}},
+                           {beman::specgen::ir::ElementKind::Returns,
+                            {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Two."}}, true}}}};
+    const auto out      = mpark::render_to_string(item);
+    CHECK(out.contains("*Mandates*: One."));
+    CHECK(out.contains("\n\n*Returns*: Two."));
+    CHECK_FALSE(out.contains("[#]{.pnum} *Returns*"));
+}
+
+TEST_CASE("mpark - an element's name is its macro's words") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{
+        {beman::specgen::ir::TextInline{"The "},
+         beman::specgen::ir::ElementNameInline{beman::specgen::ir::ElementKind::Returns},
+         beman::specgen::ir::TextInline{" element."}}}};
+    CHECK(mpark::render_to_string(item).contains("The *Returns*: element."));
+}
+
+TEST_CASE("mpark - an index entry prints nothing") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading    = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Blocks on "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{block}"},
+                                                                beman::specgen::ir::TextInline{"the object. "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{end}"}}}};
+    const std::string out = mpark::render_to_string(item);
+    CHECK(out.contains("Blocks on the object.\n"));
+    CHECK_FALSE(out.contains("indextext"));
+    // A paragraph that is entries alone is not one.
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Text."}}},
+                          beman::specgen::ir::BodyParagraph{{beman::specgen::ir::IndexInline{"\\indextext{x}"}}}};
+    beman::specgen::ir::SpecItem plain = item;
+    plain.descr.leading.pop_back();
+    CHECK(mpark::render_to_string(item) == mpark::render_to_string(plain));
+}
+
+TEST_CASE("mpark - a caret and a reflection print their characters") {
+    namespace ir = beman::specgen::ir;
+    const ir::CodeText code{"^^int ^ x",
+                            {ir::Span{0, 5, ir::SpanKind::Reflexpr, ""}, ir::Span{6, 7, ir::SpanKind::Caret, ""}}};
+    const auto         rendered = [](const ir::CodeText& text) {
+        ir::Document document;
+        ir::Synopsis synopsis;
+        synopsis.code = text;
+        document.nodes.push_back(synopsis);
+        return beman::specgen::backend::mpark::render_to_string(document);
+    };
+
+    CHECK(rendered(code).contains("^^int ^ x"));
+}
+
+TEST_CASE("mpark - a reflection around spans prints its carets and its spans") {
+    const auto code = beman::specgen::draft_import::parse_code_argument("\\reflexpr{$T$}");
+    REQUIRE(code);
+    beman::specgen::ir::CodeText characters = *code;
+    characters.hints.clear();
+    const auto rendered = [](const beman::specgen::ir::CodeText& text) {
+        beman::specgen::ir::SpecItem item;
+        item.descr.leading = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::CodeInline{text}}}};
+        return beman::specgen::backend::mpark::render_to_string(item);
+    };
+    CHECK(rendered(*code) == rendered(characters));
+    CHECK(rendered(*code).contains("^^"));
+}
+
+TEST_CASE("mpark - a description with no declaration is its elements and no declaration block") {
+    beman::specgen::ir::SpecItem item;
+    item.bare_itemdescr = true;
+    beman::specgen::ir::DescriptionElement throws;
+    throws.kind         = beman::specgen::ir::ElementKind::Throws;
+    throws.body         = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Nothing."}}}};
+    item.descr.elements = {throws};
+    CHECK(mpark::render_to_string(item) == "::: wording\n\n[#]{.pnum} *Throws*: Nothing.\n\n:::\n");
+}
+
+TEST_CASE("mpark - an NTMBS is in small capitals") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{PhraseInline{Phrase::Ntmbs}}}};
+    CHECK(mpark::render_to_string(item).contains("[ntmbs]{.smallcaps}"));
 }

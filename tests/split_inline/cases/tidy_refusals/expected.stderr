@@ -1,0 +1,2 @@
+specgen header tidy: input.hpp:12: refused: the groups of `layout` are left as written: ordering its groups would change the order of its non-static data members, which is their initialization order and the class's layout
+specgen header tidy: input.hpp:23: refused: the groups of `guarded` are left as written: a preprocessor directive stands among its groups

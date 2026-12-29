@@ -42,39 +42,120 @@ struct InlineCode {
 }; // backticked; unresolved
 struct InlineRef {
     std::string stable_name;
-    bool        bare = false;
-}; // \iref{stable-name}, and \ref{stable-name} (bare); prose references may name an external subclause
+    bool        bare     = false;
+    bool        equation = false;
+}; // \iref{stable-name}, \ref{stable-name} (bare) and \eqref{label} (equation); may name an external subclause
 struct InlinePlaceholder {
     std::string text;
     bool        cv_qualifier = false;
 }; // \placeholder{x}, \cv{} (text "cv"), and \cvqual{x} (cv_qualifier)
 struct InlineOldConcept {
-    std::string name;
-}; // \oldconcept{X}
+    std::string        name;
+    ir::OldConceptForm form = ir::OldConceptForm::Use;
+}; // \oldconcept{X}, \defnoldconcept, \oldconceptname, \newoldconcept, \defnnewoldconcept
 struct InlineConcept {
     std::string name;
     bool        exposition = false;
-}; // \libconcept{c}, and \exposconcept{c} (exposition)
+    std::string index      = {};
+}; // \libconcept{c}, and \exposconcept{c} and \exposconceptx{c}{index} (exposition)
 struct InlineTableRef {
     std::string stable_name;
 }; // \tref{stable-name}
 struct InlineTerm {
     std::string  body; // the words, backticks marking code in them
     ir::TermRole role = ir::TermRole::Term;
-}; // \term{x}, \defn{x}, \Fundescx{X} (issue #355)
+    // The second argument of the two macros that take one: the index entry of
+    // \defnx{words}{index}, and the noun of \defnadj{adjective}{noun}.
+    std::string second = {};
+    std::string third  = {}; // the index entry of \defnadjx{adjective}{noun}{index}
+}; // \term{x}, \defn{x}, \Fundescx{X} (issue #355); \grammarterm{x}, \fmtgrammarterm{x}, \defnx, \defnadj
 struct InlinePhrase {
     ir::Phrase  phrase = ir::Phrase::ImplementationDefined;
     std::string index  = {};
-}; // \impldef{index}, \ntbs{}, \ntmbs{} (issue #355)
-using ProseInline    = std::variant<InlineText,
-                                    InlineCode,
-                                    InlineRef,
-                                    InlinePlaceholder,
-                                    InlineOldConcept,
-                                    InlineConcept,
-                                    InlineTableRef,
-                                    InlineTerm,
-                                    InlinePhrase>;
+    std::string name   = {}; // the second argument of \unicode{code point}{name}
+}; // \impldef{index}, \ntbs{}, \ntmbs{} (issue #355), and the other fixed phrases
+struct InlineKeyword {
+    std::string name;
+}; // \keyword{x}: a keyword of the language, named as one
+struct InlineMacroName {
+    std::string name;
+}; // \mname{x}: the predefined macro __x__
+struct InlineVerbatim {
+    char        delimiter = '|';
+    std::string text;
+}; // \verb|x|: characters taken as they are
+struct InlineMath {
+    ir::Inline read; // a code inline that says `mathematics`, or an ir::MathInline
+}; // $...$, and \bigoh{x}: read as the draft importer reads the same text
+struct InlineTcode {
+    ir::CodeText code;
+}; // \tcode{...}: code with the draft's macros in it, read as the draft importer reads it
+struct InlineHeader {
+    ir::HeaderInline header;
+}; // \libheader{x} and its kin: a library header, as the draft names one
+struct InlineRange {
+    ir::RangeKind kind = ir::RangeKind::HalfOpen;
+    ir::CodeText  first;
+    ir::CodeText  last;
+}; // \range{a}{b} and its kin: the bounds are read as the draft reads a \tcode's argument
+struct InlineElementName {
+    ir::ElementKind element = ir::ElementKind::Effects;
+}; // \returns and its kin away from the start of a line: an element's name
+struct InlineIndex {
+    std::string latex;
+}; // \indextext{x} and the other index macros, as written
+// The inlines a `\footnote{...}` holds: those of prose less the two a footnote
+// cannot, a table reference and another footnote (`ir::FootnotePiece`).
+using FootnoteProse = std::variant<InlineText,
+                                   InlineCode,
+                                   InlineRef,
+                                   InlinePlaceholder,
+                                   InlineOldConcept,
+                                   InlineConcept,
+                                   InlineTerm,
+                                   InlinePhrase,
+                                   InlineKeyword,
+                                   InlineMacroName,
+                                   InlineVerbatim,
+                                   InlineRange,
+                                   InlineMath,
+                                   InlineHeader,
+                                   InlineTcode,
+                                   InlineElementName,
+                                   InlineIndex>;
+struct InlineFootnote {
+    std::vector<FootnoteProse> content;
+}; // \footnote{...}: the draft's footnote, in running text
+using ProseInline = std::variant<InlineText,
+                                 InlineCode,
+                                 InlineRef,
+                                 InlinePlaceholder,
+                                 InlineOldConcept,
+                                 InlineConcept,
+                                 InlineTableRef,
+                                 InlineTerm,
+                                 InlinePhrase,
+                                 InlineKeyword,
+                                 InlineMacroName,
+                                 InlineVerbatim,
+                                 InlineRange,
+                                 InlineMath,
+                                 InlineHeader,
+                                 InlineFootnote,
+                                 InlineTcode,
+                                 InlineElementName,
+                                 InlineIndex>;
+// The element's macro `text` begins with, `\returns`, and how long it is: an
+// element's name where it does not start a docblock line.
+struct ElementMacro {
+    ir::ElementKind element;
+    std::size_t     size;
+};
+std::optional<ElementMacro> element_macro_at(std::string_view text);
+// Where the brace that closes a `\footnote{` is, in `words`, the text after
+// that brace: braces balance, and those in a code span, in `$...$` or escaped
+// with a backslash do not count. Nothing where the footnote does not end.
+std::optional<std::size_t> footnote_close(std::string_view words);
 using ProseParagraph = std::vector<ProseInline>;
 
 struct Table2DRow {
@@ -114,6 +195,32 @@ struct Table1D {
     bool opens_paragraph = false;
 };
 
+struct ListItem;
+
+// `\table{environment}[option]{caption}{label}{layout}` ... `\endtable`: any
+// other table of the draft, an environment of its tables.tex with any number
+// of columns (`ir::Table`, whose fields these are).
+struct TableRow {
+    // A cell is what an `\item` is: its prose, and the blocks written under it.
+    std::vector<ListItem> cells;
+    ir::TableRule         rule = ir::TableRule::None;
+};
+
+struct Table {
+    std::string                environment = {};
+    std::optional<std::string> option      = std::nullopt;
+    std::string                stable_name = {};
+    ProseParagraph             caption     = {};
+    std::optional<std::string> layout      = std::nullopt;
+    ir::TableRule              top         = ir::TableRule::None;
+    ir::TableRule              continued   = ir::TableRule::None;
+    std::vector<TableRow>      header      = {};
+    std::vector<TableRow>      rows        = {};
+    // Set where the block opens a numbered paragraph of its own: two blank
+    // decorated lines before it (ir::opens_paragraph).
+    bool opens_paragraph = false;
+};
+
 struct BodyParagraph {
     ProseParagraph text;
     bool           continuation = false;
@@ -128,15 +235,25 @@ struct Itemize {
     bool opens_paragraph = false;
 };
 
-// What an `\item` holds after its prose, written under it: a `\codeblock`
-// (issue #367) or a list of `\item`s (issue #390), each indented past the
-// `\item` line.
-using ItemBlock = std::variant<ir::CodeText, Itemize>;
+// `\formula{label}` ... `\endformula`: a displayed formula, its lines the
+// mathematics as the draft writes it.
+struct Formula {
+    std::string label;
+    std::string tex;
+    // Set where the block opens a numbered paragraph of its own: two blank
+    // decorated lines before it (ir::opens_paragraph).
+    bool opens_paragraph = false;
+};
 
-// One `\item`: its prose, and the blocks written under it, in order.
-struct ListItem {
-    ProseParagraph         text;
-    std::vector<ItemBlock> blocks = {};
+// `\bnf{ncbnf}` ... `\endbnf`, a grammar, and `\outputblock` ...
+// `\endoutputblock`, a program's output: the lines between, as the draft writes
+// them.
+struct EnvironmentBlock {
+    std::string environment;
+    std::string text;
+    // Set where the block opens a numbered paragraph of its own: two blank
+    // decorated lines before it (ir::opens_paragraph).
+    bool opens_paragraph = false;
 };
 
 struct AuthoredCode {
@@ -145,22 +262,37 @@ struct AuthoredCode {
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
 };
-using InformativeBlock = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode>;
-using InformativeBody  = std::vector<InformativeBlock>;
+using InformativeBlock =
+    std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Formula, Table, EnvironmentBlock>;
+using InformativeBody = std::vector<InformativeBlock>;
 struct Note {
     InformativeBody body;
     // Set where the block opens a numbered paragraph of its own: two blank
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
+    // The draft's `tailnote`, which no paragraph break follows.
+    bool tail = false;
 };
 struct Example {
     InformativeBody body;
     // Set where the block opens a numbered paragraph of its own: two blank
     // decorated lines before it (ir::opens_paragraph).
     bool opens_paragraph = false;
+    // The draft's `tailexample`, which no paragraph break follows.
+    bool tail = false;
 };
-using BodyBlock       = std::variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Note, Example>;
+using BodyBlock = std::
+    variant<BodyParagraph, Itemize, Table2D, Table1D, AuthoredCode, Note, Example, Formula, Table, EnvironmentBlock>;
 using DescriptionBody = std::vector<BodyBlock>;
+
+// One `\item`: its prose, and the blocks written under it, in order. A block
+// is under the item when its tag is indented past the `\item` line: a
+// `\codeblock` (issue #367), a list of `\item`s (issue #390), a `\formula`, a
+// note, an example, a table, or a further paragraph after `\par`.
+struct ListItem {
+    ProseParagraph  text;
+    DescriptionBody blocks = {};
+};
 
 struct Element {
     ir::ElementKind             kind = ir::ElementKind::Effects;

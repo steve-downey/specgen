@@ -18,6 +18,7 @@
 #include <beman/specgen/ir.hpp>
 #include <beman/specgen/ir_fold.hpp>
 #include <beman/specgen/synopsis_check.hpp>
+#include <beman/specgen/synopsis_order.hpp>
 
 #include <beman/tree_algorithms/recursion_schemes.hpp>
 
@@ -275,6 +276,29 @@ Diagnostics check_private_data(const std::string& synopsis_name, const std::vect
                          "` is unmarked private data in a class that marks other members `\\expos`, so it is "
                          "dropped from the synopsis: mark it `\\expos` too if the wording describes this class's "
                          "state in terms of it"}};
+        },
+        diagnostics_monoid);
+}
+
+// The groups of a class synopsis against the order the Standard's own
+// synopses keep (synopsis_order.hpp; docs/plans/spectidy-specread.md, ruling
+// `group-table`). A Note: the order is a convention nothing in the draft's
+// tooling checks, and a group whose title the table does not know is never
+// reported.
+Diagnostics check_group_order(const std::string& context, const ir::CodeText& code) {
+    return foundation::mconcat_map(
+        synopsis_order::misplaced_groups(code.text),
+        [&](const synopsis_order::Misplaced& m) -> Diagnostics {
+            return {{Severity::Note,
+                     context,
+                     std::format("the group `{}` ([{}]) follows `{}` ([{}]); a class synopsis in the Standard has "
+                                 "{} before {}",
+                                 m.group.title,
+                                 m.group.stable,
+                                 m.after.title,
+                                 m.after.stable,
+                                 m.group.title,
+                                 m.after.title)}};
         },
         diagnostics_monoid);
 }
@@ -839,6 +863,51 @@ Diagnostics check_leaf_table_block(const std::string& label, const Block& block)
                 return row_findings;
             },
             diagnostics_monoid));
+    }
+
+    if (const auto* t = std::get_if<ir::Table>(&block)) {
+        const ir::Table&  table   = *t;
+        const std::string context = label + "/general_table";
+        const auto        require = [&](bool condition, std::string message) {
+            if (!condition)
+                out.push_back({Severity::Error, context, std::move(message)});
+        };
+        const std::size_t columns = ir::table_columns(table.environment, table.layout);
+
+        require(ir::table_environment(table.environment) != nullptr,
+                std::format("`{}` is not a table environment", table.environment));
+        require(paragraph_has_content({ir::TextInline{table.stable_name}}), "table stable name is empty");
+        if (!draft_label_spelling(table.stable_name))
+            out.push_back({Severity::Warning, context, bad_label_message("table stable name", table.stable_name)});
+        require(paragraph_has_content(table.caption), "table caption is empty");
+        require(!table.rows.empty(), "table requires at least one row");
+        // A cell may be empty: the draft leaves one so where a row goes on
+        // with the one above it, or has nothing to say in that column.
+        const auto check_row = [&](std::string_view what, std::size_t index, const ir::TableRow& row) -> Diagnostics {
+            if (row.cells.size() == columns)
+                return {};
+            return {{Severity::Error,
+                     context,
+                     std::format("table {} {} has {} cells, and the table {} columns",
+                                 what,
+                                 index + 1,
+                                 row.cells.size(),
+                                 columns)}};
+        };
+        const auto check_rows = [&](std::string_view what, const std::vector<ir::TableRow>& rows) {
+            return foundation::mconcat_map(
+                rows | std::views::enumerate,
+                [&](const auto& entry) {
+                    return check_row(what, static_cast<std::size_t>(std::get<0>(entry)), std::get<1>(entry));
+                },
+                diagnostics_monoid);
+        };
+        if (columns != 0) {
+            out.append_range(check_rows("heading row", table.header));
+            out.append_range(check_rows("row", table.rows));
+        } else {
+            require(false, "table column layout does not say how many columns there are");
+        }
     }
 
     return out;
@@ -1673,7 +1742,7 @@ bool reads_as_nothing(const ir::DescriptionElement& element) {
 // compiler sees it, so wording that says a `noexcept` function throws is not
 // a difference of emphasis but false -- and Error would be the severity that
 // claim deserves on its own. What decides it is what an Error *does*:
-// `render --validate` (tools/specgen/main.cpp) skips rendering entirely once
+// `render --validate` (tools/specgen/wording.cpp) skips rendering entirely once
 // any Error is reported, so promoting this one would answer "your *Throws:*
 // paragraph is wrong" by producing no wording at all. Suppressing a whole
 // document over one paragraph is strictly worse than emitting it with the
@@ -1849,12 +1918,14 @@ struct ValidationAlgebra {
                 diagnostics_monoid.combine(
                     diagnostics_monoid.combine(
                         diagnostics_monoid.combine(
-                            diagnostics_monoid.combine(check_nonempty(context, v.code), check_spans(context, v.code)),
-                            check_coverage(v.name, v.roster, sections)),
-                        check_private_data(v.name, v.roster)),
-                    check_synopsis_leakage(context, v, visible)),
-                check_dangling_ref(context, v.code, sections)),
-            check_synopsis_agreement(context, v));
+                            diagnostics_monoid.combine(diagnostics_monoid.combine(check_nonempty(context, v.code),
+                                                                                  check_spans(context, v.code)),
+                                                       check_coverage(v.name, v.roster, sections)),
+                            check_private_data(v.name, v.roster)),
+                        check_synopsis_leakage(context, v, visible)),
+                    check_dangling_ref(context, v.code, sections)),
+                check_synopsis_agreement(context, v)),
+            check_group_order(context, v.code));
     }
 
     // A declared item: check that it says anything at all, every signature's

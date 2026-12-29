@@ -10,15 +10,44 @@
 add_library(beman.specgen.split_inline STATIC)
 add_library(beman::specgen.split_inline ALIAS beman.specgen.split_inline)
 
-target_sources(beman.specgen.split_inline PRIVATE edits.cpp rewrite.cpp)
+target_sources(
+    beman.specgen.split_inline
+    PRIVATE
+        command.cpp
+        definition_order.cpp
+        edits.cpp
+        draft_marks.cpp
+        expand_as_draft.cpp
+        draft_sections.cpp
+        group_headings.cpp
+        group_order.cpp
+        insert_members.cpp
+        qualify_std.cpp
+        member_order.cpp
+        rewrite.cpp
+        section_order.cpp
+        shape.cpp
+)
 target_sources(
     beman.specgen.split_inline
     PUBLIC
         FILE_SET HEADERS
             BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
             FILES
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/command.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/definition_order.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/draft_marks.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/expand_as_draft.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/draft_sections.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/edits.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/group_headings.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/group_order.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/insert_members.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/qualify_std.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/member_order.hpp"
                 "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/rewrite.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/section_order.hpp"
+                "${PROJECT_SOURCE_DIR}/include/beman/specgen/split_inline/shape.hpp"
 )
 target_link_libraries(
     beman.specgen.split_inline

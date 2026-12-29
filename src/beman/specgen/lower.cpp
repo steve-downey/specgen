@@ -4,10 +4,12 @@
 #include <beman/specgen/lower.hpp>
 
 #include <beman/specgen/docblock.hpp>
+#include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/foundation/overloaded.hpp>
 #include <beman/specgen/ir.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -21,20 +23,50 @@ namespace {
 
 using beman::specgen::foundation::overloaded;
 
+std::string replace_all(std::string_view text, std::string_view from, std::string_view to) {
+    return text | std::views::split(from) | std::views::join_with(to) | std::ranges::to<std::string>();
+}
+
+// The words of a term between its code: text, and the named requirements
+// written among it, `\oldconcept{X}`.
+void append_words(std::vector<ir::TermPiece>& out, std::string_view words) {
+    constexpr std::string_view macro = "\\oldconcept{";
+    const std::size_t          at    = words.find(macro);
+    const std::size_t          close = at == std::string_view::npos ? at : words.find('}', at);
+    if (close == std::string_view::npos) {
+        if (!words.empty())
+            out.emplace_back(ir::TextInline{std::string(words)});
+        return;
+    }
+    if (at != 0)
+        out.emplace_back(ir::TextInline{std::string(words.substr(0, at))});
+    out.emplace_back(ir::OldConceptRef{std::string(words.substr(at + macro.size(), close - at - macro.size()))});
+    append_words(out, words.substr(close + 1));
+}
+
 // A term's words, backticks marking the code in them, as text and code pieces.
 // The code's names are raw until the front end resolves them, as a code
 // inline's are.
 std::vector<ir::TermPiece> term_pieces(std::string_view body) {
     std::vector<ir::TermPiece> out;
     bool                       code = false;
+    // A backtick that is text, one of a quotation mark's two or an escaped
+    // one, is put aside while the others split the words.
+    constexpr char    quote   = '\x01';
+    constexpr char    escaped = '\x02';
+    const std::string marked =
+        replace_all(replace_all(body, "``", std::string(1, quote)), "\\`", std::string(1, escaped));
     // substrate generic algorithm: cursor scan: a split on backticks that alternates the
     // kind of each piece.
-    for (const auto part : body | std::views::split('`')) {
-        const std::string piece(std::string_view(part.begin(), part.end()));
+    for (const auto part : marked | std::views::split('`')) {
+        const std::string piece =
+            replace_all(replace_all(std::string_view(part.begin(), part.end()), std::string_view(&quote, 1), "``"),
+                        std::string_view(&escaped, 1),
+                        "`");
         if (code)
             out.emplace_back(ir::CodeInline{ir::CodeText{piece, {}}});
-        else if (!piece.empty())
-            out.emplace_back(ir::TextInline{piece});
+        else
+            append_words(out, piece);
         code = !code;
     }
     return out;
@@ -46,30 +78,98 @@ ir::Paragraph lower_paragraph(const grammar::ProseParagraph& para) {
                    overloaded{
                        [](const grammar::InlineText& text) -> ir::Inline { return ir::TextInline{text.text}; },
                        [](const grammar::InlineCode& code) -> ir::Inline {
-                           // Empty span table: names are raw until the front end resolves them.
-                           return ir::CodeInline{ir::CodeText{code.code, {}}};
+                           // An escape the draft's listings use, `@\exposid{x}@`, is the span it
+                           // stands for, as it is in a `\codeblock`: what a description of the
+                           // draft's says of a name the header does not declare, or of a
+                           // placeholder. Otherwise an empty span table: names are raw until the
+                           // front end resolves them.
+                           if (!code.code.contains('@'))
+                               return ir::CodeInline{ir::CodeText{code.code, {}}};
+                           ir::CodeText read = draft_import::parse_listing(code.code);
+                           read.origin       = {};
+                           return ir::CodeInline{std::move(read)};
                        },
                        [](const grammar::InlineRef& ref) -> ir::Inline {
-                           return ir::RefInline{.stable_name = ref.stable_name, .bare = ref.bare};
+                           return ir::RefInline{
+                               .stable_name = ref.stable_name, .bare = ref.bare, .equation = ref.equation};
                        },
                        [](const grammar::InlinePlaceholder& p) -> ir::Inline {
                            return ir::PlaceholderInline{.text = p.text, .cv_qualifier = p.cv_qualifier};
                        },
-                       [](const grammar::InlineOldConcept& c) -> ir::Inline { return ir::OldConceptRef{c.name}; },
+                       [](const grammar::InlineOldConcept& c) -> ir::Inline {
+                           return ir::OldConceptRef{c.name, {}, c.form};
+                       },
                        [](const grammar::InlineConcept& c) -> ir::Inline {
-                           return ir::ConceptRef{.name = c.name, .exposition = c.exposition};
+                           return ir::ConceptRef{
+                               .name = c.name, .exposition = c.exposition, .hints = {}, .index = c.index};
                        },
                        [](const grammar::InlineTableRef& t) -> ir::Inline { return ir::TableRef{t.stable_name}; },
                        [](const grammar::InlineTerm& t) -> ir::Inline {
-                           return ir::TermInline{term_pieces(t.body), t.role};
+                           if (t.role == ir::TermRole::AdjectiveDefinition) {
+                               ir::TermInline term =
+                                   ir::adjective_definition(ir::TextInline{t.body}, term_pieces(t.second));
+                               term.index = t.third;
+                               return term;
+                           }
+                           return ir::TermInline{
+                               .content = term_pieces(t.body), .role = t.role, .index = t.second, .adjective = 0};
                        },
                        [](const grammar::InlinePhrase& p) -> ir::Inline {
-                           return ir::PhraseInline{p.phrase, p.index};
+                           return ir::PhraseInline{
+                               .phrase = p.phrase, .index = p.index, .bare = false, .name = p.name};
+                       },
+                       [](const grammar::InlineElementName& e) -> ir::Inline {
+                           return ir::ElementNameInline{e.element};
+                       },
+                       [](const grammar::InlineIndex& index) -> ir::Inline { return ir::IndexInline{index.latex}; },
+                       [](const grammar::InlineMath& m) -> ir::Inline { return m.read; },
+                       [](const grammar::InlineTcode& t) -> ir::Inline { return ir::CodeInline{t.code}; },
+                       [](const grammar::InlineHeader& h) -> ir::Inline { return h.header; },
+                       // The footnote's inlines are lowered as a paragraph's
+                       // are; the grammar holds none that a footnote cannot.
+                       [](const grammar::InlineFootnote& f) -> ir::Inline {
+                           const auto words =
+                               f.content | std::views::transform([](const grammar::FootnoteProse& prose) {
+                                   return std::visit([](const auto& v) -> grammar::ProseInline { return v; }, prose);
+                               }) |
+                               std::ranges::to<grammar::ProseParagraph>();
+                           return ir::FootnoteInline{lower_paragraph(words) |
+                                                     std::views::transform([](const ir::Inline& inline_) {
+                                                         return ir::footnote_piece(inline_).value();
+                                                     }) |
+                                                     std::ranges::to<std::vector>()};
+                       },
+                       [](const grammar::InlineRange& r) -> ir::Inline {
+                           return ir::RangeInline{r.kind, r.first, r.last};
+                       },
+                       // Code that is one span, as the draft importer reads the
+                       // same macro, so the backends write it as they write that.
+                       [](const grammar::InlineMacroName& m) -> ir::Inline {
+                           const std::string text = "__" + m.name + "__";
+                           return ir::CodeInline{
+                               ir::CodeText{text, {ir::Span{0, text.size(), ir::SpanKind::Mname, m.name}}}};
+                       },
+                       [](const grammar::InlineVerbatim& v) -> ir::Inline {
+                           return ir::CodeInline{ir::CodeText{
+                               v.text,
+                               {ir::Span{0, v.text.size(), ir::SpanKind::Verbatim, std::string(1, v.delimiter)}}}};
+                       },
+                       [](const grammar::InlineKeyword& k) -> ir::Inline {
+                           return ir::CodeInline{
+                               ir::CodeText{k.name, {ir::Span{0, k.name.size(), ir::SpanKind::Keyword, k.name}}}};
                        },
                    },
                    piece);
            }) |
            std::ranges::to<ir::Paragraph>();
+}
+
+// A body, of an element, a list item or a table cell.
+ir::DescriptionBody lower_body(const grammar::DescriptionBody& body);
+
+// A list item, or a table cell, which is the same.
+ir::ListItem lower_item(const grammar::ListItem& item) {
+    return ir::ListItem{lower_paragraph(item.text), lower_body(item.blocks)};
 }
 
 template <class Block>
@@ -79,6 +179,13 @@ struct LeafBodyLowerer {
     Block operator()(const grammar::Table2D&) const;
     Block operator()(const grammar::Table1D&) const;
     Block operator()(const grammar::AuthoredCode&) const;
+    Block operator()(const grammar::Formula& formula) const {
+        return ir::Formula{formula.label, formula.tex, ir::Change::Same, formula.opens_paragraph};
+    }
+    Block operator()(const grammar::EnvironmentBlock& block) const {
+        return ir::EnvironmentBlock{block.environment, block.text, ir::Change::Same, block.opens_paragraph};
+    }
+    Block operator()(const grammar::Table&) const;
 };
 
 template <class Block>
@@ -87,20 +194,9 @@ Block LeafBodyLowerer<Block>::operator()(const grammar::BodyParagraph& p) const 
 }
 template <class Block>
 Block LeafBodyLowerer<Block>::operator()(const grammar::Itemize& list) const {
-    return ir::Itemize{
-        list.items | std::views::transform([](const grammar::ListItem& item) {
-            return ir::ListItem{
-                lower_paragraph(item.text),
-                item.blocks | std::views::transform([](const grammar::ItemBlock& block) {
-                    return std::visit(
-                        foundation::overloaded{
-                            [](const ir::CodeText& code) { return ir::BodyBlock{ir::AuthoredCode{code}}; },
-                            [](const grammar::Itemize& nested) { return LeafBodyLowerer<ir::BodyBlock>{}(nested); }},
-                        block);
-                }) | std::ranges::to<std::vector>()};
-        }) | std::ranges::to<std::vector>(),
-        ir::Change::Same,
-        list.opens_paragraph};
+    return ir::Itemize{list.items | std::views::transform(lower_item) | std::ranges::to<std::vector>(),
+                       ir::Change::Same,
+                       list.opens_paragraph};
 }
 template <class Block>
 Block LeafBodyLowerer<Block>::operator()(const grammar::Table2D& table) const {
@@ -130,6 +226,28 @@ Block LeafBodyLowerer<Block>::operator()(const grammar::Table1D& table) const {
 }
 
 template <class Block>
+Block LeafBodyLowerer<Block>::operator()(const grammar::Table& table) const {
+    const auto lower_rows = [](const std::vector<grammar::TableRow>& rows) {
+        return rows | std::views::transform([](const grammar::TableRow& row) {
+                   return ir::TableRow{row.cells | std::views::transform(lower_item) | std::ranges::to<std::vector>(),
+                                       row.rule};
+               }) |
+               std::ranges::to<std::vector>();
+    };
+    return ir::Table{.environment     = table.environment,
+                     .option          = table.option,
+                     .stable_name     = table.stable_name,
+                     .caption         = lower_paragraph(table.caption),
+                     .layout          = table.layout,
+                     .top             = table.top,
+                     .continued       = table.continued,
+                     .header          = lower_rows(table.header),
+                     .rows            = lower_rows(table.rows),
+                     .change          = ir::Change::Same,
+                     .opens_paragraph = table.opens_paragraph};
+}
+
+template <class Block>
 Block LeafBodyLowerer<Block>::operator()(const grammar::AuthoredCode& code) const {
     return ir::AuthoredCode{code.code, ir::Change::Same, code.opens_paragraph};
 }
@@ -149,19 +267,23 @@ struct BodyLowerer : LeafBodyLowerer<ir::BodyBlock> {
 };
 
 ir::BodyBlock BodyLowerer::operator()(const grammar::Note& note) const {
-    return ir::Note{lower_informative_body(note.body), ir::Change::Same, note.opens_paragraph};
+    return ir::Note{lower_informative_body(note.body), ir::Change::Same, note.opens_paragraph, note.tail};
 }
 ir::BodyBlock BodyLowerer::operator()(const grammar::Example& example) const {
-    return ir::Example{lower_informative_body(example.body), ir::Change::Same, example.opens_paragraph};
+    return ir::Example{lower_informative_body(example.body), ir::Change::Same, example.opens_paragraph, example.tail};
+}
+
+ir::DescriptionBody lower_body(const grammar::DescriptionBody& body) {
+    return body | std::views::transform([](const grammar::BodyBlock& block) {
+               return std::visit(overloaded{BodyLowerer{}}, block);
+           }) |
+           std::ranges::to<ir::DescriptionBody>();
 }
 
 ir::DescriptionElement lower_element(const grammar::Element& element) {
-    return ir::DescriptionElement{.kind    = element.kind,
-                                  .body    = element.body | std::views::transform([](const grammar::BodyBlock& block) {
-                                              return std::visit(overloaded{BodyLowerer{}}, block);
-                                             }) |
-                                             std::ranges::to<ir::DescriptionBody>(),
-                                  .derived = false,
+    return ir::DescriptionElement{.kind      = element.kind,
+                                  .body      = lower_body(element.body),
+                                  .derived   = false,
                                   .conjuncts = {},
                                   .coverage  = element.coverage | std::views::transform(lower_paragraph) |
                                                std::ranges::to<std::vector>()};
@@ -187,10 +309,7 @@ std::string exposid_name(std::string_view identifier) {
 Lowered lower(const grammar::Docblock& block) {
     Lowered out;
 
-    out.descr.leading = block.leading | std::views::transform([](const grammar::BodyBlock& block) {
-                            return std::visit(overloaded{BodyLowerer{}}, block);
-                        }) |
-                        std::ranges::to<ir::DescriptionBody>();
+    out.descr.leading = lower_body(block.leading);
 
     out.descr.elements = block.elements | std::views::transform(lower_element) | std::ranges::to<std::vector>();
 

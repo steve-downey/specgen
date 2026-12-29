@@ -64,8 +64,10 @@ std::string render_literal(const ir::CodeText& code,
         out += escape_text(text.substr(pos, hint->at - pos));
         const std::string written = write_hint(*hint, text.substr(hint->at, to - hint->at), false);
         out += written;
-        // A tie that was written stands in place of the space it is on.
-        pos = hint->at + (!written.empty() && hint->at < to && ir::tied_space(*hint, text) ? 1 : 0);
+        // A tie that was written stands in place of the space it is on, and
+        // `\reflexpr{` in place of its carets.
+        const std::size_t width = written.empty() ? 0 : ir::hint_width(*hint, text);
+        pos                     = hint->at + (hint->at + width <= to ? width : 0);
     }
     out += escape_text(text.substr(pos, to - pos));
     return out;
@@ -91,7 +93,7 @@ ir::Span span_with_hints(const ir::CodeText& code, const ir::Span& span, hint_cu
         woven.payload += std::string_view(span.payload).substr(pos, at - pos);
         const std::string written = write_hint(*hint, std::string_view(span.payload).substr(at), true);
         woven.payload += written;
-        pos = at + (!written.empty() && ir::tied_space(*hint, code.text) ? 1 : 0);
+        pos = at + (written.empty() ? 0 : ir::hint_width(*hint, code.text));
     }
     if (holds)
         woven.payload += std::string_view(span.payload).substr(pos);

@@ -1,0 +1,19 @@
+** Data [vector.data]
+:PROPERTIES:
+:CUSTOM_ID: vector.data
+:UNNUMBERED: t
+:WG21_WORDING: t
+:END:
+
+#+begin_itemdecl
+constexpr T*       data() noexcept;
+constexpr const T* data() const noexcept;
+#+end_itemdecl
+
+#+begin_pnum
+/Returns/: A pointer such that @@latex:\range{data()}{data() + size()}@@@@html:<code>[data(), data() + size())</code>@@ is a valid range. For a non-empty vector, ~data() == addressof(front())~ is @@latex:\keyword{true}@@@@html:<code>true</code>@@.
+#+end_pnum
+
+#+begin_pnum
+/Complexity/: Constant time.
+#+end_pnum

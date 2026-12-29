@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 #include <beman/specgen/backend/latex.hpp>
+#include <beman/specgen/backend/draft_spans.hpp>
+#include <beman/specgen/draft_import.hpp>
 #include <beman/specgen/backend/latex.hpp> // Re-inclusion verification
 
 #include <beman/specgen/body_test.hpp>
@@ -68,9 +70,14 @@ TEST_CASE("latex - a term and a fixed phrase are the draft's macros") {
                                          TermInline{{TextInline{"valid "}, CodeInline{{"T", {}}}}},
                                          TextInline{" in the "},
                                          TermInline{{TextInline{"Effects"}}, TermRole::ElementName},
-                                         TextInline{"."}}}};
+                                         TextInline{" of "},
+                                         PhraseInline{Phrase::Cpp},
+                                         PhraseInline{Phrase::Citation, "blas1"},
+                                         TextInline{". "},
+                                         PhraseInline{Phrase::IsoC, "7.24.6"}}}};
     CHECK(latex::render_to_string(item).contains(
-        "An \\impldef{what} \\ntbs{} is a \\term{valid \\tcode{T}} in the \\Fundescx{Effects}.\n"));
+        "An \\impldef{what} \\ntbs{} is a \\term{valid \\tcode{T}} in the \\Fundescx{Effects} of "
+        "\\Cpp{}\\supercite{blas1}. \\xrefc{7.24.6}\n"));
 }
 
 TEST_CASE("latex - table cells escape code and prose ampersands once") {
@@ -427,7 +434,7 @@ TEST_CASE("latex - a partially-spanned code inline keeps its tcode wrapper") {
 }
 
 TEST_CASE("latex - every element kind renders as the draft macro of that name") {
-    for (int i = 0; i <= static_cast<int>(ElementKind::Recommended); ++i) {
+    for (int i = 0; i <= static_cast<int>(ElementKind::Default); ++i) {
         const auto kind = static_cast<ElementKind>(i);
         SpecItem   item;
         item.decl.signatures.push_back({"int f();", {}});
@@ -985,4 +992,240 @@ TEST_CASE("latex - a math span, an ordinal, a subscripted placeholder, and mathe
     CHECK(out.contains(
         R"(\tcode{a[$\rho$]}, the $i^\text{th}$ and $\tcode{I}^\text{th}$, \tcode{$\placeholder{it}_i$}, )"
         R"(\tcode{$\tcode{\placeholder{it}}_i$}, \tcode{$\tcode{Ds}_{\tcode{T}}$}.)"));
+}
+
+TEST_CASE("latex - a range is the draft's macro for its kind, around its bounds") {
+    SpecItem item;
+    item.descr.leading = {
+        BodyParagraph{{TextInline{"In "},
+                       RangeInline{RangeKind::HalfOpen,
+                                   CodeText{"result - N", {Span{9, 10, SpanKind::MathVariable, "N"}}},
+                                   CodeText{"a & b", {}}},
+                       TextInline{" and "},
+                       RangeInline{RangeKind::Counted, CodeText{"p", {}}, CodeText{"n", {}}},
+                       TextInline{"."}}}};
+    CHECK(latex::render_to_string(item).contains("In \\range{result - $N$}{a \\& b} and \\countedrange{p}{n}.\n"));
+}
+
+TEST_CASE("latex - a grammar term, an indexed definition and an adjective definition are the draft's macros") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"A "},
+                                         TermInline{{TextInline{"type-id"}}, TermRole::Grammar},
+                                         TextInline{", a "},
+                                         TermInline{{TextInline{"width"}}, TermRole::FormatGrammar},
+                                         TextInline{", the "},
+                                         TermInline{.content   = {TextInline{"contained value"}},
+                                                    .role      = TermRole::Definition,
+                                                    .index     = "contained value!\\idxcode{optional}",
+                                                    .adjective = 0},
+                                         TextInline{" and a "},
+                                         adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}}),
+                                         TextInline{"."}}}};
+    CHECK(latex::render_to_string(item).contains(
+        "A \\grammarterm{type-id}, a \\fmtgrammarterm{width}, the \\defnx{contained value}{contained "
+        "value!\\idxcode{optional}} and a \\defnadj{contiguous}{container}.\n"));
+}
+
+TEST_CASE("latex - mathematics is written as the draft wrote it") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"At most "},
+                                         MathInline{"E(\\tcode{i}) \\le N \\log N"},
+                                         TextInline{" steps, or "},
+                                         MathInline{.tex = "\\bigoh{N}", .bare = true},
+                                         TextInline{"."}}}};
+    CHECK(latex::render_to_string(item).contains("At most $E(\\tcode{i}) \\le N \\log N$ steps, or \\bigoh{N}.\n"));
+}
+
+TEST_CASE("latex - a header is the draft's macro for it") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"The header "},
+                                         HeaderInline{"vector", HeaderRole::Named, "vector.syn"},
+                                         TextInline{" and "},
+                                         HeaderInline{"new", HeaderRole::Defined, ""},
+                                         TextInline{"."}}}};
+    CHECK(latex::render_to_string(item).contains("The header \\libheaderref{vector} and \\libheaderdef{new}.\n"));
+}
+
+TEST_CASE("latex - a formula is the draft's environment, and its reference \\eqref") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
+                          Formula{"x.sum", "S = \\sum_i \\tcode{g.min()}\n  \\cdot R^i"}};
+    const auto out     = latex::render_to_string(item);
+    CHECK(out.contains("As \\eqref{x.sum}\n"));
+    CHECK(out.contains("\\begin{formula}{x.sum}\nS = \\sum_i \\tcode{g.min()}\n  \\cdot R^i\n\\end{formula}\n"));
+}
+
+TEST_CASE("latex - a table is the draft's environment, with its arguments, headings and rules") {
+    Table    table{.environment = "libreqtab3a",
+                   .stable_name = "x.req",
+                   .caption     = {TextInline{"The "}, CodeInline{{"X", {}}}, TextInline{" requirements"}},
+                   .top         = TableRule::TopLine,
+                   .continued   = TableRule::TopLine,
+                   .header      = {{{{TextInline{"Expression"}}, {TextInline{"Operational"}}, {TextInline{"Note"}}}},
+                                   {{{}, {TextInline{"semantics"}}, {}}, TableRule::CapSep}},
+                   .rows        = {{{{CodeInline{{"a|b", {}}}}, {TextInline{"none"}}, {}}, TableRule::RowSep},
+                                   {{{}, {TextInline{"R&D"}}, {TextInline{"last"}}}}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(latex::render_to_string(item).contains(R"(\begin{libreqtab3a}{The \tcode{X} requirements}{x.req}
+\\ \topline
+\lhdr{Expression} & \chdr{Operational} & \rhdr{Note} \\
+& \chdr{semantics} & \\ \capsep
+\endfirsthead
+\continuedcaption\\
+\topline
+\lhdr{Expression} & \chdr{Operational} & \rhdr{Note} \\
+& \chdr{semantics} & \\ \capsep
+\endhead
+\tcode{a|b} &
+  none &
+  \\ \rowsep
+&
+  R\&D &
+  last \\
+\end{libreqtab3a}
+)"));
+    table.environment  = "concepttable";
+    table.layout       = "p{1in}ll";
+    item.descr.leading = {table};
+    const auto plain   = latex::render_to_string(item);
+    CHECK(plain.contains("{x.req}\n{p{1in}ll}\n\\topline\n\\hdstyle{Expression} & \\hdstyle{Operational}"));
+    CHECK_FALSE(plain.contains("\\endhead"));
+}
+
+TEST_CASE("latex - further paragraphs of an item stand apart from its text and from each other") {
+    SpecItem           item;
+    DescriptionElement effects;
+    effects.kind = ElementKind::Effects;
+    effects.body.push_back(
+        Itemize{{beman::specgen::ir::ListItem{{TextInline{"one."}},
+                                              {beman::specgen::ir::BodyParagraph{{TextInline{"two."}}},
+                                               beman::specgen::ir::BodyParagraph{{TextInline{"three."}}}}}}});
+    item.descr.elements.push_back(std::move(effects));
+
+    CHECK(latex::render_to_string(item).contains("\\item one.\n\ntwo.\n\nthree.\n\\end{itemize}\n"));
+}
+
+TEST_CASE("latex - the small inline forms are the draft's macros") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{PhraseInline{.phrase = Phrase::Unicode, .index = "0020", .name = "space"},
+                                         TextInline{" "},
+                                         PhraseInline{Phrase::LogicalOperator, "or"},
+                                         TextInline{" "},
+                                         TermInline{{TextInline{"b"}}, TermRole::Bold},
+                                         CodeInline{{"__LINE__", {{0, 8, SpanKind::Mname, "LINE"}}}},
+                                         CodeInline{{"{", {{0, 1, SpanKind::Verbatim, "|"}}}},
+                                         OldConceptRef{"Formatter", {}, OldConceptForm::New}}}};
+    CHECK(latex::render_to_string(item).contains(
+        "\\unicode{0020}{space} \\logop{or} \\textbf{b}\\mname{LINE}\\verb|{|\\newoldconcept{Formatter}\n"));
+}
+
+TEST_CASE("latex - a grammar and an output block are the draft's environments") {
+    SpecItem item;
+    item.descr.leading = {beman::specgen::ir::EnvironmentBlock{"ncbnf", "\\nontermdef{x}\\br\n    \\opt{y}"},
+                          beman::specgen::ir::EnvironmentBlock{"outputblock", "  a & b"}};
+    const auto out     = latex::render_to_string(item);
+    CHECK(out.contains("\\begin{ncbnf}\n\\nontermdef{x}\\br\n    \\opt{y}\n\\end{ncbnf}\n"));
+    CHECK(out.contains("\\begin{outputblock}\n  a & b\n\\end{outputblock}\n"));
+}
+
+TEST_CASE("latex - a cell's blocks are written in it") {
+    TableCell cell{{TextInline{"Equivalent to"}}};
+    cell.blocks = {AuthoredCode{{"f();", {}}}, Note{.body = {}, .tail = true}};
+    TableCell bare;
+    bare.blocks = {Itemize{{ListItem{{TextInline{"one"}}}}}};
+    Table    table{.environment = "libefftab",
+                   .stable_name = "x.eff",
+                   .caption     = {TextInline{"Cap"}},
+                   .rows        = {{{cell, bare}, TableRule::RowSep}}};
+    SpecItem item;
+    item.descr.leading = {table};
+    CHECK(latex::render_to_string(item).contains("Equivalent to\n\\begin{codeblock}\nf();\n\\end{codeblock}\n"
+                                                 "\\begin{tailnote}\n\\end{tailnote}\n&\n"
+                                                 "  \\begin{itemize}\n\\item one\n\\end{itemize}\n"
+                                                 "\\\\ \\rowsep\n\\end{libefftab}\n"));
+}
+
+TEST_CASE("latex - an element with no paragraph number of its own takes none") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.elements = {{beman::specgen::ir::ElementKind::Mandates,
+                            {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"One."}}}}},
+                           {beman::specgen::ir::ElementKind::Returns,
+                            {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Two."}}, true}}}};
+    const auto out      = latex::render_to_string(item);
+    CHECK(out.contains("\\pnum\n\\mandates\nOne.\n\n\\returns\nTwo.\n"));
+}
+
+TEST_CASE("latex - an element's name is its macro's words") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading = {beman::specgen::ir::BodyParagraph{
+        {beman::specgen::ir::TextInline{"The "},
+         beman::specgen::ir::ElementNameInline{beman::specgen::ir::ElementKind::Returns},
+         beman::specgen::ir::TextInline{" element."}}}};
+    CHECK(latex::render_to_string(item).contains("The \\returns element.\n"));
+}
+
+TEST_CASE("latex - an index entry takes a line of its own") {
+    beman::specgen::ir::SpecItem item;
+    item.descr.leading    = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Blocks on "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{block}"},
+                                                                beman::specgen::ir::TextInline{"the object. "},
+                                                                beman::specgen::ir::IndexInline{"\\indextext{end}"}}}};
+    const std::string out = latex::render_to_string(item);
+    CHECK(out.contains("Blocks on\n\\indextext{block}%\nthe object.\n\\indextext{end}%\n"));
+    CHECK_FALSE(out.contains("\\indextext{end}%\n\n"));
+}
+
+TEST_CASE("latex - a caret and a reflection are the draft's macros") {
+    using beman::specgen::ir::Span;
+    using beman::specgen::ir::SpanKind;
+    const auto written = [](std::string_view argument) {
+        const auto code = beman::specgen::draft_import::parse_code_argument(argument);
+        REQUIRE(code);
+        return beman::specgen::backend::draft_code_inline({*code});
+    };
+
+    // As the draft writes them, the space and the empty group included.
+    CHECK(written("\\caret\\caret E") == "\\tcode{\\caret\\caret E}");
+    CHECK(written("\\caret{} y") == "\\tcode{\\caret{} y}");
+    CHECK(written("operator\\caret=") == "\\tcode{operator\\caret=}");
+    CHECK(written("\\caret") == "\\tcode{\\caret}");
+    CHECK(written("\\reflexpr{x}") == "\\tcode{\\reflexpr{x}}");
+
+    const beman::specgen::ir::CodeText listing{"^^int", {Span{0, 5, SpanKind::Reflexpr, ""}}};
+    CHECK(beman::specgen::backend::draft_span_codeblock(listing.spans[0], listing.text) == "@\\reflexpr{int}@");
+    CHECK(beman::specgen::backend::draft_span_codeblock(Span{0, 1, SpanKind::Caret, ""}, "^") == "@\\caret{}@");
+}
+
+TEST_CASE("latex - a reflection around spans is the draft's macro around them") {
+    const auto written = [](std::string_view argument) {
+        const auto code = beman::specgen::draft_import::parse_code_argument(argument);
+        REQUIRE(code);
+        return beman::specgen::backend::draft_code_inline({*code});
+    };
+    CHECK(written("\\reflexpr{$P$}") == "\\tcode{\\reflexpr{$P$}}");
+    CHECK(written("parent_of(\\brk{}\\reflexpr{$E$}))") == "\\tcode{parent_of(\\brk{}\\reflexpr{$E$}))}");
+    CHECK(written("\\reflexpr{Z<\\placeholder{TARG-SPLICE}(Args)...>}") ==
+          "\\tcode{\\reflexpr{Z<\\placeholder{TARG-SPLICE}(Args)...>}}");
+    CHECK(written("\\reflexpr{TCls<$V$>}[0]") == "\\tcode{\\reflexpr{TCls<$V$>}[0]}");
+    CHECK(written("\\reflexpr{char}\\&") == "\\tcode{\\reflexpr{char}\\&}");
+}
+
+TEST_CASE("latex - a description with no declaration is its elements and no declaration block") {
+    beman::specgen::ir::SpecItem item;
+    item.bare_itemdescr = true;
+    beman::specgen::ir::DescriptionElement throws;
+    throws.kind         = beman::specgen::ir::ElementKind::Throws;
+    throws.body         = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Nothing."}}}};
+    item.descr.elements = {throws};
+    CHECK(latex::render_to_string(item) == "\\begin{itemdescr}\n\\pnum\n\\throws\nNothing.\n\\end{itemdescr}\n");
+}
+
+TEST_CASE("latex - an index entry with no layout takes a line of its own with its percent sign") {
+    namespace ir = beman::specgen::ir;
+    ir::SpecItem item;
+    item.descr.leading = {
+        ir::BodyParagraph{{ir::TextInline{"a "}, ir::IndexInline{"\\indextext{x}"}, ir::TextInline{"b"}}}};
+    const std::string out = latex::render_to_string(item);
+    CHECK(out.contains("a\n\\indextext{x}%\nb"));
 }

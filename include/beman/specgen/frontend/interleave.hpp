@@ -59,7 +59,7 @@ struct InterleaveResult {
 // an empty header is a valid, empty interleave, so an empty `items` cannot
 // also mean "there was no header" (issue #144). A successful result is not
 // itself a guarantee the parse was clean — see InterleaveResult. dump-decls
-// (tools/specgen/main.cpp) is the one caller that keeps running on
+// (tools/specgen/dump_decls.cpp) is the one caller that keeps running on
 // `had_parse_error` rather than failing on it: its whole point is showing
 // exactly what the parse produced, partial or not, which build_document's
 // caller (generate) must not do — see BuildFailure.

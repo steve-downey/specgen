@@ -1,0 +1,18 @@
+#ifndef BEMAN_DER_DERIVED_HPP
+#define BEMAN_DER_DERIVED_HPP
+
+#include <beman/der/base.hpp>
+
+namespace beman::der {
+
+class derived : public base {
+  public:
+    derived();
+    int more() const;
+};
+
+// \rSec2[der.derived]{Class \tcode{derived}}
+
+} // namespace beman::der
+
+#endif // BEMAN_DER_DERIVED_HPP

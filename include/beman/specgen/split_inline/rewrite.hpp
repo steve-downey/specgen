@@ -50,7 +50,15 @@ struct Options {
     // group that has none, when no sibling section is there to copy the
     // depth from.
     int section_depth = 3;
+    // When not empty, only a definition whose body reads so, blanks aside,
+    // is moved, and nothing is said of the others: `header conform --insert`
+    // moves the stubs it wrote and no definition of the author's.
+    std::string only_body = {};
 };
+
+// The body of a stub `header conform --insert` writes for a member the draft
+// declares and a class lacks (ruling of 2026-12-24).
+inline constexpr std::string_view kStubBody = "{ std::unreachable(); }";
 
 // A member the tool left in the class, and why, at the line of its
 // declaration.

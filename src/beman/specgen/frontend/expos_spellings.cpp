@@ -300,6 +300,9 @@ struct ProseLeafRewriter {
     const std::map<std::string, std::string>& spellings;
     const std::set<std::string>&              taken;
     ir::Paragraph                             paragraph(ir::Paragraph) const;
+    // A list item or a table cell: its own paragraph, and the blocks after it
+    // (issue #367).
+    ir::ListItem item(ir::ListItem) const;
     // A paragraph, list, and both table shapes carry semantic prose inlines.
     Block operator()(ir::BodyParagraph) const;
     Block operator()(ir::Itemize) const;
@@ -307,6 +310,11 @@ struct ProseLeafRewriter {
     Block operator()(ir::Table1D) const;
     // Authored code is verbatim and has no attached AST.
     Block operator()(ir::AuthoredCode) const;
+    // A formula is mathematics, which names no exposition-only entity.
+    Block operator()(ir::Formula formula) const { return formula; }
+    // Nor does a grammar or a program's output.
+    Block operator()(ir::EnvironmentBlock block) const { return block; }
+    Block operator()(ir::Table) const;
 };
 
 template <class Block>
@@ -316,12 +324,18 @@ ir::Paragraph ProseLeafRewriter<Block>::paragraph(ir::Paragraph p) const {
                // AST when it was extracted, and is left alone.
                if (auto* code = std::get_if<ir::CodeInline>(&piece); code != nullptr && code->code.spans.empty())
                    code->code = rename_expos_uses(code->code.text, spellings, taken);
-               // The code in a term is prose's code too (issue #355).
-               if (auto* term = std::get_if<ir::TermInline>(&piece))
-                   std::ranges::for_each(term->content, [this](ir::TermPiece& p) {
+               // The code in a term is prose's code too (issue #355), and so
+               // is the code in a footnote.
+               const auto rename = [this](auto& pieces) {
+                   // substrate generic algorithm: effect walk: each code piece of a term or a footnote.
+                   for (auto& p : pieces)
                        if (auto* code = std::get_if<ir::CodeInline>(&p); code != nullptr && code->code.spans.empty())
                            code->code = rename_expos_uses(code->code.text, spellings, taken);
-                   });
+               };
+               if (auto* term = std::get_if<ir::TermInline>(&piece))
+                   rename(term->content);
+               if (auto* note = std::get_if<ir::FootnoteInline>(&piece))
+                   rename(note->content);
                return piece;
            }) |
            std::ranges::to<ir::Paragraph>();
@@ -333,6 +347,13 @@ ir::DescriptionBody rewrite_item_blocks(ir::DescriptionBody                     
                                         const std::set<std::string>&              taken);
 
 template <class Block>
+ir::ListItem ProseLeafRewriter<Block>::item(ir::ListItem given) const {
+    given.text   = paragraph(std::move(given.text));
+    given.blocks = rewrite_item_blocks(std::move(given.blocks), spellings, taken);
+    return given;
+}
+
+template <class Block>
 Block ProseLeafRewriter<Block>::operator()(ir::BodyParagraph p) const {
     p.text = paragraph(std::move(p.text));
     return p;
@@ -340,12 +361,8 @@ Block ProseLeafRewriter<Block>::operator()(ir::BodyParagraph p) const {
 
 template <class Block>
 Block ProseLeafRewriter<Block>::operator()(ir::Itemize list) const {
-    // An item's own paragraph, and the blocks after it (issue #367).
-    list.items = std::move(list.items) | std::views::as_rvalue | std::views::transform([this](ir::ListItem item) {
-                     item.text   = paragraph(std::move(item.text));
-                     item.blocks = rewrite_item_blocks(std::move(item.blocks), spellings, taken);
-                     return item;
-                 }) |
+    list.items = std::move(list.items) | std::views::as_rvalue |
+                 std::views::transform([this](ir::ListItem item) { return this->item(std::move(item)); }) |
                  std::ranges::to<std::vector>();
     return list;
 }
@@ -376,6 +393,24 @@ Block ProseLeafRewriter<Block>::operator()(ir::Table1D table) const {
                      return row;
                     }) |
                     std::ranges::to<std::vector>();
+    return table;
+}
+
+template <class Block>
+Block ProseLeafRewriter<Block>::operator()(ir::Table table) const {
+    const auto rows = [this](std::vector<ir::TableRow> given) {
+        return std::move(given) | std::views::as_rvalue | std::views::transform([this](ir::TableRow row) {
+                   row.cells =
+                       std::move(row.cells) | std::views::as_rvalue |
+                       std::views::transform([this](ir::TableCell cell) { return this->item(std::move(cell)); }) |
+                       std::ranges::to<std::vector>();
+                   return row;
+               }) |
+               std::ranges::to<std::vector>();
+    };
+    table.caption = paragraph(std::move(table.caption));
+    table.header  = rows(std::move(table.header));
+    table.rows    = rows(std::move(table.rows));
     return table;
 }
 

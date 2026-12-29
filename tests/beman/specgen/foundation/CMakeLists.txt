@@ -12,6 +12,7 @@ foreach(
     identifier
     linked
     monoid
+    option_table
     traverse
 )
     add_executable(beman.specgen.tests.foundation.${component})

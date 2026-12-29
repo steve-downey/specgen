@@ -1,7 +1,7 @@
 # tools/tidy/marker-baseline.tsv
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
-# Loop markers per file whose kind is `cursor scan` or `awaiting rewrite`,
+# Loop markers per file whose kind is `cursor scan`,
 # checked by ctest -R style.marker-baseline (algorithms_check_marker_baseline).
 # Regenerate with: cmake --build --preset gcc-release --target style.marker-baseline.update
 include/beman/specgen/backend/code_spans.hpp	cursor scan	3
@@ -12,12 +12,14 @@ include/beman/specgen/frontend/document_files.hpp	cursor scan	3
 include/beman/specgen/json/reader.hpp	cursor scan	6
 include/beman/specgen/json/writer.hpp	cursor scan	1
 include/beman/specgen/parse/parser.hpp	cursor scan	1
-src/beman/specgen/backend/draft_edit.cpp	cursor scan	15
+src/beman/specgen/backend/draft_edit.cpp	cursor scan	12
 src/beman/specgen/backend/mpark.cpp	cursor scan	2
-src/beman/specgen/diff.cpp	cursor scan	12
-src/beman/specgen/docblock.cpp	cursor scan	7
+src/beman/specgen/code_tokens.cpp	cursor scan	4
+src/beman/specgen/diff.cpp	cursor scan	9
+src/beman/specgen/docblock.cpp	cursor scan	8
+src/beman/specgen/docblock_writer.cpp	cursor scan	1
 src/beman/specgen/document_build.cpp	cursor scan	2
-src/beman/specgen/draft_import.cpp	cursor scan	47
+src/beman/specgen/draft_import.cpp	cursor scan	50
 src/beman/specgen/frontend/attach.cpp	cursor scan	5
 src/beman/specgen/frontend/build_document.cpp	cursor scan	4
 src/beman/specgen/frontend/classify.cpp	cursor scan	1
@@ -33,12 +35,17 @@ src/beman/specgen/frontend/macro_spellings.cpp	cursor scan	5
 src/beman/specgen/frontend/mandates.cpp	cursor scan	2
 src/beman/specgen/frontend/record_members.cpp	cursor scan	2
 src/beman/specgen/frontend/synopsis_extraction.cpp	cursor scan	8
+src/beman/specgen/ir.cpp	cursor scan	1
 src/beman/specgen/lower.cpp	cursor scan	1
 src/beman/specgen/rsec.cpp	cursor scan	4
 src/beman/specgen/section_markers.cpp	cursor scan	1
 src/beman/specgen/span_sentinels.cpp	cursor scan	1
+src/beman/specgen/split_inline/insert_members.cpp	cursor scan	2
+src/beman/specgen/split_inline/qualify_std.cpp	cursor scan	1
 src/beman/specgen/split_inline/rewrite.cpp	cursor scan	8
 src/beman/specgen/synopsis_check.cpp	cursor scan	26
 src/beman/specgen/validate/validate.cpp	cursor scan	8
-tools/specgen/main.cpp	cursor scan	4
-tools/split_inline/main.cpp	cursor scan	1
+tools/docblock_census/main.cpp	cursor scan	2
+tools/specgen/dump_decls.cpp	cursor scan	1
+tools/specgen/generate.cpp	cursor scan	2
+tools/specgen/import.cpp	cursor scan	1

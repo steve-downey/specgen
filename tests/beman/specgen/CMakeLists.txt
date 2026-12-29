@@ -23,23 +23,27 @@ foreach(
     ir_fold
     ir_json
     docblock
+    docblock_writer
     resume_body
     description_blocks
     markers
     rsec
     section_markers
     lower
+    code_tokens
     conjuncts
     depfile
     diagnostic
     diff
     draft_import
     inherit
+    pairing
     document_build
     fragments
     span_sentinels
     synopsis_check
     synopsis_edits
+    synopsis_order
 )
     add_executable(beman.specgen.tests.${component})
     target_sources(

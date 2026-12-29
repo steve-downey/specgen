@@ -178,6 +178,9 @@ elseif(MODE STREQUAL "diagnose")
             list(APPEND source_args --source "${_relative}")
         endforeach()
     endif()
+    if(INHERIT_DRAFT)
+        list(APPEND source_args --inherit-draft "${INHERIT_DRAFT}")
+    endif()
     execute_process(
         COMMAND
             "${SPECGEN}" generate --emit-ir "${input_name}" ${source_args} -o

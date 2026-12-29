@@ -1,0 +1,1 @@
+specgen: spec_itemdescr_short.hpp: warning: section gad.ctor: the baseline has 2 descriptions with no declaration and the header 1; the last one is not inherited

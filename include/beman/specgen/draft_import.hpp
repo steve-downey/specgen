@@ -53,10 +53,24 @@ Result import_sections(std::string_view tex, const Options& options);
 // Author-written listing text -- a `\verbatim-synopsis` or `\verbatim-itemdecl`
 // payload -- read as the draft's own listings are: an `@...@` escape made only
 // of macros the span vocabulary has (`@\cv{}@`, `@\placeholder{ref}@`,
-// `@\exposid{x}@`, `@\seebelow@`) becomes spans, and any other escape stays as
+// `@\exposid{x}@`, `@\seebelow@`) or of mathematics (`@$i$@`, `T@$_i$@`, the
+// spans it is in a `\tcode`) becomes spans, and any other escape stays as
 // written. So authored text and imported text of the same wording are the same
 // IR, which is what lets the differ compare them.
 ir::CodeText parse_listing(std::string_view raw);
+
+// Code as the draft writes it where the code font is already set, the
+// argument of a `\tcode` or a bound of a `\range`: mathematics and the code
+// macros are spans, and the text-mode escapes are the characters they stand
+// for. Nothing when it holds a macro the span vocabulary lacks.
+std::optional<ir::CodeText> parse_code_argument(std::string_view raw);
+
+// Mathematics in running text, the LaTeX between two dollar signs: code and
+// its subscripts where it reads as that (`$i$`, `$\tcode{T}_i$`), which is a
+// code inline that says `mathematics`; any other that every backend can set,
+// which is an `ir::MathInline`; and nothing for the rest, which the importer
+// keeps as raw LaTeX.
+std::optional<ir::Inline> parse_mathematics(std::string_view inner);
 
 // A listing the author typed, read by parse_listing the way the draft's own
 // are, so the two compare token for token: one that has no spans yet and

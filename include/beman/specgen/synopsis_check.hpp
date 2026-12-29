@@ -40,8 +40,37 @@ struct Finding {
 // entry per class they may come from (`Synopsis::declared_bases`). A synopsis
 // declaration the class does not make is compared with the declaration of the
 // same name in each of them that has one, and is a note only when none does.
-std::vector<Finding>
-compare(const ir::CodeText& synopsis, const ir::CodeText& declared, const std::vector<ir::CodeText>& bases = {});
+//
+// `with_private`, when given, is `declared` with the class's private members
+// in it too: a declaration the synopsis has in a private part is compared with
+// the one there. A private member the synopsis does not declare stays unsaid.
+std::vector<Finding> compare(const ir::CodeText&              synopsis,
+                             const ir::CodeText&              declared,
+                             const std::vector<ir::CodeText>& bases        = {},
+                             const ir::CodeText*              with_private = nullptr);
+
+// One member function declaration of a synopsis: its name as the check reads
+// it (`pair`, `~pair`, `operator=`), the declaration on one line as a finding
+// names it, and where its statement starts and ends in the synopsis's text.
+struct Member {
+    std::string name;
+    std::string shown;
+    std::size_t begin = 0;
+    std::size_t end   = 0;
+
+    friend bool operator==(const Member&, const Member&) = default;
+};
+
+// The member function declarations of two synopses, and which of the first is
+// which of the second: by name, and among declarations of one name the pairs
+// that read most alike first, as `compare` pairs them. The pairs are indices
+// into the two lists, in the first one's order.
+struct MemberPairs {
+    std::vector<Member>                              synopsis;
+    std::vector<Member>                              declared;
+    std::vector<std::pair<std::size_t, std::size_t>> pairs;
+};
+MemberPairs pair_members(const ir::CodeText& synopsis, const ir::CodeText& declared);
 
 struct Patched {
     ir::CodeText         code;

@@ -25,7 +25,7 @@ TEST_CASE("ir - HeaderIsIdempotent") {
 }
 
 TEST_CASE("ir - element names round-trip") {
-    for (int i = 0; i <= static_cast<int>(ElementKind::Recommended); ++i) {
+    for (int i = 0; i <= static_cast<int>(ElementKind::Default); ++i) {
         auto kind = static_cast<ElementKind>(i);
         auto name = element_name(kind);
         CHECK(name != "?");
@@ -353,4 +353,93 @@ TEST_CASE("ir - body_paragraphs leaves a note inside a list item out when told t
     const DescriptionBody body = list_with_blocks();
     CHECK(texts(body_paragraphs(body)) == std::vector<std::string>{"item", "after", "noted"});
     CHECK(texts(body_paragraphs(body, false)) == std::vector<std::string>{"item", "after"});
+}
+
+TEST_CASE("ir - a range is the code it prints as, its bounds' spans moved along") {
+    const RangeInline range{RangeKind::HalfOpen,
+                            CodeText{"result - N", {Span{9, 10, SpanKind::MathVariable, "N"}}},
+                            CodeText{"result", {}}};
+    const CodeText    code = range_code(range);
+    CHECK(code.text == "[result - N, result)");
+    CHECK(code.spans == std::vector{Span{10, 11, SpanKind::MathVariable, "N"}});
+
+    const auto printed = [](RangeKind kind) {
+        return range_code(RangeInline{kind, CodeText{"a", {}}, CodeText{"b", {}}}).text;
+    };
+    CHECK(printed(RangeKind::Closed) == "[a, b]");
+    CHECK(printed(RangeKind::OpenClosed) == "(a, b]");
+    CHECK(printed(RangeKind::Open) == "(a, b)");
+    CHECK(printed(RangeKind::Counted) == "a + [0, b)");
+
+    // Its leaf is that code, so a reader of a paragraph's code and words sees it.
+    const auto leaves = leaf_inlines(Inline{range});
+    REQUIRE(leaves.size() == 1);
+    CHECK(std::get<CodeInline>(leaves.front()).code == code);
+    CHECK(range_from_macro("crange") == RangeKind::Closed);
+    CHECK(range_macro(RangeKind::Counted) == "countedrange");
+    CHECK_FALSE(range_from_macro("tcode").has_value());
+}
+
+TEST_CASE("ir - an adjective definition is its words, and says where the adjective ends") {
+    const TermInline term = adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}});
+    CHECK(term.role == TermRole::AdjectiveDefinition);
+    CHECK(term.content == std::vector<TermPiece>{TextInline{"contiguous container"}});
+    CHECK(term.adjective == 10);
+    const auto parts = adjective_parts(term);
+    REQUIRE(parts.has_value());
+    CHECK(parts->adjective == TextInline{"contiguous"});
+    CHECK(parts->noun == std::vector<TermPiece>{TextInline{"container"}});
+
+    // A noun that opens with code follows the adjective's piece.
+    const TermInline coded = adjective_definition(TextInline{"valid"}, {CodeInline{{"T", {}}}});
+    CHECK(coded.content == std::vector<TermPiece>{TextInline{"valid "}, CodeInline{{"T", {}}}});
+    CHECK(adjective_parts(coded)->noun == std::vector<TermPiece>{CodeInline{{"T", {}}}});
+
+    // Where the adjective ends is not wording, and a term without it has no parts.
+    const auto plain = std::get<TermInline>(without_typesetting(PlainInline{term}));
+    CHECK(plain.adjective == 0);
+    CHECK_FALSE(adjective_parts(plain).has_value());
+
+    CHECK(term_from_macro("defnx") == TermRole::Definition);
+    CHECK(term_from_macro("grammarterm") == TermRole::Grammar);
+    CHECK(term_macro(TermRole::FormatGrammar) == "fmtgrammarterm");
+    CHECK_FALSE(term_from_macro("tcode").has_value());
+}
+
+TEST_CASE("ir - mathematics every backend can set, and the draft's own macros rewritten for the others") {
+    CHECK_FALSE(unportable_math_macro("N \\log N").has_value());
+    CHECK_FALSE(unportable_math_macro("\\left\\lfloor \\frac{i - 1}{2} \\right\\rfloor \\, \\{x\\}").has_value());
+    CHECK_FALSE(unportable_math_macro("\\min(\\tcode{last - first}, \\bigoh{\\exposid{n}})").has_value());
+    CHECK(unportable_math_macro("\\state{x}{i} \\cdot a") == "\\state");
+    CHECK(unportable_math_macro("a \\xor b") == "\\xor");
+
+    CHECK(portable_math("N \\log N") == "N \\log N");
+    CHECK(portable_math("E(\\tcode{i})") == "E(\\mathtt{i})");
+    CHECK(portable_math("\\bigoh{\\tcode{N} \\log N} + \\placeholder{k}") ==
+          "\\mathcal{O}(\\mathtt{N} \\log N) + \\mathit{k}");
+    CHECK(portable_math("\\exposid{n}_i") == "\\mathit{n}_i");
+}
+
+TEST_CASE("ir - a header is the draft's macro for its role and reference, read and written") {
+    const std::string_view elsewhere = "support.c.headers";
+    for (const auto& [macro, second, header] :
+         std::vector<std::tuple<std::string_view, const std::string_view*, HeaderInline>>{
+             {"libheader", nullptr, {"vector", HeaderRole::Named, ""}},
+             {"libheaderdef", nullptr, {"vector", HeaderRole::Defined, ""}},
+             {"libnoheader", nullptr, {"vector", HeaderRole::Absent, ""}},
+             {"libheaderref", nullptr, {"vector", HeaderRole::Named, "vector.syn"}},
+             {"libdeprheaderref", nullptr, {"vector", HeaderRole::Named, "depr.vector.syn"}},
+             {"libheaderrefx", &elsewhere, {"vector", HeaderRole::Named, "support.c.headers"}}}) {
+        CAPTURE(macro);
+        CHECK(is_header_macro(macro));
+        CHECK(header_from_macro(macro, "vector", second) == header);
+        CHECK(header_macro_text(header).starts_with('\\' + std::string(macro) + "{vector}"));
+    }
+    CHECK(header_macro_text({"assert.h", HeaderRole::Named, "support.c.headers"}) ==
+          "\\libheaderrefx{assert.h}{support.c.headers}");
+    CHECK_FALSE(is_header_macro("libheaderx"));
+    CHECK_FALSE(header_from_macro("libheaderrefx", "vector").has_value());
+    // Which index entry the macro makes is typesetting; the reference is wording.
+    CHECK(without_typesetting(PlainInline{HeaderInline{"vector", HeaderRole::Defined, "vector.syn"}}) ==
+          PlainInline{HeaderInline{"vector", HeaderRole::Named, "vector.syn"}});
 }

@@ -564,12 +564,14 @@ Code and terminal verbatim payloads retain their exact-text rules.
 Detached specgen docblocks are parsed too (issues #216, #217). A block consumed
 by a declaration reports through that declaration exactly once; otherwise its
 parser findings retain the block's physical file and line. Detached labelled
-descriptions require a declaration or a verbatim item declaration.
+descriptions require a declaration, a verbatim item declaration or `\itemdescr`.
 Detached prose-only docblocks become signatureless `SpecItem` nodes in the open
 section, at the block's source position (issue #217). An item is keyed by its
 class-body position, which is ahead of the section an out-of-line definition
 sits in, so prose takes the key of the item written after it, or leads the
-section when no item precedes it (issue #383). Outside a section they
+section when no item precedes it (issue #383). A detached `\verbatim-itemdecl`
+item takes the key of the item written after it too, and with none keeps its
+own offset, after the in-class members. Outside a section they
 report an Error. Labelled descriptions still require a declaration. Inside a
 bounded header synopsis, detached prose follows the assembled code, alongside
 class wording, preserving source order among wording nodes. Prose retains
@@ -577,9 +579,14 @@ inline references and participates in reference and leakage validation.
 
 ### 4.1 Description elements
 
-Tags mirror the std macros: `\constraints`, `\mandates`, `\expects`, `\hardexpects`,
-`\effects`, `\sync`, `\ensures`, `\result`, `\returns`, `\throws`, `\complexity`, `\errors`,
-`\remarks`, `\recommended`.
+Tags mirror the std macros: `\constraints`, `\mandates`, `\constantwhen`, `\expects`,
+`\hardexpects`, `\effects`, `\sync`, `\ensures`, `\result`, `\returns`, `\throws`, `\complexity`,
+`\remarks`, `\errors`, `\recommended`.
+
+- `\constantwhen` is the draft's *Constant When*: the conditions under which a call is a
+  constant subexpression. It is serialized as `constantwhen`, sits between *Mandates* and
+  *Preconditions* as [structure.specifications] lists it, and nothing is derived for it
+  (issue #566).
 
 - `\hardexpects` is **not** `\expects`: it is a distinct description element, serialized as
   `hardexpects`, emitted as the draft's `\hardexpects` macro, and labelled
@@ -588,8 +595,16 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\expects`, `\hardexpec
 - Canonical [structure.specifications] order is enforced on output regardless of
   authored order (the ordering lint of §9 notes deviations).
 - `\pnum` and numbering are backend concerns; authors do not write them.
+  An element whose first paragraph is a continuation (`ir::is_continuation`)
+  takes no number, in every backend; a docblock says it with a `\par` line
+  before the tag.
 - Multi-paragraph: blank `//!` line separates paragraphs; next `\tag` ends the
-  element.
+  element. Each is a numbered paragraph of its own. A `\par` line says the
+  paragraph after it continues the numbered paragraph before it
+  (`ir::BodyParagraph::continuation`).
+- Inside backticks, an `@...@` escape of the draft's listings is the span it stands for
+  (`draft_import::parse_listing`, as in a `\codeblock`), so a description of the draft's is written
+  back as it was read (`docblock_writer`), names the header does not declare included.
 - Backticks → `\tcode`, and backticked spans are reference-resolved: expos names
   render as `\exposid`, the leakage checker runs inside prose. **Every use in a span is
   renamed, not only a span that is exactly the name** (issue #286): `` `*p_ == value_` ``
@@ -609,8 +624,13 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\expects`, `\hardexpec
   Another `\item` after the blank continues that list; prose after the blank
   resumes the same numbered paragraph. A later `\item` starts another list.
   An `\item` indented past the one before it opens a list inside that item
-  (issue #390), and a `\codeblock` goes to the deepest item it is indented past
-  (issue #367); the grammar's `ListItem::blocks` holds both, in order.
+  (issue #390). Every other block goes to the deepest item its tag is indented
+  past (issue #367): a `\codeblock`, a `\formula`, a `\bnf`, an
+  `\outputblock`, a `\note`, an `\example`, a
+  table, and a `\par` with its paragraph; the grammar's `ListItem::blocks` is a
+  body that holds them in order. A note or an example under an item reads its
+  lists apart from the ones around it, and is the one place where one may stand
+  inside another: under an item of a list in a note.
   Two consecutive blank decorated lines after the list start a new numbered
   paragraph when prose follows. A further blank in resumed prose also starts
   a new numbered paragraph.
@@ -619,8 +639,59 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\expects`, `\hardexpec
   dangling-local-section check does not verify it.
 - The draft's other prose macros with an inline kind are read outside backticks
   as well: `\ref{x}` (the bare reference), `\tref{t}`, `\libconcept{c}`,
-  `\exposconcept{c}`, `\placeholder{p}`, `\cv{}`, `\cvqual{p}` and
-  `\oldconcept{X}`. They are the ones the draft importer reads, into the same
+  `\exposconcept{c}`, `\placeholder{p}`, `\cv{}`, `\cvqual{p}`,
+  `\oldconcept{X}`, `\keyword{k}` (code that is one `Keyword` span, which
+  the LaTeX backend writes back as the macro), and the range macros
+  `\range{a}{b}`, `\crange`, `\brange`, `\orange` and `\countedrange{p}{n}`
+  (an `ir::RangeInline`, whose two bounds are read as the draft reads a
+  `\tcode`'s argument, so `$N$` in one is a mathematics span). The term
+  macros are `\term{x}`, `\defn{x}`, `\Fundescx{X}`, `\grammarterm{x}`,
+  `\fmtgrammarterm{x}`, `\defnx{words}{index}` and `\defnadj{adjective}{noun}`,
+  each a role of `ir::TermInline`. Mathematics is `$...$`, read as the
+  importer reads it: code that says `mathematics` for a variable and its
+  subscripts, and otherwise an `ir::MathInline` of LaTeX every backend can
+  set (`ir::unportable_math_macro`); `\bigoh{x}` is one too. A library
+  header is the draft's macro for one, `\libheader{x}` and its kin, an
+  `ir::HeaderInline`. The small forms are the draft's macros too:
+  `\textbf{x}`, `\mbox{x}`, `\regrammarterm{x}`, `\locgrammarterm{x}` and
+  `\defnadjx{adjective}{noun}{index}` are term roles or their form;
+  `\state{e}{i}`, `\logop{x}`, `\ucode{x}`, `\uname{x}`, `\unicode{x}{name}`,
+  `\ldots{}`, `\IsoFloatUndated{}` and `\textregistered{}` are fixed phrases
+  (`ir::Phrase`); `\mname{x}` and `\verb|x|` are code of one span (`Mname`,
+  `Verbatim`); `\exposconceptx{c}{index}` is a concept, and `\defnoldconcept{X}`,
+  `\oldconceptname{X}`, `\newoldconcept{X}` and `\defnnewoldconcept{X}` are
+  forms of a named requirement (`ir::OldConceptForm`). `\tcode{x}` is code
+  read as the importer reads the draft's (`draft_import::parse_code_argument`),
+  with `\textit{words}` a span of its own (`Italic`), `\caret` a span over the
+  character `^` (`Caret`), `\reflexpr{x}` a span over `^^x` (`Reflexpr`; where
+  the argument holds a span or a macro of its own, `\reflexpr{$T$}`, the
+  characters `^^` and that code between a pair of hints, `LayoutHintKind::Reflexpr`
+  and `ReflexprEnd`) -- neither is wording (`ir::is_wording`,
+  `ir::without_typesetting`) -- and a `\tcode` inside it its own argument. An element's
+  macro away from the start of a docblock line, `\returns` in a sentence, in a
+  `\item` or in a `\cell`, is that element's name (`ir::ElementNameInline`):
+  LaTeX writes the macro, and the mpark and org backends the element's label
+  and a colon. An index macro, `\indextext{x}` and its family, is an entry kept
+  as written (`ir::IndexInline`, `ir::index_macro_length`): LaTeX writes it on
+  a line of its own with its `%` (above the element's macro where it heads an
+  element's first paragraph) unless the importer recorded that the source laid
+  it out otherwise -- mid-line, ahead of text on its line, with no `%`, or
+  below the element's macro (the flags of `ir::IndexInline`, JSON keys omitted
+  when unset; typesetting, which `ir::without_typesetting` strips and a
+  docblock does not say) -- mpark and org write nothing
+  (`ir::without_index`), and the wording diff compares without it, keeping
+  the current revision's entries. A dollar sign
+  that is text is `\$`. Displayed mathematics is `\[ ... \]`, an
+  `ir::MathInline` that is `bare` and holds its brackets (`ir::display_math`).
+  Two backticks are the draft's opening quotation mark and text, not an empty
+  code span; one backtick that is text is ``\` ``. The LaTeX backend writes
+  quotation marks as they are and the other two write `"`
+  (`backend::quotation_marks`). A footnote is the draft's `\footnote{...}`, an
+  `ir::FootnoteInline` whose words are read as a paragraph's are, less a
+  table reference and another footnote; its closing brace is the one that
+  balances, braces in a code span, in `$...$` and escaped ones not counted
+  (`grammar::footnote_close`, which the docblock writer checks itself against).
+  They are the ones the draft importer reads, into the same
   kinds, so authored and inherited text of one sentence are one IR. A macro not
   in that list stays text.
 - `\lib2dtab2[stable.name]{caption}` starts a two-dimensional table on the
@@ -645,9 +716,29 @@ Tags mirror the std macros: `\constraints`, `\mandates`, `\expects`, `\hardexpec
   exactly *one* `\cell` entry (the `\row` tag's own trailing text is the
   row's first column) before `\endlibtab2`. It follows the same ordering and
   prose continuation rules as `\lib2dtab2`.
+- `\table{environment}[option]{caption}{label}{layout}` / `\endtable` is any
+  other table of the draft, `ir::Table`: an environment of tables.tex with any
+  number of columns, its arguments and rules kept as written. What each
+  environment takes and supplies is one table in the code
+  (`ir::table_environment`), which the importer, this grammar, the validator
+  and the backends all read. A row is a `\row` line and a `\cell` for each
+  column; `\topline`, `\rowsep`, `\capsep` and `\hline` are the draft's rules.
+  A cell is what a list item is (`ir::TableCell`): its text, and the blocks
+  written after it, a docblock's indented past the `\cell` line.
+  The importer reads a table whole or keeps it as raw LaTeX: one with a cell
+  across several columns, or with several groups of headings, is still raw.
+  The wording diff pairs two of one environment, label and shape cell by cell,
+  and otherwise removes the one and adds the other; it does not look at the
+  layout or the rules.
 
 `\recommended` renders *Recommended practice*, after `\errors` in canonical
 order. It is accepted on a class description as well as an item description.
+
+Six elements the draft writes are not in [structure.specifications]' list:
+`\ctype`, `\templalias`, `\implimits`, `\required`, `\returntype` and
+`\default`. Each is an `ElementKind`, ranked after `\recommended`, in the
+order given here; the order of the elements [structure.specifications] lists
+is left as it is.
 
 All three backends render authored itemizations, prose references, and tables.
 
@@ -664,6 +755,8 @@ as other authored wording.
 
 Notes (`\note` / `\endnote`) and examples (`\example` /
 `\endexample`) contain informative prose, lists, tables, and authored code.
+`\tailnote` / `\endtailnote` and `\tailexample` / `\endtailexample` are the
+draft's forms with no paragraph break after them (`ir::Note::tail`).
 They cannot nest each other. `\codeblock` / `\endcodeblock` preserves its
 decorated payload verbatim; embedded commands and blank lines are not markup.
 Missing, mismatched, and nested delimiters report positioned findings.
@@ -672,6 +765,29 @@ by leaf visitors. Their paragraphs never advance the enclosing normative count.
 Authored code is distinct from AST-extracted `EquivalentTo` code and receives
 no semantic introduction. Its explicit backend escapes remain source-authored,
 as in the verbatim item declaration contract.
+
+`\formula{label}` / `\endformula` is the draft's `formula` environment, read
+as a code block is and lowered to `ir::Formula`: a leaf block of both body
+vocabularies holding the label and the mathematics as written. It is one
+piece to the wording diff, which shows a formula that differs as the old one
+removed and the new one added. `\eqref{label}` is an `ir::RefInline` whose
+`equation` is set. Mpark and org number the formulas of a rendered document and
+print that number in each reference to one (`backend/equation_refs.hpp`): a
+formula writes a mark where its number goes, and the rendered text is gone over
+once, so a `--split` fragment numbers its own from 1. The LaTeX backend's
+environment numbers itself.
+
+`\bnf{environment}` / `\endbnf` (the draft's grammar environments) and
+`\outputblock` / `\endoutputblock` are lowered to `ir::EnvironmentBlock`, a
+leaf block of both body vocabularies holding the environment's name and its
+lines as written; the wording diff takes it as one piece, as it does a formula.
+The LaTeX backend writes the environment back. Mpark and org typeset a grammar
+from `ir::grammar_lines`, its lines of nonterminal, terminal and prose pieces,
+and write output, and a grammar that reads as none, preformatted from
+`ir::preformatted_text`. Org writes two export blocks, as for a formula: the
+environment for LaTeX and the typeset or preformatted form as HTML. The
+writer leaves out a formula or an environment holding a line that reads as its
+end tag, and reports it.
 
 ### 4.2 Extraction elements
 
@@ -793,6 +909,15 @@ The markers are enumerated in a single registry shared by the grammar and the fr
   the differ's own loose pairing uses the same measure, best first. The same marker on a class
   docblock or as a detached block takes a description with no declaration (the class's own
   wording, a section's prose), which pairs with one in the baseline section in order.
+- `\itemdescr` — the first line of a docblock of its own: an item with an empty declaration
+  (`SpecItem::bare_itemdescr`), the draft's `itemdescr` with no `itemdecl`. Beside it stand
+  prose and elements, or `\asdraft`, one of the two, and no other marker. `classify` makes it a
+  `SectionProse` event that carries the whole item, so it is placed as detached prose is.
+  `attached_raw_comment` does not give a declaration an `\itemdescr` docblock that a blank
+  line separates from it; directly on a declaration it is an Error. `diff::pair_nodes`
+  pairs such items by their order alone, the draft's index names notwithstanding, and
+  `inherit::resolve` has every one of them take part, so an `\asdraft` one after an
+  authored one takes the baseline's of the same place.
 - `\asdraft-synopsis` — the class's synopsis is the baseline's. The front end keeps the synopsis
   the declarations generate (`Synopsis::declared`, validator-only) beside the text, for this and
   for `\verbatim-synopsis`; `synopsis_check` (Clang-free) pairs the two texts' member declarations
@@ -843,7 +968,9 @@ The markers are enumerated in a single registry shared by the grammar and the fr
   (§6). Where there is no synopsis to stand ahead of, because `\at` routed the class's
   wording or the class is folded into a gathered region, the opening prose leads the
   class's own nodes. A detached block is not a substitute: Clang attaches a lone comment
-  before a class to that class across any number of blank lines.
+  before a class to that class across any number of blank lines. The two exceptions are
+  an `\itemdescr` docblock and a lone `\asdraft`, which a blank line under them makes
+  blocks of their own.
 - `\specified` — on a `namespace`: its declarations render inside it rather than flattened
   into the enclosing one (§3.5, issue #209). The only marker a namespace takes, and it takes
   nothing else beside it; on anything but a namespace it is an Error.
@@ -1078,10 +1205,10 @@ have no independent item description.
 - **Code nodes are `{text, span table}`.**
 - No typography, no paragraph numbers, no per-backend escapes.
 - Concretely (`include/beman/specgen/ir.hpp`): `SpanKind`/`Span`/`CodeText`;
-  `Inline`/`Paragraph` for prose; fourteen `ElementKind`s in canonical
+  `Inline`/`Paragraph` for prose; twenty-one `ElementKind`s in canonical
   [structure.specifications] order (the §4.1 tags), with `DescriptionElement` carrying
-  one ordered `DescriptionBody`: `BodyParagraph`, `Itemize`, `Table2D`, `Table1D`,
-  extracted `EquivalentTo`, authored `AuthoredCode`, `Note`, or `Example` blocks.
+  one ordered `DescriptionBody`: `BodyParagraph`, `Itemize`, `Table2D`, `Table1D`, `Table`,
+  extracted `EquivalentTo`, authored `AuthoredCode`, `Formula`, `EnvironmentBlock`, `Note`, or `Example` blocks.
   Informative bodies contain a nonrecursive sequence of prose, lists, tables,
   and authored code. A paragraph's continuation flag preserves
   the enclosing numbered paragraph after a list or table. A block that is not prose belongs to
@@ -1108,7 +1235,8 @@ have no independent item description.
 - Itemdecl index entries are optional metadata with the draft's eight editorial
   kinds: global, constructor, destructor, member, memberx, memberexpos, zombie,
   and misc. The draft backend expands them to `\indexlibrary…`; others drop
-  them. Synopsis indexes use a `library-index` code span instead, because the
+  them. An index macro in a description's running text is not one of these but
+  an `ir::IndexInline` in the prose. Synopsis indexes use a `library-index` code span instead, because the
   migrating draft form both prints and indexes the covered name: an empty
   payload renders `\libglobal`, and an enclosing-class payload renders
   `\libmember`. Non-draft backends preserve the covered name and drop the index.
@@ -1117,7 +1245,11 @@ have no independent item description.
   `concept-definition` span, rendered `\deflibconcept`, which is the concept's
   index entry, so that item has no `\indexlibraryglobal` (issue #539). The
   draft's build fails on a concept name in code without one. An
-  exposition-only concept stays an `exposid` span.
+  exposition-only concept named in code is an `expos-concept` span, from a
+  header and from the draft's `\exposconcept` alike, which the draft backend
+  renders `\exposconcept` and the others as they render an `exposid`; its
+  own name in its definition stays an `exposid`; a docblock writes it as the draft's listings do,
+  `` `@\exposconcept{different-from}@<P, pair>` ``.
 - A macro a header synopsis specifies, a `#define` with a `//! \specified`
   docblock directly above it, is a `macro` span on its name, which the draft
   backend renders `\libmacro`. The region writes it outside `namespace std`
@@ -1201,6 +1333,11 @@ have no independent item description.
   name and not the LaTeX. Only a backend writing draft LaTeX reads any of this: the shared
   span walk (`backend/code_spans.hpp`) takes a hint writer that defaults to writing nothing,
   and writes a hint between the pieces of escaped text or into a span's payload.
+  One pair of hints is not about line breaking: `Reflexpr` and `ReflexprEnd`
+  stand around a `\reflexpr` whose argument holds spans, which no span can
+  (spans do not nest). A writer of draft LaTeX writes `\reflexpr{` in place of
+  the two carets at the first (`ir::hint_width`) and `}` at the second; every
+  other consumer reads the carets and the argument's own spans.
 - **Where imported code came from** is beside it too: `CodeText::origin`, a shared
   `CodeSource` holding the file and, for each byte of the text, the range of the file it stands
   for (a span read from an `@...@` escape stands for the whole escape). It compares equal to
@@ -1212,7 +1349,8 @@ have no independent item description.
   Code the diff does change is rebuilt from tokens and comes out with no hints.
   Prose has the same hints, in the same shape: a hint table on `TextInline` for running text,
   and on `PlaceholderInline`, `OldConceptRef` and `ConceptRef` for a hint inside the name
-  (`\oldconcept{Unary\-Type\-Trait}`), with offsets into the text or the name. A hint that
+  (`\oldconcept{Unary\-Type\-Trait}`), with offsets into the text or the name. The draft's
+  forced break in running text, `\\`, is a hint there too (`LayoutHintKind::ForcedBreak`). A hint that
   sits between two other inlines is a `TextInline` with a hint and no text. The diff cuts a
   text's hints along with its words (`ir::text_piece`, `ir::append_text`), so a paragraph it
   rebuilds keeps the hints in and beside the words it keeps. The draft's tie (`~`) is a hint
@@ -1299,7 +1437,8 @@ There are exactly three backends, and **adding wording to one means adding it to
   `\ref`/`\iref`; `\tcode`, `\libconcept` (`\exposconcept` for an exposition-only concept),
   `\placeholder` (`\cv{}` for `cv`, `\cvqual` for another placeholder that stands for
   cv-qualifiers) and `\oldconcept` inlines; exact `lib2dtab2` tables, and a `Table2D` read from
-  a `floattable` written back as one, with its column specification (`floattable_columns`); a
+  a `floattable` written back as one, with its column specification (`floattable_columns`), and a
+  `Table` as the environment it was; a
   list item's blocks (`ir::ListItem::blocks`, a description body, so a nested list, a note
   and an example among them) directly after its
   `\item` line; all eight
@@ -1411,7 +1550,7 @@ written against ([backend-direct-algebra](decisions/backend-direct-algebra.md),
 - A description element's *label* ("Preconditions" for `\expects`, "Error conditions" for
   `\errors`) comes from `backend::element_label` (`backend/element_label.hpp`), not from `ir::element_name`, which
   spells the LaTeX macro and is simultaneously the IR's frozen JSON key. The two agree on
-  eight of fourteen kinds, which is exactly enough to make a hand-written table look right
+  eight of fifteen kinds, which is exactly enough to make a hand-written table look right
   and be wrong.
 - mpark's span escape is `$x$` (its shorthand for `@*x*@`) and it is **not**
   backslash-escaped: the framework's scanner has no backslash handling, so a literal `@` or
@@ -1627,6 +1766,13 @@ Warning stop the render as an Error does, and a Note never fails a run.
    lowercase letters, digits and dots. It becomes a `\label` in the LaTeX backend, and the
    draft's own build (`tools/check-output.sh`, "bad label") fails on any other spelling, so the
    wording would not survive being pasted into the draft (issue #467).
+10. **Group order** (Note): a `\ref` group of a class synopsis that follows a group the
+    Standard's synopses put after it: constructors, destructor, assignment, swap, iterators,
+    capacity, element access, modifiers, observers, comparisons. The order is one table
+    (`synopsis_order`, plan `docs/plans/spectidy-specread.md`, ruling `group-table`) that
+    `specgen header tidy` reads too, so the two cannot disagree. A group whose title the
+    table does not know is never reported, and a nested class's groups are its own. Nothing in
+    the draft's tooling checks this order, and modifiers before observers is provisional.
 
 Validator metadata on a Constraints or Mandates element may include explicit
 `\covers [!]predicate` claims (decision `explicit-constraint-coverage`).
@@ -1750,7 +1896,7 @@ The build assembles the tool from these components, each following the shared CM
 ([subtree-consumption](decisions/subtree-consumption.md)).
 
 - **Semantic IR** — `include/beman/specgen/ir.hpp`, `src/beman/specgen/ir.cpp`.
-  The §7 node vocabulary: spans and `CodeText`, prose inlines and paragraphs, the fourteen
+  The §7 node vocabulary: spans and `CodeText`, prose inlines and paragraphs, the fifteen
   `ElementKind`s in canonical order, `DescriptionElement` + `EquivalentTo`,
   `ItemDecl` (signatures plus semantic entity names)/`ItemDescr`/`SpecItem`, `IndexEntry`,
   `Section`/`Synopsis`/`FreeParagraph`/
@@ -1801,6 +1947,26 @@ The build assembles the tool from these components, each following the shared CM
 - **Wording diff** — `include/beman/specgen/diff.hpp`, `src/beman/specgen/diff.cpp`, Tier A.
   §7's `diff::compare`: the prose and code tokenizers, the structural matcher over nodes,
   elements and blocks, the three `Context` levels, and `has_marks`.
+- **Code tokens** — `include/beman/specgen/code_tokens.hpp`, `src/beman/specgen/code_tokens.cpp`,
+  Tier A. The lexer a listing is cut by to be compared with another, and when two tokens are the
+  same token (issue #452): a span whole, a word, or one other character, with whitespace
+  between them and never one of them. The differ and `backend/draft_edit` both cut with it.
+- **Pairing** — `include/beman/specgen/pairing.hpp`, `src/beman/specgen/pairing.cpp`, Tier A.
+  Which node of one list is which node of another (issue #452): the names an item declares, how
+  alike two declarations read and how alike they must read to pair by reading alone, and the
+  claim table with its two orders, first come and best first. The differ, description
+  inheritance and `backend/draft_edit` each bring their own rule of who may pair and make their
+  claims here, so an overload set pairs one way for the marks, the description and the edit.
+  `diff/matching.hpp`'s `best_first_matching`, which the synopsis check and the draft edit's
+  signatures pair with, is the same claim table over two ranges.
+- **Docblock writer** — `include/beman/specgen/docblock_writer.hpp`,
+  `src/beman/specgen/docblock_writer.cpp`, Tier A. The inverse of the docblock grammar (§4): a description as
+  the `//!` markup that reads back as it, for the header commands that put the draft's wording above a
+  declaration (docs/plans/spectidy-specread.md). Its law is `round_trip`: what the grammar and the lowering make
+  of the markup is the wording that was written, as the wording diff compares wording. What a docblock cannot
+  say, the writer names in a finding and never drops silently; an exposition-only name in a code inline is the
+  front end's to mark (§4.1) and is compared as such. `tools/docblock_census/` counts the law over the draft's
+  library clauses; the plan records the count.
 - **Draft import** — `include/beman/specgen/draft_import.hpp`,
   `src/beman/specgen/draft_import.cpp`, Tier A. `specgen import`
   ([plans/draft-import.md](plans/draft-import.md)): the working draft's LaTeX read into the IR,
@@ -1809,7 +1975,10 @@ The build assembles the tool from these components, each following the shared CM
   IR has a kind for; anything else is a `RawInline` and a Warning naming the macro and the
   subclause, so no LaTeX reaches the mpark and org backends unreported. Each imported item
   carries `entities` taken from its `\indexlibrary` entries, which is the key the differ pairs
-  items by. `import_from_directory` finds a document's top-level sections by stable name among
+  items by. An `itemdescr` with no `itemdecl` before it ("The expression `m.lock()` ... has
+  the following semantics:") is an item with no declarations and `bare_itemdescr` set, which
+  tells it from running prose: LaTeX writes its `itemdescr` alone, and the differ does not
+  pair it with prose. `import_from_directory` finds a document's top-level sections by stable name among
   a source directory's `*.tex` files, for `generate --baseline-draft`.
 - **Baseline tree** — `include/beman/specgen/baseline_tree.hpp`,
   `src/beman/specgen/baseline_tree.cpp`, Tier A. `--baseline-rev`'s git revision checked out
@@ -1941,7 +2110,13 @@ The build assembles the tool from these components, each following the shared CM
   and what it was doing to it. One is live in `classify`, in `extract_synopsis` and per
   member in class synopsis extraction, the roster and in-class attachment, and in
   split_inline's walks.
-- **Driver** — `tools/specgen/main.cpp`. The §2 CLI: `generate` (`--emit-ir` or the
+- **Driver** — `tools/specgen/`. `main.cpp` is the table of commands, and each
+  command is a file beside it (`generate.cpp`, `render.cpp`, `import.cpp`,
+  `dump_decls.cpp`, and `header.cpp`, a group with a table of its own: the
+  commands that rewrite a header, of which `split` is the first, `conform.cpp`, the
+  one that compares a header with the draft, and `expand.cpp`, the one that writes the draft's
+  description where an `\asdraft` stood for it); `wording.cpp` is the pipeline `generate` and `render`
+  share, and `driver.cpp` the usage text. The §2 CLI: `generate` (`--emit-ir` or the
   single-pass render), `render` (`--from-ir`), the wording options both share
   (`--backend`, `--validate`, `--split`/`--root`, `--paper`, `--depfile`/`--dep-target`,
   and the wording diff's `--baseline-ir`, `--baseline-header` and `--baseline-rev` on
@@ -1951,9 +2126,37 @@ The build assembles the tool from these components, each following the shared CM
   empty document when the revision lacks it, noted on stderr), is diffed after validation and
   before rendering, implies `--paper` and replaces its mechanism, and with `--emit-ir` makes
   the emitted IR the marked document. A run takes one kind of baseline.
-- **split_inline** — `include/beman/specgen/split_inline/{edits,rewrite}.hpp`,
-  `src/beman/specgen/split_inline/{edits,rewrite}.cpp` (its own library, on the front end),
-  `tools/split_inline/main.cpp`, cases under `tests/split_inline/`
+- **split_inline** — `include/beman/specgen/split_inline/{command,edits,rewrite}.hpp`,
+  `src/beman/specgen/split_inline/{command,edits,rewrite}.cpp` (its own library, on the front end),
+  reached as `specgen header split` (`tools/specgen/header.cpp`) and, for one more release, as
+  `tools/split_inline/main.cpp`: one `run_command`, two names; cases under `tests/split_inline/`,
+  each run against both. `specgen header tidy` is the same command with a pass more,
+  `draft_marks.{hpp,cpp}`: `//! \asdraft` on the out-of-line definition of each member the draft
+  describes, for `specgen header conform`;
+  `draft_sections.{hpp,cpp}`: the draft's `\rSec` sections written after a class that has none of them,
+  at the draft's depths, for `specgen header conform`;
+  `group_headings.{hpp,cpp}`: the draft's `\ref` groups written into a class body, for
+  `specgen header conform`, each above the first run of the members the draft has in it;
+  `insert_members.{hpp,cpp}`: the draft's public member functions a class lacks, written into it at the
+  draft's place, for `specgen header conform --insert`, as stubs where the draft describes them, and
+  as detached `\verbatim-itemdecl` items after the class where it does not write them in C++,
+  and the draft's descriptions with no declaration as detached `\itemdescr` items in their sections;
+  `member_order.{hpp,cpp}`: the member functions of a class between two access specifiers in the order
+  of the draft's synopsis, for `specgen header conform --reorder`;
+  `qualify_std.{hpp,cpp}`: `std::` on each name of the main file that Clang resolved into `std` and
+  that is written without it, and the standard headers of the names used, by Clang's table of the
+  library, for `specgen header new`, which writes a class from the draft's synopsis
+  (`class_shell`, in `insert_members`) and fills it as `conform --insert` fills one;
+  `expand_as_draft.{hpp,cpp}`: a description as docblock markup over the `\asdraft` line of a docblock,
+  for `specgen header expand`, which finds the docblock by `ir::SpecItem::descr_origin`: the front end
+  records there where it read an item's docblock;
+  `group_order.{hpp,cpp}`: the `\ref` groups of each class body in `synopsis_order`'s order, as
+  text over the classes' extents so that it is tested without Clang; and another,
+  `definition_order.{hpp,cpp}`: each run of out-of-line member definitions in the order of
+  their declarations, and `section_order.{hpp,cpp}`: a definition under the `\rSec` section
+  its group names and the sections in the groups' order, both on the same footing; `shape.{hpp,cpp}`
+  is `tidy`'s oracle, the classes with their data members in order and the functions with their
+  types, compared before and after
   ([plans/split-inline.md](plans/split-inline.md)). `rewrite` is the planner, which reads the
   AST and answers with a list of byte-range edits; `edits` is that list and its application,
   which reach no Clang. Each has its component tests under

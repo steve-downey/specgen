@@ -37,10 +37,13 @@
 #include <beman/tree_algorithms/recursion_schemes.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <ranges>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -117,9 +120,9 @@ struct PieceRenderer {
     std::string operator()(const ir::CodeInline& v) const { return backend::draft_code_inline(v); }
 
     // A cross-reference to another stable name: \iref, or \ref for the bare
-    // number a sentence reads as a noun.
+    // number a sentence reads as a noun; \eqref to a formula.
     std::string operator()(const ir::RefInline& v) const {
-        return (v.bare ? "\\ref{" : "\\iref{") + v.stable_name + '}';
+        return (v.equation ? "\\eqref{" : v.bare ? "\\ref{" : "\\iref{") + v.stable_name + '}';
     }
 
     // A library concept name, rendered with \libconcept rather than \tcode;
@@ -143,16 +146,32 @@ struct PieceRenderer {
     // A term and a fixed phrase, as the draft's macros (issue #355).
     std::string operator()(const ir::TermInline& v) const { return backend::draft_term(v); }
     std::string operator()(const ir::PhraseInline& v) const { return backend::draft_phrase(v); }
+    std::string operator()(const ir::ElementNameInline& v) const {
+        return std::format("\\{}", ir::element_name(v.element));
+    }
+
+    // An index entry, as the draft wrote it, and what ends it: its line, unless
+    // something follows it there. `render_paragraph` starts its line.
+    std::string operator()(const ir::IndexInline& v) const {
+        std::string out = v.space_after ? v.latex + ' ' : v.latex;
+        if (!v.before_text)
+            out += v.no_percent ? "\n" : "%\n";
+        return out;
+    }
+
+    // A header, as the draft's macro for it, which indexes and links it.
+    std::string operator()(const ir::HeaderInline& v) const { return ir::header_macro_text(v); }
+
+    // Mathematics, as the draft wrote it.
+    std::string operator()(const ir::MathInline& v) const { return backend::draft_math(v); }
+
+    // A range, as the draft's macro for its kind.
+    std::string operator()(const ir::RangeInline& v) const { return backend::draft_range(v); }
 
     // A footnote, as the draft writes one, in running text (issue #401).
-    std::string operator()(const ir::FootnoteInline& v) const {
-        return "\\begin{footnote}" +
-               (v.content | std::views::transform([this](const ir::FootnotePiece& piece) {
-                    return std::visit(overloaded{*this}, ir::plain_inline(piece));
-                }) |
-                std::views::join | std::ranges::to<std::string>()) +
-               "\\end{footnote}";
-    }
+    // Defined below, after `render_paragraph`, which lays out the index
+    // entries in one.
+    std::string operator()(const ir::FootnoteInline& v) const;
 
     // A changed run of prose (the wording diff's mark): the draft's own
     // `\added{...}` / `\removed{...}` from macros.tex, around the run
@@ -198,11 +217,69 @@ std::string PieceRenderer::operator()(const ir::ChangedInline& run) const {
            std::views::join | std::ranges::to<std::string>();
 }
 
+// Whether the break or space an index entry ends with stands for a space that
+// the text after it has too.
+bool ends_with_the_space(const ir::Inline& piece) {
+    const auto* entry = std::get_if<ir::IndexInline>(&piece);
+    return entry != nullptr && !entry->before_text && (entry->no_percent || entry->space_after);
+}
+
+// An index entry takes a line of its own, as the draft writes one: the space
+// before it becomes the line's break, which TeX reads as the same space, and
+// the `%` after it takes the break that follows. An entry at the end of a
+// paragraph starts a line too; one set against a word stays there. One the
+// source had in the middle of a line, or laid out otherwise, says so
+// (`ir::IndexInline`).
 std::string render_paragraph(const ir::Paragraph& para) {
-    return para | std::views::transform([](const ir::Inline& piece) {
-               return std::visit(overloaded{PieceRenderer{}}, piece);
-           }) |
-           std::views::join | std::ranges::to<std::string>();
+    const auto is_index = [](const ir::Inline& piece) { return std::holds_alternative<ir::IndexInline>(piece); };
+    const auto last     = std::ranges::find_last_if_not(para, is_index);
+    const auto words    = last.empty() ? 0 : std::ranges::distance(para.begin(), last.begin()) + 1;
+    return std::ranges::fold_left(
+        std::views::enumerate(para), std::string{}, [&](std::string out, const auto& placed) {
+            const auto& [at, piece] = placed;
+            const auto* entry       = std::get_if<ir::IndexInline>(&piece);
+            if (entry != nullptr && !entry->after_text && !out.empty() && out.back() != '\n') {
+                if (out.back() == ' ')
+                    out.back() = '\n';
+                else if (entry->own_line)
+                    out += "%\n";
+                else if (at >= words)
+                    out += '\n';
+            }
+            std::string written = std::visit(overloaded{PieceRenderer{}}, piece);
+            if (at > 0 && ends_with_the_space(para[static_cast<std::size_t>(at) - 1]) && written.starts_with(' '))
+                written.erase(0, 1);
+            return out + written;
+        });
+}
+
+std::string PieceRenderer::operator()(const ir::FootnoteInline& v) const {
+    const ir::Paragraph words =
+        v.content | std::views::transform([](const ir::FootnotePiece& piece) {
+            return std::visit([](const auto& p) -> ir::Inline { return p; }, ir::plain_inline(piece));
+        }) |
+        std::ranges::to<ir::Paragraph>();
+    // A footnote's words run on as written, unless an index entry among them
+    // says how its source line stood.
+    const auto laid_out = [](const ir::Inline& piece) {
+        const auto* entry = std::get_if<ir::IndexInline>(&piece);
+        return entry != nullptr && *entry != ir::IndexInline{entry->latex};
+    };
+    const std::string body = std::ranges::any_of(words, laid_out)
+                                 ? render_paragraph(words)
+                                 : words | std::views::transform([](const ir::Inline& p) {
+                                       return std::visit(overloaded{PieceRenderer{}}, p);
+                                   }) | std::views::join |
+                                       std::ranges::to<std::string>();
+    return "\\begin{footnote}" + body + "\\end{footnote}";
+}
+
+// `text` ending its line, which a paragraph that ends in an index entry has
+// done already: a second break would end the paragraph.
+std::string end_line(std::string text) {
+    if (!text.ends_with('\n'))
+        text += '\n';
+    return text;
 }
 
 std::string render_table_field(const ir::Paragraph& paragraph) {
@@ -273,6 +350,96 @@ std::string render_flat_table(const ir::Table1D& table) {
     return out + "\\end{libtab2}\n";
 }
 
+std::string render_item_blocks(const ir::DescriptionBody& blocks);
+
+// A rule of a table as the draft writes it, after `before`; nothing for none.
+std::string render_rule(std::string_view before, ir::TableRule rule) {
+    return rule == ir::TableRule::None ? std::string{} : std::format("{}\\{}", before, ir::table_rule_name(rule));
+}
+
+// A row of cells already LaTeX: an `&` ends each but the last, and the rule
+// after the row is on the last one's line. A cell that ends a line, as one
+// with a block in it does, needs no space before what follows.
+std::string render_row(const std::vector<std::string>& cells, std::string_view separator, ir::TableRule rule) {
+    std::string row = cells | std::views::transform([](const std::string& cell) {
+                          return cell.empty() || cell.ends_with('\n') ? cell : cell + ' ';
+                      }) |
+                      std::views::join_with("&" + std::string(separator)) | std::ranges::to<std::string>();
+    return row + "\\\\" + render_rule(" ", rule) + '\n';
+}
+
+// A cell of a row: its text, and its blocks on the lines after it, as the
+// draft writes them in one (issue #367's form for an `\item`).
+std::string render_table_cell(const ir::TableCell& cell) {
+    if (cell.blocks.empty())
+        return render_table_field(cell.text);
+    return (cell.text.empty() ? std::string{} : render_table_field(cell.text) + '\n') +
+           render_item_blocks(cell.blocks);
+}
+
+// The rows of a table's own headings, each cell in the macro of its place.
+std::string render_heading_rows(const ir::Table& table) {
+    const bool plain = ir::table_plain_headings(table.environment, table.layout);
+    return table.header | std::views::transform([plain](const ir::TableRow& row) {
+               const auto last  = static_cast<std::ptrdiff_t>(row.cells.size()) - 1;
+               const auto cells = row.cells | std::views::enumerate | std::views::transform([&](const auto& entry) {
+                                      const auto& [column, heading] = entry;
+                                      const ir::Paragraph& cell     = heading.text;
+                                      if (cell.empty())
+                                          return std::string{};
+                                      const std::string_view macro = plain            ? "hdstyle"
+                                                                     : column == 0    ? "lhdr"
+                                                                     : column == last ? "rhdr"
+                                                                                      : "chdr";
+                                      return std::format("\\{}{{{}}}", macro, render_table_field(cell));
+                                  }) |
+                                  std::ranges::to<std::vector>();
+               return render_row(cells, " ", row.rule);
+           }) |
+           std::views::join | std::ranges::to<std::string>();
+}
+
+// Any other table: its environment, arguments and rules, as the draft has
+// them. One that breaks across pages has its headings twice, once for the
+// first page and once, under the caption again, for the rest.
+std::string render_general_table(const ir::Table& table) {
+    const ir::TableEnvironment* environment = ir::table_environment(table.environment);
+    const bool        in_arguments = environment != nullptr && environment->headings == ir::TableHeadings::Arguments;
+    const bool        breaks       = ir::table_breaks_pages(table.environment, table.option);
+    const std::string headings     = in_arguments ? std::string{} : render_heading_rows(table);
+    const std::string arguments = in_arguments
+                                      ? table.header | std::views::transform(&ir::TableRow::cells) | std::views::join |
+                                            std::views::transform([](const ir::TableCell& cell) {
+                                                return '{' + render_table_field(cell.text) + '}';
+                                            }) |
+                                            std::views::join | std::ranges::to<std::string>()
+                                      : std::string{};
+    std::string       out       = std::format("\\begin{{{}}}{}{{{}}}{{{}}}\n",
+                                              table.environment,
+                                              table.option ? '[' + *table.option + ']' : std::string{},
+                                              render_table_field(table.caption),
+                                              table.stable_name);
+    if (table.layout)
+        out += std::format("{{{}}}{}\n", *table.layout, arguments);
+    if (breaks)
+        out += "\\\\" + render_rule(" ", table.top) + '\n';
+    else if (table.top != ir::TableRule::None)
+        out += render_rule("", table.top) + '\n';
+    out += headings;
+    if (breaks)
+        out += std::format("\\endfirsthead\n\\continuedcaption\\\\\n{}{}\\endhead\n",
+                           table.continued == ir::TableRule::None ? std::string{}
+                                                                  : render_rule("", table.continued) + '\n',
+                           headings);
+    out += table.rows | std::views::transform([](const ir::TableRow& row) {
+               return render_row(row.cells | std::views::transform(render_table_cell) | std::ranges::to<std::vector>(),
+                                 "\n  ",
+                                 row.rule);
+           }) |
+           std::views::join | std::ranges::to<std::string>();
+    return out + std::format("\\end{{{}}}\n", table.environment);
+}
+
 // --- items --------------------------------------------------------------
 
 std::string render_index(const ir::IndexEntry& entry) {
@@ -316,12 +483,27 @@ struct LeafBodyRenderer {
     // Extraction retains its semantic introduction and its own paragraph.
     RenderedBodyBlock operator()(const ir::EquivalentTo& e) const;
     RenderedBodyBlock operator()(const ir::AuthoredCode& code) const;
+    // A grammar or a program's output, as the draft's environment wrote it.
+    RenderedBodyBlock operator()(const ir::EnvironmentBlock& block) const {
+        return {std::format("\\begin{{{0}}}\n{1}\n\\end{{{0}}}\n", block.environment, block.text),
+                block.opens_paragraph,
+                false};
+    }
+    // A formula, as the draft's environment of that name.
+    RenderedBodyBlock operator()(const ir::Formula& formula) const {
+        return {std::format("\\begin{{formula}}{{{}}}\n{}\n\\end{{formula}}\n", formula.label, formula.tex),
+                formula.opens_paragraph,
+                false};
+    }
+    RenderedBodyBlock operator()(const ir::Table& t) const {
+        return {render_general_table(t), t.opens_paragraph, false};
+    }
 };
 
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::BodyParagraph& p) const {
     if (p.change == ir::Change::Elided)
         return {"[\\ldots]\n", false, false};
-    return {render_paragraph(p.text) + '\n', !p.continuation, true};
+    return {end_line(render_paragraph(p.text)), !p.continuation, true};
 }
 
 std::string render_informative_body(const ir::InformativeBody& body);
@@ -332,11 +514,14 @@ std::string render_item_blocks(const ir::DescriptionBody& blocks);
 // An item's blocks follow its paragraph with no blank line between them, as
 // the draft writes a code block inside an `\item` (issue #367).
 RenderedBodyBlock LeafBodyRenderer::operator()(const ir::Itemize& list) const {
-    const std::string items =
-        list.items | std::views::transform([](const ir::ListItem& item) {
-            return "\\item " + render_paragraph(item.text) + '\n' + render_item_blocks(item.blocks);
-        }) |
-        std::views::join | std::ranges::to<std::string>();
+    const std::string items = list.items | std::views::transform([](const ir::ListItem& item) {
+                                  const auto* first =
+                                      item.text.empty() ? nullptr : std::get_if<ir::IndexInline>(&item.text.front());
+                                  const bool below = first != nullptr && first->own_line;
+                                  return end_line((below ? "\\item\n" : "\\item ") + render_paragraph(item.text)) +
+                                         render_item_blocks(item.blocks);
+                              }) |
+                              std::views::join | std::ranges::to<std::string>();
     return {"\\begin{itemize}\n" + items + "\\end{itemize}\n", list.opens_paragraph, false};
 }
 
@@ -386,11 +571,42 @@ RenderedBodyBlock BodyRenderer::operator()(const ir::Example& example) const {
         false};
 }
 
+// A blank line stands before a further paragraph that follows the item's text
+// or another paragraph, which would otherwise run on from it.
 std::string render_item_blocks(const ir::DescriptionBody& blocks) {
-    return blocks | std::views::transform([](const ir::BodyBlock& block) {
-               return wrap_block(ir::block_change(block), std::visit(overloaded{BodyRenderer{}}, block).text);
+    return blocks | std::views::enumerate | std::views::transform([&](const auto& numbered) {
+               const auto& [index, block] = numbered;
+               const bool apart           = std::holds_alternative<ir::BodyParagraph>(block) &&
+                                            (index == 0 || std::holds_alternative<ir::BodyParagraph>(
+                                                               blocks[static_cast<std::size_t>(index) - 1]));
+               return std::string(apart ? "\n" : "") +
+                      wrap_block(ir::block_change(block), std::visit(overloaded{BodyRenderer{}}, block).text);
            }) |
            std::views::join | std::ranges::to<std::string>();
+}
+
+// The index entries that head an element's first paragraph stand above its
+// macro, as the draft writes them: they, and the rest of the paragraph.
+// `rendered` is `block` as written whole, which it stays where nothing heads it.
+std::pair<std::string, std::string> above_the_label(const ir::BodyBlock& block, std::string rendered) {
+    const auto* paragraph = std::get_if<ir::BodyParagraph>(&block);
+    if (paragraph == nullptr || paragraph->change == ir::Change::Elided)
+        return {std::string{}, std::move(rendered)};
+    const ir::Paragraph& text = paragraph->text;
+    // An entry that shares its line with the text stays with it, and one the
+    // source had below the macro stays below.
+    const auto entries =
+        std::ranges::subrange(text.begin(), std::ranges::find_if_not(text, [](const ir::Inline& piece) {
+                                  const auto* entry = std::get_if<ir::IndexInline>(&piece);
+                                  return entry != nullptr && !entry->below_label;
+                              }));
+    const auto ends_line = std::ranges::find_last_if(
+        entries, [](const ir::Inline& piece) { return !std::get<ir::IndexInline>(piece).before_text; });
+    const auto words = ends_line.empty() ? text.begin() : std::next(ends_line.begin());
+    if (words == text.begin() || words == text.end())
+        return {std::string{}, std::move(rendered)};
+    return {render_paragraph(ir::Paragraph(text.begin(), words)),
+            end_line(render_paragraph(ir::Paragraph(words, text.end())))};
 }
 
 std::vector<std::string> body_blocks(const ir::DescriptionBody& body, std::optional<ir::ElementKind> kind);
@@ -409,7 +625,12 @@ std::vector<std::string> body_blocks(const ir::DescriptionBody& body, std::optio
             if (change == ir::Change::Elided) {
                 out.push_back(rendered.text);
             } else if (first || rendered.starts_paragraph) {
-                out.push_back(wrap_block(change, "\\pnum\n" + (first ? label : std::string{}) + rendered.text));
+                const bool  numbered = !(first && kind && ir::is_continuation(block));
+                std::string head;
+                if (first && kind)
+                    std::tie(head, rendered.text) = above_the_label(block, std::move(rendered.text));
+                out.push_back(wrap_block(
+                    change, (numbered ? "\\pnum\n" : "") + head + (first ? label : std::string{}) + rendered.text));
             } else {
                 out.back() += wrap_block(change, rendered.text);
             }
@@ -478,12 +699,13 @@ std::string render_item(const ir::SpecItem& item) {
                         // `\covers` leaves (issue #386), writes nothing, and no separator either.
                         std::views::filter([](const std::string& group) { return !group.empty(); }));
 
+    const bool described = !item.decl.signatures.empty() || item.bare_itemdescr;
     if (!out.empty())
         out += '\n';
-    if (!item.decl.signatures.empty())
+    if (described)
         out += "\\begin{itemdescr}\n";
     out += groups | std::views::join_with('\n') | std::ranges::to<std::string>();
-    if (!item.decl.signatures.empty())
+    if (described)
         out += "\\end{itemdescr}\n";
     return wrap_block(item.change, std::move(out));
 }

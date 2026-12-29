@@ -1,0 +1,29 @@
+% Not of the working draft: two classes made up for this case, the second
+% derived from the first, with a type the first leaves to the implementation.
+\rSec1[der]{Derivation}
+
+\rSec2[der.base]{Class \tcode{base}}
+
+\begin{codeblock}
+namespace std {
+  class base {
+  public:
+    using size_type = @\impdefx{type of \tcode{base::size_type}}@;
+    base();
+    int count() const;
+    size_t size() const;
+  };
+}
+\end{codeblock}
+
+\rSec2[der.derived]{Class \tcode{derived}}
+
+\begin{codeblock}
+namespace std {
+  class derived : public base {
+  public:
+    derived();
+    int more() const;
+  };
+}
+\end{codeblock}

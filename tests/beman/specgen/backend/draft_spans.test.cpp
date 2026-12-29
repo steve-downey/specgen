@@ -15,6 +15,8 @@ namespace backend = beman::specgen::backend;
 
 TEST_CASE("draft_spans - draft_span_prose writes each span as the draft's macro") {
     CHECK(backend::draft_span_prose({0, 3, SpanKind::ExposId, "val"}, "VAL") == "\\exposid{val}");
+    CHECK(backend::draft_span_prose({0, 14, SpanKind::ExposConcept, "different-from"}, "x") ==
+          "\\exposconcept{different-from}");
     CHECK(backend::draft_span_prose({0, 1, SpanKind::SeeBelow, ""}, "x") == "\\seebelow");
     CHECK(backend::draft_span_prose({0, 1, SpanKind::ImplDefined, ""}, "x") == "\\impdef");
     CHECK(backend::draft_span_prose({0, 1, SpanKind::Placeholder, "T"}, "x") == "\\placeholder{T}");

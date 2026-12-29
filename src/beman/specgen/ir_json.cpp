@@ -58,16 +58,19 @@ using beman::specgen::ir::disposition_name;
 using beman::specgen::ir::Document;
 using beman::specgen::ir::element_from_name;
 using beman::specgen::ir::element_name;
+using beman::specgen::ir::ElementNameInline;
 using beman::specgen::ir::EquivalentTo;
 using beman::specgen::ir::FootnoteInline;
 using beman::specgen::ir::FootnotePiece;
 using beman::specgen::ir::ForeignDeclaration;
 using beman::specgen::ir::ForeignNamespace;
 using beman::specgen::ir::FreeParagraph;
+using beman::specgen::ir::HeaderInline;
 using beman::specgen::ir::ImplementationRecord;
 using beman::specgen::ir::index_kind_from_name;
 using beman::specgen::ir::index_kind_name;
 using beman::specgen::ir::IndexEntry;
+using beman::specgen::ir::IndexInline;
 using beman::specgen::ir::Inline;
 using beman::specgen::ir::ItemDecl;
 using beman::specgen::ir::ItemDescr;
@@ -75,6 +78,7 @@ using beman::specgen::ir::Itemize;
 using beman::specgen::ir::layout_hint_from_name;
 using beman::specgen::ir::layout_hint_name;
 using beman::specgen::ir::LayoutHint;
+using beman::specgen::ir::MathInline;
 using beman::specgen::ir::member_kind_from_name;
 using beman::specgen::ir::member_kind_name;
 using beman::specgen::ir::MemberKind;
@@ -83,6 +87,7 @@ using beman::specgen::ir::OldConceptRef;
 using beman::specgen::ir::PhraseInline;
 using beman::specgen::ir::PlaceholderInline;
 using beman::specgen::ir::PlainInline;
+using beman::specgen::ir::RangeInline;
 using beman::specgen::ir::RawInline;
 using beman::specgen::ir::RefInline;
 using beman::specgen::ir::Section;
@@ -258,6 +263,64 @@ struct json_descriptor<ir::AuthoredCode> {
 };
 
 template <>
+struct json_descriptor<ir::Formula> {
+    static constexpr auto members = std::tuple{
+        field("label", &ir::Formula::label),
+        field("tex", &ir::Formula::tex),
+        defaulted_field("opens_paragraph", &ir::Formula::opens_paragraph),
+        defaulted_enum_field("change", &ir::Formula::change, Change::Same, change_name, change_from_name, "change"),
+    };
+};
+
+template <>
+struct json_descriptor<ir::TableRow> {
+    static constexpr auto members = std::tuple{
+        field("cells", &ir::TableRow::cells),
+        defaulted_enum_field("rule",
+                             &ir::TableRow::rule,
+                             ir::TableRule::None,
+                             ir::table_rule_name,
+                             ir::table_rule_from_name,
+                             "table rule"),
+    };
+};
+
+// "table" is `Table2D`, which had the name first.
+template <>
+struct json_descriptor<ir::Table> {
+    static constexpr auto members = std::tuple{
+        field("environment", &ir::Table::environment),
+        optional_field("option", &ir::Table::option),
+        field("stable", &ir::Table::stable_name),
+        field("caption", &ir::Table::caption),
+        optional_field("layout", &ir::Table::layout),
+        defaulted_enum_field(
+            "top", &ir::Table::top, ir::TableRule::None, ir::table_rule_name, ir::table_rule_from_name, "table rule"),
+        defaulted_enum_field("continued",
+                             &ir::Table::continued,
+                             ir::TableRule::None,
+                             ir::table_rule_name,
+                             ir::table_rule_from_name,
+                             "table rule"),
+        defaulted_field("header", &ir::Table::header),
+        field("rows", &ir::Table::rows),
+        defaulted_field("opens_paragraph", &ir::Table::opens_paragraph),
+        defaulted_enum_field("change", &ir::Table::change, Change::Same, change_name, change_from_name, "change"),
+    };
+};
+
+template <>
+struct json_descriptor<ir::EnvironmentBlock> {
+    static constexpr auto members = std::tuple{
+        field("environment", &ir::EnvironmentBlock::environment),
+        field("text", &ir::EnvironmentBlock::text),
+        defaulted_field("opens_paragraph", &ir::EnvironmentBlock::opens_paragraph),
+        defaulted_enum_field(
+            "change", &ir::EnvironmentBlock::change, Change::Same, change_name, change_from_name, "change"),
+    };
+};
+
+template <>
 struct json_descriptor<ir::InformativeBlock> {
     static constexpr auto alts = alternatives("block",
                                               "informative block",
@@ -265,7 +328,10 @@ struct json_descriptor<ir::InformativeBlock> {
                                               alt<Itemize>("itemize"),
                                               alt<Table2D>("table"),
                                               alt<Table1D>("flat-table"),
-                                              alt<ir::AuthoredCode>("code"));
+                                              alt<ir::AuthoredCode>("code"),
+                                              alt<ir::Formula>("formula"),
+                                              alt<ir::Table>("general-table"),
+                                              alt<ir::EnvironmentBlock>("environment"));
 };
 
 void json_descriptor<ir::ListItem>::emit(const ir::ListItem& item, std::string& out) {
@@ -314,7 +380,10 @@ struct json_descriptor<ir::BodyBlock> {
                                               alt<EquivalentTo>("equivalent"),
                                               alt<ir::AuthoredCode>("code"),
                                               alt<ir::Note>("note"),
-                                              alt<ir::Example>("example"));
+                                              alt<ir::Example>("example"),
+                                              alt<ir::Formula>("formula"),
+                                              alt<ir::Table>("general-table"),
+                                              alt<ir::EnvironmentBlock>("environment"));
 };
 
 // Temporary migration carrier, never a second representation in semantic IR.
@@ -420,8 +489,9 @@ struct json_descriptor<CodeInline> {
 
 template <>
 struct json_descriptor<RefInline> {
-    static constexpr auto members =
-        std::tuple{field("stable", &RefInline::stable_name), defaulted_field("bare", &RefInline::bare)};
+    static constexpr auto members = std::tuple{field("stable", &RefInline::stable_name),
+                                               defaulted_field("bare", &RefInline::bare),
+                                               defaulted_field("equation", &RefInline::equation)};
 };
 
 template <>
@@ -430,7 +500,8 @@ struct json_descriptor<ConceptRef> {
                                                defaulted_field("expos", &ConceptRef::exposition),
                                                defaulted_field("nc", &ConceptRef::no_correction),
                                                defaulted_field("tcode", &ConceptRef::in_tcode),
-                                               defaulted_field("hints", &ConceptRef::hints)};
+                                               defaulted_field("hints", &ConceptRef::hints),
+                                               defaulted_field("index", &ConceptRef::index)};
 };
 
 template <>
@@ -443,8 +514,14 @@ struct json_descriptor<PlaceholderInline> {
 
 template <>
 struct json_descriptor<OldConceptRef> {
-    static constexpr auto members =
-        std::tuple{field("name", &OldConceptRef::name), defaulted_field("hints", &OldConceptRef::hints)};
+    static constexpr auto members = std::tuple{field("name", &OldConceptRef::name),
+                                               defaulted_field("hints", &OldConceptRef::hints),
+                                               defaulted_enum_field("form",
+                                                                    &OldConceptRef::form,
+                                                                    ir::OldConceptForm::Use,
+                                                                    ir::old_concept_form_name,
+                                                                    ir::old_concept_form_from_name,
+                                                                    "old concept form")};
 };
 
 template <>
@@ -460,8 +537,8 @@ struct json_descriptor<RawInline> {
 // A term's pieces, tagged as the same inlines are in a paragraph.
 template <>
 struct json_descriptor<TermPiece> {
-    static constexpr auto alts =
-        alternatives("t", "term piece type", alt<TextInline>("text"), alt<CodeInline>("code"));
+    static constexpr auto alts = alternatives(
+        "t", "term piece type", alt<TextInline>("text"), alt<CodeInline>("code"), alt<OldConceptRef>("oldconcept"));
 };
 
 template <>
@@ -470,7 +547,27 @@ struct json_descriptor<TermInline> {
         field("content", &TermInline::content),
         defaulted_enum_field(
             "role", &TermInline::role, ir::TermRole::Term, ir::term_role_name, ir::term_role_from_name, "term role"),
+        defaulted_field("index", &TermInline::index),
+        defaulted_field("adjective", &TermInline::adjective),
     };
+};
+
+template <>
+struct json_descriptor<ElementNameInline> {
+    static constexpr auto members = std::tuple{
+        enum_field("element", &ElementNameInline::element, ir::element_name, ir::element_from_name, "element"),
+    };
+};
+
+template <>
+struct json_descriptor<IndexInline> {
+    static constexpr auto members = std::tuple{field("latex", &IndexInline::latex),
+                                               defaulted_field("own-line", &IndexInline::own_line),
+                                               defaulted_field("after-text", &IndexInline::after_text),
+                                               defaulted_field("before-text", &IndexInline::before_text),
+                                               defaulted_field("no-percent", &IndexInline::no_percent),
+                                               defaulted_field("space", &IndexInline::space_after),
+                                               defaulted_field("below-label", &IndexInline::below_label)};
 };
 
 template <>
@@ -479,6 +576,33 @@ struct json_descriptor<PhraseInline> {
         enum_field("phrase", &PhraseInline::phrase, ir::phrase_name, ir::phrase_from_name, "phrase"),
         defaulted_field("index", &PhraseInline::index),
         defaulted_field("bare", &PhraseInline::bare),
+        defaulted_field("name", &PhraseInline::name),
+    };
+};
+
+template <>
+struct json_descriptor<HeaderInline> {
+    static constexpr auto members = std::tuple{
+        field("name", &HeaderInline::name),
+        enum_field("role", &HeaderInline::role, ir::header_role_name, ir::header_role_from_name, "header role"),
+        defaulted_field("ref", &HeaderInline::ref),
+    };
+};
+
+template <>
+struct json_descriptor<MathInline> {
+    static constexpr auto members = std::tuple{
+        field("tex", &MathInline::tex),
+        defaulted_field("bare", &MathInline::bare),
+    };
+};
+
+template <>
+struct json_descriptor<RangeInline> {
+    static constexpr auto members = std::tuple{
+        enum_field("kind", &RangeInline::kind, ir::range_kind_name, ir::range_kind_from_name, "range kind"),
+        field("first", &RangeInline::first),
+        field("last", &RangeInline::last),
     };
 };
 
@@ -494,7 +618,12 @@ struct json_descriptor<FootnotePiece> {
                                               alt<PlaceholderInline>("placeholder"),
                                               alt<OldConceptRef>("oldconcept"),
                                               alt<TermInline>("term"),
-                                              alt<PhraseInline>("phrase"));
+                                              alt<PhraseInline>("phrase"),
+                                              alt<RangeInline>("range"),
+                                              alt<MathInline>("math"),
+                                              alt<HeaderInline>("header"),
+                                              alt<ElementNameInline>("element-name"),
+                                              alt<IndexInline>("index"));
 };
 
 template <>
@@ -518,7 +647,12 @@ struct json_descriptor<PlainInline> {
                                               alt<RawInline>("raw"),
                                               alt<TermInline>("term"),
                                               alt<PhraseInline>("phrase"),
-                                              alt<FootnoteInline>("footnote"));
+                                              alt<RangeInline>("range"),
+                                              alt<MathInline>("math"),
+                                              alt<HeaderInline>("header"),
+                                              alt<FootnoteInline>("footnote"),
+                                              alt<ElementNameInline>("element-name"),
+                                              alt<IndexInline>("index"));
 };
 
 template <>
@@ -543,8 +677,13 @@ struct json_descriptor<Inline> {
                                               alt<RawInline>("raw"),
                                               alt<TermInline>("term"),
                                               alt<PhraseInline>("phrase"),
+                                              alt<RangeInline>("range"),
+                                              alt<MathInline>("math"),
+                                              alt<HeaderInline>("header"),
                                               alt<FootnoteInline>("footnote"),
-                                              alt<ChangedInline>("changed"));
+                                              alt<ChangedInline>("changed"),
+                                              alt<ElementNameInline>("element-name"),
+                                              alt<IndexInline>("index"));
 };
 
 template <>
@@ -564,6 +703,7 @@ struct json_descriptor<SpecItem> {
         defaulted_field("as_draft", &SpecItem::as_draft),
         defaulted_field("covers", &SpecItem::covers),
         defaulted_field("describes_synopsis", &SpecItem::describes_synopsis),
+        defaulted_field("bare_itemdescr", &SpecItem::bare_itemdescr),
     };
 };
 

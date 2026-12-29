@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <format>
 #include <fstream>
 #include <ranges>
 #include <sstream>
@@ -169,6 +170,54 @@ Text.
     CHECK(other.stable_name == "demo.other");
 }
 
+TEST_CASE("draft_import - a specialization's constructor and destructor are of the class's name") {
+    // The draft indexes them by the specialization; the declarations a
+    // header makes are named by the class, and items pair by name.
+    constexpr std::string_view tex = R"(\rSec2[demo.void]{Specialization}
+
+\indexlibraryctor{demo<void>}%
+\begin{itemdecl}
+demo() noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\ensures
+Nothing.
+\end{itemdescr}
+
+\indexlibrarydtor{demo<void>}%
+\begin{itemdecl}
+~demo();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+
+\indexlibrarymember{swap}{demo<void>}%
+\begin{itemdecl}
+void swap(demo&);
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.void"}});
+    CHECK(r.diagnostics.empty());
+    const auto& section = only_section(r);
+    REQUIRE(section.children.size() == 3);
+    CHECK(item_at(section, 0).decl.index[0].name == "demo<void>");
+    CHECK(item_at(section, 0).decl.entities == std::vector<std::string>{"demo"});
+    CHECK(item_at(section, 1).decl.entities == std::vector<std::string>{"~demo"});
+    CHECK(item_at(section, 2).decl.entities == std::vector<std::string>{"swap"});
+}
+
 TEST_CASE("draft_import - a name the source lacks is an error and adds no node") {
     const auto r = import_sections("\\rSec2[a]{A}\n", Options{{"missing", "a"}});
     CHECK(has_diag(r, Severity::Error, "no subclause"));
@@ -268,6 +317,55 @@ Expands to zero.
     CHECK(sig.text.substr(sig.spans[0].begin, sig.spans[0].end - sig.spans[0].begin) == "errno");
 }
 
+TEST_CASE("draft_import - a keyword named in prose is code that is one keyword span") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\begin{itemdecl}
+void f();
+\end{itemdecl}
+\begin{itemdescr}
+\pnum
+\remarks
+The expression inside \keyword{explicit} is \keyword{true}.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& text = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.elements.at(0).body.at(0)).text;
+    REQUIRE(text.size() == 5);
+    const auto& code = std::get<ir::CodeInline>(text[1]).code;
+    CHECK(code.text == "explicit");
+    CHECK(code.spans == std::vector{ir::Span{0, 8, ir::SpanKind::Keyword, "explicit"}});
+    CHECK(std::get<ir::CodeInline>(text[3]).code.spans.at(0).kind == ir::SpanKind::Keyword);
+}
+
+TEST_CASE("draft_import - an exposition-only concept in code is a span of its own kind") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\begin{itemdecl}
+template<@\exposconcept{simd-integral}@ I> void f(I);
+\end{itemdecl}
+\begin{itemdescr}
+\pnum
+\constraints
+\tcode{\exposconcept{different-from}<P, pair>} is \tcode{true}, and
+\tcode{\exposconceptx{explicitly-convert\-ible-to}{explicitly-convertible-to}<T>} is modeled.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& item = item_at(only_section(r), 0);
+    const auto& decl = item.decl.signatures.at(0);
+    CHECK(decl.text == "template<simd-integral I> void f(I);");
+    CHECK(decl.spans == std::vector{ir::Span{9, 22, ir::SpanKind::ExposConcept, "simd-integral"}});
+    const auto& text = std::get<ir::BodyParagraph>(item.descr.elements.at(0).body.at(0)).text;
+    const auto& code = std::get<ir::CodeInline>(text.at(0)).code;
+    CHECK(code.text == "different-from<P, pair>");
+    CHECK(code.spans == std::vector{ir::Span{0, 14, ir::SpanKind::ExposConcept, "different-from"}});
+    // The name is the second argument; the first is how it is set.
+    const auto& set = std::get<ir::CodeInline>(text.at(4)).code;
+    CHECK(set.text == "explicitly-convertible-to<T>");
+    CHECK(set.spans == std::vector{ir::Span{0, 25, ir::SpanKind::ExposConcept, "explicitly-convertible-to"}});
+}
+
 TEST_CASE("draft_import - escapes in a listing become spans, and an unknown escape stays the author's") {
     constexpr std::string_view tex  = R"(\rSec3[x]{X}
 \begin{itemdecl}
@@ -289,6 +387,23 @@ void f() @\cv{}@ @\added{x}@; // \ref{y}
     CHECK(sigs[1].text.find("@\\added{x}@") != std::string::npos);
     CHECK(sigs[1].spans[1].kind == ir::SpanKind::Ref);
     CHECK(sigs[1].spans[1].payload == "y");
+}
+
+TEST_CASE("draft_import - mathematics in a listing's escape is the spans it is in a \\tcode") {
+    const ir::CodeText listing = draft_import::parse_listing("get<@$i$@>(T@$_i$@, @$\\dotsc$@, @$\\rho$@)");
+    const auto         coded   = draft_import::parse_code_argument("get<$i$>(T$_i$, $\\dotsc$, $\\rho$)");
+    REQUIRE(coded);
+    CHECK(listing.text == "get<i>(T_i, ..., \\rho)");
+    CHECK(listing.text == coded->text);
+    CHECK(listing.spans == coded->spans);
+    REQUIRE(listing.spans.size() == 4);
+    CHECK(listing.spans[0].kind == ir::SpanKind::MathVariable);
+    CHECK(listing.spans[1].kind == ir::SpanKind::Subscript);
+    CHECK(listing.spans[2].kind == ir::SpanKind::Ellipsis);
+    CHECK(listing.spans[3].kind == ir::SpanKind::Math);
+    // Mathematics that does not close stays the author's own escape.
+    CHECK(draft_import::parse_listing("f(@$i@)").text == "f(@$i@)");
+    CHECK(draft_import::parse_listing("f(@$i@)").spans.empty());
 }
 
 TEST_CASE("draft_import - an escaped ampersand, percent or hash in prose is the character") {
@@ -392,20 +507,109 @@ namespace std {
 TEST_CASE("draft_import - what the IR has no kind for is kept as raw LaTeX and reported") {
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum
-A \textbf{thing} costs $O(n)$.
+A \textsc{thing} costs $\cedef n$.
 \begin{tokens}
 foo
 \end{tokens}
 )";
     const auto                 r   = import_sections(tex, Options{{"x"}});
-    CHECK(has_diag(r, Severity::Warning, "\\textbf has no IR kind"));
-    CHECK(has_diag(r, Severity::Warning, "mathematics"));
+    CHECK(has_diag(r, Severity::Warning, "\\textsc has no IR kind"));
+    CHECK(has_diag(r, Severity::Warning, "mathematics holding \\cedef is kept as raw LaTeX"));
     CHECK(has_diag(r, Severity::Warning, "tokens environment"));
     for (const auto& d : r.diagnostics)
         CHECK(d.section == "x");
     const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
     CHECK(std::holds_alternative<ir::RawInline>(para[1]));
-    CHECK(std::get<ir::RawInline>(para[1]).latex == "\\textbf{thing}");
+    CHECK(std::get<ir::RawInline>(para[1]).latex == "\\textsc{thing}");
+}
+
+TEST_CASE("draft_import - a range macro is a range, and one with a bound it cannot read stays raw") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+In \range{result - $N$}{result}, \crange{a}{b}, \brange{a}{b}, \orange{a}{b} and \countedrange{p}{n}; not \range{\frac{1}{2}}{b}.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    REQUIRE(para.size() == 13);
+    const auto& half = std::get<ir::RangeInline>(para.at(1));
+    CHECK(half.kind == ir::RangeKind::HalfOpen);
+    CHECK(half.first.text == "result - N");
+    CHECK(half.first.spans == std::vector{ir::Span{9, 10, ir::SpanKind::MathVariable, "N"}});
+    CHECK(half.last.text == "result");
+    CHECK(std::get<ir::RangeInline>(para.at(3)).kind == ir::RangeKind::Closed);
+    CHECK(std::get<ir::RangeInline>(para.at(5)).kind == ir::RangeKind::OpenClosed);
+    CHECK(std::get<ir::RangeInline>(para.at(7)).kind == ir::RangeKind::Open);
+    CHECK(std::get<ir::RangeInline>(para.at(9)).kind == ir::RangeKind::Counted);
+    CHECK(std::get<ir::RawInline>(para.at(11)).latex == "\\range{\\frac{1}{2}}{b}");
+
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains("In \\range{result - $N$}{result}, \\crange{a}{b}, \\brange{a}{b}, \\orange{a}{b} and "
+                            "\\countedrange{p}{n}; not \\range{\\frac{1}{2}}{b}."));
+}
+
+TEST_CASE("draft_import - a grammar term, an indexed definition and an adjective definition are terms") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+A \grammarterm{type-id}, a \fmtgrammarterm{width}, the \defnx{contained value}{contained value!\idxcode{optional}} and a \defnadj{contiguous}{container}.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    REQUIRE(para.size() == 9);
+    CHECK(std::get<ir::TermInline>(para.at(1)) == ir::TermInline{{ir::TextInline{"type-id"}}, ir::TermRole::Grammar});
+    CHECK(std::get<ir::TermInline>(para.at(3)).role == ir::TermRole::FormatGrammar);
+    CHECK(std::get<ir::TermInline>(para.at(5)).role == ir::TermRole::Definition);
+    CHECK(std::get<ir::TermInline>(para.at(5)).index == "contained value!\\idxcode{optional}");
+    CHECK(std::get<ir::TermInline>(para.at(7)) ==
+          ir::adjective_definition(ir::TextInline{"contiguous"}, {ir::TextInline{"container"}}));
+
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains("A \\grammarterm{type-id}, a \\fmtgrammarterm{width}, the \\defnx{contained "
+                            "value}{contained value!\\idxcode{optional}} and a \\defnadj{contiguous}{container}."));
+}
+
+TEST_CASE("draft_import - mathematics every backend can set is mathematics, and the rest stays raw") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+At most $N \log N$ steps for $i$, or \bigoh{\tcode{last - first}}; not $\state{x}{i}$.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    REQUIRE(r.diagnostics.size() == 1);
+    CHECK(has_diag(r, Severity::Warning, "mathematics holding \\state is kept as raw LaTeX"));
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    REQUIRE(para.size() == 9);
+    CHECK(std::get<ir::MathInline>(para.at(1)) == ir::MathInline{"N \\log N"});
+    CHECK(std::get<ir::CodeInline>(para.at(3)).mathematics);
+    CHECK(std::get<ir::MathInline>(para.at(5)) ==
+          ir::MathInline{.tex = "\\bigoh{\\tcode{last - first}}", .bare = true});
+    CHECK(std::get<ir::RawInline>(para.at(7)).latex == "$\\state{x}{i}$");
+
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains(
+        "At most $N \\log N$ steps for $i$, or \\bigoh{\\tcode{last - first}}; not $\\state{x}{i}$."));
+}
+
+TEST_CASE("draft_import - a header named in prose is a header, and comes back as written") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+The header \libheaderdef{vector}, \libheader{new}, \libheaderref{array}, \libdeprheaderref{strstream},
+\libheaderrefx{assert.h}{support.c.headers} and \libnoheader{ciso646}; not \libheaderx{a}{b}.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    REQUIRE(r.diagnostics.size() == 1);
+    CHECK(has_diag(r, Severity::Warning, "\\libheaderx has no IR kind"));
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    CHECK(std::get<ir::HeaderInline>(para.at(1)) == ir::HeaderInline{"vector", ir::HeaderRole::Defined, ""});
+    CHECK(std::get<ir::HeaderInline>(para.at(3)) == ir::HeaderInline{"new", ir::HeaderRole::Named, ""});
+    CHECK(std::get<ir::HeaderInline>(para.at(5)) == ir::HeaderInline{"array", ir::HeaderRole::Named, "array.syn"});
+    CHECK(std::get<ir::HeaderInline>(para.at(7)).ref == "depr.strstream.syn");
+    CHECK(std::get<ir::HeaderInline>(para.at(9)).ref == "support.c.headers");
+    CHECK(std::get<ir::HeaderInline>(para.at(11)).role == ir::HeaderRole::Absent);
+
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains(
+        "The header \\libheaderdef{vector}, \\libheader{new}, \\libheaderref{array}, \\libdeprheaderref{strstream}, "
+        "\\libheaderrefx{assert.h}{support.c.headers} and \\libnoheader{ciso646}; not \\libheaderx{a}{b}."));
 }
 
 TEST_CASE("draft_import - a term and a fixed phrase are inline kinds, and come back as written") {
@@ -433,6 +637,74 @@ An \impldef{return value of \tcode{what}} \ntbs{}, a \term{valid value type for 
     CHECK(rendered.contains("An \\impldef{return value of \\tcode{what}} \\ntbs{}, a \\term{valid value type for "
                             "\\tcode{expected}}, the \\Fundescx{Effects}, \\defn{a term}, \\ntmbs, and "
                             "\\term{a \\placeholder{p}}."));
+}
+
+TEST_CASE("draft_import - words the draft only sets in italics are a term of that role") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+Has the property \textit{p}, or \textit{algorithm\tcode{_copy}}.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    const auto& p    = std::get<ir::TermInline>(para.at(1));
+    CHECK(p.role == ir::TermRole::Italic);
+    CHECK(std::get<ir::TextInline>(p.content.front()).text == "p");
+    CHECK(std::get<ir::TermInline>(para.at(3)).content.size() == 2);
+    CHECK(backend::latex::render_to_string(r.document)
+              .contains("Has the property \\textit{p}, or \\textit{algorithm\\tcode{_copy}}."));
+}
+
+TEST_CASE("draft_import - the elements [structure.specifications] does not list are elements") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\begin{itemdecl}
+void* f();
+\end{itemdecl}
+\begin{itemdescr}
+\pnum
+\required
+Return a non-null pointer.
+
+\pnum
+\default
+Loops.
+
+\pnum
+\ctype \tcode{Ptr}.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& descr = item_at(only_section(r), 0).descr;
+    REQUIRE(descr.elements.size() == 3);
+    CHECK(descr.elements.at(0).kind == ir::ElementKind::Required);
+    CHECK(descr.elements.at(1).kind == ir::ElementKind::Default);
+    CHECK(descr.elements.at(2).kind == ir::ElementKind::Type);
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains("\\required\n"));
+    CHECK(rendered.contains("\\default\n"));
+    CHECK(rendered.contains("\\ctype\n"));
+}
+
+TEST_CASE("draft_import - the C++ name, a reference to ISO C and a citation are fixed phrases") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+A \Cpp{} program, as \Cpp, cites\supercite{blas1}.
+\xrefc{7.24.6}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    CHECK(std::get<ir::PhraseInline>(para.at(1)) == ir::PhraseInline{ir::Phrase::Cpp});
+    CHECK(std::get<ir::PhraseInline>(para.at(3)) == ir::PhraseInline{ir::Phrase::Cpp, {}, true});
+    CHECK(std::get<ir::PhraseInline>(para.at(5)) == ir::PhraseInline{ir::Phrase::Citation, "blas1"});
+    CHECK(std::get<ir::PhraseInline>(para.at(7)) == ir::PhraseInline{ir::Phrase::IsoC, "7.24.6"});
+    // The argument such a phrase prints is wording.
+    CHECK(std::get<ir::PhraseInline>(ir::without_typesetting(ir::PlainInline{std::get<ir::PhraseInline>(para.at(7))}))
+              .index == "7.24.6");
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains("A \\Cpp{} program, as \\Cpp, cites\\supercite{blas1}."));
+    CHECK(rendered.contains("\\xrefc{7.24.6}"));
 }
 
 TEST_CASE("draft_import - the corpus slices round-trip through the LaTeX backend") {
@@ -1041,14 +1313,14 @@ TEST_CASE("draft_import - a placeholder with a subscript, and code as the subscr
 
 TEST_CASE("draft_import - mathematics in running text that reads as code is a code inline marked as mathematics") {
     // Issue #339: `$\tcode{T}_i$`, a lone variable, a variable and its
-    // subscript, and an ordinal, in running text. Anything else stays raw.
+    // subscript, and an ordinal, in running text. Anything else is
+    // mathematics, where every backend can set it.
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum
 For $\tcode{T}_i$ and each $i$, $r_K$, the $i^\text{th}$ and $\tcode{I}^\text{nd}$ ones in $[0, N)$.
 )";
     const auto                 r   = import_sections(tex, Options{{"x"}});
-    REQUIRE(r.diagnostics.size() == 1);
-    CHECK(r.diagnostics.front().message == "mathematics is kept as raw LaTeX");
+    CHECK(r.diagnostics.empty());
     const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
     const auto  math = [&](std::size_t at) {
         const auto& inline_ = std::get<ir::CodeInline>(para.at(at));
@@ -1063,7 +1335,7 @@ For $\tcode{T}_i$ and each $i$, $r_K$, the $i^\text{th}$ and $\tcode{I}^\text{nd
     CHECK(math(7).spans ==
           std::vector<ir::Span>{{0, 1, ir::SpanKind::MathVariable, "i"}, {1, 3, ir::SpanKind::Ordinal, "th"}});
     CHECK(math(9).text == "Ind");
-    CHECK(std::holds_alternative<ir::RawInline>(para.at(11)));
+    CHECK(std::get<ir::MathInline>(para.at(11)) == ir::MathInline{"[0, N)"});
     const std::string rendered = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
     CHECK(rendered.contains(R"(For $\tcode{T}_i$ and each $i$, $r_K$, the $i^\text{th}$ and $\tcode{I}^\text{nd}$ )"
                             R"(ones in $[0, N)$.)"));
@@ -1258,6 +1530,30 @@ and five.
                             "\\end{example}\nand five.\n\\end{itemize}\n"));
 }
 
+TEST_CASE("draft_import - a table in a list item is the item's table") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+\effects
+\begin{itemize}
+\item
+One:
+\begin{libtab2}{Constants}{x.tab}
+{ll}
+{Constant}
+{Meaning}
+none & Nothing. \\
+\end{libtab2}
+\end{itemize}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& item = item_at(only_section(r), 0);
+    const auto& list = std::get<ir::Itemize>(item.descr.elements.front().body.front());
+    REQUIRE(list.items.size() == 1);
+    REQUIRE(list.items.front().blocks.size() == 1);
+    CHECK(std::get<ir::Table1D>(list.items.front().blocks.front()).rows.size() == 1);
+}
+
 TEST_CASE(
     "draft_import - a list item holding a numbered list is kept as raw LaTeX, and one holding a footnote is not") {
     // The IR has no numbered list. A footnote is part of the item's running
@@ -1287,7 +1583,8 @@ Two.
 }
 
 TEST_CASE("draft_import - a floattable in the shape of a lib2dtab2 is a table, and keeps its form") {
-    // Issue #367: [expected.object.swap]'s table. One of any other shape stays raw.
+    // Issue #367: [expected.object.swap]'s table. One with a cell over several
+    // columns is of no shape there is a table for, and stays raw.
     constexpr std::string_view tex = R"(\rSec3[x]{X}
 \pnum
 See \tref{x.t}.
@@ -1308,6 +1605,7 @@ See \tref{x.t}.
 {ll}
 \topline
 \lhdr{A} & \rhdr{B} \\ \capsep
+\multicolumn{2}{|c|}{both} \\ \rowsep
 a & b \\
 \end{floattable}
 )";
@@ -1434,4 +1732,1027 @@ See \IsoC{}, 7.1.4.
     const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
     CHECK(latex.contains("Throws \\tcode{length_error}.\\begin{footnote}\\tcode{reserve()} uses "
                          "\\tcode{allocate()}\\iref{x}.\\end{footnote} And more."));
+}
+
+TEST_CASE("draft_import - a footnote in the inline form is the same inline, and a list in one stays raw") {
+    constexpr std::string_view tex     = R"(\rSec3[x]{X}
+\pnum
+Throws.\footnote{Of \tcode{T\{\}}.} More.
+
+\pnum
+Fails.
+\begin{footnote}
+\begin{itemize}
+\item one
+\end{itemize}
+\end{footnote}
+)";
+    const auto                 r       = import_sections(tex, Options{{"x"}});
+    const auto&                leading = item_at(only_section(r), 0).descr.leading;
+    const auto&                para    = std::get<ir::BodyParagraph>(leading.at(0)).text;
+    REQUIRE(para.size() == 3);
+    const auto& note = std::get<ir::FootnoteInline>(para.at(1));
+    REQUIRE(note.content.size() == 3);
+    CHECK(std::get<ir::CodeInline>(note.content.at(1)).code.text == "T{}");
+    const auto& raw = std::get<ir::BodyParagraph>(leading.at(1)).text;
+    CHECK(std::get<ir::RawInline>(raw.back()).latex.starts_with("\\begin{footnote}"));
+    CHECK(has_diag(r, Severity::Warning, "a footnote holding what a footnote cannot is kept as raw LaTeX"));
+}
+
+TEST_CASE("draft_import - an index entry in a footnote does not cut the footnote in two") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+Text.
+\begin{footnote}
+See
+\indexlibraryglobal{endl}%
+\tcode{endl}.
+\end{footnote}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    CHECK(r.diagnostics.empty());
+    CHECK(only_section(r).children.size() == 1);
+    const auto& note = std::get<ir::FootnoteInline>(para.back());
+    CHECK(ir::inline_text(ir::PlainInline{note}) == "See endl.");
+}
+
+TEST_CASE("draft_import - a forced line break is a hint, and spacing after a stop is dropped") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+One.\\Two,\\
+three \\ four of UTC\@.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    REQUIRE(para.size() == 1);
+    const auto& words = std::get<ir::TextInline>(para.front());
+    CHECK(words.text == "One. Two, three four of UTC.");
+    REQUIRE(words.hints.size() == 3);
+    CHECK(words.hints.front().kind == ir::LayoutHintKind::ForcedBreak);
+    CHECK(backend::latex::render_to_string(r.document).contains("One.\\\\ Two,\\\\ three"));
+}
+
+TEST_CASE("draft_import - displayed mathematics is mathematics that sets its own") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+Is \[ k = s + \sum_j i_j \] where.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    REQUIRE(para.size() == 3);
+    const auto& math = std::get<ir::MathInline>(para.at(1));
+    CHECK(math.bare);
+    CHECK(math.tex == "\\[ k = s + \\sum_j i_j \\]");
+    CHECK(ir::display_math(math) == " k = s + \\sum_j i_j ");
+}
+
+TEST_CASE("draft_import - a formula is a block, and \\eqref a reference to one") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+The sum is
+\begin{formula}{x.sum}
+S = \sum_{i=0}^{k-1} (g_i - \tcode{g.min()})
+  \cdot R^i
+\end{formula}
+as \eqref{x.sum} says.
+
+\pnum
+\begin{formula}{x.own}
+T = 1
+\end{formula}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 4);
+    const auto& formula = std::get<ir::Formula>(leading.at(1));
+    CHECK(formula.label == "x.sum");
+    CHECK(formula.tex == "S = \\sum_{i=0}^{k-1} (g_i - \\tcode{g.min()})\n  \\cdot R^i");
+    CHECK_FALSE(formula.opens_paragraph);
+    const auto& after = std::get<ir::BodyParagraph>(leading.at(2));
+    CHECK(after.continuation);
+    const auto& ref = std::get<ir::RefInline>(after.text.at(1));
+    CHECK(ref.stable_name == "x.sum");
+    CHECK(ref.equation);
+    CHECK_FALSE(ref.bare);
+    CHECK(std::get<ir::Formula>(leading.at(3)).opens_paragraph);
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("\\begin{formula}{x.sum}\nS = \\sum_{i=0}^{k-1} (g_i - \\tcode{g.min()})\n  \\cdot R^i\n"
+                         "\\end{formula}\n"));
+    CHECK(latex.contains("as \\eqref{x.sum} says."));
+    CHECK(latex.contains("\\pnum\n\\begin{formula}{x.own}\nT = 1\n\\end{formula}\n"));
+}
+
+TEST_CASE("draft_import - a floattable of any number of columns is a table, and written back as it was") {
+    constexpr std::string_view tex     = R"(\rSec3[x]{X}
+\pnum
+The constants are those in \tref{x.ops}.
+\begin{floattable}
+{Enum \tcode{ops}}{x.ops}
+{lcp{.5\hsize}}
+\topline
+\lhdr{Name} & \chdr{Value} & \rhdr{Meaning}   \\
+            & \chdr{(octal)} &               \\ \capsep
+% a comment
+\indexlibraryglobal{add}%
+\tcode{add} & \tcode{1} & \tcode{a<}\br\tcode{b>} Adds,\br
+  and keeps \verb|{&\\|. \\ \rowsep
+            & \tcode{2} & As \tcode{a \& b}.
+\begin{tailnote}
+Once.
+\end{tailnote}
+  \\ \capsep
+none & & \\ \hline
+\end{floattable}
+
+\pnum
+\begin{floattable}{Bare}{x.bare}{l|l}
+\hline
+\hdstyle{Op} & \hdstyle{Is} \\ \hline
+a & b \\
+c & d \\
+\end{floattable}
+)";
+    const auto                 r       = import_sections(tex, Options{{"x"}});
+    const ir::Section&         section = only_section(r);
+    // An index entry at a row does not end the prose the table is in.
+    REQUIRE(section.children.size() == 1);
+    const auto& leading = item_at(section, 0).descr.leading;
+    REQUIRE(leading.size() == 3);
+    const auto& t = std::get<ir::Table>(leading.at(1));
+    CHECK(t.environment == "floattable");
+    CHECK(prose_of(t.caption) == "Enum ops");
+    CHECK(t.stable_name == "x.ops");
+    CHECK(t.layout == "lcp{.5\\hsize}");
+    CHECK_FALSE(t.option);
+    CHECK_FALSE(t.opens_paragraph);
+    CHECK(t.top == ir::TableRule::TopLine);
+    CHECK(t.continued == ir::TableRule::None);
+    REQUIRE(t.header.size() == 2);
+    CHECK(t.header[0].rule == ir::TableRule::None);
+    CHECK(t.header[1].rule == ir::TableRule::CapSep);
+    CHECK(t.header[1].cells.at(0).text.empty());
+    CHECK(prose_of(t.header[1].cells.at(1).text) == "(octal)");
+    REQUIRE(t.rows.size() == 3);
+    CHECK(t.rows[0].rule == ir::TableRule::RowSep);
+    CHECK(t.rows[1].rule == ir::TableRule::CapSep);
+    CHECK(t.rows[2].rule == ir::TableRule::HLine);
+    CHECK(prose_of(t.rows[0].cells.at(0).text) == "add");
+    CHECK(t.rows[1].cells.at(0).text.empty());
+    CHECK(t.rows[2].cells.size() == 3);
+    const auto headings = ir::table_headings(t);
+    REQUIRE(headings.size() == 3);
+    CHECK(prose_of(headings[0]) == "Name");
+    CHECK(prose_of(headings[1]) == "Value (octal)");
+
+    const auto& bare = std::get<ir::Table>(leading.at(2));
+    CHECK(bare.opens_paragraph);
+    CHECK(bare.top == ir::TableRule::HLine);
+    REQUIRE(bare.header.size() == 1);
+    CHECK(bare.header.front().rule == ir::TableRule::HLine);
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains(R"(\begin{floattable}{Enum \tcode{ops}}{x.ops}
+{lcp{.5\hsize}}
+\topline
+\lhdr{Name} & \chdr{Value} & \rhdr{Meaning} \\
+& \chdr{(octal)} & \\ \capsep
+\tcode{add} &
+  \tcode{1} &
+  \tcode{a<}\br\tcode{b>} Adds,\br and keeps \verb|{&\\|. \\ \rowsep
+&
+  \tcode{2} &
+  As \tcode{a \& b}.
+\begin{tailnote}
+Once.
+\end{tailnote}
+\\ \capsep
+none &
+  &
+  \\ \hline
+\end{floattable}
+)"));
+    CHECK(latex.contains(R"(\begin{floattable}{Bare}{x.bare}
+{l|l}
+\hline
+\hdstyle{Op} & \hdstyle{Is} \\ \hline
+a &
+  b \\
+c &
+  d \\
+\end{floattable}
+)"));
+    CHECK(import_sections(latex, Options{{"x"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - the draft's own table environments are tables, each with what it takes") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\begin{libsumtab}[x{2.1in}]{Library summary}{x.summary}
+\ref{x.a} & Traits & \tcode{<string>} \\
+\ref{x.b} & Views  &                  \\ \rowsep
+\ref{x.c} & Other  & \tcode{<a>}, \\ & & \tcode{<b>} \\
+\end{libsumtab}
+
+\begin{libreqtab4b}
+{\oldconcept{It} requirements}
+{x.req}
+\\ \topline
+\lhdr{Expression} & \chdr{Return type} & \chdr{Operational} & \rhdr{Note} \\
+                  &                    & \chdr{semantics}   &             \\ \capsep
+\endfirsthead
+\continuedcaption\\
+\hline
+\lhdr{Expression} & \chdr{Return type} & \chdr{Operational} & \rhdr{Note} \\
+                  &                    & \chdr{semantics}   &             \\ \capsep
+\endhead
+\tcode{*r} & unspecified & & none \\ \rowsep
+\tcode{++r} & \tcode{X\&} & & \\
+\end{libreqtab4b}
+
+\begin{libreqtab4b}[floattable]{Float}{x.float}
+\topline
+\lhdr{A} & \chdr{B} & \chdr{C} & \rhdr{D} \\ \capsep
+a & b & c & d \\
+\end{libreqtab4b}
+
+\begin{libefftab}{\tcode{f} effects}{x.eff}
+\tcode{app} & seek to end \\
+\tcode{ate} & open and seek \\
+\end{libefftab}
+
+\begin{libtab2}{\tcode{compare()} results}{x.cmp}{cc}{Condition}{Return Value}
+less & \tcode{< 0}\\
+more & \tcode{> 0}\\
+\end{libtab2}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 5);
+    const auto& summary = std::get<ir::Table>(leading[0]);
+    CHECK(summary.environment == "libsumtab");
+    CHECK(summary.option == "x{2.1in}");
+    CHECK(summary.header.empty());
+    CHECK(summary.top == ir::TableRule::None);
+    CHECK(summary.rows.size() == 4);
+    CHECK(prose_of(ir::table_headings(summary).at(1)) == "Subclause");
+    const auto& requirements = std::get<ir::Table>(leading[1]);
+    CHECK_FALSE(requirements.option);
+    CHECK(requirements.top == ir::TableRule::TopLine);
+    CHECK(requirements.continued == ir::TableRule::HLine);
+    CHECK(requirements.header.size() == 2);
+    CHECK(requirements.rows.size() == 2);
+    CHECK(std::get<ir::Table>(leading[2]).option == "floattable");
+    const auto& effects = std::get<ir::Table>(leading[3]);
+    CHECK(prose_of(ir::table_headings(effects).at(1)) == "Effect(s) if set");
+    CHECK(effects.rows.size() == 2);
+    const auto& compared = std::get<ir::Table>(leading[4]);
+    CHECK(compared.layout == "cc");
+    REQUIRE(compared.header.size() == 1);
+    CHECK(prose_of(compared.header.front().cells.at(1).text) == "Return Value");
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("\\begin{libsumtab}[x{2.1in}]{Library summary}{x.summary}\n\\ref{x.a} &\n  Traits &\n"));
+    CHECK(latex.contains(R"(\begin{libreqtab4b}{\oldconcept{It} requirements}{x.req}
+\\ \topline
+\lhdr{Expression} & \chdr{Return type} & \chdr{Operational} & \rhdr{Note} \\
+& & \chdr{semantics} & \\ \capsep
+\endfirsthead
+\continuedcaption\\
+\hline
+\lhdr{Expression} & \chdr{Return type} & \chdr{Operational} & \rhdr{Note} \\
+& & \chdr{semantics} & \\ \capsep
+\endhead
+\tcode{*r} &
+)"));
+    CHECK(latex.contains("\\begin{libreqtab4b}[floattable]{Float}{x.float}\n\\topline\n"));
+    CHECK(
+        latex.contains("\\begin{libtab2}{\\tcode{compare()} results}{x.cmp}\n{cc}{Condition}{Return Value}\nless &"));
+    CHECK(import_sections(latex, Options{{"x"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - a table is read whole or not at all") {
+    const auto kept_raw = [](std::string_view environment, std::string_view rest) {
+        const std::string tex = std::format("\\rSec3[x]{{X}}\n\\begin{{{0}}}{1}\\end{{{0}}}\n", environment, rest);
+        const auto        r   = import_sections(tex, Options{{"x"}});
+        REQUIRE(r.diagnostics.size() == 1);
+        const auto& paragraph = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.at(0));
+        return std::holds_alternative<ir::RawInline>(paragraph.text.at(0));
+    };
+    // A row of another length, a code block or a list on a cell's own line, a
+    // row that does not end, headings that differ on the next page, and a
+    // layout whose columns are not counted.
+    CHECK(kept_raw("floattable", "{A}{x.a}{ll}\n\\topline\na & b \\\\\na \\\\\n"));
+    CHECK(kept_raw("floattable", "{A}{x.a}{ll}\n\\topline\na & \\begin{codeblock}\nint i;\n\\end{codeblock}\n\\\\\n"));
+    CHECK(kept_raw("floattable", "{A}{x.a}{ll}\n\\topline\na & \\begin{itemize}\n\\item b\n\\end{itemize}\n\\\\\n"));
+    CHECK(kept_raw("floattable", "{A}{x.a}{ll}\n\\topline\na & b\n"));
+    CHECK(kept_raw("floattable", "{A}{x.a}{*{2}{l}}\n\\topline\na & b \\\\\n"));
+    CHECK(kept_raw("libreqtab2a",
+                   "{A}{x.a}\n\\\\ \\topline\n\\lhdr{A} & \\rhdr{B} \\\\ \\capsep\n\\endfirsthead\n"
+                   "\\continuedcaption\\\\\n\\topline\n\\lhdr{A} & \\rhdr{C} \\\\ \\capsep\n\\endhead\na & b \\\\\n"));
+}
+
+TEST_CASE("draft_import - the small inline forms are kinds of their own") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+\state{e}{i}, \logop{and}, \unicode{1f921}{clown face}, \ucode{4dc0}, \mname{LINE},
+\textbf{bold}, \mbox{\tcode{x_}}, \ldots, \verb|[b-a]|, \tcode{'\textbackslash 0'}, \tcode{"\textbackslash003"},
+\IsoFloatUndated{}, Windows\textregistered\ is,
+\defnadjx{linear algebra}{value types}{value type}, \exposconceptx{boolean-test\-able}{boolean-testable},
+\defnoldconcept{Iterator}, \newoldconcept{Formatter}, \oldconceptname{Erasable},
+\defnx{\oldconcept{Erasable} from \tcode{X}}
+{erasable}, \regrammarterm{ClassName}, \locgrammarterm{digit}.
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    CAPTURE(r.diagnostics.empty() ? std::string{} : r.diagnostics.front().message);
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    for (const std::string_view form : {"\\state{e}{i}",
+                                        "\\logop{and}",
+                                        "\\unicode{1f921}{clown face}",
+                                        "\\ucode{4dc0}",
+                                        "\\mname{LINE}",
+                                        "\\textbf{bold}",
+                                        "\\mbox{\\tcode{x_}}",
+                                        "\\ldots",
+                                        "\\verb|[b-a]|",
+                                        "\\tcode{'\\textbackslash{}0'}",
+                                        "\\tcode{\"\\textbackslash{}003\"}",
+                                        "\\IsoFloatUndated{}",
+                                        "\\textregistered{} is",
+                                        "\\defnadjx{linear algebra}{value types}{value type}",
+                                        "\\exposconceptx{boolean-test\\-able}{boolean-testable}",
+                                        "\\defnoldconcept{Iterator}",
+                                        "\\newoldconcept{Formatter}",
+                                        "\\oldconceptname{Erasable}",
+                                        "\\defnx{\\oldconcept{Erasable} from \\tcode{X}}{erasable}",
+                                        "\\regrammarterm{ClassName}",
+                                        "\\locgrammarterm{digit}"}) {
+        CAPTURE(form);
+        CHECK(rendered.contains(form));
+    }
+    const auto& para = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.front()).text;
+    CHECK(std::ranges::none_of(para, [](const ir::Inline& v) { return std::holds_alternative<ir::RawInline>(v); }));
+}
+
+TEST_CASE("draft_import - index entries and spacing say nothing, and \\par starts a paragraph") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+The
+\indexlibraryglobal{numeric_limits}%
+\tcode{numeric_limits} template. \indextext{unspecified}
+
+\par % part of the same
+Its values:
+\begin{itemize}
+\item
+\indexlibraryglobal{round_indeterminate}%
+\tcode{round_indeterminate}
+if so;
+\item \mbox{}\vspace{-\baselineskip}\vspace{-\parskip}
+\begin{codeblock}
+int x;
+\end{codeblock}
+\item \indextext{end-of-file}end-of-file.
+\end{itemize}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const std::string rendered = backend::latex::render_to_string(r.document);
+    CHECK(rendered.contains("The\n\\indexlibraryglobal{numeric_limits}%\n\\tcode{numeric_limits} template. "
+                            "\\indextext{unspecified}\n"));
+    CHECK(rendered.contains("Its values:"));
+    CHECK(
+        rendered.contains("\\item\n\\indexlibraryglobal{round_indeterminate}%\n\\tcode{round_indeterminate} if so;"));
+    CHECK(rendered.contains("\\item \\indextext{end-of-file}end-of-file."));
+    CHECK_FALSE(rendered.contains("\\vspace"));
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 3);
+    CHECK(std::get<ir::BodyParagraph>(leading.at(1)).continuation);
+}
+
+TEST_CASE("draft_import - inline code reads \\caret, \\reflexpr, \\textit and a nested \\tcode") {
+    const auto caret = draft_import::parse_code_argument("x \\caret{} y; operator\\caret= \\caret\\caret E");
+    REQUIRE(caret);
+    CHECK(caret->text == "x ^ y; operator^= ^^E");
+    REQUIRE(caret->spans.size() == 4);
+    CHECK(std::ranges::all_of(caret->spans, [](const ir::Span& span) { return span.kind == ir::SpanKind::Caret; }));
+
+    const auto plain = draft_import::parse_code_argument("f(\\reflexpr{std::vector<int>})");
+    REQUIRE(plain);
+    CHECK(plain->text == "f(^^std::vector<int>)");
+    REQUIRE(plain->spans.size() == 1);
+    CHECK(plain->spans[0] == ir::Span{2, 20, ir::SpanKind::Reflexpr, ""});
+
+    const auto listed = draft_import::parse_listing("x = @\\caret{}@y; z = @\\reflexpr{int}@;");
+    CHECK(listed.text == "x = ^y; z = ^^int;");
+    REQUIRE(listed.spans.size() == 2);
+    CHECK(listed.spans[0].kind == ir::SpanKind::Caret);
+    CHECK(listed.spans[1].kind == ir::SpanKind::Reflexpr);
+
+    const auto reflected = draft_import::parse_code_argument("size_of(\\reflexpr{$T$})");
+    REQUIRE(reflected);
+    CHECK(reflected->text == "size_of(^^T)");
+    REQUIRE(reflected->spans.size() == 1);
+    CHECK(reflected->spans[0].kind == ir::SpanKind::MathVariable);
+
+    const auto nested = draft_import::parse_code_argument("f(\\tcode{r.param(\\placeholder{ob})})");
+    REQUIRE(nested);
+    CHECK(nested->text == "f(r.param(ob))");
+    REQUIRE(nested->spans.size() == 1);
+    CHECK(nested->spans[0].begin == 10);
+    CHECK(nested->spans[0].kind == ir::SpanKind::Placeholder);
+
+    const auto italic = draft_import::parse_code_argument("\\textit{function}(a)");
+    REQUIRE(italic);
+    CHECK(italic->text == "function(a)");
+    REQUIRE(italic->spans.size() == 1);
+    CHECK(italic->spans[0].kind == ir::SpanKind::Italic);
+    CHECK(italic->spans[0].payload == "function");
+
+    // Italic words holding a macro, and a wrapper holding one with no kind, stay raw.
+    CHECK_FALSE(draft_import::parse_code_argument("\\textit{\\impldef{x}}"));
+    CHECK_FALSE(draft_import::parse_code_argument("\\reflexpr{\\grammarterm{x}}"));
+}
+
+TEST_CASE("draft_import - a \\reflexpr around spans is its characters between two hints") {
+    const auto hinted = [](std::string_view argument) {
+        const auto code = draft_import::parse_code_argument(argument);
+        REQUIRE(code);
+        return *code;
+    };
+    const ir::CodeText variable = hinted("size_of(\\reflexpr{$T$})");
+    CHECK(variable.text == "size_of(^^T)");
+    CHECK(variable.hints == std::vector{ir::LayoutHint{8, ir::LayoutHintKind::Reflexpr, false},
+                                        ir::LayoutHint{11, ir::LayoutHintKind::ReflexprEnd, false}});
+
+    const ir::CodeText holder = hinted("\\reflexpr{Z<\\placeholder{TARG-SPLICE}(Args)...>}");
+    CHECK(holder.text == "^^Z<TARG-SPLICE(Args)...>");
+    REQUIRE(holder.spans.size() == 1);
+    CHECK(holder.spans[0].kind == ir::SpanKind::Placeholder);
+    CHECK(holder.spans[0].begin == 4);
+
+    const ir::CodeText inner = hinted("f(\\brk{}\\reflexpr{TCls<$V$>})[0]");
+    CHECK(inner.text == "f(^^TCls<V>)[0]");
+    REQUIRE(inner.spans.size() == 1);
+    CHECK(inner.spans[0].kind == ir::SpanKind::MathVariable);
+    REQUIRE(inner.hints.size() == 3);
+    CHECK(inner.hints[0].kind == ir::LayoutHintKind::Break);
+    CHECK(inner.hints[1].kind == ir::LayoutHintKind::Reflexpr);
+    CHECK(inner.hints[2].at == 11);
+}
+
+TEST_CASE("draft_import - a grammar and an output block are kept as written") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+The form is
+\begin{ncbnf}
+\fmtnontermdef{x-spec}\br
+    \opt{fill-and-align} \opt{\terminal{L}}
+\end{ncbnf}
+and the output
+\begin{outputblock}
+/dir1
+  file1
+\end{outputblock}
+
+\pnum
+\begin{ncrebnf}
+\renontermdef{ClassName}\br
+  ClassNameCharacter
+\end{ncrebnf}
+\begin{itemize}
+\item
+An item:
+\begin{ncsimplebnf}
+a
+\end{ncsimplebnf}
+\end{itemize}
+)";
+    const auto                 r   = import_sections(tex, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 6);
+    const auto& grammar = std::get<ir::EnvironmentBlock>(leading.at(1));
+    CHECK(grammar.environment == "ncbnf");
+    CHECK(grammar.text == "\\fmtnontermdef{x-spec}\\br\n    \\opt{fill-and-align} \\opt{\\terminal{L}}");
+    CHECK_FALSE(grammar.opens_paragraph);
+    const auto& output = std::get<ir::EnvironmentBlock>(leading.at(3));
+    CHECK(output.environment == "outputblock");
+    CHECK(output.text == "/dir1\n  file1");
+    const auto& regular = std::get<ir::EnvironmentBlock>(leading.at(4));
+    CHECK(regular.environment == "ncrebnf");
+    CHECK(regular.opens_paragraph);
+    const auto& in_item = std::get<ir::Itemize>(leading.at(5)).items.at(0).blocks.at(0);
+    CHECK(std::get<ir::EnvironmentBlock>(in_item).environment == "ncsimplebnf");
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("\\begin{ncbnf}\n\\fmtnontermdef{x-spec}\\br\n    \\opt{fill-and-align} "
+                         "\\opt{\\terminal{L}}\n\\end{ncbnf}\n"));
+    CHECK(latex.contains("\\begin{outputblock}\n/dir1\n  file1\n\\end{outputblock}\n"));
+}
+
+TEST_CASE("draft_import - a cell's blocks are its own, and written back as they were") {
+    constexpr std::string_view tex = R"(\rSec3[x]{X}
+\pnum
+See \tref{x.t}.
+\begin{floattable}{Types}{x.t}{ll}
+\topline
+\lhdr{Type} & \rhdr{Meaning} \\ \capsep
+\tcode{a} &
+Equivalent to
+\begin{codeblock}
+if (a & b) f("\\");
+\end{codeblock}
+otherwise.
+\\ \rowsep
+\tcode{b} &
+  \begin{itemize}
+  \item one
+  \item two
+  \end{itemize}
+    \\ \rowsep
+\tcode{c} & As said.
+\begin{tailnote}
+Once.
+\end{tailnote}
+& \tcode{d}
+\begin{tailexample}
+\begin{codeblock}
+int i;
+\end{codeblock}
+\end{tailexample}
+\\
+\end{floattable}
+)";
+    // Three cells to the last row make it a table of no shape.
+    CHECK_FALSE(import_sections(tex, Options{{"x"}}).diagnostics.empty());
+    std::string                two(tex);
+    constexpr std::string_view third = "& \\tcode{d}";
+    two.replace(two.find(third), third.size(), "\\tcode{d}");
+    const auto r = import_sections(two, Options{{"x"}});
+    CHECK(r.diagnostics.empty());
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 2);
+    const auto& t = std::get<ir::Table>(leading[1]);
+    REQUIRE(t.rows.size() == 3);
+    const auto& code = t.rows[0].cells.at(1);
+    CHECK(prose_of(code.text) == "Equivalent to");
+    REQUIRE(code.blocks.size() == 2);
+    CHECK(std::get<ir::AuthoredCode>(code.blocks[0]).code.text == "if (a & b) f(\"\\\\\");");
+    CHECK(prose_of(std::get<ir::BodyParagraph>(code.blocks[1]).text) == "otherwise.");
+    const auto& list = t.rows[1].cells.at(1);
+    CHECK(list.text.empty());
+    CHECK(std::get<ir::Itemize>(list.blocks.at(0)).items.size() == 2);
+    const auto& noted = t.rows[2].cells.at(1);
+    REQUIRE(noted.blocks.size() == 3);
+    CHECK(std::get<ir::Note>(noted.blocks[0]).tail);
+    CHECK(std::get<ir::Example>(noted.blocks[2]).tail);
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("Equivalent to\n\\begin{codeblock}\n"));
+    CHECK(latex.contains("\\begin{tailnote}\nOnce.\n\\end{tailnote}\n"));
+    CHECK(import_sections(latex, Options{{"x"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - an index line before a description stays with its own item") {
+    // The draft indexes some entities between an `\end{itemdecl}` and its
+    // `\begin{itemdescr}` ([bit.rotate]).
+    constexpr std::string_view tex = R"(\rSec2[demo.rot]{Rotating}
+
+\indexlibraryglobal{rotl}%
+\begin{itemdecl}
+template<class T> constexpr T rotl(T x, int s) noexcept;
+\end{itemdecl}
+\indextext{rotate!left}%
+% a comment
+\indexlibraryglobal{__rotl}%
+
+\begin{itemdescr}
+\pnum
+\returns
+The left.
+\end{itemdescr}
+
+\indexlibraryglobal{rotr}%
+\begin{itemdecl}
+template<class T> constexpr T rotr(T x, int s) noexcept;
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\returns
+The right.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.rot"}});
+    CHECK(r.diagnostics.empty());
+    const auto& s = only_section(r);
+    REQUIRE(s.children.size() == 2);
+    const auto& left = item_at(s, 0);
+    REQUIRE(left.decl.index.size() == 2);
+    CHECK(left.decl.index[0].name == "rotl");
+    CHECK(left.decl.index[1].name == "__rotl");
+    CHECK(left.decl.entities == std::vector<std::string>{"rotl", "__rotl"});
+    REQUIRE(left.descr.elements.size() == 1);
+    const auto& right = item_at(s, 1);
+    REQUIRE(right.decl.index.size() == 1);
+    CHECK(right.decl.index[0].name == "rotr");
+    REQUIRE(right.descr.elements.size() == 1);
+}
+
+TEST_CASE("draft_import - an element's macro stands below the index lines after its \\pnum") {
+    constexpr std::string_view tex = R"(\rSec2[demo.block]{Blocking}
+
+\begin{itemdecl}
+void sleep();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\indextext{block (execution)}%
+% blocks
+\effects
+Blocks.
+
+\pnum%
+\indexlibraryglobal{sleep}
+\remarks
+Always.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.block"}});
+    CHECK(r.diagnostics.empty());
+    const auto& item = item_at(only_section(r), 0);
+    CHECK(item.descr.leading.empty());
+    REQUIRE(item.descr.elements.size() == 2);
+    CHECK(item.descr.elements[0].kind == ir::ElementKind::Effects);
+    CHECK(prose_of(std::get<ir::BodyParagraph>(item.descr.elements[0].body.at(0)).text) == "Blocks.");
+    CHECK(item.descr.elements[1].kind == ir::ElementKind::Remarks);
+}
+
+TEST_CASE("draft_import - an element's macro that no \\pnum numbers starts an element") {
+    constexpr std::string_view tex = R"(\rSec2[demo.nop]{Unnumbered}
+
+\pnum
+Components do not change \tcode{errno}.
+
+\recommended
+Implementations should not either.
+
+\begin{itemize}
+\item
+The class has a member:
+\begin{itemdecl}
+void f();
+\end{itemdecl}
+
+\begin{itemdescr}
+% about missing pnum
+ \mandates
+It works.
+ \effects
+Works.
+\end{itemdescr}
+\end{itemize}
+
+\pnum
+After.
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.nop"}});
+    CHECK(r.diagnostics.empty());
+    const auto& s = only_section(r);
+    REQUIRE(s.children.size() == 3);
+    const auto& general = item_at(s, 0).descr;
+    REQUIRE(general.elements.size() == 1);
+    CHECK(general.elements[0].kind == ir::ElementKind::Recommended);
+    CHECK(ir::is_continuation(general.elements[0].body.at(0)));
+    const auto& lifted = item_at(s, 1).descr;
+    REQUIRE(lifted.elements.size() == 2);
+    CHECK(lifted.elements[0].kind == ir::ElementKind::Mandates);
+    CHECK(lifted.elements[1].kind == ir::ElementKind::Effects);
+    CHECK(prose_of(std::get<ir::BodyParagraph>(item_at(s, 2).descr.leading.at(0)).text) == "After.");
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("\n\n\\recommended\nImplementations"));
+    CHECK(latex.contains("\\begin{itemdescr}\n\\mandates\nIt works.\n"));
+    CHECK_FALSE(latex.contains("\\pnum\n\\recommended"));
+    CHECK(import_sections(latex, Options{{"demo.nop"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - a description with no declaration is an item with an empty one") {
+    constexpr std::string_view tex = R"(\rSec2[demo.mutex]{Mutexes}
+
+\pnum
+The mutex types follow.
+
+\indextext{lock}%
+\indexlibraryglobal{lock}%
+\begin{itemdescr}
+\pnum
+The expression \tcode{m.lock()} is well-formed and has the following semantics:
+
+\pnum
+\effects
+Blocks.
+\end{itemdescr}
+
+\begin{itemdescr}
+\pnum
+\returns
+Nothing.
+\end{itemdescr}
+
+\begin{codeblock}
+void g();
+\end{codeblock}
+
+\begin{itemdescr}
+\pnum
+\effects
+None.
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.mutex"}});
+    CHECK(r.diagnostics.empty());
+    const auto& s = only_section(r);
+    REQUIRE(s.children.size() == 5);
+    CHECK_FALSE(item_at(s, 0).bare_itemdescr);
+    const auto& lock = item_at(s, 1);
+    CHECK(lock.bare_itemdescr);
+    CHECK(lock.decl.signatures.empty());
+    REQUIRE(lock.decl.index.size() == 1);
+    CHECK(lock.descr.leading.size() == 1);
+    REQUIRE(lock.descr.elements.size() == 1);
+    CHECK(item_at(s, 2).bare_itemdescr);
+    CHECK(std::holds_alternative<ir::Synopsis>(s.children.at(3)));
+    CHECK(item_at(s, 4).bare_itemdescr);
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 2});
+    CHECK_FALSE(latex.contains("itemdecl"));
+    CHECK(latex.contains("\\indexlibraryglobal{lock}%\n\n\\begin{itemdescr}\n\\pnum\nThe expression"));
+    CHECK(import_sections(latex, Options{{"demo.mutex"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - an element's name in a sentence, a list item or a cell is an inline") {
+    constexpr std::string_view tex = R"(\rSec2[demo.name]{Names}
+
+\pnum
+The argument order in the \returns element is reversed.
+\begin{itemize}
+\item
+The expression is well-formed.
+
+\mandates
+It is.
+\end{itemize}
+
+\begin{floattable}{Requirements}{demo.req}{ll}
+\topline
+\lhdr{Expression} & \rhdr{Meaning} \\ \capsep
+\tcode{f()} &
+\expects \tcode{T} is complete.\br
+\ensures Nothing. \\ \rowsep
+\end{floattable}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.name"}});
+    CHECK(r.diagnostics.empty());
+    const auto& leading = item_at(only_section(r), 0).descr.leading;
+    REQUIRE(leading.size() == 3);
+    const auto& sentence = std::get<ir::BodyParagraph>(leading[0]).text;
+    REQUIRE(sentence.size() == 3);
+    CHECK(std::get<ir::ElementNameInline>(sentence[1]).element == ir::ElementKind::Returns);
+    const auto& item  = std::get<ir::Itemize>(leading[1]).items.at(0);
+    const auto  named = [](const ir::Paragraph& p, ir::ElementKind kind) {
+        return std::ranges::contains(p, ir::Inline{ir::ElementNameInline{kind}});
+    };
+    CHECK(named(item.text, ir::ElementKind::Mandates));
+    const auto& cell = std::get<ir::Table>(leading[2]).rows.at(0).cells.at(1).text;
+    CHECK(named(cell, ir::ElementKind::Expects));
+    CHECK(named(cell, ir::ElementKind::Ensures));
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("in the \\returns element"));
+    CHECK(latex.contains("\\expects \\tcode{T} is complete."));
+    CHECK(import_sections(latex, Options{{"demo.name"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - an index line in running text is kept where it stands") {
+    constexpr std::string_view tex = R"(\rSec2[demo.idx]{Index}
+
+\pnum
+\indextext{block (execution)}%
+\effects
+The call blocks on
+\indexlibrarymember{wait}{demo}%
+the object.
+
+\indextext{a stray}%
+
+\begin{codeblock}
+int x;
+\end{codeblock}
+
+\indextext{another}%
+Then it returns.
+
+\pnum
+\indextext{equivalence}%
+Equivalent to:
+\begin{codeblock}
+f();
+\end{codeblock}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.idx"}});
+    CHECK(r.diagnostics.empty());
+    const auto& descr = item_at(only_section(r), 0).descr;
+    REQUIRE(descr.elements.size() == 1);
+    const auto& body = descr.elements[0].body;
+    REQUIRE(body.size() == 4);
+    const auto& first = std::get<ir::BodyParagraph>(body[0]).text;
+    REQUIRE(first.size() == 5);
+    CHECK(std::get<ir::IndexInline>(first[0]).latex == "\\indextext{block (execution)}");
+    CHECK(std::get<ir::TextInline>(first[1]).text == "The call blocks on ");
+    CHECK(std::get<ir::IndexInline>(first[2]).latex == "\\indexlibrarymember{wait}{demo}");
+    // With a block after it, the entry ends the paragraph before.
+    CHECK(std::get<ir::IndexInline>(first[4]).latex == "\\indextext{a stray}");
+    CHECK(std::holds_alternative<ir::AuthoredCode>(body[1]));
+    CHECK(std::holds_alternative<ir::EquivalentTo>(body[3]));
+
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("\\pnum\n\\indextext{block (execution)}%\n\\effects\nThe call blocks on\n"
+                         "\\indexlibrarymember{wait}{demo}%\nthe object.\n\\indextext{a stray}%\n"));
+    CHECK(latex.contains("\\indextext{another}%\nThen it returns.\n\\indextext{equivalence}%\n"));
+    CHECK(import_sections(latex, Options{{"demo.idx"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - index lines alone between items are no description") {
+    constexpr std::string_view tex     = R"(\rSec2[demo.idx]{Index}
+
+\indextext{alone}%
+
+\rSec3[demo.idx.sub]{Sub}
+
+\pnum
+Text.
+)";
+    const auto                 r       = import_sections(tex, Options{{"demo.idx"}});
+    const auto&                section = only_section(r);
+    REQUIRE(section.children.size() == 1);
+    CHECK(std::holds_alternative<ir::Section>(section.children[0]));
+}
+
+TEST_CASE("draft_import - an index line before prose no item takes it from heads the prose") {
+    constexpr std::string_view tex      = R"(\rSec2[demo.head]{Head}
+
+\pnum
+The first.
+
+\indexlibraryglobal{x}%
+\indexlibraryglobal{y}%
+\pnum
+The second.
+)";
+    const auto                 r        = import_sections(tex, Options{{"demo.head"}});
+    const auto&                section  = only_section(r);
+    const auto                 rendered = beman::specgen::backend::latex::render_to_string(r.document);
+
+    REQUIRE_FALSE(section.children.empty());
+    CHECK(rendered.contains("\\pnum\n\\indexlibraryglobal{x}%\n\\indexlibraryglobal{y}%\nThe second."));
+}
+
+TEST_CASE("draft_import - only the list end left after a lifted item is dropped") {
+    constexpr std::string_view tex = R"(\rSec2[demo.end]{End}
+
+\begin{itemize}
+\item
+The class has a member:
+\begin{itemdecl}
+void f();
+\end{itemdecl}
+\end{itemize}
+
+\pnum
+After.
+\end{itemize}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.end"}});
+    const auto&                s   = only_section(r);
+    REQUIRE(s.children.size() == 3);
+    const auto& after = std::get<ir::BodyParagraph>(item_at(s, 2).descr.leading.at(0)).text;
+    // The lifted item's list end is gone, and the second one, which ends
+    // nothing, is raw.
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(prose_of(after).starts_with("After."));
+    CHECK(std::ranges::any_of(after,
+                              [](const ir::Inline& piece) { return std::holds_alternative<ir::RawInline>(piece); }));
+    CHECK(latex.find("\\end{itemize}", latex.find("After.")) != std::string::npos);
+    CHECK(latex.find("\\end{itemize}", latex.find("\\end{itemdecl}")) > latex.find("After."));
+}
+
+TEST_CASE("draft_import - a list end with no list open is kept as raw LaTeX") {
+    constexpr std::string_view tex = R"(\rSec2[demo.stray]{Stray}
+
+\pnum
+One.
+\end{itemize}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.stray"}});
+    const auto& text               = std::get<ir::BodyParagraph>(item_at(only_section(r), 0).descr.leading.at(0)).text;
+    CHECK(std::ranges::any_of(text,
+                              [](const ir::Inline& piece) { return std::holds_alternative<ir::RawInline>(piece); }));
+}
+
+TEST_CASE("draft_import - index lines before a paragraph number head its paragraph") {
+    constexpr std::string_view tex = R"(\rSec2[demo.idx]{Index}
+
+\pnum
+The first.
+
+\indextext{a}%
+
+\pnum
+The second.
+
+\indextext{b}%
+
+\pnum
+\returns
+Nothing.
+
+\indextext{c}%
+\expects
+It is.
+
+\indextext{d}%
+
+\pnum
+\begin{note}
+N.
+\end{note}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.idx"}});
+    CHECK(r.diagnostics.empty());
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 3});
+    CHECK(latex.contains("The first.\n\n\\pnum\n\\indextext{a}%\nThe second.\n"));
+    CHECK(latex.contains("\\pnum\n\\indextext{b}%\n\\returns\nNothing."));
+    // An element that no `\pnum` numbers has them above its macro too.
+    CHECK(latex.contains("\\indextext{c}%\n\\expects\nIt is."));
+    // With a note next, the entry ends the paragraph before.
+    CHECK(latex.contains("It is.\n\\indextext{d}%\n"));
+    CHECK(import_sections(latex, Options{{"demo.idx"}}).document == r.document);
+}
+
+TEST_CASE("draft_import - an index line comes back as the draft laid it out") {
+    constexpr std::string_view tex = R"(\rSec2[demo.lay]{Layout}
+
+\indexlibraryglobal{f}%
+\begin{itemdecl}
+void f();
+\end{itemdecl}
+
+\begin{itemdescr}
+\pnum
+\indextext{above}%
+\effects
+\indextext{below}%
+Plain.
+\indextext{bare}
+Then\indextext{set against}
+a word, \indextext{mid} line, \indextext{tight}of one.
+\indextext{a}\indextext{b}%
+One%
+\indextext{joined}%
+word.
+\begin{footnote}
+See
+\indextext{noted}%
+this.
+\end{footnote}
+
+\pnum
+\returns
+\indextext{head}The value.
+\begin{itemize}
+\item
+\indextext{low}%
+Below the item.
+\item \indextext{same}Beside it.
+\end{itemize}
+\end{itemdescr}
+)";
+    const auto                 r   = import_sections(tex, Options{{"demo.lay"}});
+    CHECK(r.diagnostics.empty());
+    const std::string latex = backend::latex::render_to_string(r.document, {.base_section_depth = 2});
+    CAPTURE(latex);
+    CHECK(latex.contains("\\pnum\n\\indextext{above}%\n\\effects\n\\indextext{below}%\nPlain.\n"
+                         "\\indextext{bare}\nThen\\indextext{set against}\n"
+                         "a word, \\indextext{mid} line, \\indextext{tight}of one.\n"
+                         "\\indextext{a}\\indextext{b}%\nOne%\n\\indextext{joined}%\nword."));
+    CHECK(latex.contains("\\begin{footnote}See\n\\indextext{noted}%\nthis.\\end{footnote}"));
+    CHECK(latex.contains("\\returns\n\\indextext{head}The value.\n"));
+    CHECK(latex.contains("\\item\n\\indextext{low}%\nBelow the item.\n"));
+    CHECK(latex.contains("\\item \\indextext{same}Beside it.\n"));
 }

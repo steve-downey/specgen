@@ -43,8 +43,8 @@ The ordinary way to use specgen is a single `generate` command, which parses a h
 | `-- <clang args>...`                                   | Explicit include path                 |
 | `--compile-commands <dir>`                             | Explicit include path                 |
 | `dump-decls`                                           | Declaration interleave                |
-| `split_inline <header>`                                | Converting a header                   |
-| `split_inline --move-comments`                         | Converting a header                   |
+| `header split <header>`                                | Converting a header                   |
+| `header split --move-comments`                         | Converting a header                   |
 | `render --from-ir <file>`                              | The three backends                    |
 | `render --from-ir -`                                   | Minimal header                        |
 | `--backend latex`, `mpark`, `org`                      | The three backends                    |
@@ -89,6 +89,10 @@ commands:
   generate    render a C++ header to wording fragments
   import      read subclauses of the working draft's LaTeX into IR JSON
   dump-decls  print a header's decl/comment interleave (debug)
+  header      rewrite a header, or compare one with the draft; `header split
+              --help`, `header tidy --help`, `header conform --help`,
+              `header expand --help` and `header new --help` describe the
+              commands of the group
 
 import options:
   <file.tex>                the draft source file holding the subclauses
@@ -295,6 +299,36 @@ render options:
   --dep-target <name>       name this target in the dependency fragment
                              instead of the files actually written; repeats
                              (--depfile only)
+
+header commands:
+  conform <header> --draft <dir> --section <stable-name>...
+                            report where the classes of <header> and the
+                             draft's synopses of them differ; with -o or
+                             --in-place, write the draft's `\ref` group
+                             headings, `\rSec` sections and `\asdraft`
+                             markers into it,
+                             with --insert the members it lacks, and
+                             with --reorder its members in the draft's order
+  expand <header> --draft <dir> (<name>... | --all)
+                            with -o or --in-place, write the draft's
+                             description of each `\asdraft` item named
+                             where its `\asdraft` line is
+  new --draft <dir> --section <stable-name>... --namespace <name> -o <file>
+                            write the skeleton of a header from the draft's
+                             synopses: each class with the members the draft
+                             declares in C++, a stub for each one it
+                             describes, and `std::` on the names of the
+                             library
+  split <header> [options]  move the in-class member function definitions of
+                             <header> out of line
+  tidy <header> [options]   `split`, and then the `\ref` groups of each class
+                             body in the order the Standard's synopses keep,
+                             the `\rSec` sections after it in the groups'
+                             order, and the out-of-line definitions in the
+                             order of their declarations
+
+  Only the commands of this group write a header, and none of them reads
+  markup into wording.
 
 general:
   -h, --help                show this message
@@ -1908,14 +1942,14 @@ cd "$REPO_ROOT"
 
 # Converting a Header
 
-`split_inline`, installed beside `specgen`, turns a header with in-class member definitions into the shape specgen reads: the class body declaration-only, each definition after the class inside the namespace block that already encloses it, hidden friends and defaulted or deleted members untouched. Without options every comment stays with its declaration; `--move-comments` carries the `//!` docblocks to the definitions and places each under the `\rSec` section its `\ref` group names, so `generate` renders the same wording from the converted header as from the original. The scripts find it beside the driver; `SPLIT_INLINE` names another location.
+`specgen header split` turns a header with in-class member definitions into the shape specgen reads: the class body declaration-only, each definition after the class inside the namespace block that already encloses it, hidden friends and defaulted or deleted members untouched. Without options every comment stays with its declaration; `--move-comments` carries the `//!` docblocks to the definitions and places each under the `\rSec` section its `\ref` group names, so `generate` renders the same wording from the converted header as from the original.
 
 ```sh
 #!/bin/sh
 # examples/cli/85-split-inline.sh                                     -*-sh-*-
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
-# `split_inline` turns a header with in-class member definitions into the
+# `specgen header split` turns a header with in-class member definitions into the
 # shape specgen reads: the class body declaration-only, the definitions after
 # the class inside its own namespace block. Two conversions: a header already
 # in specgen form, whose `//!` docblocks travel with the definitions under
@@ -1926,23 +1960,17 @@ cd "$REPO_ROOT"
 # (tests/split_inline/cases), which is what the examples.parity cases check.
 . "$(dirname -- "$0")/env.sh"
 
-if [ ! -x "$SPLIT_INLINE" ]; then
-    printf 'split_inline not found at %s\n' "$SPLIT_INLINE" >&2
-    printf 'Run `make install-release`, or set SPLIT_INLINE to a build-tree binary.\n' >&2
-    exit 1
-fi
-
 OUT=$(out_dir 85-split-inline)
 cd "$REPO_ROOT"
 
 # A specgen-form header with in-class definitions: the docblocks move to the
 # definitions, under the `\rSec3` section their `\ref` group names.
-"$SPLIT_INLINE" tests/corpus/spec_inclass.hpp \
+"$SPECGEN" header split tests/corpus/spec_inclass.hpp \
     --no-compile-commands --move-comments \
     -o "$OUT/inclass.hpp"
 
 # A constrained class template, converted without touching its comments.
-"$SPLIT_INLINE" tests/split_inline/cases/members/input.hpp \
+"$SPECGEN" header split tests/split_inline/cases/members/input.hpp \
     --no-compile-commands \
     -o "$OUT/members.hpp"
 ```

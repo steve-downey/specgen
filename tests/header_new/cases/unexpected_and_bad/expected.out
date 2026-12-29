@@ -1,0 +1,119 @@
+#include <exception>
+#include <initializer_list>
+#include <utility>
+
+namespace beman::expected {
+
+template <class E>
+class bad_expected_access;
+template <>
+class bad_expected_access<void>;
+
+template <class E>
+class unexpected {
+  public:
+    // \ref{expected.un.cons}, constructors
+    constexpr unexpected(const unexpected&) = default;
+    constexpr unexpected(unexpected&&)      = default;
+    template <class Err = E>
+    constexpr explicit unexpected(Err&&);
+    template <class... Args>
+    constexpr explicit unexpected(std::in_place_t, Args&&...);
+    template <class U, class... Args>
+    constexpr explicit unexpected(std::in_place_t, std::initializer_list<U>, Args&&...);
+    constexpr unexpected& operator=(const unexpected&) = default;
+    constexpr unexpected& operator=(unexpected&&)      = default;
+    constexpr const E&    error() const& noexcept;
+    constexpr E&          error() & noexcept;
+    constexpr const E&&   error() const&& noexcept;
+    constexpr E&&         error() && noexcept;
+    template <class E2>
+    friend constexpr bool operator==(const unexpected&, const unexpected<E2>&);
+};
+
+// \rSec2[expected.unexpected]{Class template \tcode{unexpected}}
+
+// \rSec3[expected.un.cons]{Constructors}
+
+//! \asdraft
+template <class E>
+template <class Err>
+constexpr unexpected<E>::unexpected(Err&&) {
+    std::unreachable();
+}
+
+//! \asdraft
+template <class E>
+template <class... Args>
+constexpr unexpected<E>::unexpected(std::in_place_t, Args&&...) {
+    std::unreachable();
+}
+
+//! \asdraft
+template <class E>
+template <class U, class... Args>
+constexpr unexpected<E>::unexpected(std::in_place_t, std::initializer_list<U>, Args&&...) {
+    std::unreachable();
+}
+
+template <>
+class bad_expected_access<void> : public std::exception {
+  public:
+    constexpr const char* what() const noexcept override;
+};
+
+// \rSec2[expected.bad.void]{Class template specialization \tcode{bad_expected_access<void>}}
+
+//! \asdraft
+constexpr const char* bad_expected_access<void>::what() const noexcept { std::unreachable(); }
+
+template <class E>
+class bad_expected_access : public bad_expected_access<void> {
+  public:
+    constexpr explicit bad_expected_access(E);
+    constexpr const char* what() const noexcept override;
+    constexpr E&          error() & noexcept;
+    constexpr const E&    error() const& noexcept;
+    constexpr E&&         error() && noexcept;
+    constexpr const E&&   error() const&& noexcept;
+};
+
+// \rSec2[expected.bad]{Class template \tcode{bad_expected_access}}
+
+//! \asdraft
+
+//! \asdraft
+template <class E>
+constexpr bad_expected_access<E>::bad_expected_access(E) {
+    std::unreachable();
+}
+
+//! \asdraft
+template <class E>
+constexpr const char* bad_expected_access<E>::what() const noexcept {
+    std::unreachable();
+}
+
+//! \asdraft
+template <class E>
+constexpr const E& bad_expected_access<E>::error() const& noexcept {
+    std::unreachable();
+}
+
+template <class E>
+constexpr E& bad_expected_access<E>::error() & noexcept {
+    std::unreachable();
+}
+
+//! \asdraft
+template <class E>
+constexpr E&& bad_expected_access<E>::error() && noexcept {
+    std::unreachable();
+}
+
+template <class E>
+constexpr const E&& bad_expected_access<E>::error() const&& noexcept {
+    std::unreachable();
+}
+
+} // namespace beman::expected

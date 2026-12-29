@@ -33,7 +33,14 @@ endif()
 # which renders both headers through the driver. REFUSALS is a case whose
 # point is what the tool will not move: exit status 1 is required and
 # standard error is compared with `cases/<case>/expected.stderr`.
-function(split_inline_add_case case)
+function(
+    split_inline_add_case_for
+    prefix
+    tool
+    tool_command
+    program
+    case
+)
     set(options MOVE_COMMENTS SAME_WORDING REFUSALS)
     set(one_value_args INPUT)
     cmake_parse_arguments(ARG "${options}" "${one_value_args}" "" ${ARGN})
@@ -43,13 +50,15 @@ function(split_inline_add_case case)
         set(input "${ARG_INPUT}")
     endif()
     set(expected "${case_dir}/expected.hpp")
-    set(scratch "${CMAKE_CURRENT_BINARY_DIR}/${case}")
+    set(scratch "${CMAKE_CURRENT_BINARY_DIR}/${prefix}/${case}")
     set(tool_options "")
     if(ARG_MOVE_COMMENTS)
         list(APPEND tool_options --move-comments)
     endif()
     set(common
-        "-DTOOL=$<TARGET_FILE:split_inline>"
+        "-DTOOL=${tool}"
+        "-DTOOL_COMMAND=${tool_command}"
+        "-DPROGRAM=${program}"
         "-DINPUT=${input}"
         "-DEXPECTED=${expected}"
         "-DOPTIONS=${tool_options}"
@@ -65,14 +74,14 @@ function(split_inline_add_case case)
         )
     endif()
     add_test(
-        NAME split_inline.${case}
+        NAME ${prefix}.${case}
         COMMAND
             ${CMAKE_COMMAND} -DMODE=convert ${common} ${convert_extra}
             "-DACTUAL=${scratch}/actual.hpp" -P
             "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
     )
     add_test(
-        NAME split_inline.${case}.fixed_point
+        NAME ${prefix}.${case}.fixed_point
         COMMAND
             ${CMAKE_COMMAND} -DMODE=fixed_point ${common}
             "-DACTUAL=${scratch}/again.hpp" -P
@@ -80,7 +89,7 @@ function(split_inline_add_case case)
     )
     if(SPLIT_INLINE_CLANG)
         add_test(
-            NAME split_inline.${case}.compiles
+            NAME ${prefix}.${case}.compiles
             COMMAND
                 "${SPLIT_INLINE_CLANG}" -std=c++2c -fsyntax-only -Wall
                 "${expected}"
@@ -88,13 +97,25 @@ function(split_inline_add_case case)
     endif()
     if(ARG_SAME_WORDING)
         add_test(
-            NAME split_inline.${case}.same_wording
+            NAME ${prefix}.${case}.same_wording
             COMMAND
                 ${CMAKE_COMMAND} -DMODE=same_wording ${common}
                 "-DSPECGEN=$<TARGET_FILE:specgen>" "-DACTUAL=${scratch}/wording"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/run-case.cmake"
         )
     endif()
+endfunction()
+
+# Every case runs `specgen header split` (split_inline/command.hpp).
+function(split_inline_add_case case)
+    split_inline_add_case_for(
+        header_split
+        "$<TARGET_FILE:specgen>"
+        "header split"
+        "specgen header split"
+        ${case}
+        ${ARGN}
+    )
 endfunction()
 
 # Plain mode over the shape the plan's spike covered: a constrained class
@@ -158,3 +179,41 @@ split_inline_add_case(
     SAME_WORDING
     INPUT "${PROJECT_SOURCE_DIR}/tests/corpus/spec_census_namespace.hpp"
 )
+
+# `specgen header tidy` (docs/plans/spectidy-specread.md, part 3): `split` and
+# then the `\ref` groups of each class body in the Standard's order. Its cases
+# sit beside the converter's and run the same three ways: the conversion, the
+# fixed point, and the result compiling.
+function(header_tidy_add_case case)
+    split_inline_add_case_for(
+        header_tidy
+        "$<TARGET_FILE:specgen>"
+        "header tidy"
+        "specgen header tidy"
+        ${case}
+        ${ARGN}
+    )
+endfunction()
+
+# The groups of a class in the draft's own order for `optional`, which the
+# table reorders: a group of a title it does not know travelling with the one
+# above it, a nested class with groups of its own, and groups that stay
+# between their access specifiers.
+header_tidy_add_case(tidy_groups)
+
+# A class whose groups cannot be ordered without reordering its data members,
+# and one with a directive among them: both refused and left as written.
+header_tidy_add_case(tidy_refusals REFUSALS)
+
+# With `--move-comments`, over the converter's own `sections` case: the
+# definitions go under their sections as `split` puts them, and the class's
+# groups and each section's definitions are then put in order.
+header_tidy_add_case(
+    tidy_sections
+    MOVE_COMMENTS
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/cases/sections/input.hpp"
+)
+
+# Definitions under other sections than their groups name, one before any
+# section, a section no group names, and sections out of the class's order.
+header_tidy_add_case(tidy_placement)

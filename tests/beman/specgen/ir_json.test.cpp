@@ -392,7 +392,7 @@ TEST_CASE("ir_json - round-trip preserves paper-only entity identities") {
 TEST_CASE("ir_json - round-trip preserves every element kind") {
     Document doc;
     SpecItem item;
-    for (int i = 0; i <= static_cast<int>(ElementKind::Recommended); ++i)
+    for (int i = 0; i <= static_cast<int>(ElementKind::Default); ++i)
         item.descr.elements.push_back(body_test::element(static_cast<ElementKind>(i), {{TextInline{"prose"}}}, {}));
     doc.nodes.push_back(std::move(item));
     check_round_trip(doc);
@@ -401,8 +401,8 @@ TEST_CASE("ir_json - round-trip preserves every element kind") {
     INFO(parse_failure(parsed));
     REQUIRE(parsed.has_value());
     const auto& elements = std::get<SpecItem>(parsed->nodes[0]).descr.elements;
-    REQUIRE(elements.size() == 14);
-    for (int i = 0; i <= static_cast<int>(ElementKind::Recommended); ++i)
+    REQUIRE(elements.size() == 21);
+    for (int i = 0; i <= static_cast<int>(ElementKind::Default); ++i)
         CHECK(elements[static_cast<std::size_t>(i)].kind == static_cast<ElementKind>(i));
 }
 
@@ -880,4 +880,246 @@ TEST_CASE("ir_json - a list item with blocks is an object, one without is the ar
     REQUIRE(back.has_value());
     CHECK(*back == doc);
     CHECK(emit_json(*back) == json);
+}
+
+TEST_CASE("ir_json - a range round-trips, its kind by name and its bounds as code") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{RangeInline{
+        RangeKind::Closed, CodeText{"first", {}}, CodeText{"first + N", {Span{8, 9, SpanKind::MathVariable, "N"}}}}}}};
+    Document doc;
+    doc.nodes.push_back(item);
+    const std::string json = emit_json(doc);
+    CHECK(json.contains("\"t\":\"range\",\"kind\":\"closed\""));
+    const auto back = parse_document(json);
+    REQUIRE(back.has_value());
+    CHECK(*back == doc);
+}
+
+TEST_CASE("ir_json - a definition's index entry and an adjective definition round-trip") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TermInline{.content   = {TextInline{"contained value"}},
+                                                    .role      = TermRole::Definition,
+                                                    .index     = "contained value!\\idxcode{optional}",
+                                                    .adjective = 0},
+                                         adjective_definition(TextInline{"contiguous"}, {TextInline{"container"}}),
+                                         TermInline{{TextInline{"type-id"}}, TermRole::Grammar}}}};
+    Document doc;
+    doc.nodes.push_back(item);
+    const std::string json = emit_json(doc);
+    CHECK(json.contains("\"role\":\"adjective-definition\""));
+    CHECK(json.contains("\"adjective\":10"));
+    CHECK(json.contains("\"role\":\"grammar\""));
+    const auto back = parse_document(json);
+    REQUIRE(back.has_value());
+    CHECK(*back == doc);
+}
+
+TEST_CASE("ir_json - mathematics round-trips") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{MathInline{"N \\log N"}, MathInline{.tex = "\\bigoh{N}", .bare = true}}}};
+    Document doc;
+    doc.nodes.push_back(item);
+    const std::string json = emit_json(doc);
+    CHECK(json.contains("{\"t\":\"math\",\"tex\":\"N \\\\log N\"}"));
+    CHECK(json.contains("\"bare\":true"));
+    const auto back = parse_document(json);
+    REQUIRE(back.has_value());
+    CHECK(*back == doc);
+}
+
+TEST_CASE("ir_json - a header round-trips") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{
+        {HeaderInline{"vector", HeaderRole::Named, "vector.syn"}, HeaderInline{"new", HeaderRole::Defined, ""}}}};
+    Document doc;
+    doc.nodes.push_back(item);
+    const std::string json = emit_json(doc);
+    CHECK(json.contains("{\"t\":\"header\",\"name\":\"vector\",\"role\":\"named\",\"ref\":\"vector.syn\"}"));
+    CHECK(json.contains("{\"t\":\"header\",\"name\":\"new\",\"role\":\"defined\"}"));
+    const auto back = parse_document(json);
+    REQUIRE(back.has_value());
+    CHECK(*back == doc);
+}
+
+TEST_CASE("ir_json - a formula and a reference to one round-trip") {
+    SpecItem item;
+    item.descr.leading = {
+        BodyParagraph{{TextInline{"See "}, beman::specgen::ir::RefInline{.stable_name = "x.sum", .equation = true}}},
+        beman::specgen::ir::Formula{"x.sum", "S = \\sum_i g_i", Change::Same, true},
+        Note{{beman::specgen::ir::Formula{"x.note", "T"}}}};
+    const std::string json = emit_json(item);
+    CHECK(json.find(R"({"t":"ref","stable":"x.sum","equation":true})") != std::string::npos);
+    CHECK(json.find(R"({"block":"formula","label":"x.sum","tex":"S = \\sum_i g_i","opens_paragraph":true})") !=
+          std::string::npos);
+    CHECK(json.find(R"({"block":"formula","label":"x.note","tex":"T"})") != std::string::npos);
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const auto parsed = parse_document(emit_json(doc));
+    REQUIRE(parsed.has_value());
+    CHECK(emit_json(*parsed) == emit_json(doc));
+}
+
+TEST_CASE("ir_json - a table of any number of columns round-trips") {
+    using beman::specgen::ir::Table;
+    using beman::specgen::ir::TableRule;
+    SpecItem item;
+    item.descr.leading = {Table{.environment     = "libreqtab4b",
+                                .option          = "floattable",
+                                .stable_name     = "x.req",
+                                .caption         = {TextInline{"Cap"}},
+                                .layout          = "ll",
+                                .top             = TableRule::HLine,
+                                .continued       = TableRule::TopLine,
+                                .header          = {{{{TextInline{"A"}}, {}}, TableRule::CapSep}},
+                                .rows            = {{{{TextInline{"a"}}, {TextInline{"b"}}}, TableRule::RowSep}},
+                                .opens_paragraph = true},
+                          Note{{Table{.environment = "libefftab",
+                                      .stable_name = "x.eff",
+                                      .caption     = {TextInline{"Cap"}},
+                                      .rows        = {{{{TextInline{"a"}}, {}}}}}}}};
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const std::string json = emit_json(doc);
+    CHECK(
+        json.contains(R"({"block":"general-table","environment":"libreqtab4b","option":"floattable","stable":"x.req",)"
+                      R"("caption":[{"t":"text","text":"Cap"}],"layout":"ll","top":"hline","continued":"topline",)"
+                      R"("header":[{"cells":[[{"t":"text","text":"A"}],[]],"rule":"capsep"}],)"
+                      R"("rows":[{"cells":[[{"t":"text","text":"a"}],[{"t":"text","text":"b"}]],"rule":"rowsep"}],)"
+                      R"("opens_paragraph":true})"));
+    CHECK(json.contains(
+        R"({"block":"general-table","environment":"libefftab","stable":"x.eff","caption":[{"t":"text","text":"Cap"}],)"
+        R"("rows":[{"cells":[[{"t":"text","text":"a"}],[]]}]})"));
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc);
+}
+
+TEST_CASE("ir_json - a grammar and an output block round-trip") {
+    using beman::specgen::ir::EnvironmentBlock;
+    SpecItem item;
+    item.descr.leading     = {EnvironmentBlock{"ncbnf", "\\opt{x}", Change::Same, true},
+                              Note{{EnvironmentBlock{"outputblock", "a"}}}};
+    const std::string json = emit_json(item);
+    CHECK(json.find(R"({"block":"environment","environment":"ncbnf","text":"\\opt{x}","opens_paragraph":true})") !=
+          std::string::npos);
+    CHECK(json.find(R"({"block":"environment","environment":"outputblock","text":"a"})") != std::string::npos);
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const auto parsed = parse_document(emit_json(doc));
+    REQUIRE(parsed.has_value());
+    CHECK(emit_json(*parsed) == emit_json(doc));
+}
+
+TEST_CASE("ir_json - a table's cell with blocks is an object, and one without an array") {
+    using beman::specgen::ir::Table;
+    using beman::specgen::ir::TableCell;
+    TableCell cell{{TextInline{"a"}}};
+    cell.blocks = {Note{.body = {BodyParagraph{{TextInline{"n"}}}}, .tail = true}};
+    SpecItem item;
+    item.descr.leading = {Table{.environment = "libefftab",
+                                .stable_name = "x.eff",
+                                .caption     = {TextInline{"Cap"}},
+                                .rows        = {{{cell, {TextInline{"b"}}}}}}};
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const std::string json = emit_json(doc);
+    CHECK(json.contains(R"("rows":[{"cells":[{"text":[{"t":"text","text":"a"}],"blocks":[{"block":"note",)"));
+    CHECK(json.contains(R"([{"t":"text","text":"b"}]]}])"));
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc);
+}
+
+TEST_CASE("ir_json - a description in an itemdescr of its own says so, and one that is not says nothing") {
+    SpecItem prose;
+    prose.descr.leading = {BodyParagraph{{TextInline{"Running."}}}};
+    SpecItem bare       = prose;
+    bare.bare_itemdescr = true;
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {prose}});
+    CHECK(emit_json(doc).find("bare_itemdescr") == std::string::npos);
+    doc.nodes              = {Section{"x", "X", {bare}}};
+    const std::string json = emit_json(doc);
+    CHECK(json.find("\"bare_itemdescr\":true") != std::string::npos);
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc);
+}
+
+TEST_CASE("ir_json - an element's name round-trips, in a changed run too") {
+    using beman::specgen::ir::ChangedInline;
+    using beman::specgen::ir::ElementNameInline;
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{ElementNameInline{ElementKind::Returns},
+                                         ChangedInline{.change  = beman::specgen::ir::Change::Added,
+                                                       .inlines = {ElementNameInline{ElementKind::Effects}}}}}};
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const std::string json = emit_json(doc);
+    CHECK(json.find(R"({"t":"element-name","element":"returns"})") != std::string::npos);
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc);
+}
+
+TEST_CASE("ir_json - an index entry in running text round-trips") {
+    using beman::specgen::ir::IndexInline;
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{IndexInline{"\\indextext{x}"}, TextInline{"Text."}}}};
+    Document doc;
+    doc.nodes.push_back(Section{"x", "X", {item}});
+    const std::string json = emit_json(doc);
+    CHECK(json.find(R"({"t":"index","latex":"\\indextext{x}"})") != std::string::npos);
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == doc);
+}
+
+TEST_CASE("ir_json - the hints around a reflection round-trip by name") {
+    namespace ir = beman::specgen::ir;
+    ir::SpecItem       item;
+    const ir::CodeText code{"^^T",
+                            {ir::Span{2, 3, ir::SpanKind::MathVariable, "T"}},
+                            {},
+                            {ir::LayoutHint{0, ir::LayoutHintKind::Reflexpr, false},
+                             ir::LayoutHint{3, ir::LayoutHintKind::ReflexprEnd, false}}};
+    item.descr.leading = {ir::BodyParagraph{{ir::CodeInline{code}}}};
+    ir::Document document;
+    document.nodes.push_back(ir::Section{"x", "X", {item}});
+    const std::string json = emit_json(document);
+    CHECK(json.contains(R"("kind":"reflexpr")"));
+    CHECK(json.contains(R"("kind":"reflexpr-end")"));
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == document);
+}
+
+TEST_CASE("ir_json - the caret and reflection spans round-trip by name") {
+    namespace ir = beman::specgen::ir;
+    CHECK(ir::span_kind_name(ir::SpanKind::Caret) == "caret");
+    CHECK(ir::span_kind_name(ir::SpanKind::Reflexpr) == "reflexpr");
+    CHECK(ir::span_kind_from_name("caret") == ir::SpanKind::Caret);
+    CHECK(ir::span_kind_from_name("reflexpr") == ir::SpanKind::Reflexpr);
+}
+
+TEST_CASE("ir_json - an index entry's layout round-trips, and says nothing where it is the common one") {
+    namespace ir = beman::specgen::ir;
+    ir::IndexInline entry{"\\indextext{x}"};
+    entry.own_line    = true;
+    entry.after_text  = true;
+    entry.before_text = true;
+    entry.no_percent  = true;
+    entry.space_after = true;
+    entry.below_label = true;
+    ir::SpecItem item;
+    item.descr.leading = {ir::BodyParagraph{{entry, ir::IndexInline{"\\indextext{y}"}}}};
+    ir::Document document;
+    document.nodes.push_back(ir::Section{"x", "X", {item}});
+    const std::string json = emit_json(document);
+    CHECK(json.contains(R"({"t":"index","latex":"\\indextext{y}"})"));
+    CHECK(json.contains(R"("below-label":true)"));
+    const auto parsed = parse_document(json);
+    REQUIRE(parsed.has_value());
+    CHECK(*parsed == document);
+    CHECK(ir::without_typesetting(ir::PlainInline{entry}) == ir::PlainInline{ir::IndexInline{entry.latex}});
 }

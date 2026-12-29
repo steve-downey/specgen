@@ -1000,6 +1000,74 @@ TEST_CASE("diff - a list item's blocks diff as a body does, and an unpaired item
     CHECK(std::get<AuthoredCode>(gone.items[0].blocks.at(0)).change == Change::Removed);
 }
 
+TEST_CASE("diff - a formula that differs is the old one removed and the new one added") {
+    const auto with_formula = [](std::string tex) {
+        Document doc;
+        doc.nodes.push_back(Section{"s",
+                                    "S",
+                                    {item("void f();",
+                                          {"f"},
+                                          {element(ElementKind::Effects,
+                                                   {BodyParagraph{text("The sum is")},
+                                                    beman::specgen::ir::Formula{"x.sum", std::move(tex)}})})}});
+        return doc;
+    };
+    const auto body_of = [](const Document& doc) {
+        return std::get<SpecItem>(std::get<Section>(doc.nodes.front()).children.front()).descr.elements.front().body;
+    };
+    const Document before = with_formula("S = 1");
+    const auto     same   = body_of(diff::compare(before, before, {.context = diff::Context::All}));
+    REQUIRE(same.size() == 2);
+    CHECK(std::get<beman::specgen::ir::Formula>(same[1]).change == Change::Same);
+
+    const auto edited = body_of(diff::compare(before, with_formula("S = 2"), {.context = diff::Context::All}));
+    REQUIRE(edited.size() == 3);
+    CHECK(std::get<beman::specgen::ir::Formula>(edited[1]).change == Change::Removed);
+    CHECK(std::get<beman::specgen::ir::Formula>(edited[1]).tex == "S = 1");
+    CHECK(std::get<beman::specgen::ir::Formula>(edited[2]).change == Change::Added);
+    CHECK(std::get<beman::specgen::ir::Formula>(edited[2]).tex == "S = 2");
+}
+
+TEST_CASE("diff - a table diffs cell by cell, and one of another shape is removed and added") {
+    using beman::specgen::ir::Table;
+    using Rows            = std::vector<std::vector<std::string>>;
+    const auto with_table = [](const Rows& rows, std::string environment = "libreqtab2a") {
+        Table table{.environment = std::move(environment), .stable_name = "x.t", .caption = text("The caption here")};
+        for (const auto& row : rows) {
+            table.rows.emplace_back();
+            for (const std::string& cell : row)
+                table.rows.back().cells.push_back(text(cell));
+        }
+        Document doc;
+        doc.nodes.push_back(
+            Section{"s", "S", {item("void f();", {"f"}, {element(ElementKind::Remarks, {std::move(table)})})}});
+        return doc;
+    };
+    const auto body_of = [](const Document& before, const Document& after) {
+        const Document doc = diff::compare(before, after, {.context = diff::Context::All});
+        return std::get<SpecItem>(std::get<Section>(doc.nodes.front()).children.front()).descr.elements.front().body;
+    };
+    const Document before = with_table({{"a", "one two three"}, {"b", "four"}});
+    CHECK_FALSE(diff::has_marks(diff::compare(before, before, {.context = diff::Context::All})));
+
+    const auto edited = body_of(before, with_table({{"a", "one two five"}, {"b", "four"}}));
+    REQUIRE(edited.size() == 1);
+    const auto& table = std::get<Table>(edited.front());
+    CHECK(table.change == Change::Same);
+    CHECK(std::ranges::any_of(table.rows.at(0).cells.at(1).text,
+                              [](const Inline& piece) { return std::holds_alternative<ChangedInline>(piece); }));
+    CHECK(table.rows.at(1).cells.at(1).text == text("four"));
+
+    for (const Document& other : {with_table({{"a", "one two three"}}),
+                                  with_table({{"a", "one two three", ""}, {"b", "four", ""}}),
+                                  with_table({{"a", "one two three"}, {"b", "four"}}, "libreqtab2b")}) {
+        const auto replaced = body_of(before, other);
+        REQUIRE(replaced.size() == 2);
+        CHECK(std::get<Table>(replaced[0]).change == Change::Removed);
+        CHECK(std::get<Table>(replaced[1]).change == Change::Added);
+    }
+}
+
 // The pairing the differ, inheritance and the draft edit share (issue #452).
 TEST_CASE("diff - two items that name nothing pair only when their declarations read alike") {
     const std::vector<Node> baseline = {item("void f(int);", {}, {})};
@@ -1014,4 +1082,119 @@ TEST_CASE("diff - a typed synopsis with no name pairs with the synopsis of the c
     const std::vector<Node> current = {
         Synopsis{.name = "", .code = {"namespace std {\n  class thing;\n}", {}}, .roster = {}}};
     CHECK(diff::pair_nodes(baseline, current).front() == 1);
+}
+
+TEST_CASE("diff - a lone block that is not edited in part is removed and added") {
+    using beman::specgen::ir::EnvironmentBlock;
+    using beman::specgen::ir::Formula;
+    const auto with = [](BodyBlock block) {
+        Document doc;
+        doc.nodes.push_back(
+            Section{"s", "S", {item("void f();", {"f"}, {element(ElementKind::Effects, {std::move(block)})})}});
+        return doc;
+    };
+    const auto body = [&](BodyBlock before, BodyBlock after) {
+        const Document out =
+            diff::compare(with(std::move(before)), with(std::move(after)), {.context = diff::Context::All});
+        return std::get<SpecItem>(std::get<Section>(out.nodes.front()).children.front()).descr.elements.front().body;
+    };
+    const auto formula = body(Formula{"x", "S = 1"}, Formula{"x", "S = 2"});
+    REQUIRE(formula.size() == 2);
+    CHECK(std::get<Formula>(formula[0]).change == Change::Removed);
+    CHECK(std::get<Formula>(formula[0]).tex == "S = 1");
+    CHECK(std::get<Formula>(formula[1]).change == Change::Added);
+    CHECK(std::get<Formula>(formula[1]).tex == "S = 2");
+
+    const auto grammar = body(EnvironmentBlock{"ncbnf", "a"}, EnvironmentBlock{"ncbnf", "b"});
+    REQUIRE(grammar.size() == 2);
+    CHECK(std::get<EnvironmentBlock>(grammar[0]).change == Change::Removed);
+    CHECK(std::get<EnvironmentBlock>(grammar[1]).change == Change::Added);
+
+    const auto same = body(EnvironmentBlock{"outputblock", "a"}, EnvironmentBlock{"outputblock", "a"});
+    REQUIRE(same.size() == 1);
+    CHECK(std::get<EnvironmentBlock>(same[0]).change == Change::Same);
+}
+
+TEST_CASE("diff - the blocks in a table's cell are diffed as a body is") {
+    using beman::specgen::ir::Table;
+    using beman::specgen::ir::TableCell;
+    const auto with_cell = [](const std::string& words) {
+        TableCell cell{text("Cell")};
+        cell.blocks = {beman::specgen::ir::BodyParagraph{text(words)}};
+        Table    table{.environment = "libefftab",
+                       .stable_name = "x.t",
+                       .caption     = text("The caption here"),
+                       .rows        = {{{{text("a")}, cell}}}};
+        Document doc;
+        doc.nodes.push_back(
+            Section{"s", "S", {item("void f();", {"f"}, {element(ElementKind::Remarks, {std::move(table)})})}});
+        return doc;
+    };
+    const Document doc =
+        diff::compare(with_cell("one two three"), with_cell("one two five"), {.context = diff::Context::All});
+    CHECK(diff::has_marks(doc));
+    const auto& body =
+        std::get<SpecItem>(std::get<Section>(doc.nodes.front()).children.front()).descr.elements.front().body;
+    const auto& blocks = std::get<Table>(body.at(0)).rows.at(0).cells.at(1).blocks;
+    REQUIRE(blocks.size() == 1);
+    CHECK(std::ranges::any_of(std::get<beman::specgen::ir::BodyParagraph>(blocks[0]).text,
+                              [](const Inline& piece) { return std::holds_alternative<ChangedInline>(piece); }));
+}
+
+TEST_CASE("diff - running prose does not pair with a description in an itemdescr of its own") {
+    beman::specgen::ir::SpecItem prose;
+    prose.descr.leading = {beman::specgen::ir::BodyParagraph{{beman::specgen::ir::TextInline{"Same words."}}}};
+    beman::specgen::ir::SpecItem bare = prose;
+    bare.bare_itemdescr               = true;
+    CHECK_FALSE(beman::specgen::diff::pair_nodes({bare}, {prose}, {}).front().has_value());
+    CHECK(beman::specgen::diff::pair_nodes({bare}, {bare}, {}).front() == std::optional<std::size_t>{0});
+}
+
+// An index entry in running text is not wording: revisions that differ only
+// there are the same, and a changed paragraph keeps the current one's entries.
+TEST_CASE("diff - an index entry is not a change, and the current revision's entries are kept") {
+    const auto indexed = [](std::string entry, std::string_view verb) {
+        Document  d     = gadget();
+        auto&     reset = std::get<SpecItem>(std::get<Section>(d.nodes[1]).children[1]);
+        Paragraph para{TextInline{std::string(verb) + " the "}};
+        if (!entry.empty())
+            para.push_back(IndexInline{std::move(entry)});
+        para.push_back(TextInline{"gadget."});
+        std::get<BodyParagraph>(reset.descr.elements[0].body[0]).text = std::move(para);
+        return d;
+    };
+    const Document plain = indexed("", "Resets");
+    const Document one   = indexed("\\indextext{reset}", "Resets");
+    CHECK(!diff::has_marks(diff::compare(plain, one, {.context = diff::Context::All})));
+    CHECK(!diff::has_marks(diff::compare(one, plain, {.context = diff::Context::All})));
+
+    const Document out = diff::compare(one, indexed("\\indextext{clear}", "Clears"), {.context = diff::Context::All});
+    const auto&    reset  = std::get<SpecItem>(std::get<Section>(out.nodes[1]).children[1]).descr.elements[0].body[0];
+    const Paragraph& para = std::get<BodyParagraph>(reset).text;
+    const auto       entry =
+        std::ranges::find_if(para, [](const Inline& piece) { return std::holds_alternative<IndexInline>(piece); });
+    REQUIRE(entry != para.end());
+    CHECK(std::get<IndexInline>(*entry).latex == "\\indextext{clear}");
+    CHECK(std::ranges::count_if(para,
+                                [](const Inline& piece) { return std::holds_alternative<IndexInline>(piece); }) == 1);
+}
+
+TEST_CASE("diff - how a caret or a reflection is spelled is not a change") {
+    namespace ir = beman::specgen::ir;
+    CHECK_FALSE(ir::is_wording(ir::Span{0, 1, ir::SpanKind::Caret, ""}));
+    CHECK_FALSE(ir::is_wording(ir::Span{0, 3, ir::SpanKind::Reflexpr, ""}));
+    const ir::CodeText marked{"^^x", {ir::Span{0, 3, ir::SpanKind::Reflexpr, ""}}};
+    CHECK(ir::without_typesetting(marked) == ir::without_typesetting(ir::CodeText{"^^x", {}}));
+}
+
+TEST_CASE("diff - the macro around a reflection's spans is not a change") {
+    namespace ir = beman::specgen::ir;
+    const ir::CodeText marked{"^^T",
+                              {ir::Span{2, 3, ir::SpanKind::MathVariable, "T"}},
+                              {},
+                              {ir::LayoutHint{0, ir::LayoutHintKind::Reflexpr, false},
+                               ir::LayoutHint{3, ir::LayoutHintKind::ReflexprEnd, false}}};
+    ir::CodeText       characters = marked;
+    characters.hints.clear();
+    CHECK(ir::without_typesetting(marked) == ir::without_typesetting(characters));
 }

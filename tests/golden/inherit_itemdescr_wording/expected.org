@@ -1,0 +1,45 @@
+#+begin_codeblock
+namespace std {
+  class gadget {
+  public:
+    // \ref{gad.ctor}, constructors
+    gadget();
+    explicit gadget(int n);
+  };
+}
+#+end_codeblock
+
+** Constructors [gad.ctor]
+:PROPERTIES:
+:CUSTOM_ID: gad.ctor
+:UNNUMBERED: t
+:WG21_WORDING: t
+:END:
+
+#+begin_pnum
+The header's own words.
+#+end_pnum
+
+#+begin_pnum
+/Remarks/: Every constructor of ~gadget~ is like this.
+#+end_pnum
+
+#+begin_itemdecl
+gadget();
+#+end_itemdecl
+
+#+begin_pnum
+/Effects/: Makes a gadget.
+#+end_pnum
+
+#+begin_pnum
+/Preconditions/: ~n~ is positive.
+#+end_pnum
+
+#+begin_itemdecl
+explicit gadget(int n);
+#+end_itemdecl
+
+#+begin_pnum
+/Effects/: Makes a gadget of ~n~ parts.
+#+end_pnum

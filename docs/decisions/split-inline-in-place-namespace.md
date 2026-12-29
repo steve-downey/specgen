@@ -45,3 +45,23 @@ generate` renders the same wording from either form.
   member inside an `#if` the class is not inside, a member of an unnamed
   class) are refused with a diagnostic and left in the class, never guessed
   at.
+
+## Amended: one executable, and a command group
+
+"A separate executable, not a `specgen` command" is superseded in part by the
+`executables` ruling of `docs/plans/spectidy-specread.md`. The command is now
+`specgen header split`, and `split_inline` is kept as an executable for one
+release, with no shim that dispatches on the name it was invoked by: both call
+`split_inline::run_command`.
+
+2026-12-26: the executable is removed with the release that first ships
+`specgen header`, and not one release later (the fourth round of rulings in
+that plan). `specgen header split` is the one way to run it.
+
+What the original ruling protected still holds, as three rules about the
+`header` group. Only a `header` command writes a header. A `header` command
+builds no IR from markup and renders nothing, so the converter's reading of a
+comment never meets specgen's three-way classification in one run. And every
+diagnostic opens with the command's full name, `specgen header split:`, so it
+is never in doubt whose reading is meant. The rest of this record, where the
+definitions go and what is never moved, is unchanged.

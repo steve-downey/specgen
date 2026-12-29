@@ -9,12 +9,14 @@ if(BEMAN_SPECGEN_USE_MODULES)
             FILE_SET HEADERS
                 FILES
                     baseline_tree.hpp
+                    code_tokens.hpp
                     config.hpp
                     conjuncts.hpp
                     depfile.hpp
                     diagnostic.hpp
                     diff.hpp
                     docblock.hpp
+                    docblock_writer.hpp
                     document_build.hpp
                     foundation/after_last.hpp
                     foundation/enumeration.hpp
@@ -22,6 +24,7 @@ if(BEMAN_SPECGEN_USE_MODULES)
                     foundation/identifier.hpp
                     foundation/linked.hpp
                     foundation/monoid.hpp
+                    foundation/option_table.hpp
                     foundation/overloaded.hpp
                     foundation/traverse.hpp
                     fragments.hpp
@@ -30,10 +33,12 @@ if(BEMAN_SPECGEN_USE_MODULES)
                     ir_json.hpp
                     lower.hpp
                     markers.hpp
+                    pairing.hpp
                     rsec.hpp
                     section_markers.hpp
                     span_sentinels.hpp
                     synopsis_edits.hpp
+                    synopsis_order.hpp
                     "${PROJECT_BINARY_DIR}/include/beman/specgen/config_generated.hpp"
     )
 else()
@@ -43,12 +48,14 @@ else()
             FILE_SET HEADERS
                 FILES
                     baseline_tree.hpp
+                    code_tokens.hpp
                     config.hpp
                     conjuncts.hpp
                     depfile.hpp
                     diagnostic.hpp
                     diff.hpp
                     docblock.hpp
+                    docblock_writer.hpp
                     document_build.hpp
                     foundation/after_last.hpp
                     foundation/enumeration.hpp
@@ -56,6 +63,7 @@ else()
                     foundation/identifier.hpp
                     foundation/linked.hpp
                     foundation/monoid.hpp
+                    foundation/option_table.hpp
                     foundation/overloaded.hpp
                     foundation/traverse.hpp
                     fragments.hpp
@@ -64,10 +72,12 @@ else()
                     ir_json.hpp
                     lower.hpp
                     markers.hpp
+                    pairing.hpp
                     rsec.hpp
                     section_markers.hpp
                     span_sentinels.hpp
                     synopsis_edits.hpp
+                    synopsis_order.hpp
                     "${PROJECT_BINARY_DIR}/include/beman/specgen/config_generated.hpp"
     )
 endif()
