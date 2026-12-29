@@ -5,6 +5,7 @@ set(LLVM_ROOT "$ENV{LLVM_ROOT}" CACHE PATH "Path to LLVM installation")
 
 set(CMAKE_C_COMPILER ${LLVM_ROOT}/bin/clang)
 set(CMAKE_CXX_COMPILER ${LLVM_ROOT}/bin/clang++)
+set(GCOV_EXECUTABLE "llvm-cov gcov" CACHE STRING "GCOV executable")
 
 set(CMAKE_CXX_FLAGS
     "-std=c++2a \
