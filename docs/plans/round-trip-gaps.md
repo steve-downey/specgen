@@ -522,6 +522,14 @@ formulas of the rendered document, print `(1)`, `(2)` beside each, and
 print that number in each reference. The numbers are the document's own:
 they differ from the Standard's wherever the document is part of a clause.
 
+Built: `\tag{n}` at the end of the mathematics in Markdown and in org's HTML
+block, and `(n)` as each reference's text; LaTeX and org's LaTeX snippets are
+unchanged. A formula with an empty label is numbered, as the draft's
+`equation` numbers it, and has no anchor; one the wording diff removes is not
+numbered. Each `--split` fragment and each document of a paper written whole
+starts at 1, and a reference across them keeps the label, as before. Left:
+pandoc's HTML with no mathematics option drops the tag.
+
 ### D13. A dry run of `conform` reports as if written
 
 Step B3 reports the header as given when nothing is written. Without `-o`
@@ -556,11 +564,21 @@ Step B4 writes it as a pandoc raw block, which reaches LaTeX and is absent
 from HTML. It is a fenced `latex` code block, so that every output shows
 the source.
 
+Built: so. Raw LaTeX of one line is still a raw inline. Left: in LaTeX output
+the environment's source is now printed and no longer typeset; org's snippet
+for raw LaTeX is as before.
+
 ### D16. The pandoc run is a test where pandoc is found
 
 Step B4's run is commands in `docs/building.md`. A ctest renders the
 corpus's Markdown goldens through pandoc and fails on a warning; it is
 skipped where pandoc is absent.
+
+Built: `pandoc.html` and `pandoc.latex`, one test per output format over all
+the Markdown goldens (`tests/golden/run-pandoc.cmake`), skipped by CTest's
+`SKIP_REGULAR_EXPRESSION`. All convert silently with pandoc 3.1.3. Left: no
+pandoc in the build image or CI, so both are skipped there; no golden holds a
+formula or raw LaTeX of several lines, which only the unit tests cover.
 
 ### D17. Fewer `\itemdescr` items than the draft is reported
 
@@ -646,7 +664,8 @@ Landing `header-commands` on `main`.
 
 The org output has not been exported by Emacs, and no generated LaTeX has
 been compiled: the machine the steps ran on has neither. The Markdown of the
-17 library clauses has been through pandoc 3.1.3 (step B4).
+17 library clauses has been through pandoc 3.1.3 (step B4), before steps D12
+and D15; the goldens have been through it since (step D16).
 
 ## Census
 

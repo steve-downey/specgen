@@ -3804,3 +3804,21 @@ add_custom_target(
     COMMENT "Regenerating golden files"
     VERBATIM
 )
+
+# `pandoc.html` and `pandoc.latex`: every Markdown golden through the tool that
+# reads it (docs/building.md, "Output through pandoc"). Skipped, not left out,
+# where there is no pandoc.
+find_program(PANDOC pandoc)
+foreach(format IN ITEMS html latex)
+    add_test(
+        NAME pandoc.${format}
+        COMMAND
+            ${CMAKE_COMMAND} "-DPANDOC=$<$<BOOL:${PANDOC}>:${PANDOC}>"
+            "-DGOLDEN_DIR=${CMAKE_CURRENT_SOURCE_DIR}" -DTO=${format} -P
+            "${CMAKE_CURRENT_SOURCE_DIR}/run-pandoc.cmake"
+    )
+    set_tests_properties(
+        pandoc.${format}
+        PROPERTIES SKIP_REGULAR_EXPRESSION "pandoc not found; skipped"
+    )
+endforeach()

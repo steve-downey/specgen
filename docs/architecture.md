@@ -771,7 +771,11 @@ as a code block is and lowered to `ir::Formula`: a leaf block of both body
 vocabularies holding the label and the mathematics as written. It is one
 piece to the wording diff, which shows a formula that differs as the old one
 removed and the new one added. `\eqref{label}` is an `ir::RefInline` whose
-`equation` is set.
+`equation` is set. Mpark and org number the formulas of a rendered document and
+print that number in each reference to one (`backend/equation_refs.hpp`): a
+formula writes a mark where its number goes, and the rendered text is gone over
+once, so a `--split` fragment numbers its own from 1. The LaTeX backend's
+environment numbers itself.
 
 `\bnf{environment}` / `\endbnf` (the draft's grammar environments) and
 `\outputblock` / `\endoutputblock` are lowered to `ir::EnvironmentBlock`, a

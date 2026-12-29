@@ -1049,19 +1049,36 @@ TEST_CASE("org - a formula is the draft's environment in LaTeX and display mathe
     CHECK(out.contains("#+begin_export latex\n\\begin{formula}{x.sum}\nS = \\sum_i \\tcode{g.min()} \\cdot R^i\n"
                        "\\end{formula}\n#+end_export\n"));
     CHECK(out.contains("#+begin_export html\n<a id=\"eq:x.sum\"></a>\n"
-                       "\\[S = \\sum_i \\mathtt{g.min()} \\cdot R^i\\]\n#+end_export\n"));
+                       "\\[S = \\sum_i \\mathtt{g.min()} \\cdot R^i \\tag{1}\\]\n#+end_export\n"));
 }
 
 TEST_CASE("org - a reference to a formula is the draft's in LaTeX and a link to it in HTML") {
     SpecItem item;
     item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
                           Formula{"x.sum", "S"}};
-    CHECK(org::render_to_string(item).contains(
-        "As @@latex:\\eqref{x.sum}@@@@html:<a href=\"#eq:x.sum\">(x.sum)</a>@@\n"));
+    CHECK(org::render_to_string(item).contains("As @@latex:\\eqref{x.sum}@@@@html:<a href=\"#eq:x.sum\">(1)</a>@@\n"));
     // With no such formula it is written as a subclause's reference is.
     item.descr.leading.pop_back();
     CHECK(org::render_to_string(item).contains(
         "As [[https://eel.is/c++draft/x.sum][@@html:[x.sum]@@@@latex:{[}x.sum{]}@@]]\n"));
+}
+
+TEST_CASE("org - formulas are numbered in the document's order") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "},
+                                         RefInline{.stable_name = "x.two", .equation = true},
+                                         TextInline{" and "},
+                                         RefInline{.stable_name = "x.one", .equation = true}}},
+                          Formula{"x.one", "a < b"},
+                          Formula{"x.two", "d"}};
+    const auto out     = org::render_to_string(item);
+    CHECK(out.contains("href=\"#eq:x.two\">(2)</a>@@"));
+    CHECK(out.contains("href=\"#eq:x.one\">(1)</a>@@"));
+    CHECK(out.contains("\\[a &lt; b \\tag{1}\\]"));
+    CHECK(out.contains("\\[d \\tag{2}\\]"));
+    // The LaTeX export's environment numbers itself.
+    CHECK(out.contains("\\begin{formula}{x.two}\nd\n\\end{formula}"));
+    CHECK_FALSE(out.contains('\x1e'));
 }
 
 TEST_CASE("org - a table of any number of columns is an org table") {

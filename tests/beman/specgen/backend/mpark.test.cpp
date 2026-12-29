@@ -1240,11 +1240,10 @@ TEST_CASE("mpark - mathematics has no space inside its dollars") {
     CHECK(mpark::render_to_string(item).contains("to $2^{w-1}$."));
 }
 
-TEST_CASE("mpark - raw LaTeX of several lines is a raw block") {
+TEST_CASE("mpark - raw LaTeX of several lines is a code block of LaTeX") {
     SpecItem item;
     item.descr.leading = {BodyParagraph{{RawInline{"\\begin{tabbing}\n\n\\kill%\n\\end{tabbing}"}}}};
-    CHECK(
-        mpark::render_to_string(item).contains("\n\n```{=latex}\n\\begin{tabbing}\n\n\\kill%\n\\end{tabbing}\n```\n"));
+    CHECK(mpark::render_to_string(item).contains("\n\n```latex\n\\begin{tabbing}\n\n\\kill%\n\\end{tabbing}\n```\n"));
 }
 
 TEST_CASE("mpark - a formula is display mathematics") {
@@ -1252,8 +1251,29 @@ TEST_CASE("mpark - a formula is display mathematics") {
     item.descr.leading = {BodyParagraph{{TextInline{"As "}, RefInline{.stable_name = "x.sum", .equation = true}}},
                           Formula{"x.sum", "S = \\sum_i \\tcode{g.min()} \\cdot R^i"}};
     const auto out     = mpark::render_to_string(item);
-    CHECK(out.contains("As [(x.sum)](#eq:x.sum)\n"));
-    CHECK(out.contains("[]{#eq:x.sum}$$S = \\sum_i \\mathtt{g.min()} \\cdot R^i$$\n"));
+    CHECK(out.contains("As [(1)](#eq:x.sum)\n"));
+    CHECK(out.contains("[]{#eq:x.sum}$$S = \\sum_i \\mathtt{g.min()} \\cdot R^i \\tag{1}$$\n"));
+}
+
+TEST_CASE("mpark - formulas are numbered in the document's order") {
+    SpecItem item;
+    item.descr.leading = {BodyParagraph{{TextInline{"As "},
+                                         RefInline{.stable_name = "x.two", .equation = true},
+                                         TextInline{" and "},
+                                         RefInline{.stable_name = "x.one", .equation = true},
+                                         TextInline{" say, not "},
+                                         RefInline{.stable_name = "x.none", .equation = true}}},
+                          Formula{"x.one", "a"},
+                          Formula{"", "b % c"},
+                          Formula{"x.two", "d"}};
+    const auto out     = mpark::render_to_string(item);
+    CHECK(out.contains("As [(3)](#eq:x.two) and [(1)](#eq:x.one) say, not [x.none](){.sref}\n"));
+    CHECK(out.contains("[]{#eq:x.one}$$a \\tag{1}$$\n"));
+    // One with no label is numbered and has no anchor; a `%` does not take the
+    // tag with it.
+    CHECK(out.contains("$$b % c\n\\tag{2}$$\n"));
+    CHECK(out.contains("[]{#eq:x.two}$$d \\tag{3}$$\n"));
+    CHECK_FALSE(out.contains('\x1e'));
 }
 
 TEST_CASE("mpark - a reference to a formula the document does not hold is a subclause's") {
@@ -1262,7 +1282,7 @@ TEST_CASE("mpark - a reference to a formula the document does not hold is a subc
                           Formula{"x.other", "S"}};
     const auto out     = mpark::render_to_string(item);
     CHECK(out.contains("As [x.sum](){.sref}\n"));
-    CHECK(out.contains("[]{#eq:x.other}$$S$$\n"));
+    CHECK(out.contains("[]{#eq:x.other}$$S \\tag{1}$$\n"));
 }
 
 TEST_CASE("mpark - a table of any number of columns is a pipe table") {
