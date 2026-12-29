@@ -324,13 +324,13 @@ endif()
 if(BEMAN_SPECGEN_BUILD_TESTS)
     enable_testing()
 
-    # The ratchet on `cursor scan` and `awaiting rewrite` loop markers per
-    # file (docs/CODING_RULES.md, "No raw loops"): plain CMake over the
-    # sources, so it runs with or without the plugin toolchain.
+    # The ratchet on `cursor scan` loop markers per file
+    # (docs/CODING_RULES.md, "No raw loops"): plain CMake over the sources, so
+    # it runs with or without the plugin toolchain.
     algorithms_check_marker_baseline(
         NAME style.marker-baseline
         BASELINE "${PROJECT_SOURCE_DIR}/tools/tidy/marker-baseline.tsv"
-        KINDS "cursor scan" "awaiting rewrite"
+        KINDS "cursor scan"
         GLOBS
             "src/*.cpp"
             "src/*.hpp"

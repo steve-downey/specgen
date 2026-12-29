@@ -339,6 +339,7 @@ All decided by the user on 2026-12-06, in an interview against this plan's recom
 
 - 2026-12-12: About 35 markers fit none of the five kinds: the prefix-walk searches, the pairing loops tangled with #452, and a few position and neighbour walks, all due for stage 5. The user chose a sixth kind, `awaiting rewrite`, ratcheted per file like `cursor scan`, over rewriting them first or forcing them into the nearest kind. After the hand reading, 29 remain.
 - 2026-12-28: stage 5 rewrote all 29, and #639 took them to `main` (0.69.6). The kind is retired: specgen's `.clang-tidy` sets the loop and `for_each` checks' `Kinds` without it, so a new `awaiting rewrite` marker is a finding. The ratchet still counts the kind, at zero in every file, because dropping it edits the top-level `CMakeLists.txt` and so would need a release of its own; it goes with the next change there.
+- 2026-12-28: the ratchet no longer counts it: the header commands' release, which changes the top-level `CMakeLists.txt` anyway, drops it from the baseline's `KINDS`.
 
 ### neighbour-read-escape
 
