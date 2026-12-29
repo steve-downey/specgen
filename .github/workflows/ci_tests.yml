@@ -37,6 +37,11 @@ jobs:
   # clang lanes' compiler comes from the same pinned LLVM release the front end
   # links (the container images are Gentoo-based and carry no apt).
   #
+  # The container is pinned by digest. The gcc:16 tag is republished in place,
+  # and the image of 2026-12-29 left the clang lanes unable to find
+  # libstdc++'s headers; moving the pin is a pull request whose CI shows the
+  # new image works.
+  #
   # The first lane's name is spelled out and must not be edited: it is the name
   # branch protection knows, and renaming it strands the rule silently, leaving
   # pull requests waiting forever on a check that never runs.
