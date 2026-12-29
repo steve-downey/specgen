@@ -4,7 +4,7 @@
 # 'copier update' works even when the project was copied from a local checkout.
 # Update with 'make copier-update': the template lives on the copier-extended
 # branch, not in a tag or on the default branch.
-_commit: v2.4.1-89-g1b2a709
+_commit: v2.4.1-90-gf86e7fc
 _src_path: https://github.com/steve-downey/exemplar.git
 ci_tests_cron: 8 18 * * 2
 description: Spec Generator
