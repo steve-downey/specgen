@@ -109,7 +109,8 @@ constexpr auto when(Callable&& callable) {
     return enumerator_case<Enumerator, std::decay_t<Callable>>{std::forward<Callable>(callable)};
 }
 
-// A total map from the enumerators of E to Value.
+// A total map from the enumerators of E to Value. Looking up an `e` outside
+// the enumeration is undefined, as it is for `match`.
 template <class E, class Value>
 class total_table {
   public:
@@ -119,7 +120,12 @@ class total_table {
         ((values_[position(Enumerators)] = std::move(cases.value)), ...);
     }
 
-    constexpr const Value& operator[](E e) const { return values_[position(e)]; }
+    constexpr const Value& operator[](E e) const {
+        const std::size_t at = position(e);
+        if (at == values_.size())
+            std::unreachable();
+        return values_[at];
+    }
 
   private:
     static constexpr std::size_t position(E e) {
