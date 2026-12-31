@@ -21,4 +21,4 @@ shift
 export MSAN_OPTIONS="fast_unwind_on_fatal=1${MSAN_OPTIONS:+:$MSAN_OPTIONS}"
 export MSAN_SYMBOLIZER_PATH="${MSAN_SYMBOLIZER_PATH:-/usr/bin/llvm-symbolizer-23}"
 
-exec ctest --test-dir "$build" -j "$(nproc)" -E '^style\.' --output-on-failure "$@"
+exec ctest --test-dir "$build" -j "$((($(nproc) + 2) / 3))" -E '^style\.' --output-on-failure "$@"

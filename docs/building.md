@@ -59,9 +59,10 @@ passing silently; that is the gate working, not the build breaking.
 ### How many links run at once
 
 Every link runs in a Ninja job pool, `beman_specgen_link`, sized by
-`BEMAN_SPECGEN_LINK_JOBS`. The default is one link per 8 GB of physical memory,
-and at least one; set the variable at configure time to change it. Compiles still
-run at the build's `-j`.
+`BEMAN_SPECGEN_LINK_JOBS`.
+The default is 1; set the variable at configure time to raise it.
+Compiles still run at the build's `-j`.
+The build is heavy, so give it about a third of the cores, as in `cmake --build <dir> -j $(($(nproc) / 3))`.
 
 The pool exists because a cold build ends with nearly every remaining edge a
 link, all ready at once. An Asan link of a test executable against `libclang-cpp`
@@ -236,7 +237,7 @@ BEMAN_SPECGEN_MSAN_ROOT=<work dir> cmake -G Ninja -S . -B build/clang-23-msan \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/clang-23-msan-toolchain.cmake \
     -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=$PWD/infra/cmake/use-fetch-content.cmake
-cmake --build build/clang-23-msan
+cmake --build build/clang-23-msan -j $(($(nproc) / 3))
 tools/msan/run-tests.sh build/clang-23-msan
 ```
 

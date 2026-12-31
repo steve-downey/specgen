@@ -20,7 +20,7 @@ fi
 src=$(realpath "$1")
 mkdir -p "$2"
 work=$(realpath "$2")
-jobs=${3:-$(nproc)}
+jobs=${3:-$((($(nproc) + 2) / 3))}
 
 cc=${CC:-clang-23}
 cxx=${CXX:-clang++-23}
@@ -71,6 +71,6 @@ cmake -G Ninja -S "$src/llvm" -B "$work/build-llvm" \
     -DCLANG_INCLUDE_TESTS=OFF \
     -DCLANG_ENABLE_STATIC_ANALYZER=OFF \
     -DLLVM_NATIVE_TOOL_DIR="$host_tools" \
-    -DLLVM_PARALLEL_LINK_JOBS=4 \
+    -DLLVM_PARALLEL_LINK_JOBS=1 \
     -DLLVM_DISTRIBUTION_COMPONENTS="llvm-headers;llvm-libraries;cmake-exports;clang-headers;clang-libraries;clang-cmake-exports;clang-resource-headers"
 cmake --build "$work/build-llvm" -j "$jobs" --target install-distribution
