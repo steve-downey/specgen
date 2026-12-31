@@ -12,7 +12,6 @@
 
 #if __cplusplus > 202302L // CMake probes the compiler in older modes
 
-    #include <functional> // a test relies on getting this transitively
     #include <ranges>
     #include <tuple>
     #include <vector>

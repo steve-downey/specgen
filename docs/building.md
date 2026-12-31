@@ -220,6 +220,35 @@ by name (`uv run --group coverage`). The release binary's build runs through
 `uv run` too, and has no use for a coverage tool or for lxml, the compiled
 package gcovr brings with it.
 
+## MemorySanitizer
+
+MSan reports a false positive for any memory written by code it did not instrument.
+The distribution's libLLVM, clang-cpp and libstdc++ are all such code, so an MSan build needs its own libc++ and LLVM/Clang.
+It is a local check; no CI lane runs it.
+
+`tools/msan/build-toolchain.sh` builds both from an llvm-project checkout into a work directory, which takes about 9 GB.
+Check out the commit the installed Clang 23 packages were built from, so that `clang++-23` and the libraries agree.
+
+```sh
+tools/msan/build-toolchain.sh <llvm-project> <work dir>
+
+BEMAN_SPECGEN_MSAN_ROOT=<work dir> cmake -G Ninja -S . -B build/clang-23-msan \
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/clang-23-msan-toolchain.cmake \
+    -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=$PWD/infra/cmake/use-fetch-content.cmake
+cmake --build build/clang-23-msan
+tools/msan/run-tests.sh build/clang-23-msan
+```
+
+Run the tests through `run-tests.sh`, or set `MSAN_OPTIONS=fast_unwind_on_fatal=1` yourself.
+MSan's default unwinder is the instrumented `libunwind`, which it recurses into while writing a report, until the stack overflows and the report is lost.
+
+Two things differ from the other builds:
+
+- The `style.*` gates cannot run, because the instrumented LLVM has no `clang-tidy`, and `run-tests.sh` leaves them out.
+- libc++ 23 has neither `std::generator` nor `std::ranges::views::cartesian_product`.
+  Stand-ins under `tools/msan/`, which only this build sees, supply them, so MSan does not check the real facilities.
+
 ## Examples and documentation exports
 
 - `make examples-md` and `make examples-html` export `docs/examples.org`;
