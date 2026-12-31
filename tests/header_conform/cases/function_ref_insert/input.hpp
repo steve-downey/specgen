@@ -3,9 +3,11 @@
 //
 // A header with the first and the last of [func.wrap.ref]'s constructors and
 // assignment operators and none of its invocation: `--insert` writes the
-// rest. `constant_wrapper` is declared, as the inserted declarations name it.
+// rest. `constant_wrapper` is declared, as the inserted declarations name it,
+// and in a namespace of its own: `--insert` includes <utility>, and a standard
+// library that has a `std::constant_wrapper` declares it in its own way.
 
-namespace std {
+namespace beman {
 
 template <auto c, class F>
 struct constant_wrapper;
@@ -27,4 +29,4 @@ class function_ref<R(ArgTypes...)> {
     void* bound_entity = nullptr;
 };
 
-} // namespace std
+} // namespace beman
