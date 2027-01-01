@@ -1,0 +1,91 @@
+// tools/msan/include/generator                                       -*-C++-*-
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+// <generator>, which libc++ does not ship: as much of std::generator as
+// specgen uses. Only the MSan build sees this directory.
+
+#ifndef BEMAN_SPECGEN_TOOLS_MSAN_GENERATOR
+#define BEMAN_SPECGEN_TOOLS_MSAN_GENERATOR
+
+#include <coroutine>
+#include <cstddef>
+#include <exception>
+#include <iterator>
+#include <ranges>
+#include <utility>
+
+#ifndef __cpp_lib_generator
+namespace std {
+
+// Yields values only, which is all foundation::linked asks of it.
+template <class T>
+class generator : public ranges::view_interface<generator<T>> {
+  public:
+    struct promise_type {
+        T             value{};
+        exception_ptr error;
+
+        generator      get_return_object() { return generator{coroutine_handle<promise_type>::from_promise(*this)}; }
+        suspend_always initial_suspend() noexcept { return {}; }
+        suspend_always final_suspend() noexcept { return {}; }
+        suspend_always yield_value(T next) noexcept {
+            value = std::move(next);
+            return {};
+        }
+        void return_void() noexcept {}
+        void unhandled_exception() { error = current_exception(); }
+    };
+
+    class iterator {
+      public:
+        using value_type      = T;
+        using difference_type = ptrdiff_t;
+
+        iterator() = default;
+        explicit iterator(coroutine_handle<promise_type> handle) : handle_(handle) {}
+
+        const T&  operator*() const { return handle_.promise().value; }
+        iterator& operator++() {
+            resume(handle_);
+            return *this;
+        }
+        void operator++(int) { ++*this; }
+        bool operator==(default_sentinel_t) const { return handle_.done(); }
+
+      private:
+        coroutine_handle<promise_type> handle_;
+    };
+
+    explicit generator(coroutine_handle<promise_type> handle) : handle_(handle) {}
+    generator(generator&& other) noexcept : handle_(exchange(other.handle_, {})) {}
+    generator& operator=(generator&& other) noexcept {
+        swap(handle_, other.handle_);
+        return *this;
+    }
+    ~generator() {
+        if (handle_) {
+            handle_.destroy();
+        }
+    }
+
+    iterator begin() {
+        resume(handle_);
+        return iterator{handle_};
+    }
+    default_sentinel_t end() const noexcept { return default_sentinel; }
+
+  private:
+    static void resume(coroutine_handle<promise_type> handle) {
+        handle.resume();
+        if (handle.promise().error) {
+            rethrow_exception(handle.promise().error);
+        }
+    }
+
+    coroutine_handle<promise_type> handle_;
+};
+
+} // namespace std
+#endif // __cpp_lib_generator
+
+#endif // BEMAN_SPECGEN_TOOLS_MSAN_GENERATOR

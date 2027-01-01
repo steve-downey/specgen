@@ -9,7 +9,7 @@ project(
     beman.specgen
     DESCRIPTION "Standard-library description wording generator"
     LANGUAGES CXX
-    VERSION 0.70.1
+    VERSION 0.70.2
 )
 
 # The language floor is C++26, and the GCC that builds it is 16 (decision
@@ -162,23 +162,15 @@ endif()
 # nearly every remaining edge is a link -- each test executable against
 # libclang-cpp and libLLVM, about 2.3 GB resident under Asan -- and the build
 # tool's default -j (cores + 2) starts them all at once: 22 links exhausted a
-# 48 GB WSL VM with no swap and took it down. The default is one link per
-# 8 GB of physical memory, at least one. Job pools are a Ninja feature; other
-# generators ignore them. A parent project that sets CMAKE_JOB_POOL_LINK
-# keeps its own pool.
+# 48 GB WSL VM with no swap and took it down. The default is one link at a
+# time; a machine with memory to spare raises it. Job pools are a Ninja
+# feature; other generators ignore them. A parent project that sets
+# CMAKE_JOB_POOL_LINK keeps its own pool.
 if(PROJECT_IS_TOP_LEVEL AND NOT DEFINED CMAKE_JOB_POOL_LINK)
-    cmake_host_system_information(
-        RESULT _specgen_memory_mib
-        QUERY TOTAL_PHYSICAL_MEMORY
-    )
-    math(EXPR _specgen_link_jobs "${_specgen_memory_mib} / 8192")
-    if(_specgen_link_jobs LESS 1)
-        set(_specgen_link_jobs 1)
-    endif()
     set(BEMAN_SPECGEN_LINK_JOBS
-        ${_specgen_link_jobs}
+        1
         CACHE STRING
-        "Links the build may run at once (Ninja job pool). Default: one per 8 GB of physical memory."
+        "Links the build may run at once (Ninja job pool)."
     )
     if(NOT BEMAN_SPECGEN_LINK_JOBS MATCHES "^[1-9][0-9]*$")
         message(
